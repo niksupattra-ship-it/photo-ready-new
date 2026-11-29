@@ -139,8 +139,10 @@ test('job outfit guides include selected long or gathered hair behind unchanged 
 
 test('both lab stages forbid inventing or duplicating garment details and preserve plain fabric',()=>{
  assert.match(FEMALE_55_LAB_PROMPT,/The garment must match Image 3 exactly/);
- assert.match(FEMALE_55_LAB_PROMPT,/Do not introduce additional collars, buttons, decorations, logos, badges or embroidery not present in Image 3/);
- assert.match(FEMALE_55_LAB_PROMPT,/Do not redesign the garment/);
+ assert.match(FEMALE_55_LAB_PROMPT,/Plain fabric must remain plain/);
+ assert.match(FEMALE_55_LAB_PROMPT,/Do not generate anything that is absent from Image 3/);
+ assert.match(FEMALE_55_LAB_PROMPT,/Copy Image 3 exactly as provided/);
+ assert.match(FEMALE_55_LAB_PROMPT,/Treat the garment as existing photographic content, not a new clothing design/);
  assert.match(LAB_FLASH_PROMPT,/GARMENT IS READ-ONLY/);
  assert.match(LAB_FLASH_PROMPT,/Do not add, remove, duplicate, mirror, relocate or invent any emblem, crest, badge, logo/);
  assert.match(LAB_FLASH_PROMPT,/Plain fabric stays plain/);
