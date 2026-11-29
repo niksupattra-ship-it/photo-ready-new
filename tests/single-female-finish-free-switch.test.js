@@ -332,7 +332,7 @@ test('English homepage and Easy Mode use AI automatic hair for both men and wome
 });
 test('English Studio shows two neat free hairs before Diamond per gender; Diamond needs active 30-day package',async()=>{
  assert.deepEqual(ENGLISH_STUDIO_FREE_HAIR_IDS.female,['seedream-49','seedream-53']);
- assert.deepEqual(ENGLISH_STUDIO_FREE_HAIR_IDS.male,['seedream-67','seedream-76']);
+ assert.deepEqual(ENGLISH_STUDIO_FREE_HAIR_IDS.male,['seedream-82','seedream-86']);
  for(const gender of ['female','male']){
   const ids=ENGLISH_STUDIO_FREE_HAIR_IDS[gender];
   assert.equal(ids.length,2);
@@ -351,7 +351,7 @@ test('English Studio shows two neat free hairs before Diamond per gender; Diamon
  const payments=await readFile(new URL('../payment-store.js',import.meta.url),'utf8');
  assert.match(payments,/usd_premium_expires_at=clock_timestamp\(\)\+interval '30 days'/,'Use existing server 30-day validity, no invented plan');
  assert.match(main,/englishPreviewEnabled\(\)\?englishStudioDiamondActive\(knownWalletData\):rights\.premiumDownloadRemaining>0/,'English uses 30-day purchase, Thai keeps own rights');
- assert.match(main,/englishPreviewEnabled\(\)\?orderEnglishStudioHair\(ENGLISH_MALE_HAIR_CATALOG,'male'\):MALE_HAIR_OPTIONS/,'Only English hair gets reordered');
+ assert.match(main,/maleHair=\{MALE_HAIR_OPTIONS\}/,'Both locales use the current shared male menu');
  assert.match(main,/englishPreviewEnabled\(\)\?orderEnglishStudioHair\(ENGLISH_FEMALE_HAIR_CATALOG,'female'\):STUDIO_FEMALE_HAIR_OPTIONS/);
  assert.match(studio,/const premiumHairAllowed=englishFlow\?premiumHairCreditAvailable===true:/,'Thai purchase rights untouched');
  assert.match(studio,/const isPremiumHair=id=>englishFlow\?isEnglishStudioDiamondHair/,'Thai free and Diamond mappings untouched');
