@@ -1,4 +1,4 @@
-import {LAB_FLASH_MODEL,LAB_FLASH_PROMPT} from '../female-lab-flash-finish.js';
+import {LAB_FLASH_MODEL} from '../female-lab-flash-finish.js';
 import {FEMALE_55_LAB_PROMPT} from '../female-55-lab-prompt.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';

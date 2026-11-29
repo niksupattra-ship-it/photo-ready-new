@@ -2,14 +2,14 @@ import multer from 'multer';
 import {createHash} from 'node:crypto';
 import {femaleRequestProof,logFemaleRequestProof} from './female-request-proof.js';
 
-import {finishFemaleLabWithFlash,LAB_FLASH_MODEL,LAB_FLASH_PROMPT} from './female-lab-flash-finish.js';
+import {finishFemaleLabWithFlash,LAB_FLASH_MODEL,PRODUCTION_LAB_FLASH_PROMPT} from './female-lab-flash-finish.js';
 import {requestReviewSeedream} from './seedream-review-transport.js';
 import {FEMALE_LAB_PROCESS_VERSION} from './female-portrait-prompt.js';
 import {proLabPayload} from './seedream-pro-lab.js';
 const endpoint='https://ark.ap-southeast.bytepluses.com/api/v3/images/generations';
 
 // Separate BYOK experiment: never touches production prompts, wallet or matting.
-export function registerFemaleLabTransport(app,{fetchImpl=fetch,timeoutMs=240000,ttlMs=600000,route='/api/seedream-pro-lab',payloadFor=proLabPayload,extraFiles=[],fieldLimit=4,flashFinish=false,flashPrompt=LAB_FLASH_PROMPT,processResult=async png=>png}={}){
+export function registerFemaleLabTransport(app,{fetchImpl=fetch,timeoutMs=240000,ttlMs=600000,route='/api/seedream-pro-lab',payloadFor=proLabPayload,extraFiles=[],fieldLimit=4,flashFinish=false,flashPrompt=PRODUCTION_LAB_FLASH_PROMPT,processResult=async png=>png}={}){
  const jobs=new Map();
  const compositeOnly=['/api/female-production-lab','/api/female-guide-edit-lab'].includes(route);
  const flashEnabled=flashFinish===true&&['/api/female-production-lab','/api/female-guide-edit-lab'].includes(route);

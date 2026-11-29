@@ -3,10 +3,10 @@ import {requestReviewSeedream,REVIEW_SEEDREAM_MODEL} from './seedream-review-tra
 
 // Isolated second pass. Keep the completed V6 image, not the guide, as the only reference.
 export const LAB_FLASH_MODEL=REVIEW_SEEDREAM_MODEL;
-export {LAB_FLASH_PROMPT,PRODUCTION_LAB_FLASH_PROMPT} from './female-lab-flash-prompt.js';
-import {LAB_FLASH_PROMPT} from './female-lab-flash-prompt.js';
+export {PRODUCTION_LAB_FLASH_PROMPT} from './female-lab-flash-prompt.js';
+import {PRODUCTION_LAB_FLASH_PROMPT} from './female-lab-flash-prompt.js';
 
-export async function finishFemaleLabWithFlash(png,{key,fetchImpl,timeoutMs,prompt=LAB_FLASH_PROMPT,allowDifferentSize=false,requestPortrait=requestReviewSeedream,femaleFinishingVersion}){
+export async function finishFemaleLabWithFlash(png,{key,fetchImpl,timeoutMs,prompt=PRODUCTION_LAB_FLASH_PROMPT,allowDifferentSize=false,requestPortrait=requestReviewSeedream,femaleFinishingVersion}){
  const before=await sharp(png).metadata();
  const {png:edited}=await requestPortrait({key,portrait:png,prompt,singleAttempt:true,...(femaleFinishingVersion?{femaleFinishingVersion}:{}),...(allowDifferentSize?{outputSize:'1728x2304'}:{})},{fetchImpl,timeoutMs});
  const after=await sharp(edited).metadata();
