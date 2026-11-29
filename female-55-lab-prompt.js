@@ -4,7 +4,7 @@ export const FEMALE_55_LAB_PROMPT=`Create exactly ONE photorealistic, profession
 REFERENCE AUTHORITY
 Image 1: The original person and the master guide. Preserve this person’s exact facial identity, facial anatomy, expression, apparent age, natural complexion, head size, chin position, neck length, shoulder width, garment placement and overall framing.
 Image 2: The selected hairstyle PNG. Use only its hairstyle design, hairline, parting, texture, colour, volume and actual length.
-Image 3: The selected garment PNG. Use only its exact construction, collar, fabric, buttons, insignia, embroidery and decorative details.
+Image 3: The selected garment PNG. Use only the exact garment shown in this image, including all plain and undecorated areas.
 
 STRICT FACIAL IDENTITY LOCK
 Treat the face in Image 1 as existing photographic content to preserve, not a face to redesign or recreate.
@@ -38,11 +38,9 @@ Do not add buns, ponytails or loose rear strands unless they exist in Image 2.
 For long hairstyles, preserve the actual selected length and keep the hair behind the shoulders and behind the garment.
 Never allow hair to cover the collar, chest or insignia.
 
-GARMENT FIDELITY
-Dress the original person in the exact garment from Image 3.
-Preserve its native proportions, collar construction, shoulder structure, fabric texture, colour and all insignia.
-Do not redesign the garment.
-Do not introduce additional collars, buttons, decorations, logos, badges or embroidery not present in Image 3.
+GARMENT — STRICT SOURCE COPY
+
+Copy Image 3 exactly as provided. Preserve every existing garment detail and all undecorated areas. Plain fabric must remain plain. Do not invent, add, duplicate or modify any garment detail. Do not generate anything that is absent from Image 3. Treat the garment as existing photographic content, not a new clothing design.
 
 PROFESSIONAL STUDIO LIGHTING
 Use a broad, softly diffused frontal studio flash positioned near the camera with balanced fill lighting.
