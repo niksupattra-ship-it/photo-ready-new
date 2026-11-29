@@ -67,9 +67,9 @@ export function registerFemaleLabTransport(app,{fetchImpl=fetch,timeoutMs=240000
     if(!flashEnabled){job.png=basePng;return;}
     job.basePng=basePng;job.phase='flash';
     try{
-     const edited=await finishFemaleLabWithFlash(basePng,{key,fetchImpl,timeoutMs,prompt:flashPrompt});
-     job.flashStatus='success';job.png=directFlash?await processResult(edited,{files:req.files,fields:req.body,payload}):edited;
-    }catch{job.flashStatus='fallback';job.png=directFlash?await processResult(basePng,{files:req.files,fields:req.body,payload}):basePng;}
+     const edited=await finishFemaleLabWithFlash(basePng,{key,fetchImpl,timeoutMs,prompt:flashPrompt,allowDifferentSize:directFlash});
+     job.flashStatus='success';job.png=edited;
+    }catch(error){if(directFlash){job.error='Flash 5.0 ไม่สำเร็จ: '+String(error?.message||'ไม่พบผลลัพธ์').replaceAll(key,'[redacted]').slice(0,500);console.warn('Female production lab Flash failed:',job.error);return;}job.flashStatus='fallback';job.png=basePng;}
     console.info('Female lab Flash finish:',JSON.stringify({requestId:id,model:LAB_FLASH_MODEL,status:job.flashStatus,baseSha256:createHash('sha256').update(basePng).digest('hex'),finalSha256:createHash('sha256').update(job.png).digest('hex')}));
    }catch(error){job.error=error?.name==='TimeoutError'?'AI ใช้เวลาเกิน 4 นาที':String(error?.message||'เชื่อมต่อ AI ไม่สำเร็จ').replaceAll(key,'[redacted]').slice(0,800);}})();
   }catch(error){
