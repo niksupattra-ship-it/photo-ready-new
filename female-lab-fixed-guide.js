@@ -208,18 +208,48 @@ export async function fitLabHairBehindFace(hair,target,evidence=null,renderScale
 }
 export async function createFixedFemaleLabBase(outfit,face,hair=null,evidence=null,renderScale=LAB_GUIDE_RENDER_SCALE,headScale=1,hairScale=1,hairLift=.082){
  if(![1,LAB_GUIDE_RENDER_SCALE].includes(renderScale))throw Error('Invalid guide render scale');
- const canonical=await reference(),target=await fixedLabFacePlacement(face,canonical.layout,{headScale});
+ const canonical=await reference();
+ const adaptive=renderScale===2&&headScale===1.045&&hairLift===.162;
+ const layoutForGuide=adaptive?await createFemaleGarmentLayout(outfit):canonical.layout;
+ let target=await fixedLabFacePlacement(face,layoutForGuide,{headScale});
+ if(adaptive&&evidence){
+  // Register the intact crop using its measured landmark geometry, not the crop rectangle alone.
+  const g=femaleFaceCropGeometry(evidence),at=id=>g.polygon[FEMALE_FACE_OUTLINE.indexOf(id)];
+  const a=at(234),b=at(454),f=at(10),j=at(152);
+  const span=layoutForGuide.shoulderSpan;
+  const measuredWidth=(b.x-a.x)*g.q,measuredHeight=(j.y-f.y)*g.q;
+  if(measuredWidth>0&&measuredHeight>0){
+   const scale=Math.min(span*.34/measuredWidth,span*.45/measuredHeight,span*.37/g.width,span*.48/g.height);
+   const placed=await sharp(face).resize({width:Math.max(1,Math.round(g.width*scale)),height:Math.max(1,Math.round(g.height*scale)),fit:'inside'}).png().toBuffer();
+   const {width,height}=await sharp(placed).metadata();
+   const chinX=((j.x-g.minX)*g.q+3)*width/g.width;
+   const chinY=((j.y-g.minY)*g.q+3)*height/g.height;
+   const left=Math.round(layoutForGuide.centerX-chinX);
+   let top=Math.round(target.chin-chinY);
+   const alpha=await sharp(placed).extractChannel(3).raw().toBuffer();
+   const cloth=await sharp(layoutForGuide.nativeForeground).extractChannel(3).raw().toBuffer();
+   const overlaps=y0=>{for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+    const xx=x+left,yy=y+y0;
+    if(xx>=0&&xx<W&&yy>=0&&yy<H&&alpha[y*width+x]>160&&cloth[yy*W+xx]>96)return true;
+   }return false;};
+   const minTop=Math.max(0,top-Math.round(span*.12));
+   while(top>minTop&&overlaps(top))top--;
+   if(left>=0&&left+width<=W&&top>=0&&top+height<=H&&!overlaps(top)){
+    target={...target,placed,width,height,left,top,chin:top+chinY,cx:layoutForGuide.centerX,span};
+   }
+  }
+ }
  // Retain the prior garment and chin placement; resize only the complete photographic face layer uniformly.
  const isCanonical=outfit.equals(canonical.outfit);
  const hairLayer=hair?await fitLabHairBehindFace(hair,target,evidence,renderScale,hairScale,hairLift):null;
- const layout=isCanonical?canonical.layout:await createFemaleGarmentLayout(outfit);
- const garment=isCanonical?{visible:canonical.layout.nativeForeground,left:0,top:0,collar:canonical.layout.collarTopY}:await transformGarment(layout,target,await fixedLabFacePlacement(face,canonical.layout,{legacy:true}));
+ const layout=adaptive?layoutForGuide:isCanonical?canonical.layout:await createFemaleGarmentLayout(outfit);
+ const garment=(adaptive||isCanonical)?{visible:layout.nativeForeground,left:0,top:0,collar:layout.collarTopY}:await transformGarment(layout,target,await fixedLabFacePlacement(face,canonical.layout,{legacy:true}));
  const {cx,span,chin}=target;
  const {data}=await sharp(face).ensureAlpha().raw().toBuffer({resolveWithObject:true});
  let r=0,g=0,b=0,n=0;
  for(let i=0;i<data.length;i+=4)if(data[i+3]>192&&data[i]>data[i+1]&&data[i+1]>data[i+2]){r+=data[i];g+=data[i+1];b+=data[i+2];n++;}
  const colour=n?`rgb(${Math.round(r/n)},${Math.round(g/n)},${Math.round(b/n)})`:'#cba28c';
- const collar=isCanonical?garment.collar:Math.max(chin,garment.collar);
+ const collar=(adaptive||isCanonical)?garment.collar:Math.max(chin,garment.collar);
  const neck=Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${W*renderScale}" height="${H*renderScale}" viewBox="0 0 768 1024"><path d="M ${cx-span*.10} ${chin-span*.03} L ${cx-span*.12} ${collar+span*.10} L ${cx-span*.22} ${collar+span*.22} L ${cx+span*.22} ${collar+span*.22} L ${cx+span*.12} ${collar+span*.10} L ${cx+span*.10} ${chin-span*.03} Z" fill="${colour}"/></svg>`);
  const garmentLayer=await renderRegisteredGarment(outfit,layout,garment,renderScale);
  const faceImage=renderScale===1?target.placed:await sharp(face).resize({width:target.width*renderScale,height:target.height*renderScale,fit:'fill'}).png().toBuffer();
