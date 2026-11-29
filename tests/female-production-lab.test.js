@@ -210,8 +210,19 @@ test('male lab sends only 5.5 result to male Flash with separate prompt and matt
 });
 
 
-test('male hair roots meet forehead without changing face or garment scale',()=>{
- const head={forehead:{x:384,y:220},left:{x:300,y:330},right:{x:468,y:330}},source={forehead:{x:250,y:100},left:{x:100,y:300},right:{x:400,y:300}},target={height:250};
- const old=labHairRegistration(head,source,target,1,.162),fixed=labHairRegistration(head,source,target,1,-.035);
- assert.equal(fixed.q,old.q);assert.equal(fixed.tx,old.tx);assert(Math.abs(fixed.ty+fixed.q*source.forehead.y-(head.forehead.y+target.height*.035))<1e-8);
+test('all six male assets retain native alpha silhouette and aspect ratio with one scale',async()=>{
+ const {fitNativeMaleHair}=await import('../female-lab-fixed-guide.js');
+ const head={forehead:{x:384,y:220},left:{x:300,y:330},right:{x:468,y:330}},target={width:174,height:250};
+ for(let id=82;id<=87;id++){
+  const hair=await asset('seedream-hairstyles/references/'+id+'.png'),m=await measureLabHair(hair);assert(m,id);
+  const layer=await fitNativeMaleHair(hair,m,head,target,2);assert(layer,id);
+  const {width,height}=await sharp(layer.input).metadata();
+  assert.equal(width,Math.round(168*1.15*2),id);
+  let l=m.info.width,r=-1,t=m.info.height,b=-1;
+  for(let y=0;y<m.info.height;y++)for(let x=0;x<m.info.width;x++)if(m.data[(y*m.info.width+x)*4+3]>16){l=Math.min(l,x);r=Math.max(r,x);t=Math.min(t,y);b=Math.max(b,y);}
+  l=Math.max(0,l-2);t=Math.max(0,t-2);r=Math.min(m.info.width-1,r+2);b=Math.min(m.info.height-1,b+2);
+  const expected=await sharp(hair).ensureAlpha().extract({left:l,top:t,width:r-l+1,height:b-t+1}).resize({width}).png().toBuffer();
+  const actual=await sharp(layer.input).raw().toBuffer(),original=await sharp(expected).raw().toBuffer();
+  assert.equal(height,Math.round(width*(b-t+1)/(r-l+1)),id);assert.deepEqual(actual,original,id);
+ }
 });

@@ -175,28 +175,52 @@ export async function measureLabHair(hair){
  const anchor=broad[Math.floor((broad.length-1)*.25)];
  return {data,info,bounds:{left:l,top:t,right:r,bottom:b},forehead,anchor,rows,threshold,center,calibration};
 }
+export async function fitNativeMaleHair(hair,m,head,target,renderScale=1){
+ const {data,info,bounds,forehead,anchor,threshold}=m;
+ const w=info.width,h=info.height;
+ let left=w,right=-1,top=h,bottom=-1;
+ for(let y=0;y<h;y++)for(let x=0;x<w;x++)if(data[(y*w+x)*4+3]>16){left=Math.min(left,x);right=Math.max(right,x);top=Math.min(top,y);bottom=Math.max(bottom,y);}
+ if(right<=left||bottom<=top)return null;
+ // Trim transparent padding only. Keep the complete native silhouette and its alpha.
+ left=Math.max(0,left-2);top=Math.max(0,top-2);right=Math.min(w-1,right+2);bottom=Math.min(h-1,bottom+2);
+ const sw=right-left+1,sh=bottom-top+1,span=head.right.x-head.left.x;
+ if(!Number.isFinite(span)||span<=0)return null;
+ // Use the outer silhouette, never stretch the narrow inner opening to the cheeks.
+ const width=Math.max(1,Math.round(Math.min(span*1.15,target.width*1.15)*renderScale));
+ const q=width/sw;
+ const sourceX=anchor?(anchor.left+anchor.right)/2:m.center;
+ const center=Math.round(sourceX),radius=Math.max(1,Math.round(sw*.025));
+ let root=forehead;
+ const roots=[];
+ for(let x=Math.max(left,center-radius);x<=Math.min(right,center+radius);x++){
+  let last=null;
+  for(let y=top;y<=Math.min(bottom,Math.ceil(forehead+(bounds.bottom-bounds.top)*.12));y++){
+   const i=(y*w+x)*4;
+   if(data[i+3]>160&&Math.max(data[i],data[i+1],data[i+2])<=threshold)last=y;
+  }
+  if(last!==null)roots.push(last);
+ }
+ if(roots.length){roots.sort((a,b)=>a-b);root=roots[Math.floor(roots.length/2)];}
+ const png=await sharp(hair).ensureAlpha().extract({left,top,width:sw,height:sh}).resize({width}).png().toBuffer();
+ const dim=await sharp(png).metadata();
+ const x=Math.round(head.forehead.x*renderScale-(sourceX-left)*q);
+ const y=Math.round((head.forehead.y+target.height*.025)*renderScale-(root-top)*q);
+ const sx=Math.max(0,-x),sy=Math.max(0,-y),dx=Math.max(0,x),dy=Math.max(0,y),iw=Math.min(dim.width-sx,768*renderScale-dx),ih=Math.min(dim.height-sy,1024*renderScale-dy);
+ if(iw<=0||ih<=0)return null;
+ return {input:await sharp(png).extract({left:sx,top:sy,width:iw,height:ih}).png().toBuffer(),left:dx,top:dy};
+}
+
 export async function fitLabHairBehindFace(hair,target,evidence=null,renderScale=1,hairScale=1,hairLift=.082,{maleHairAttachment=false}={}){
  const m=await measureLabHair(hair);
  if(!m)return null;
  const {data,info,bounds,forehead,anchor,rows,threshold,calibration}=m;
  const {left,top,right,bottom}=bounds;
  const head=labHeadAnchors(target,evidence);
+ if(maleHairAttachment)return fitNativeMaleHair(hair,m,head,target,renderScale);
  const source=calibration||{forehead:{x:m.center,y:forehead},left:{x:anchor.left,y:anchor.y},right:{x:anchor.right,y:anchor.y}};
  const fit=labHairRegistration(head,source,target,hairScale,hairLift);
  if(!fit)return null;
- const {q,tx}=fit;
- let ty=fit.ty;
- if(maleHairAttachment){
-  const w=info.width,cx=Math.max(left,Math.min(right,Math.round((head.forehead.x-tx)/q)));
-  let rootY=null;
-  for(let y=top;y<=Math.min(bottom,Math.ceil(forehead+(bottom-top)*.12));y++){
-   const i=(y*w+cx)*4;
-   if(data[i+3]>160&&Math.max(data[i],data[i+1],data[i+2])<=threshold)rootY=y;
-  }
-  if(rootY!==null)ty=Math.max(ty,head.forehead.y+target.height*.025-q*rootY);
-  const maxY=head.forehead.y+Math.max(0,((head.left.y+head.right.y)/2-head.forehead.y)*.18)-q*forehead;
-  ty=Math.min(ty,Math.max(fit.ty,maxY));
- }
+ const {q,tx,ty}=fit;
  if(q*(right-left+1)>W*.94)return null;
  // Keep only the actual hair region for the guide. In particular, do not
  // composite residual face/neck/garment pixels from old reference PNGs.
@@ -272,7 +296,7 @@ export async function createFixedFemaleLabBase(outfit,face,hair=null,evidence=nu
  // Retain the prior garment and chin placement; resize only the complete photographic face layer uniformly.
  const isCanonical=outfit.equals(canonical.outfit);
  // Male roots meet the face edge; do not use the female crown lift.
- const hairLayer=hair?await fitLabHairBehindFace(hair,target,evidence,renderScale,hairScale,maleHairAttachment?-.035:hairLift,{maleHairAttachment}):null;
+ const hairLayer=hair?await fitLabHairBehindFace(hair,target,evidence,renderScale,hairScale,hairLift,{maleHairAttachment}):null;
  if(hair&&maleHairAttachment&&!hairLayer)throw Error('จัดแนวทรงผมชายไม่ได้ กรุณาเลือกทรงผมใหม่');
  const layout=adaptive?layoutForGuide:isCanonical?canonical.layout:await createFemaleGarmentLayout(outfit);
  const garment=(adaptive||isCanonical)?{visible:layout.nativeForeground,left:0,top:0,collar:layout.collarTopY}:await transformGarment(layout,target,await fixedLabFacePlacement(face,canonical.layout,{legacy:true}));
