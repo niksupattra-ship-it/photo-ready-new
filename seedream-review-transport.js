@@ -10,7 +10,7 @@ export function seedreamLabPayload(prompt,image){
 }
 export function seedreamReviewPayload({prompt,portrait,portraitMime='image/png',hair,hairMime='image/png',identity,makeup,outfit,outfitMime='image/png',skinReference,neckReference,neckShapeReference,hairPlacementReference,compositionReference,makeupStudioReference,outfitDetailReference,adaptiveComposition,femaleExactPromptVersion,femalePreplacedVersion,preparedFemalePayload,outputSize}){
  if(femalePreplacedVersion){
-  if(femalePreplacedVersion!==FEMALE_LAB_PROCESS_VERSION||prompt!==FEMALE_PORTRAIT_PROMPT||preparedFemalePayload?.prompt!==prompt||preparedFemalePayload?.model!==FEMALE_PORTRAIT_MODEL||preparedFemalePayload?.size!==PORTRAIT_AI_OUTPUT_SIZE||preparedFemalePayload?.image?.length!==3)throw Error('Invalid current female payload');
+  if(femalePreplacedVersion!==FEMALE_LAB_PROCESS_VERSION||prompt!==FEMALE_PORTRAIT_PROMPT||preparedFemalePayload?.prompt!==prompt||preparedFemalePayload?.model!==FEMALE_PORTRAIT_MODEL||preparedFemalePayload?.size!=='1344x1792'||preparedFemalePayload?.image?.length!==1)throw Error('Invalid current female payload');
   return preparedFemalePayload;
  }
  if(femaleExactPromptVersion)throw Error('Retired female prompt; refresh the page');
@@ -35,7 +35,7 @@ export async function requestReviewSeedream(options,{fetchImpl=fetch,timeoutMs=2
  const {key}=options;
  if(!key)throw Object.assign(Error('ยังไม่ได้ตั้งค่า ARK_API_KEY '),{status:500});
  const prepared=seedreamReviewPayload(options),payload=JSON.stringify(prepared);
- const proof=options.femalePreplacedVersion===FEMALE_LAB_PROCESS_VERSION?femaleRequestProof(prepared):null;
+ const proof=options.femalePreplacedVersion===FEMALE_LAB_PROCESS_VERSION?femaleRequestProof(prepared,{allowSingleGuide:true}):null;
  if(proof&&logProof)logFemaleRequestProof('production',proof);
  // Legacy requests retry only temporary transport/provider failures within the SAME queued
  // wallet job. No new credit is reserved, and image-content/moderation

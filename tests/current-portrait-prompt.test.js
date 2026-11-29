@@ -11,11 +11,10 @@ import {shouldRecoverHairSubmission} from '../src/female-hair-submission.js';
 import {THAI_OUTFIT_AI_VERSION} from '../thai-outfit-ai-policy.js';
 const hash=bytes=>createHash('sha256').update(bytes).digest('hex');
 test('current female prompt, cache identity and male generator retain their approved bytes',async()=>{
- assert.equal(hash(FEMALE_PORTRAIT_PROMPT.replace(FEMALE_GUIDE_EDIT_FLASH_POLICY,'').replace(FEMALE_GUIDE_EDIT_HAIR_EXTENT_POLICY,`Keep continuing long hair behind both shoulders and behind the
-garment. Preserve the genuine endpoints of short, bob and gathered
-styles without adding extra lengths.`)),'b2827c47735a1dcdbaa34c33c2cd806713fbcd538ec6e671a88f10d18d3d5a0b','Approved guide-only prompt, with the existing lighting block kept separate');
- assert.notEqual(FEMALE_CURRENT_PROMPT_CACHE_KEY,'female-prompt-12e89c3376650eab');
- assert.notEqual(femalePromptCacheKey(FEMALE_PORTRAIT_PROMPT.replace(FEMALE_GUIDE_EDIT_FLASH_POLICY,'')),FEMALE_CURRENT_PROMPT_CACHE_KEY,'Old lighting output must not share the new prompt cache');
+ assert.equal(hash(FEMALE_PORTRAIT_PROMPT),'74256b9c89a4200b23b1968a8619fdbe153372f15973af2b1dfbe97926deddb9','Use the exact current production-lab base prompt');
+ assert.notEqual(FEMALE_CURRENT_PROMPT_CACHE_KEY,'female-prompt-9db379cf89c33b35');
+ const {PRODUCTION_LAB_FLASH_PROMPT}=await import('../female-lab-flash-prompt.js');
+ assert.equal(hash(PRODUCTION_LAB_FLASH_PROMPT),'df16a5d2f5135ed3721de8a8ea323b3ab39accc8c154e75e388465ba8c79104c','Use the exact latest lab Flash prompt');
  const male=await readFile(new URL('../male-portrait-prompt.js',import.meta.url),'utf8');
  const originalMale=male.slice(male.indexOf("import {isThaiOutfitAi}"),male.indexOf('\n// Current English male templates')).trimEnd()+'\n';
  assert.equal(hash(originalMale),'61a4540d9d555ea9685fa2dba72d28b9219fee0c3c0d3330cfaa19d0a955c1a8');
@@ -50,16 +49,13 @@ test('English creation accepts only the current contract for the selected gender
  }
 });
 
-test('the prepared guide alone supplies facial identity and anatomy',()=>{
- for(const text of ['face already present in Image 1','Keep the original eye opening','do not reshape facial features'.replace('do not','Do not'),'delicate eyebrow hair strokes'])assert(FEMALE_PORTRAIT_PROMPT.includes(text));
-});
-test('the original guide remains the placement authority without a new head or neck scale rule',()=>{
- for(const text of ['EDIT IMAGE 1 IN PLACE','Keep the exact head-to-shoulder ratio and jaw-to-collar distance','at its existing scale and position','Do not resize the head'])assert(FEMALE_PORTRAIT_PROMPT.includes(text));
- for(const text of ['Image 4','36–40%','32–36%','slightly brighter soft frontal'])assert(!FEMALE_PORTRAIT_PROMPT.includes(text));
+test('the composite alone supplies face, selected hair, garment and fixed framing',()=>{
+ for(const text of ['single supplied composite guide','Preserve the original face, eyebrows, eyes, gaze','original proportions, framing, and background','Do not generate any new hair outside that boundary'])assert(FEMALE_PORTRAIT_PROMPT.includes(text));
+ assert(!FEMALE_PORTRAIT_PROMPT.includes('Image 2'));
 });
 
 test('retired Flash and four-reference contracts cannot submit or recover guide-only jobs',async()=>{
- for(const retired of ['thai-female-exact-three-ref-pro-v13-complete-lab-process','thai-female-exact-four-ref-pro-v14-pr279']){
+ for(const retired of ['thai-female-exact-three-ref-pro-v13-complete-lab-process','thai-female-exact-four-ref-pro-v14-pr279','thai-female-exact-three-ref-pro-v15-guide-only']){
  const fields={portraitMode:'female',portraitComposition:'en-outfit-body-v1',thaiOutfitAiVersion:THAI_OUTFIT_AI_VERSION,thaiWholeHeadGuideVersion:retired,neckOutfitReferencePath:'/assets/government-uniforms/female-operational.png'};
  let calls=0;await assert.rejects(processProductionPortrait({fields,input:{},requestPortrait:async()=>{calls++;}}),/รีเฟรช/);assert.equal(calls,0);
  assert.equal(shouldRecoverHairSubmission(JSON.stringify([retired]),JSON.stringify([FEMALE_LAB_PROCESS_VERSION]),'completed'),false);
@@ -67,5 +63,3 @@ test('retired Flash and four-reference contracts cannot submit or recover guide-
  const options={femalePreplacedVersion:FEMALE_LAB_PROCESS_VERSION,prompt:FEMALE_PORTRAIT_PROMPT};
  for(const payload of [{model:'dola-seedream-5-0-flash-260915',image:['a','b','c','d']},{model:'dola-seedream-5-0-pro-260628',image:['a','b','c','d']}])assert.throws(()=>seedreamReviewPayload({...options,preparedFemalePayload:{...payload,prompt:FEMALE_PORTRAIT_PROMPT,size:'2K'}}),/Invalid current female payload/);
 });
-
-test('shared prompt explicitly treats blank selected hair reference space as no hair',()=>{assert(FEMALE_PORTRAIT_PROMPT.includes(FEMALE_GUIDE_EDIT_HAIR_EXTENT_POLICY));assert.match(FEMALE_GUIDE_EDIT_HAIR_EXTENT_POLICY,/ONLY if Image 2 actually shows long connected lengths/);assert.match(FEMALE_GUIDE_EDIT_HAIR_EXTENT_POLICY,/below both ears and\s+beside both sides of the neck must be free of hair/);});

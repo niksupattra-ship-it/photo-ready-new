@@ -1,9 +1,9 @@
-import {femaleMatchedProPayload} from './female-matched-pro-payload.js';
+import {currentFemaleCompositePayload} from './female-current-composite.js';
+import {finishFemaleLabWithFlash,PRODUCTION_LAB_FLASH_PROMPT} from './female-lab-flash-finish.js';
 import path from 'node:path';
 import {readFile} from 'node:fs/promises';
-import {FEMALE_PORTRAIT_PROMPT,usesFemaleExactPrompt} from './female-portrait-prompt.js';
+import {FEMALE_PORTRAIT_PROMPT,FEMALE_LAB_PROCESS_VERSION,usesFemaleExactPrompt} from './female-portrait-prompt.js';
 import {FIRST_GENERATION_FEMALE_HAIR} from './hairstyle-catalog.js';
-import {prepareFemaleFace} from './female-preplaced-face.js';
 import {isThaiOutfitPath} from './thai-outfit-ai-policy.js';
 
 
@@ -24,12 +24,13 @@ export async function generateExactFemalePortrait({input,fields,root,key,chosen,
   if(chosen&&chosen.file!==file)throw Error('Invalid hairstyle PNG mapping');
   return readFile(path.join(root,'public/assets/seedream-hairstyles/references',file));
  };
- // The original person is used only to prepare the guide. The provider gets
- // guide, selected hair and garment, with no separate source-face reference.
+ // Compose exactly the same fixed guide as the current production lab.
  const [portrait,hair,outfit]=await Promise.all([input.buffer,hairReference(),readFile(path.join(root,'public',fields.neckOutfitReferencePath.slice(1)))]);
  await onStage('preparing');
- const face=await prepareFemaleFace(portrait,fields.femalePreplacedFace),prompt=FEMALE_PORTRAIT_PROMPT;
- const preparedFemalePayload=await femaleMatchedProPayload({prompt,fields,files:{person:[{buffer:portrait}],face:[{buffer:face}],outfit:[{buffer:outfit}],hair:[{buffer:hair}]}});
+ const prompt=FEMALE_PORTRAIT_PROMPT,preparedFemalePayload=await currentFemaleCompositePayload({prompt,fields,files:{person:[{buffer:portrait}],outfit:[{buffer:outfit}],hair:[{buffer:hair}]}});
  await onStage('generation');
- return requestPortrait({key,prompt,preparedFemalePayload,femalePreplacedVersion:fields.thaiWholeHeadGuideVersion,singleAttempt:true});
+ const base=await requestPortrait({key,prompt,preparedFemalePayload,femalePreplacedVersion:fields.thaiWholeHeadGuideVersion,singleAttempt:true});
+ await onStage('flash');
+ const png=await finishFemaleLabWithFlash(base.png,{key,prompt:PRODUCTION_LAB_FLASH_PROMPT,allowDifferentSize:true,requestPortrait,femaleFinishingVersion:FEMALE_LAB_PROCESS_VERSION});
+ return {...base,png};
 }
