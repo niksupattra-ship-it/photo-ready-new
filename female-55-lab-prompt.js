@@ -1,19 +1,67 @@
 // Experimental 5.5 instructions only. Production Pro remains unchanged.
-export const FEMALE_55_LAB_PROMPT=`EDIT IMAGE 1 IN PLACE. This is a controlled photographic edit, not a new portrait generation.
+export const FEMALE_55_LAB_PROMPT=`Create exactly ONE photorealistic, professional studio identification portrait using the three supplied reference images.
 
-PRIORITY: Preserve Image 1 facial identity and geometry first, reproduce Image 2 hair second, preserve Image 3 garment details third.
+REFERENCE AUTHORITY
+Image 1: The original person and the master guide. Preserve this person’s exact facial identity, facial anatomy, expression, apparent age, natural complexion, head size, chin position, neck length, shoulder width, garment placement and overall framing.
+Image 2: The selected hairstyle PNG. Use only its hairstyle design, hairline, parting, texture, colour, volume and actual length.
+Image 3: The selected garment PNG. Use only its exact construction, collar, fabric, buttons, insignia, embroidery and decorative details.
 
-IMAGE 1 — MASTER GUIDE. Preserve its actual photographed face as existing image content. It is the sole authority for identity, age, expression, natural complexion, head size, chin position, neck length, shoulder width, garment placement and framing. Keep the original facial outline, forehead, brows, eyes, eyelids, eye spacing, gaze, nose, lips, jaw, chin, ears and natural asymmetry. Do not reconstruct, idealize, symmetrize, reshape or replace the face. If styling conflicts with identity, preserve identity.
+STRICT FACIAL IDENTITY LOCK
+Treat the face in Image 1 as existing photographic content to preserve, not a face to redesign or recreate.
+Preserve the original eyes, eyelids, eye spacing, eyebrows, nose, lips, cheeks, jawline, chin, ears and natural facial asymmetry.
+Do not beautify, idealize, reconstruct, slim, stretch, compress or replace the face.
+Do not substitute a generic model face.
+Facial identity takes priority over hairstyle, garment, lighting and composition.
 
-IMAGE 2 — HAIRSTYLE ONLY. STRICT VISUAL COPY. Image 2 is the sole authority for the entire hairstyle. Transfer its actual shape, not a similar hairstyle. Match the parting location, hairline, forehead exposure, strand direction at the roots, crown contour and volume, side silhouette, width beside the face, ear coverage or tuck, texture, colour and visible endpoints. If the reference is straight, flat and center-parted, keep its hair lying close to the head and falling directly downward at the sides; do not sweep it backwards, lift the roots, create a raised crown, or pull it back. Follow the selected reference if it shows another style instead. Remove conflicting original hair; never blend two hairstyles. Empty spaces around and below the hairstyle in Image 2 mean no added hair there. For compact or gathered hair, leave neck sides and the space below the ears free of extra hair. For a bob or long style, reproduce its actual connected lengths and keep the hair behind the garment, not over the collar or insignia. Adapt the hair to the existing face without changing any facial features or head geometry.
+CAMERA AND POSTURE
+Use a professional studio camera with an 85mm equivalent portrait lens.
+Camera position: directly in front of the subject at eye level.
+No selfie perspective, no wide-angle distortion, no high angle and no low angle.
+The subject faces straight forward with eyes looking into the camera.
+Keep the head upright, shoulders level and posture natural.
 
-IMAGE 3 — GARMENT DETAILS ONLY. Copy only the garment actually visible in Image 3. Preserve its collar, fabric, seams, pockets, buttons and any existing decorations exactly as shown. Absence is binding: plain fabric must remain plain. Never invent, duplicate, mirror, move or add any crest, emblem, badge, logo, embroidery, insignia, pin, medal, ribbon, lettering, button, pocket or accessory not present at that exact location in Image 3. A plain business suit must remain an undecorated business suit; do not turn it into a school, military or official uniform. Image 1 controls garment position and scale. Do not redesign or resize it.
+PROFESSIONAL PORTRAIT FRAMING
+Vertical 3:4 composition.
+Frame from the complete top of the hairstyle to the middle of the chest.
+Leave about 5–7% headroom above the hair.
+Place the subject centrally with balanced shoulders and the collar clearly visible.
+Keep realistic anatomical proportions and a natural connection between the head, neck and garment.
+Do not lengthen the neck, enlarge the head, shrink the shoulders or distort the body to fill the canvas.
+Preserve the original head-to-shoulder ratio and chin-to-collar distance from Image 1.
 
-GEOMETRY AND FRAMING. Keep the head, chin, shoulders and collar at their existing coordinates in Image 1. Preserve the original head-to-shoulder ratio and chin-to-collar distance. Complete only missing photographic transitions within the guide. No zoom, crop, camera-angle change, stretch or compression. Keep the original canvas and background.
+HAIRSTYLE REPLACEMENT
+Completely replace the original hairstyle with Image 2.
+Remove all conflicting original hair.
+Image 2, including its empty spaces, is the sole hairstyle authority.
+For short or gathered hairstyles, do not retain long hair behind the ears, neck or shoulders.
+Do not add buns, ponytails or loose rear strands unless they exist in Image 2.
+For long hairstyles, preserve the actual selected length and keep the hair behind the shoulders and behind the garment.
+Never allow hair to cover the collar, chest or insignia.
 
-LIGHTING — PROFESSIONAL STUDIO PHOTOGRAPH. Relight the existing portrait as if photographed with a professional camera and a large neutral-white diffused frontal studio strobe near eye level, supported by soft balanced fill. Produce clean, bright photographic exposure, accurate neutral white balance, crisp optical detail and realistic contrast without changing the camera viewpoint or crop. Lift uneven or dull shadows gently across the face, ears and visible neck with continuous illumination. Apply local photographic exposure and white-balance correction to the existing skin only; soften harsh lighting-induced shadows without changing natural skin colour, texture, facial features or geometry. Do not change the framing, camera viewpoint, hair or garment as part of this skin-light correction. For localized dark or discoloured spots caused by uneven illumination, colour casts or image-processing artifacts, use restrained spot-level tonal correction rather than global smoothing. Preserve genuine freckles, moles, permanent identifying marks, natural pigmentation, pores and fine texture. Do not alter any facial features, hair, garment, proportions or framing. Preserve the person's original complexion, undertone, natural colour variation, skin texture, facial details and subtle contour shadows. Light the cheeks with neutral reflected light, not added pink, red, peach or coral pigment. Protect highlights from clipping; preserve true garment colours. No skin whitening, beauty filter, artificial glow, oily hotspots, flat mask-like shading or excessive smoothing. The result should look like an actual professionally lit studio photograph, not an illustrated or digitally reconstructed face.
+GARMENT FIDELITY
+Dress the original person in the exact garment from Image 3.
+Preserve its native proportions, collar construction, shoulder structure, fabric texture, colour and all insignia.
+Do not redesign the garment.
+Do not introduce additional collars, buttons, decorations, logos, badges or embroidery not present in Image 3.
 
-FINAL CHECK: Same person and geometry as Image 1; exact hair from Image 2, including parting, crown, root direction, side silhouette, volume and visible length, with no conflicting old hair; garment details from Image 3. Return exactly one realistic high-resolution photograph with the same aspect ratio and composition as Image 1.`;
+PROFESSIONAL STUDIO LIGHTING
+Use a broad, softly diffused frontal studio flash positioned near the camera with balanced fill lighting.
+Produce bright, clean, crisp photographic exposure with realistic depth and clear colour separation.
+Illuminate the face, ears and neck continuously with neutral white light.
+Preserve the original natural complexion and undertone.
+Improve illumination, not skin colour.
+Do not add pink blush, artificial cheek tint, skin whitening, excessive smoothing or beauty-filter effects.
+Retain realistic skin texture, sharp facial details, natural shadows and photographic highlights.
+
+BACKGROUND
+Use a clean, uniform medium-blue studio background with no objects, texture or distracting shadows.
+
+FINAL VERIFICATION
+The person must remain unmistakably identical to Image 1.
+The hairstyle must match Image 2 exclusively.
+The garment must match Image 3 exactly.
+Verify straight-on camera perspective, natural posture, balanced framing and consistent studio illumination.
+Return exactly one realistic, high-resolution professional identification photograph.`;
 
 // Use the existing tested guide builder and change only the experiment prompt.
 export function female55LabPayloadFrom(buildBaseline,baselinePrompt){
