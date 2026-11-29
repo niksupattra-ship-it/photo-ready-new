@@ -1359,7 +1359,7 @@ export function StudioEditor({onCheckoutPreview,onReceiveImage,onPurchased,initi
    paintLayers(ctx,[garment,...details.map(d=>d.layer)],assets.current,state.current);
    const pixels=ctx.getImageData(0,0,W,H);
    fit=easyGovernmentNativeReferenceFit(suit,gender,W,H)||governmentReferenceLandmarkFit(pixels,gender,selectedTemplate);
-   fit=refineLapelCollarFit(pixels,fit);
+   fit=refineLapelCollarFit(pixels,fit,{inwardShift:gender==='female'?.18:0});
   }catch(error){console.warn('Government shoulder geometry unavailable',error?.message)}
   finally{sampled.width=sampled.height=1}
   // Retain an editable native-template fallback when image segmentation

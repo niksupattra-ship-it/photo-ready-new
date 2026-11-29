@@ -45,3 +45,15 @@ test('finished lapel pins shrink 2%, clear a pale lower edge and leave chest/rib
  assert.equal(result.preset.chest,chest);assert.equal(result.preset.ribbon,ribbon);assert.deepEqual(image.data,before);
  assert.equal(refineLapelCollarFit(image,{...fit,collarType:'stand'}).preset,fit.preset);
 });
+
+
+test('female finished-photo pins move slightly inward only where full footprint remains clear',()=>{
+ const {image,frame,collar}=sample();image.data.fill(255);
+ const base=clearLapelPins(image,frame,collar,{balanced:true,extraMargin:.12});
+ const moved=clearLapelPins(image,frame,collar,{balanced:true,extraMargin:.12,inwardShift:.18});
+ assert.equal(moved.clear,true);assert(Math.abs(moved.collar.left-base.collar.left-collar.width*.18)<1e-9);assert(Math.abs(base.collar.right-moved.collar.right-collar.width*.18)<1e-9);assert.equal(moved.collar.y,base.collar.y);assert.equal(moved.collar.width,base.collar.width);
+ // The left inner edge blocks the nudge; the right pin is still free to move.
+ for(let y=210;y<285;y++)for(let x=180;x<182;x++)image.data.set([190,190,190,255],(y*image.width+x)*4);
+ const safe=clearLapelPins(image,frame,collar,{balanced:true,extraMargin:.12,inwardShift:.18});
+ assert.equal(safe.clear,true);assert.equal(safe.collar.left,collar.left);assert(safe.collar.right<collar.right);
+});

@@ -1,6 +1,6 @@
 // Read-only fabric evidence. Test the complete native badge footprint plus
 // clearance, not a few white centre pixels which can miss a pale seam.
-export function clearLapelPins(image,frame,collar,{extraMargin=0,balanced=false}={}){
+export function clearLapelPins(image,frame,collar,{extraMargin=0,balanced=false,inwardShift=0}={}){
  const {data,width,height}=image,span=frame.w,bw=span*collar.width;
  if(!data||data.length!==width*height*4||bw<3)return {collar,clear:false};
  const step=Math.max(1,Math.round(span/500));
@@ -16,7 +16,21 @@ export function clearLapelPins(image,frame,collar,{extraMargin=0,balanced=false}
   return true;
  };
  const ox=[collar.left,collar.right].map(x=>frame.x+span*x),oy=frame.y+frame.h*collar.y;
- if(ox.every((x,side)=>safe(x,oy,side)))return {collar,clear:true};
+ // After finding a clear level, nudge each female lapel pin toward the shirt
+ // collar independently. Keep its current position if the inner seam blocks it.
+ const inward=(value)=>{
+  if(!(inwardShift>0))return value;
+  const next={...value},y=frame.y+frame.h*value.y;
+  for(const [side,key,direction] of [[0,'left',1],[1,'right',-1]]){
+   for(const fraction of [1,.5]){
+    const x=value[key]+direction*value.width*inwardShift*fraction;
+    if((side===0?x>.44:x<.56)||!safe(frame.x+x*span,y,side))continue;
+    next[key]=x;break;
+   }
+  }
+  return next;
+ };
+ if(ox.every((x,side)=>safe(x,oy,side)))return {collar:inward(collar),clear:true};
  // Keep one level for the pair, while each side finds its nearest clear
  // fabric patch. Search locally so a collar cannot migrate to a shoulder.
  const reach=span*.065,grid=Math.max(2,span*.006);let best=null;
@@ -36,15 +50,15 @@ export function clearLapelPins(image,frame,collar,{extraMargin=0,balanced=false}
   if(!best||score<best.score)best={pair,y:oy+dy,score};
  }
  if(!best)return {collar,clear:false};
- return {collar:{...collar,left:(best.pair[0].x-frame.x)/span,right:(best.pair[1].x-frame.x)/span,y:(best.y-frame.y)/frame.h},clear:true};
+ return {collar:inward({...collar,left:(best.pair[0].x-frame.x)/span,right:(best.pair[1].x-frame.x)/span,y:(best.y-frame.y)/frame.h}),clear:true};
 }
 
 // Final finished-photo placement: slightly smaller pins, lifted away from the
 // lower lapel edge, then validate both complete footprints against pale seams.
-export function refineLapelCollarFit(image,fit){
+export function refineLapelCollarFit(image,fit,{inwardShift=0}={}){
  if(fit?.collarType!=='lapel'||!fit.preset?.collar||!fit.frame)return fit;
  const original=fit.preset.collar,frame=fit.frame;
  const collar={...original,width:original.width*.98,y:original.y-original.width*frame.w/frame.h*.12};
- const result=clearLapelPins(image,frame,collar,{extraMargin:.12,balanced:true});
+ const result=clearLapelPins(image,frame,collar,{extraMargin:.12,balanced:true,inwardShift});
  return {...fit,preset:{...fit.preset,collar:result.collar},needsReview:Boolean(fit.needsReview||!result.clear)};
 }
