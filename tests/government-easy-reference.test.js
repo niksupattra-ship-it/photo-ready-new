@@ -26,8 +26,10 @@ test('edited/rotated/preview/unknown garments retain painted-geometry fallback a
  assert.equal(easyGovernmentNativeReferenceFit(suit,'male'),null);
 });
 
+// Freeze the native template for these measured reference coordinates. Live
+// catalogue padding can change without changing the supplied reference photo.
 test('full-body Easy result independently matches the supplied second reference with no visible PNG suit layer',async()=>{
- const garment=await sharp(new URL('../public/assets/government-uniforms/female-operational.png',import.meta.url).pathname).resize(1344,1136,{fit:'fill'}).png().toBuffer();
+ const garment=await sharp(new URL('./fixtures/female-operational-reference.png',import.meta.url).pathname).resize(1344,1136,{fit:'fill'}).png().toBuffer();
  const {data}=await sharp({create:{width:1344,height:1830,channels:4,background:'#3989e8'}}).composite([{input:garment,left:0,top:694}]).raw().toBuffer({resolveWithObject:true});
  const fit=governmentReferenceLandmarkFit({data,width:1344,height:1830},'female','/assets/government-uniforms/female-operational.png'),p=fit.preset;
  for(const [actual,x,y] of [[point(fit,p.collar.left,p.collar.y),425,1018],[point(fit,p.collar.right,p.collar.y),913,1018],[point(fit,p.chest.x,p.chest.y),309,1290],[point(fit,p.ribbon.x,p.ribbon.top),1027,1252]]){near(actual.x,x);near(actual.y,y)}
