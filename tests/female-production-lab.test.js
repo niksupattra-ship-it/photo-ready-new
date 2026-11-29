@@ -193,7 +193,10 @@ test('canonical guide uses exact hair-over-face and garment-over-hair compositio
  // The garment is applied once in the actual composite; exclude its
  // translucent edges in the comparison against the flattened base.
  for(let i=0;i<alpha.length;i++)if(alpha[i]===0||alpha[i]===255)
-  for(let k=0;k<4;k++)assert.equal(pixels[0][i*4+k],pixels[1][i*4+k]);
+  for(let k=0;k<4;k++){
+   if(alpha[i]===255)assert.equal(pixels[0][i*4+k],pixels[1][i*4+k]);
+   else assert(Math.abs(pixels[0][i*4+k]-pixels[1][i*4+k])<=2,'Intermediate flattening can round partially transparent hair by one or two channel levels');
+  }
 });
 test('both experiment pages download the displayed hair-aligned guide PNG without another generation',async()=>{
  const source=await readFile(new URL('../public/female-production-lab-guide.js',import.meta.url),'utf8');
