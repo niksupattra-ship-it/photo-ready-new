@@ -61,14 +61,15 @@ export function registerFemaleLabTransport(app,{fetchImpl=fetch,timeoutMs=240000
     if(typeof encoded!=='string')throw Error('AI ไม่ได้ส่งภาพ PNG กลับมา');
     const png=Buffer.from(encoded,'base64');
     if(!png.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10])))throw Error('AI ส่งไฟล์ภาพไม่สมบูรณ์');
-    const basePng=await processResult(png,{files:req.files,fields:req.body,payload});
+    const directFlash=flashEnabled&&route==='/api/female-production-lab';
+    const basePng=directFlash?png:await processResult(png,{files:req.files,fields:req.body,payload});
     if(proof)logFemaleRequestProof('lab',proof,{phase:'result',requestId:id,png,delivered:basePng});
     if(!flashEnabled){job.png=basePng;return;}
     job.basePng=basePng;job.phase='flash';
     try{
      const edited=await finishFemaleLabWithFlash(basePng,{key,fetchImpl,timeoutMs,prompt:flashPrompt});
-     job.flashStatus='success';job.png=edited;
-    }catch{job.flashStatus='fallback';job.png=basePng;}
+     job.flashStatus='success';job.png=directFlash?await processResult(edited,{files:req.files,fields:req.body,payload}):edited;
+    }catch{job.flashStatus='fallback';job.png=directFlash?await processResult(basePng,{files:req.files,fields:req.body,payload}):basePng;}
     console.info('Female lab Flash finish:',JSON.stringify({requestId:id,model:LAB_FLASH_MODEL,status:job.flashStatus,baseSha256:createHash('sha256').update(basePng).digest('hex'),finalSha256:createHash('sha256').update(job.png).digest('hex')}));
    }catch(error){job.error=error?.name==='TimeoutError'?'AI ใช้เวลาเกิน 4 นาที':String(error?.message||'เชื่อมต่อ AI ไม่สำเร็จ').replaceAll(key,'[redacted]').slice(0,800);}})();
   }catch(error){
