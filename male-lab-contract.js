@@ -7,5 +7,5 @@ export const MALE_LAB_GUIDE_SCALE=.95;
 export const MALE_GUIDE_HAIR_DOWN=.187;
 export const MALE_GUIDE_HAIR_SCALE=1.12;
 export const usesMaleLabProcess=fields=>fields?.maleLabProcessVersion===MALE_LAB_PROCESS_VERSION&&fields?.portraitMode==='male'&&fields?.portraitComposition==='en-outfit-body-v1'&&(fields?.thaiOutfitAiVersion==='th-full-outfit-ai-v1'||fields?.interfaceLanguage==='en')&&fields?.keepCurrentHair!=='1'&&!fields?.preserveHairJobId;
-export const MALE_GUIDE_REVISION='male-source-1-5-hair-seat-v7-hair-lock';
+export const MALE_GUIDE_REVISION='male-native-alpha-single-scale-v8';
 export const maleLabCacheRevision=(enabled,gender)=>enabled&&gender==='male'?[MALE_LAB_PROCESS_VERSION,MALE_GUIDE_REVISION]:[];

@@ -248,3 +248,19 @@ test('current male reference files use measured native source anchors in the sha
   const layer=await fitLabHairBehindFace(hair,{...target,cx:384,left:300,top:215,width:168},null,2,1,.142);assert(layer,id);
  }
 });
+
+test('native hair placement preserves every pixel and alpha opening using one width-only resize',async()=>{
+ const {placeNativeCatalogueHair,nativeCatalogueHairRegistration}=await import('../female-lab-fixed-guide.js');
+ const hair=await sharp({create:{width:100,height:80,channels:4,background:'#00000000'}}).composite([
+  {input:await sharp({create:{width:80,height:20,channels:4,background:'#252525'}}).png().toBuffer(),left:10,top:10},
+  {input:await sharp({create:{width:10,height:50,channels:4,background:'#252525'}}).png().toBuffer(),left:10,top:20},
+  {input:await sharp({create:{width:10,height:50,channels:4,background:'#252525'}}).png().toBuffer(),left:80,top:20}
+ ]).png().toBuffer();
+ const source={forehead:{x:50,y:30},left:{x:20,y:55},right:{x:80,y:55}},head={forehead:{x:384,y:220},left:{x:324,y:300},right:{x:444,y:300}},target={height:160};
+ const fit=nativeCatalogueHairRegistration(head,source,target,1,0);assert.equal(fit.q,2);
+ const layer=await placeNativeCatalogueHair(hair,source,head,target,1,1,0);
+ const expected=await sharp(hair).extract({left:10,top:10,width:80,height:60}).resize({width:160}).png().toBuffer();
+ assert.deepEqual(await sharp(layer.input).raw().toBuffer(),await sharp(expected).raw().toBuffer());
+ assert.equal(layer.left,304);assert.equal(layer.top,180);
+ const meta=await sharp(layer.input).metadata();assert.equal(meta.width,160);assert.equal(meta.height,120);
+});

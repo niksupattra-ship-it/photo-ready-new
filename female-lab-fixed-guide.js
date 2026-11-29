@@ -184,7 +184,37 @@ export async function measureLabHair(hair){
  const anchor=broad[Math.floor((broad.length-1)*.25)];
  return {data,info,bounds:{left:l,top:t,right:r,bottom:b},forehead,anchor,rows,threshold,center,calibration};
 }
+// A prepared catalogue PNG is a fixed photographic layer: scale all pixels and
+// transparent openings together. No adaptive thresholding, stretching or warping.
+export function nativeCatalogueHairRegistration(head,source,target,hairScale=1,hairLift=.082){
+ const span=source.right.x-source.left.x;
+ const q=(head.right.x-head.left.x)/span*hairScale;
+ if(!Number.isFinite(q)||q<=0)return null;
+ return {q,tx:(head.left.x+head.right.x)/2-q*(source.left.x+source.right.x)/2,ty:head.forehead.y-target.height*hairLift-q*source.forehead.y};
+}
+export async function placeNativeCatalogueHair(hair,source,head,target,renderScale=1,hairScale=1,hairLift=.082){
+ const fit=nativeCatalogueHairRegistration(head,source,target,hairScale,hairLift);
+ if(!fit)return null;
+ const {q,tx,ty}=fit,{data,info}=await sharp(hair,{limitInputPixels:33554432}).ensureAlpha().raw().toBuffer({resolveWithObject:true});
+ const {width:w,height:h}=info;
+ let l=w,r=-1,t=h,b=-1;
+ // Trim ONLY completely transparent padding; preserve every original nonzero alpha.
+ for(let y=0;y<h;y++)for(let x=0;x<w;x++)if(data[(y*w+x)*4+3]){l=Math.min(l,x);r=Math.max(r,x);t=Math.min(t,y);b=Math.max(b,y);}
+ if(r<l||b<t)return null;
+ const sw=r-l+1,sh=b-t+1;
+ const width=Math.max(1,Math.round(sw*q*renderScale));
+ if(width>W*renderScale*.94)return null;
+ const png=await sharp(hair).ensureAlpha().extract({left:l,top:t,width:sw,height:sh}).resize({width}).png().toBuffer();
+ const size=await sharp(png).metadata(),x=Math.round((tx+l*q)*renderScale),y=Math.round((ty+t*q)*renderScale);
+ const sx=Math.max(0,-x),sy=Math.max(0,-y),dx=Math.max(0,x),dy=Math.max(0,y),iw=Math.min(size.width-sx,W*renderScale-dx),ih=Math.min(size.height-sy,H*renderScale-dy);
+ if(iw<=0||ih<=0)return null;
+ return {input:sx===0&&sy===0&&iw===size.width&&ih===size.height?png:await sharp(png).extract({left:sx,top:sy,width:iw,height:ih}).png().toBuffer(),left:dx,top:dy};
+}
+
 export async function fitLabHairBehindFace(hair,target,evidence=null,renderScale=1,hairScale=1,hairLift=.082){
+ const meta=await sharp(hair,{limitInputPixels:33554432}).metadata();
+ const prepared=await sourceCalibration(hair,meta.width,meta.height);
+ if(prepared&&Number(prepared.id)>=82&&Number(prepared.id)<=87)return placeNativeCatalogueHair(hair,prepared,labHeadAnchors(target,evidence),target,renderScale,hairScale,hairLift);
  const m=await measureLabHair(hair);
  if(!m)return null;
  const {data,info,bounds,forehead,anchor,rows,threshold,calibration}=m;
@@ -209,9 +239,7 @@ export async function fitLabHairBehindFace(hair,target,evidence=null,renderScale
  }
  const width0=right-left+1,height0=bottom-top+1;
  const hairWidth=Math.max(1,Math.round(width0*q)),hairHeight=Math.max(1,Math.round(height0*hairWidth/width0));
- const selectedNewReference=calibration&&Number(calibration.id)>=82&&Number(calibration.id)<=87;
- const image=sharp(data,{raw:{width:w,height:h,channels:4}}).extract({left,top,width:width0,height:height0});
- const trimmed=await image.resize(selectedNewReference?{width:hairWidth*renderScale}:{width:hairWidth*renderScale,height:hairHeight*renderScale,fit:'fill'}).png().toBuffer();
+ const trimmed=await sharp(data,{raw:{width:w,height:h,channels:4}}).extract({left,top,width:width0,height:height0}).resize({width:hairWidth*renderScale,height:hairHeight*renderScale,fit:'fill'}).png().toBuffer();
  const dim=await sharp(trimmed).metadata(),x=Math.round(tx+left*q)*renderScale,y=Math.round(ty+top*q)*renderScale;
  const sx=Math.max(0,-x),sy=Math.max(0,-y),dx=Math.max(0,x),dy=Math.max(0,y),width=Math.min(dim.width-sx,W*renderScale-dx),height=Math.min(dim.height-sy,H*renderScale-dy);
  if(width<=0||height<=0)return null;
