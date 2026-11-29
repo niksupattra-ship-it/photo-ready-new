@@ -28,6 +28,6 @@ export function registerFemaleGuideEditLab(app,{removeBackground,...options}={})
    res.type('png').send(await createFixedFemaleLabBase(req.files.outfit[0].buffer,face,req.files.hair?.[0]?.buffer,req.body.femalePreplacedFace));
   }catch{res.status(400).json({error:'เตรียมไกด์ไม่ได้ กรุณาใช้รูปหน้าตรงและเลือกชุดใหม่'});}
  }));
- registerFemaleLabTransport(app,{...options,route,fieldLimit:5,payloadFor:female55LabPayloadFrom(fixedFemaleLabPayload,FEMALE_GUIDE_EDIT_LAB_PROMPT),
+ registerFemaleLabTransport(app,{...options,route,fieldLimit:5,extraFiles:['guide'],payloadFor:female55LabPayloadFrom(fixedFemaleLabPayload,FEMALE_GUIDE_EDIT_LAB_PROMPT),
   processResult:png=>completeGuideEditLabResult(png,removeBackground)});
 }
