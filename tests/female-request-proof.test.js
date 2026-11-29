@@ -47,3 +47,10 @@ test('different provider outputs can be distinguished from different request inp
  assert.deepEqual(results[0].femaleRequestProof,results[1].femaleRequestProof);
  assert.notEqual(femaleBytesHash(results[0].png),femaleBytesHash(results[1].png));
 });
+
+ test('single-guide proof requires explicit experimental opt-in',()=>{
+ const one={...payload,image:[image],size:'1.5K',model:'dola-seedream-5-5-261028'};
+ assert.throws(()=>femaleRequestProof(one));
+ const proof=femaleRequestProof(one,{allowSingleGuide:true});
+ assert.equal(proof.images.length,1);assert.equal(proof.images[0].role,'guide');assert.equal(proof.size,'1.5K');
+ });
