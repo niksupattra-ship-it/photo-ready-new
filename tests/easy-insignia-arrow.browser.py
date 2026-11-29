@@ -10,6 +10,16 @@ with sync_playwright() as pw:
   if width<=720:
    launch=p.get_by_role('navigation',name='เครื่องมือรูปที่เสร็จแล้ว').get_by_role('button',name='เครื่องหมาย',exact=True);expect(launch).to_be_enabled();launch.click()
   panel=p.locator('.thai-mobile-result-insignia-panel');panel.get_by_role('button',name='ปกคอ',exact=True).click();panel.get_by_role('button',name='มท.',exact=True).click()
+  # Placement itself selects the new pin; no tap on the photograph is needed.
+  arrows=p.get_by_role('button',name='ลากเพื่อย้ายเครื่องหมาย',exact=True)
+  expect(arrows).to_have_count(1);expect(p.locator('[data-kind="collar-left"]').get_by_role('button',name='ลากเพื่อย้ายเครื่องหมาย',exact=True)).to_be_enabled()
+  for tab,option,kind in [('เข็มติดอก','อบจ.','chest'),('แพรแถบ','2504-2514','ribbon'),('เข็มติดอก','อบต.','chest'),('ปกคอ','ศึกษาธิการ','collar-left')]:
+   panel.get_by_role('button',name=tab,exact=True).click();panel.get_by_role('button',name=option,exact=True).click()
+   expect(arrows).to_have_count(1);expect(p.locator('[data-kind="'+kind+'"]').get_by_role('button',name='ลากเพื่อย้ายเครื่องหมาย',exact=True)).to_be_enabled()
+  panel.get_by_role('button',name='เข็มติดอก',exact=True).click();panel.get_by_role('button',name='อบจ.',exact=True).click()
+  expect(p.locator('[data-kind="chest"]').get_by_role('button',name='ลากเพื่อย้ายเครื่องหมาย',exact=True)).to_be_enabled()
+  p.locator('[data-kind="collar-right"]').click(force=True)
+  expect(p.locator('[data-kind="collar-right"]').get_by_role('button',name='ลากเพื่อย้ายเครื่องหมาย',exact=True)).to_be_visible()
   handle=p.locator('[data-kind="collar-left"]');expect(handle).to_be_visible();p.wait_for_timeout(300);box=handle.bounding_box();p.mouse.click(box['x']+box['width']/2,box['y']+box['height']/2)
   arrow=handle.get_by_role('button',name='ลากเพื่อย้ายเครื่องหมาย',exact=True);expect(arrow).to_be_visible();r=arrow.bounding_box();assert r['width']>=44 and r['height']>=44
   assert r['x']>=box['x']+box['width']+6 or r['x']+r['width']<=box['x']-6,(box,r)

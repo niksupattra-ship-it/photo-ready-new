@@ -2143,7 +2143,7 @@ export function StudioEditor({onCheckoutPreview,onReceiveImage,onPurchased,initi
    const minX=Math.max(0,Math.min(...corners.map(p=>p.x))),maxX=Math.min(W,Math.max(...corners.map(p=>p.x)));
    const minY=Math.max(0,Math.min(...corners.map(p=>p.y))),maxY=Math.min(H,Math.max(...corners.map(p=>p.y)));
    if(maxX<=minX||maxY<=minY)return [];
-   return [{id,kind:layerKind(l),box:{x:minX,y:minY,w:maxX-minX,h:maxY-minY}}];
+   return [{id,kind:layerKind(l),selected:selected===l.id,assetId:l.assetId,box:{x:minX,y:minY,w:maxX-minX,h:maxY-minY}}];
   });
  }):[];
  const resultInsigniaKind=id=>id==='collar-left'||id==='collar-right'?'collar':id;

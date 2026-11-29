@@ -1,4 +1,4 @@
-import {createFixedFemaleLabBase,fixedLabFacePlacement,fixedFemaleLabPayload,fitLabHairBehindFace,labHeadAnchors,measureLabHair,labHairRegistration} from '../female-lab-fixed-guide.js';
+import {createFixedFemaleLabBase,fixedLabFacePlacement,fixedFemaleLabPayload,fitLabHairBehindFace,labHeadAnchors,measureLabHair,labHairRegistration,nativeCatalogueHairRegistration} from '../female-lab-fixed-guide.js';
 import {createFemaleGarmentLayout} from '../female-portrait-layout.js';
 import {LAB_FLASH_MODEL,finishFemaleLabWithFlash} from '../female-lab-flash-finish.js';
 import {FEMALE_55_LAB_PROMPT} from '../female-55-lab-prompt.js';
@@ -223,6 +223,20 @@ test('male guide equals the shared female compositor at male scale for all six c
   assert.deepEqual(male,shared,id);
   const {width,height}=await sharp(male).metadata();
   assert.equal(width,1536);assert.equal(height,2048);
+ }
+});
+
+test('male native hair leaves forehead clearance at different face sizes without changing its scale or horizontal placement',async()=>{
+ const {MALE_GUIDE_HAIR_DOWN,MALE_GUIDE_HAIR_SCALE}=await import('../male-lab-contract.js');
+ const source={forehead:{x:500,y:300},left:{x:250,y:525},right:{x:780,y:525}};
+ for(const height of [180,340,600]){
+  const target={cx:450,left:330,width:240,top:100,height},head=labHeadAnchors(target,null);
+  const before=nativeCatalogueHairRegistration(head,source,target,MALE_GUIDE_HAIR_SCALE,.162-.187);
+  const after=nativeCatalogueHairRegistration(head,source,target,MALE_GUIDE_HAIR_SCALE,.162-MALE_GUIDE_HAIR_DOWN);
+  assert.equal(after.q,before.q);assert.equal(after.tx,before.tx);
+  const openingY=after.ty+after.q*source.forehead.y;
+  assert(Math.abs(head.forehead.y-openingY-height*.02)<1e-8);
+  assert(Math.abs(before.ty-after.ty-height*.045)<1e-8);
  }
 });
 

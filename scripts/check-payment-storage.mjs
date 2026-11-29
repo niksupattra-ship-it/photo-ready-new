@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
+import {createThaiWorkAiCredits,THAI_WORK_AI_PACKAGE} from '../thai-work-ai-credits.js';
 import {readFile} from 'node:fs/promises';
 import {PACKAGES,packageFor,remaining} from '../package-rules.js';
 
@@ -12,8 +13,8 @@ const jobSource=await readFile(new URL('../job-store.js',import.meta.url),'utf8'
 const pool={query:async(sql,params=[])=>{queries.push(sql);const result=await db.query(sql,params);return {...result,rowCount:result.rowCount??result.affectedRows??result.rows.length}},connect:async()=>({...pool,release(){}})};
 const pg={Pool:class{constructor(){return pool}}};
 const processFixture={env:{DATABASE_URL:'postgres://localhost/isolated-test',PGSSLMODE:'disable'}};
-function load(source,names){return new Function('crypto','pg','packageFor','remaining','process',source.replace(/^import .*;\n/gm,'').replace(/export /g,'')+'\nreturn {'+names.join(',')+'};')(crypto,pg,packageFor,remaining,processFixture)}
-const storeNames=['newWallet','getWallet','creditPaid','reserveCredit','commitCredit','refundCredit','imageEntitlements','currentPaymentSchema','ready','reserveUsdPremiumCredit','reserveThaiAiEdit','thaiAiEditAccess','ensureWallet'];
+function load(source,names){return new Function('crypto','pg','packageFor','remaining','process','createThaiWorkAiCredits','THAI_WORK_AI_PACKAGE',source.replace(/^import .*;\n/gm,'').replace(/export /g,'')+'\nreturn {'+names.join(',')+'};')(crypto,pg,packageFor,remaining,processFixture,createThaiWorkAiCredits,THAI_WORK_AI_PACKAGE)}
+const storeNames=['newWallet','getWallet','creditPaid','reserveCredit','commitCredit','refundCredit','imageEntitlements','currentPaymentSchema','ready','reserveUsdPremiumCredit','reserveThaiAiEdit','thaiAiEditAccess','ensureWallet','reserveThaiWorkAi'];
 const store=load(paymentSource,storeNames),jobs=load(jobSource,['createAiJob','claimAiJob','completeAiJob','settleAiJobDelivery','ready']);
 let passed=0;
 async function check(name,run){await run();passed++;console.log('PASS '+name)}
@@ -35,10 +36,13 @@ try{
  });
  await check('all historical package grants retain original generation/hair/full-edit quantities',async()=>{
   for(const [id,offer] of Object.entries(PACKAGES)){
-   const wallet='historical_'+id,job=offer.currency==='usd'?'historical_job_'+id:'legacy_job';
-   if(offer.currency==='usd'){
+   const wallet='historical_'+id,job=offer.currency==='usd'||offer.workAi10?'historical_job_'+id:'legacy_job';
+   if(offer.currency==='usd'||offer.workAi10){
     await db.query('INSERT INTO wallets(id) VALUES($1)',[wallet]);
     await db.query("INSERT INTO ai_jobs(id,wallet_id,usage_id,status,image,result) VALUES($1,$2,'free_fixture','completed','input','output')",[job,wallet]);
+   }
+   if(offer.workAi10){
+    await db.query('CREATE TABLE IF NOT EXISTS download_works(id text PRIMARY KEY,wallet_id text NOT NULL)');await db.query('CREATE TABLE IF NOT EXISTS download_work_jobs(job_id text PRIMARY KEY,work_id text NOT NULL,wallet_id text NOT NULL)');const work='work_'+id;await db.query('INSERT INTO download_works(id,wallet_id) VALUES($1,$2)',[work,wallet]);await db.query('INSERT INTO download_work_jobs(job_id,work_id,wallet_id) VALUES($1,$2,$3)',[job,work,wallet]);
    }
    await store.creditPaid(wallet,'cs_'+id,id,offer.requiresImage?job:'');
    assert.deepEqual(await row('SELECT generation_remaining,hair_remaining,full_edit_remaining FROM wallets WHERE id=$1',[wallet]),{generation_remaining:offer.g,hair_remaining:offer.h,full_edit_remaining:offer.fullEdit?offer.g+offer.h:0});
@@ -106,6 +110,21 @@ try{
   await store.creditPaid(wallet,'cs_new_usd_cycle','usd_premium_990_v1','historical_job_usd_premium_990_v1');
   assert.equal(await store.refundCredit(uses[2]),true);
   assert.equal((await row('SELECT usd_premium_remaining FROM wallets WHERE id=$1',[wallet])).usd_premium_remaining,20,'old-cycle refunds must not inflate a newly purchased plan');
+ });
+ await check('current Thai AI10 grants stay on one original and real SQL enforces retries, refunds and expiry',async()=>{
+  const wallet='historical_'+THAI_WORK_AI_PACKAGE,work='work_'+THAI_WORK_AI_PACKAGE;
+  assert.equal((await store.reserveThaiWorkAi(wallet,work,'unsigned',false)).error,'auth_required');
+  assert.equal((await store.reserveThaiWorkAi('another-wallet',work)).owned,false);
+  assert.equal((await store.reserveThaiWorkAi(wallet,'another-work')).owned,false);
+  const uses=[];for(let i=0;i<10;i++){const use=await store.reserveThaiWorkAi(wallet,work,'operation_'+i);assert(use.credit?.usageId);uses.push(use.credit.usageId)}
+  assert.equal((await store.reserveThaiWorkAi(wallet,work,'operation_0')).credit.usageId,uses[0]);
+  assert.equal((await store.reserveThaiWorkAi(wallet,work,'eleventh')).error,'thai_work_ai_exhausted');
+  assert.equal(await store.refundCredit(uses[0]),true);assert.equal(await store.refundCredit(uses[0]),false);
+  const recovered=await store.reserveThaiWorkAi(wallet,work,'operation_0');assert.equal(recovered.credit.usageId,uses[0]);
+  await store.commitCredit(uses[0]);assert.equal(await store.refundCredit(uses[0]),false);
+  await db.query("UPDATE thai_work_ai_grants SET expires_at=clock_timestamp()-interval '1 second' WHERE wallet_id=$1",[wallet]);
+  assert.equal((await store.reserveThaiWorkAi(wallet,work,'after-expiry')).error,'thai_work_ai_expired');
+  assert.equal((await store.getWallet(wallet)).processRemaining,0,'work grants must not become wallet credits');
  });
  await check('Thai daily slots, ten-use purchase, replay and refunds share the real SQL ledger',async()=>{
   const wallet='thai-ai-ten';await store.ensureWallet(wallet);
