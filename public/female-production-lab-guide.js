@@ -21,7 +21,10 @@ async function preview(){
 }
 export async function prepareCompositeSubmission(data){
  const inputs=selectedFiles();
+ const male=document.documentElement.dataset.endpoint==='/api/male-production-lab';
  if(inputs.some(file=>!file))throw Error('เลือกรูปคน ชุด และทรงผมเพื่อประกอบไกด์ก่อน');
+ // Male lab must not send a guide cached before the latest server deploy.
+ if(male){await preview();}
  if(!guideBlob||!guideInputs?.every((file,i)=>file===inputs[i])){
   if(previewPending)await previewPending;
   if(!guideBlob||!guideInputs?.every((file,i)=>file===inputs[i]))await preview();

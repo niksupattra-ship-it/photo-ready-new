@@ -4,6 +4,7 @@ import {femaleRequestProof,logFemaleRequestProof} from './female-request-proof.j
 
 import {finishFemaleLabWithFlash,LAB_FLASH_MODEL,PRODUCTION_LAB_FLASH_PROMPT} from './female-lab-flash-finish.js';
 import {requestReviewSeedream} from './seedream-review-transport.js';
+import {runMaleCompositeGeneration} from './male-current-composite.js';
 import {FEMALE_LAB_PROCESS_VERSION} from './female-portrait-prompt.js';
 import {proLabPayload} from './seedream-pro-lab.js';
 const endpoint='https://ark.ap-southeast.bytepluses.com/api/v3/images/generations';
@@ -45,6 +46,13 @@ export function registerFemaleLabTransport(app,{fetchImpl=fetch,timeoutMs=240000
    if(proof)logFemaleRequestProof('lab',proof,{requestId:id});
    res.status(202).json({id});
    void(async()=>{try{
+    if(route==='/api/male-production-lab'){
+     const result=await runMaleCompositeGeneration({preparedMalePayload:payload,key,requestPortrait:args=>requestReviewSeedream(args,{fetchImpl,timeoutMs}),onStage:async stage=>{job.phase=stage},onBase:async png=>{job.basePng=png}});
+     job.phase='postprocess';
+     job.png=await processResult(result.png,{files:req.files,fields:req.body,payload});
+     job.flashStatus='success';
+     return;
+    }
     if(proof&&!experimental){
      // Both current female labs and production use exactly one provider transport.
      // Lab credentials and jobs remain isolated from production wallet data.

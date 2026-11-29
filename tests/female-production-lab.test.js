@@ -226,3 +226,15 @@ test('all six male assets retain native alpha silhouette and aspect ratio with o
   assert.equal(height,Math.round(width*(b-t+1)/(r-l+1)),id);assert.deepEqual(actual,original,id);
  }
 });
+
+
+test('male lab and live use identical provider sequence and original Flash input',async()=>{
+ const {runMaleCompositeGeneration}=await import('../male-current-composite.js');
+ const {MALE_LAB_PROMPT,MALE_LAB_FLASH_PROMPT}=await import('../male-lab-contract.js');
+ const {seedreamReviewPayload}=await import('../seedream-review-transport.js');
+ const guide=await sharp({create:{width:1536,height:2048,channels:3,background:'#fff'}}).png().toBuffer();
+ const payload={model:'dola-seedream-5-5-261028',prompt:MALE_LAB_PROMPT,image:['data:image/png;base64,'+guide.toString('base64')],size:'1344x1792',output_format:'png',response_format:'b64_json',watermark:false};
+ const requests=[],stages=[];let intermediate;
+ const result=await runMaleCompositeGeneration({preparedMalePayload:payload,key:'inert',requestPortrait:async args=>{requests.push(seedreamReviewPayload(args));return {png:person};},onStage:async stage=>stages.push(stage),onBase:async png=>{intermediate=png}});
+ assert.deepEqual(requests[0],payload);assert.equal(requests[1].prompt,MALE_LAB_FLASH_PROMPT);assert.equal(requests[1].image,'data:image/png;base64,'+person.toString('base64'));assert.equal(requests[1].size,'1728x2304');assert.deepEqual(stages,['generation','flash']);assert.deepEqual(intermediate,person);assert.deepEqual(result.png,person);
+});

@@ -18,6 +18,15 @@ export function resolveMaleCompositeHair(chosen){
  if(!selected?.sharedMale||selected.hidden||!/^seedream-[0-9]{2}$/.test(selected.id)||selected.file!==String(Number(selected.id.slice(9)))+'.png')throw Error('กรุณาเลือกทรงผมชายจากรายการล่าสุด');
  return selected;
 }
+// The live worker and BYOK lab execute the same two provider requests.
+export async function runMaleCompositeGeneration({preparedMalePayload,key,requestPortrait,onStage=async()=>{},onBase=async()=>{}}){
+ await onStage('generation');
+ const base=await requestPortrait({key,prompt:MALE_LAB_PROMPT,preparedMalePayload,singleAttempt:true});
+ await onBase(base.png);
+ await onStage('flash');
+ const png=await finishFemaleLabWithFlash(base.png,{key,prompt:MALE_LAB_FLASH_PROMPT,allowDifferentSize:true,requestPortrait});
+ return {...base,png};
+}
 export async function generateExactMalePortrait({input,fields,root,key,chosen,requestPortrait,onStage}){
  if(!usesMaleLabProcess(fields)||chosen&&chosen.gender!=='male')throw Error('Invalid male composite request');
  // Default is the first free catalogue style, never an unselected donor portrait.
@@ -25,9 +34,5 @@ export async function generateExactMalePortrait({input,fields,root,key,chosen,re
  await onStage('preparing');
  const [outfit,hair]=await Promise.all([readFile(path.join(root,'public',fields.neckOutfitReferencePath.slice(1))),readFile(path.join(root,'public/assets/seedream-hairstyles/references',selected.file))]);
  const preparedMalePayload=await currentMaleCompositePayload({files:{person:[input],outfit:[{buffer:outfit}],hair:[{buffer:hair}]},fields});
- await onStage('generation');
- const base=await requestPortrait({key,prompt:MALE_LAB_PROMPT,preparedMalePayload,singleAttempt:true});
- await onStage('flash');
- const png=await finishFemaleLabWithFlash(base.png,{key,prompt:MALE_LAB_FLASH_PROMPT,allowDifferentSize:true,requestPortrait});
- return {...base,png};
+ return runMaleCompositeGeneration({preparedMalePayload,key,requestPortrait,onStage});
 }
