@@ -67,7 +67,7 @@ export function registerMaleProductionLab(app,{removeBackground,...options}={}){
  const upload=multer({storage:multer.memoryStorage(),limits:{fileSize:20*1024*1024,files:3,fields:1,parts:4,fieldSize:12000}}).fields([{name:'person',maxCount:1},{name:'outfit',maxCount:1},{name:'hair',maxCount:1}]);
  app.post(maleRoute+'/guide',(req,res)=>upload(req,res,async error=>{
   res.set('Cache-Control','no-store');
-  try{if(error)throw error;res.type('png').send(await createCurrentFemaleGuide({files:req.files,fields:req.body}));}
+  try{if(error)throw error;res.type('png').send(await createCurrentFemaleGuide({files:req.files,fields:req.body},.95));}
   catch{res.status(400).json({error:'เตรียมไกด์ไม่ได้ กรุณาใช้รูปหน้าตรงและเลือกชุดใหม่'});}
  }));
  registerFemaleLabTransport(app,{...options,route:maleRoute,fieldLimit:5,extraFiles:['guide'],flashFinish:false,payloadFor:async options=>({...await maleGuidePayload(options),prompt:malePrompt}),processResult:png=>completeCurrentFemaleResult(png,removeBackground)});

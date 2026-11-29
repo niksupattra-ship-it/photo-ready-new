@@ -206,7 +206,7 @@ export async function fitLabHairBehindFace(hair,target,evidence=null,renderScale
  if(width<=0||height<=0)return null;
  return {input:await sharp(trimmed).extract({left:sx,top:sy,width,height}).png().toBuffer(),left:dx,top:dy};
 }
-export async function createFixedFemaleLabBase(outfit,face,hair=null,evidence=null,renderScale=LAB_GUIDE_RENDER_SCALE,headScale=1,hairScale=1,hairLift=.082){
+export async function createFixedFemaleLabBase(outfit,face,hair=null,evidence=null,renderScale=LAB_GUIDE_RENDER_SCALE,headScale=1,hairScale=1,hairLift=.082,guideHeadMultiplier=1){
  if(![1,LAB_GUIDE_RENDER_SCALE].includes(renderScale))throw Error('Invalid guide render scale');
  const canonical=await reference();
  const adaptive=renderScale===2&&headScale===1.045&&hairLift===.162;
@@ -238,6 +238,13 @@ export async function createFixedFemaleLabBase(outfit,face,hair=null,evidence=nu
     target={...target,placed,width,height,left,top,chin:top+chinY,cx:layoutForGuide.centerX,span};
    }
   }
+ }
+ // Scale the registered head around its chin/center anchor; hair registration follows the same resized face.
+ if(guideHeadMultiplier!==1){
+  if(!Number.isFinite(guideHeadMultiplier)||guideHeadMultiplier<=0||guideHeadMultiplier>1)throw Error('Invalid guide head multiplier');
+  const placed=await sharp(target.placed).resize({width:Math.max(1,Math.round(target.width*guideHeadMultiplier)),height:Math.max(1,Math.round(target.height*guideHeadMultiplier)),fit:'inside'}).png().toBuffer();
+  const {width,height}=await sharp(placed).metadata();
+  target={...target,placed,width,height,left:Math.round(target.cx+(target.left-target.cx)*width/target.width),top:Math.round(target.chin+(target.top-target.chin)*height/target.height)};
  }
  // Retain the prior garment and chin placement; resize only the complete photographic face layer uniformly.
  const isCanonical=outfit.equals(canonical.outfit);
