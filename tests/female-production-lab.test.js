@@ -173,5 +173,5 @@ test('both experiment pages download the displayed hair-aligned guide PNG withou
 test('base and final finishing use the unchanged lab garment-preservation instructions',async()=>{
  const {PRODUCTION_LAB_FLASH_PROMPT}=await import('../female-lab-flash-prompt.js');
  assert.match(FEMALE_55_LAB_PROMPT,/Retain every visible garment detail, the original proportions, framing, and background/);
- assert.match(PRODUCTION_LAB_FLASH_PROMPT,/Keep the outfit, insignia, background, and framing exactly as supplied/);
+ assert.match(PRODUCTION_LAB_FLASH_PROMPT,/Preserve the original lighting, exposure, outfit, insignia, background, and framing/);
 });
