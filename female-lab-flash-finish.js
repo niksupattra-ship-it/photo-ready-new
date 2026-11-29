@@ -19,7 +19,7 @@ Preserve the outfit, background, and framing. Return one photorealistic ID portr
 
 export async function finishFemaleLabWithFlash(png,{key,fetchImpl,timeoutMs,prompt=LAB_FLASH_PROMPT,allowDifferentSize=false}){
  const before=await sharp(png).metadata();
- const {png:edited}=await requestReviewSeedream({key,portrait:png,prompt,singleAttempt:true},{fetchImpl,timeoutMs});
+ const {png:edited}=await requestReviewSeedream({key,portrait:png,prompt,singleAttempt:true,...(allowDifferentSize?{outputSize:'1728x2304'}:{})},{fetchImpl,timeoutMs});
  const after=await sharp(edited).metadata();
  if(after.format!=='png'||(!allowDifferentSize&&(before.width!==after.width||before.height!==after.height)))throw Error('Flash canvas changed');
  // Decode fully before accepting. A corrupt response must not replace the V6 result.
