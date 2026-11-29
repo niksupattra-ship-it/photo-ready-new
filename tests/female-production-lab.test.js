@@ -128,7 +128,7 @@ test('calibrated source hairline is not mistaken for the bright center parting',
   const f=labHairRegistration(head,m.calibration,target);
   const q=(head.right.x-head.left.x)/(m.calibration.right.x-m.calibration.left.x);
   assert(f.q>=q*.94&&f.q<=q*1.08);
-  assert(Math.abs(f.ty+f.q*m.calibration.forehead.y-head.forehead.y-target.height*.018)<.01);
+  assert(Math.abs(f.ty+f.q*m.calibration.forehead.y-head.forehead.y+target.height*.032)<.01);
   const layer=await fitLabHairBehindFace(hair,target,evidence);assert(layer,id);
   assert(layer.top<head.forehead.y,id);
  }

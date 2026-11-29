@@ -97,7 +97,8 @@ export function labHairRegistration(head,source,target){
  // vertical correction based on the measured forehead-to-side distance.
  const q=widthScale*Math.max(.94,Math.min(1.08,.8+.2*heightScale/widthScale));
  const tx=(head.left.x+head.right.x)/2-q*(source.left.x+source.right.x)/2;
- const ty=head.forehead.y+target.height*.018-q*source.forehead.y;
+ // Raise the entire hairstyle by 5% of the placed face height from v14.
+ const ty=head.forehead.y-target.height*.032-q*source.forehead.y;
  return {q,tx,ty};
 }
 // Derive the upper opening from actual hair pixels. Exclude the wide lower
