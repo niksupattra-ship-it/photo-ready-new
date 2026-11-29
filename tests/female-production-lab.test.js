@@ -177,11 +177,11 @@ test('base and final finishing use the unchanged lab garment-preservation instru
 });
 
 
-test('female shared guide uses 108% head registration while explicit male scale remains 95%',async()=>{
+test('female shared guide uses 104.76% head registration while explicit male scale remains 95%',async()=>{
  const {createCurrentFemaleGuide}=await import('../female-current-composite.js');
  const outfit=await asset('government-uniforms/female-operational.png');
  const options={files:{person:[{buffer:person}],outfit:[{buffer:outfit}],hair:[{buffer:hair}]},fields};
- const [female,baseline,male,explicit]=await Promise.all([createCurrentFemaleGuide(options),createCurrentFemaleGuide(options,1),createCurrentFemaleGuide(options,.95),createCurrentFemaleGuide(options,1.08)]);
+ const [female,baseline,male,explicit]=await Promise.all([createCurrentFemaleGuide(options),createCurrentFemaleGuide(options,1),createCurrentFemaleGuide(options,.95),createCurrentFemaleGuide(options,1.0476)]);
  assert.deepEqual(female,explicit);assert.notDeepEqual(female,baseline);assert.notDeepEqual(male,baseline);
  for(const png of [female,baseline,male]){const {width,height}=await sharp(png).metadata();assert.equal(width,1536);assert.equal(height,2048);}
  const bottom=png=>sharp(png).extract({left:0,top:1800,width:1536,height:248}).raw().toBuffer();
