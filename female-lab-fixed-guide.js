@@ -5,10 +5,12 @@ import {createFemaleGarmentLayout,femaleLabChinPlacement,guardCollarRegistration
 import {prepareFemaleFace} from './female-preplaced-face.js';
 import {femaleFaceCropGeometry,FEMALE_FACE_OUTLINE} from './female-preplaced-face-contract.js';
 import {seedreamProPayload} from './seedream-pro-payload.js';
+import {measureUniformAnchors} from './src/portrait-uniform-fit.js';
 
 // Lab only. Use the previously approved government template as the reference
 // coordinate system; never change the production guide or either AI prompt.
 const W=768,H=1024;
+export const LAB_GUIDE_RENDER_SCALE=2;
 let referencePromise;
 async function reference(){
  if(!referencePromise)referencePromise=(async()=>{
@@ -54,7 +56,33 @@ async function transformGarment(layout,target,face){
  const iw=Math.min(width-left,W-dx),ih=Math.min(height-top,H-dy);
  if(iw<=0||ih<=0)throw Error('Invalid garment placement');
  const visible=await sharp(resized).extract({left,top,width:iw,height:ih}).png().toBuffer();
- return {visible,left:dx,top:dy,collar:layout.collarTopY*scale+y};
+ return {visible,left:dx,top:dy,collar:layout.collarTopY*scale+y,scale,sourceLeft:left,sourceTop:top,sourceWidth:iw,sourceHeight:ih};
+}
+// Render the native garment from the original asset at the final guide size.
+// Geometry is measured on the existing 768px proxy, so registration, margins,
+// and the approved body/face proportions do not depend on output resolution.
+async function renderNativeGarment(outfit,layout,ratio){
+ const {data,info}=await sharp(outfit).ensureAlpha().raw().toBuffer({resolveWithObject:true});
+ const u=measureUniformAnchors(data,info.width,info.height),scale=layout.shoulderSpan/u.shoulderWidth;
+ const x=Math.round(layout.centerX-u.centerX*scale)*ratio,y=Math.round(layout.collarTopY-u.collarTopY*scale)*ratio;
+ const width=Math.max(1,Math.round(info.width*scale))*ratio,height=Math.max(1,Math.round(info.height*scale))*ratio;
+ const resized=await sharp(outfit).resize({width,height,fit:'fill'}).png().toBuffer();
+ const sx=Math.max(0,-x),sy=Math.max(0,-y),dx=Math.max(0,x),dy=Math.max(0,y);
+ const iw=Math.min(width-sx,W*ratio-dx),ih=Math.min(height-sy,H*ratio-dy);
+ if(iw<=0||ih<=0)throw Error('Invalid native garment layout');
+ const visible=await sharp(resized).extract({left:sx,top:sy,width:iw,height:ih}).png().toBuffer();
+ return sharp({create:{width:W*ratio,height:H*ratio,channels:4,background:'#00000000'}}).composite([{input:visible,left:dx,top:dy}]).png().toBuffer();
+}
+async function renderRegisteredGarment(outfit,layout,garment,ratio){
+ if(ratio===1)return {input:garment.visible,left:garment.left,top:garment.top};
+ const native=await renderNativeGarment(outfit,layout,ratio);
+ if(!garment.scale)return {input:native,left:0,top:0};
+ const scaledWidth=Math.round(W*garment.scale);
+ // Match sharp's proxy aspect-ratio rounding, then render at final resolution.
+ const scaledHeight=Math.round(H*scaledWidth/W);
+ const resized=await sharp(native).resize({width:scaledWidth*ratio,height:scaledHeight*ratio,fit:'fill'}).png().toBuffer();
+ const input=await sharp(resized).extract({left:garment.sourceLeft*ratio,top:garment.sourceTop*ratio,width:garment.sourceWidth*ratio,height:garment.sourceHeight*ratio}).png().toBuffer();
+ return {input,left:garment.left*ratio,top:garment.top*ratio};
 }
 // Map the original measured forehead and the two ear-side face contour
 // landmarks into the exact rotated/cropped/resized guide coordinates.
@@ -147,7 +175,7 @@ export async function measureLabHair(hair){
  const anchor=broad[Math.floor((broad.length-1)*.25)];
  return {data,info,bounds:{left:l,top:t,right:r,bottom:b},forehead,anchor,rows,threshold,center,calibration};
 }
-export async function fitLabHairBehindFace(hair,target,evidence=null){
+export async function fitLabHairBehindFace(hair,target,evidence=null,renderScale=1){
  const m=await measureLabHair(hair);
  if(!m)return null;
  const {data,info,bounds,forehead,anchor,rows,threshold,calibration}=m;
@@ -171,28 +199,33 @@ export async function fitLabHairBehindFace(hair,target,evidence=null){
   else if(peak>cutoff-30)data[i+3]=Math.round(data[i+3]*(cutoff-peak)/30);
  }
  const width0=right-left+1,height0=bottom-top+1;
- const trimmed=await sharp(data,{raw:{width:w,height:h,channels:4}}).extract({left,top,width:width0,height:height0}).resize({width:Math.max(1,Math.round(width0*q))}).png().toBuffer();
- const dim=await sharp(trimmed).metadata(),x=Math.round(tx+left*q),y=Math.round(ty+top*q);
- const sx=Math.max(0,-x),sy=Math.max(0,-y),dx=Math.max(0,x),dy=Math.max(0,y),width=Math.min(dim.width-sx,W-dx),height=Math.min(dim.height-sy,H-dy);
+ const hairWidth=Math.max(1,Math.round(width0*q)),hairHeight=Math.max(1,Math.round(height0*hairWidth/width0));
+ const trimmed=await sharp(data,{raw:{width:w,height:h,channels:4}}).extract({left,top,width:width0,height:height0}).resize({width:hairWidth*renderScale,height:hairHeight*renderScale,fit:'fill'}).png().toBuffer();
+ const dim=await sharp(trimmed).metadata(),x=Math.round(tx+left*q)*renderScale,y=Math.round(ty+top*q)*renderScale;
+ const sx=Math.max(0,-x),sy=Math.max(0,-y),dx=Math.max(0,x),dy=Math.max(0,y),width=Math.min(dim.width-sx,W*renderScale-dx),height=Math.min(dim.height-sy,H*renderScale-dy);
  if(width<=0||height<=0)return null;
  return {input:await sharp(trimmed).extract({left:sx,top:sy,width,height}).png().toBuffer(),left:dx,top:dy};
 }
-export async function createFixedFemaleLabBase(outfit,face,hair=null,evidence=null){
+export async function createFixedFemaleLabBase(outfit,face,hair=null,evidence=null,renderScale=LAB_GUIDE_RENDER_SCALE){
+ if(![1,LAB_GUIDE_RENDER_SCALE].includes(renderScale))throw Error('Invalid guide render scale');
  const canonical=await reference(),target=await fixedLabFacePlacement(face,canonical.layout);
  // Retain the prior garment and chin placement; resize only the complete photographic face layer uniformly.
  const isCanonical=outfit.equals(canonical.outfit);
- const hairLayer=hair?await fitLabHairBehindFace(hair,target,evidence):null;
- const garment=isCanonical?{visible:canonical.layout.nativeForeground,left:0,top:0,collar:canonical.layout.collarTopY}:await transformGarment(await createFemaleGarmentLayout(outfit),target,await fixedLabFacePlacement(face,canonical.layout,{legacy:true}));
+ const hairLayer=hair?await fitLabHairBehindFace(hair,target,evidence,renderScale):null;
+ const layout=isCanonical?canonical.layout:await createFemaleGarmentLayout(outfit);
+ const garment=isCanonical?{visible:canonical.layout.nativeForeground,left:0,top:0,collar:canonical.layout.collarTopY}:await transformGarment(layout,target,await fixedLabFacePlacement(face,canonical.layout,{legacy:true}));
  const {cx,span,chin}=target;
  const {data}=await sharp(face).ensureAlpha().raw().toBuffer({resolveWithObject:true});
  let r=0,g=0,b=0,n=0;
  for(let i=0;i<data.length;i+=4)if(data[i+3]>192&&data[i]>data[i+1]&&data[i+1]>data[i+2]){r+=data[i];g+=data[i+1];b+=data[i+2];n++;}
  const colour=n?`rgb(${Math.round(r/n)},${Math.round(g/n)},${Math.round(b/n)})`:'#cba28c';
  const collar=isCanonical?garment.collar:Math.max(chin,garment.collar);
- const neck=Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="768" height="1024"><path d="M ${cx-span*.10} ${chin-span*.03} L ${cx-span*.12} ${collar+span*.10} L ${cx-span*.22} ${collar+span*.22} L ${cx+span*.22} ${collar+span*.22} L ${cx+span*.12} ${collar+span*.10} L ${cx+span*.10} ${chin-span*.03} Z" fill="${colour}"/></svg>`);
- const garmentLayer={input:garment.visible,left:garment.left,top:garment.top},faceLayer={input:target.placed,left:target.left,top:target.top};
+ const neck=Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${W*renderScale}" height="${H*renderScale}" viewBox="0 0 768 1024"><path d="M ${cx-span*.10} ${chin-span*.03} L ${cx-span*.12} ${collar+span*.10} L ${cx-span*.22} ${collar+span*.22} L ${cx+span*.22} ${collar+span*.22} L ${cx+span*.12} ${collar+span*.10} L ${cx+span*.10} ${chin-span*.03} Z" fill="${colour}"/></svg>`);
+ const garmentLayer=await renderRegisteredGarment(outfit,layout,garment,renderScale);
+ const faceImage=renderScale===1?target.placed:await sharp(face).resize({width:target.width*renderScale,height:target.height*renderScale,fit:'fill'}).png().toBuffer();
+ const faceLayer={input:faceImage,left:target.left*renderScale,top:target.top*renderScale};
  // Hair is always behind neck, face and garment. Preserve each existing layer's geometry and original stacking order.
- return sharp({create:{width:W,height:H,channels:4,background:'#ffffff'}}).composite([...(hairLayer?[hairLayer]:[]),{input:neck},...(isCanonical?[faceLayer,garmentLayer]:[garmentLayer,faceLayer])]).png().toBuffer();
+ return sharp({create:{width:W*renderScale,height:H*renderScale,channels:4,background:'#ffffff'}}).composite([...(hairLayer?[hairLayer]:[]),{input:neck},...(isCanonical?[faceLayer,garmentLayer]:[garmentLayer,faceLayer])]).png().toBuffer();
 }
 export async function fixedFemaleLabPayload({prompt,order,files,fields}){
  if(order!=='person-outfit-hair')throw Error('Invalid reference order');
