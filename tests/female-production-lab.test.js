@@ -37,9 +37,9 @@ test('active Pro lab shares production prompt and three-reference guide-only pay
 });
 test('lab guide, immutable prompt, async submission, matting and framed PNG use no production wallet',async t=>{
  const outfit=await asset('government-uniforms/female-operational.png');
- let calls=0,mattes=0;
+ let calls=0,mattes=0,captured;
  const mask=await sharp({create:{width:480,height:640,channels:4,background:'#00000000'}}).composite([{input:await sharp({create:{width:360,height:600,channels:4,background:'#ffffff'}}).png().toBuffer(),left:60,top:40}]).png().toBuffer();
- const app=express();registerFemaleProductionLab(app,{removeBackground:async()=>{mattes++;return mask;},fetchImpl:async(_url,options)=>{calls++;const p=JSON.parse(options.body);assert.equal(p.model,'dola-seedream-5-5-261028');assert.notEqual(p.model,PRO_LAB_MODEL);assert.equal(p.image.length,1);assert.equal(p.size,'1.5K');assert.equal(p.prompt,FEMALE_55_LAB_PROMPT);assert.notEqual(p.prompt,FEMALE_PORTRAIT_PROMPT);return {ok:true,json:async()=>({data:[{b64_json:person.toString('base64')}]})};}});
+ const app=express();registerFemaleProductionLab(app,{removeBackground:async()=>{mattes++;return mask;},fetchImpl:async(_url,options)=>{calls++;const p=JSON.parse(options.body);captured=p;assert.equal(p.model,'dola-seedream-5-5-261028');assert.notEqual(p.model,PRO_LAB_MODEL);assert.equal(p.image.length,1);assert.equal(p.size,'1.5K');assert.equal(p.prompt,FEMALE_55_LAB_PROMPT);assert.notEqual(p.prompt,FEMALE_PORTRAIT_PROMPT);return {ok:true,json:async()=>({data:[{b64_json:person.toString('base64')}]})};}});
  const server=app.listen(0,'127.0.0.1');await new Promise(r=>server.once('listening',r));t.after(()=>{server.closeAllConnections();server.close();});const base='http://127.0.0.1:'+server.address().port+'/api/female-production-lab';
  assert.equal(await(await fetch(base+'/prompt')).text(),FEMALE_55_LAB_PROMPT);
  assert((await(await fetch(base+'/face-contract.js')).text()).includes('captureFemaleFaceEvidence'));
@@ -48,10 +48,14 @@ test('lab guide, immutable prompt, async submission, matting and framed PNG use 
  const downloadedGuide=Buffer.from(await r.arrayBuffer()),guideSize=await sharp(downloadedGuide).metadata();assert.equal(guideSize.width,1536);assert.equal(guideSize.height,2048);
  assert.deepEqual(downloadedGuide,await createFixedFemaleLabBase(outfit,await prepareFemaleFace(person,evidence)));assert.equal(calls,0);
  const invalid=form();invalid.set('key','inert-key');invalid.set('requestId',randomUUID());invalid.set('order','person-outfit-hair');invalid.set('prompt','changed prompt');assert.equal((await fetch(base,{method:'POST',body:invalid})).status,400);assert.equal(calls,0);
- const f=form(),id=randomUUID();f.set('key','inert-key');f.set('requestId',id);f.set('order','person-outfit-hair');f.set('prompt',FEMALE_55_LAB_PROMPT);
+ const fullGuide=await fetch(base+'/guide',{method:'POST',body:form()});assert.equal(fullGuide.status,200);
+ const guideBytes=Buffer.from(await fullGuide.arrayBuffer());
+ const f=new FormData(),id=randomUUID();f.set('key','inert-key');f.set('requestId',id);f.set('guide',new Blob([guideBytes],{type:'image/png'}),'guide.png');
+ const mixed=form();mixed.set('key','inert-key');mixed.set('requestId',randomUUID());mixed.set('guide',new Blob([guideBytes],{type:'image/png'}),'guide.png');
+ assert.equal((await fetch(base,{method:'POST',body:mixed})).status,400);assert.equal(calls,0);
  assert.equal((await fetch(base,{method:'POST',body:f})).status,202);
  let result;for(let n=0;n<100;n++){r=await fetch(base+'/'+id);if(r.status!==202){result=r;break;}await new Promise(r=>setTimeout(r,20));}
- assert.equal(result?.status,200);assert.equal(result.headers.get('x-lab-flash-status'),null);const output=Buffer.from(await result.arrayBuffer());const meta=await sharp(output).metadata();const originalMeta=await sharp(person).metadata();assert.equal(meta.width,originalMeta.width);assert.equal(meta.height,originalMeta.height);assert.equal(calls,1);assert.equal(mattes,1);
+ assert.equal(result?.status,200);assert.equal(result.headers.get('x-lab-flash-status'),null);const output=Buffer.from(await result.arrayBuffer());const meta=await sharp(output).metadata();const originalMeta=await sharp(person).metadata();assert.equal(meta.width,originalMeta.width);assert.equal(meta.height,originalMeta.height);assert.equal(calls,1);assert.equal(mattes,1);assert.deepEqual(captured.image,['data:image/png;base64,'+guideBytes.toString('base64')]);
  assert.equal((await fetch(base,{method:'POST',body:f})).status,202);assert.equal(calls,1);
 
 });

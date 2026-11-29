@@ -46,18 +46,18 @@ test('trial page submits one 5.5 request without Flash, recovers the same result
  const html=await(await fetch(base+'/female-guide-edit-lab.html')).text();
  const data=name=>html.match(new RegExp('data-'+name+'="([^"]+)"'))?.[1];
  const endpoint=data('endpoint');assert.equal(endpoint,'/api/female-guide-edit-lab');
- assert.equal(data('storage-key'),'female-guide-edit-lab-guide-only-55-composite-15k-v17');assert.equal(data('face-preparation'),'on');assert.equal(data('model-label'),'Dola-Seedream-5.5-261028');
+ assert.equal(data('storage-key'),'female-guide-edit-lab-guide-only-55-composite-15k-v19');assert.equal(data('face-preparation'),'on');assert.equal(data('model-label'),'Dola-Seedream-5.5-261028');
  assert.equal(data('identity-endpoint'),undefined);assert(!html.includes('identity-image'));assert(!html.includes('female-guide-edit-identity-client.js'));
- assert.equal(data('guide-module'),'./female-production-lab-guide.js');assert(html.includes('href="/female-production-lab.html"'));
+ assert.equal(data('guide-module'),'./female-production-lab-guide.js?v=19');assert.equal(data('composite-only'),'on');assert(html.includes('href="/female-production-lab.html"'));
  assert.equal(await(await fetch(base+data('prompt-url'))).text(),FEMALE_55_LAB_PROMPT);
  assert.equal(await(await fetch(base+'/api/female-production-lab/prompt')).text(),FEMALE_55_LAB_PROMPT);
  const form=()=>{const f=new FormData();for(const [name,buffer] of [['person',person],['outfit',outfit],['hair',hair]])f.set(name,new Blob([buffer],{type:'image/png'}),name+'.png');f.set('femalePreplacedFace',fields.femalePreplacedFace);return f;};
  const guideForm=form();const guideResponse=await fetch(base+'/api/female-production-lab/guide',{method:'POST',body:guideForm});
  assert.equal(guideResponse.status,200);const guide=Buffer.from(await guideResponse.arrayBuffer());
  assert.equal(calls,0);
- const request=form(),id=randomUUID();request.set('key','inert-test-key');request.set('requestId',id);request.set('order','person-outfit-hair');request.set('prompt',productionLabPrompt()+' changed');
- assert.equal((await fetch(base+endpoint,{method:'POST',body:request})).status,400);assert.equal(calls,0);
- request.set('prompt',FEMALE_55_LAB_PROMPT);
+ const invalid=form(),id=randomUUID();invalid.set('key','inert-test-key');invalid.set('requestId',id);invalid.set('order','person-outfit-hair');invalid.set('prompt',productionLabPrompt()+' changed');
+ assert.equal((await fetch(base+endpoint,{method:'POST',body:invalid})).status,400);assert.equal(calls,0);
+ const request=new FormData();request.set('key','inert-test-key');request.set('requestId',id);request.set('guide',new Blob([guide],{type:'image/png'}),'guide.png');
  assert.equal((await fetch(base+endpoint,{method:'POST',body:request})).status,202);
  let response;for(let n=0;n<150;n++){response=await fetch(base+endpoint+'/'+id);if(response.status!==202)break;await new Promise(resolve=>setTimeout(resolve,20));}
  assert.equal(response.status,200);assert.equal(response.headers.get('x-lab-flash-status'),null);const result=Buffer.from(await response.arrayBuffer());assert.equal((await sharp(result).metadata()).format,'png');

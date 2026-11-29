@@ -1,3 +1,4 @@
+import sharp from 'sharp';
 // Experimental 5.5 instructions only. Production Pro remains unchanged.
 export const FEMALE_55_LAB_PROMPT=`Create exactly ONE ultra-photorealistic professional studio identification photograph by refining the supplied composite reference image.
 TASK TYPE: PHOTOGRAPHIC COMPOSITE REFINEMENT, NOT PERSON GENERATION.
@@ -94,6 +95,13 @@ Return exactly ONE ultra-photorealistic professional identification photograph.`
 // Lab only: send the complete composite as the sole provider reference.
 export function female55LabPayloadFrom(buildBaseline,baselinePrompt){
  return async options=>{
+  const guide=options.files?.guide?.[0]?.buffer;
+  if(guide){
+   if(options.files.person?.length||options.files.hair?.length||options.files.outfit?.length)throw Error('Composite guide must be the only uploaded image');
+   const meta=await sharp(guide,{limitInputPixels:33554432}).metadata();
+   if(meta.format!=='png'||meta.width!==1536||meta.height!==2048)throw Error('Expected complete 1536×2048 PNG guide');
+   return {model:'dola-seedream-5-5-261028',prompt:FEMALE_55_LAB_PROMPT,image:['data:image/png;base64,'+guide.toString('base64')],size:'1.5K',output_format:'png',response_format:'b64_json',watermark:false};
+  }
   const prompt=typeof options.prompt==='string'?options.prompt.replace(/\r\n/g,'\n'):options.prompt;
   if(prompt!==FEMALE_55_LAB_PROMPT)throw Error('Prompt does not match current 5.5 experiment');
   const payload=await buildBaseline({...options,prompt:baselinePrompt});
