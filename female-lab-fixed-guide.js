@@ -115,7 +115,7 @@ async function sourceCalibration(hair,w,h){
  const p=Object.fromEntries(Object.entries(found.points).map(([key,[x,y]])=>[key,{x:x*w,y:y*h}]));
  return {...p,id:found.id};
 }
-export function labHairRegistration(head,source,target){
+export function labHairRegistration(head,source,target,hairScale=1){
  const sourceWidth=source.right.x-source.left.x,headWidth=head.right.x-head.left.x;
  const sourceSideY=(source.left.y+source.right.y)/2,headSideY=(head.left.y+head.right.y)/2;
  const widthScale=headWidth/sourceWidth;
@@ -123,7 +123,7 @@ export function labHairRegistration(head,source,target){
  const heightScale=(headSideY-head.forehead.y)/Math.max(1,sourceSideY-source.forehead.y);
  // A single uniform scale is anchored to the ear-side span, with a small
  // vertical correction based on the measured forehead-to-side distance.
- const q=widthScale*Math.max(.94,Math.min(1.08,.8+.2*heightScale/widthScale));
+ const q=widthScale*Math.max(.94,Math.min(1.08,.8+.2*heightScale/widthScale))*hairScale;
  const tx=(head.left.x+head.right.x)/2-q*(source.left.x+source.right.x)/2;
  // Raise the hairstyle a further 5% of the placed face height.
  const ty=head.forehead.y-target.height*.082-q*source.forehead.y;
@@ -175,14 +175,14 @@ export async function measureLabHair(hair){
  const anchor=broad[Math.floor((broad.length-1)*.25)];
  return {data,info,bounds:{left:l,top:t,right:r,bottom:b},forehead,anchor,rows,threshold,center,calibration};
 }
-export async function fitLabHairBehindFace(hair,target,evidence=null,renderScale=1){
+export async function fitLabHairBehindFace(hair,target,evidence=null,renderScale=1,hairScale=1){
  const m=await measureLabHair(hair);
  if(!m)return null;
  const {data,info,bounds,forehead,anchor,rows,threshold,calibration}=m;
  const {left,top,right,bottom}=bounds;
  const head=labHeadAnchors(target,evidence);
  const source=calibration||{forehead:{x:m.center,y:forehead},left:{x:anchor.left,y:anchor.y},right:{x:anchor.right,y:anchor.y}};
- const fit=labHairRegistration(head,source,target);
+ const fit=labHairRegistration(head,source,target,hairScale);
  if(!fit)return null;
  const {q,tx,ty}=fit;
  if(q*(right-left+1)>W*.94)return null;
@@ -206,12 +206,12 @@ export async function fitLabHairBehindFace(hair,target,evidence=null,renderScale
  if(width<=0||height<=0)return null;
  return {input:await sharp(trimmed).extract({left:sx,top:sy,width,height}).png().toBuffer(),left:dx,top:dy};
 }
-export async function createFixedFemaleLabBase(outfit,face,hair=null,evidence=null,renderScale=LAB_GUIDE_RENDER_SCALE,headScale=1){
+export async function createFixedFemaleLabBase(outfit,face,hair=null,evidence=null,renderScale=LAB_GUIDE_RENDER_SCALE,headScale=1,hairScale=1){
  if(![1,LAB_GUIDE_RENDER_SCALE].includes(renderScale))throw Error('Invalid guide render scale');
  const canonical=await reference(),target=await fixedLabFacePlacement(face,canonical.layout,{headScale});
  // Retain the prior garment and chin placement; resize only the complete photographic face layer uniformly.
  const isCanonical=outfit.equals(canonical.outfit);
- const hairLayer=hair?await fitLabHairBehindFace(hair,target,evidence,renderScale):null;
+ const hairLayer=hair?await fitLabHairBehindFace(hair,target,evidence,renderScale,hairScale):null;
  const layout=isCanonical?canonical.layout:await createFemaleGarmentLayout(outfit);
  const garment=isCanonical?{visible:canonical.layout.nativeForeground,left:0,top:0,collar:canonical.layout.collarTopY}:await transformGarment(layout,target,await fixedLabFacePlacement(face,canonical.layout,{legacy:true}));
  const {cx,span,chin}=target;
