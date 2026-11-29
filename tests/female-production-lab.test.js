@@ -1,4 +1,4 @@
-import {createFixedFemaleLabBase,fixedLabFacePlacement,fixedFemaleLabPayload,fitLabHairBehindFace,labHeadAnchors} from '../female-lab-fixed-guide.js';
+import {createFixedFemaleLabBase,fixedLabFacePlacement,fixedFemaleLabPayload,fitLabHairBehindFace,labHeadAnchors,measureLabHair,labHairRegistration} from '../female-lab-fixed-guide.js';
 import {createFemaleGarmentLayout} from '../female-portrait-layout.js';
 import {LAB_FLASH_MODEL,LAB_FLASH_PROMPT,finishFemaleLabWithFlash} from '../female-lab-flash-finish.js';
 import {FEMALE_55_LAB_PROMPT} from '../female-55-lab-prompt.js';
@@ -111,6 +111,21 @@ test('experimental guide keeps the approved government guide and fixed original 
  }
 });
 
+test('calibrated source hairline is not mistaken for the bright center parting',async()=>{
+ const face=await prepareFemaleFace(person,evidence);
+ const canonical=await asset('government-uniforms/female-operational.png'),target=await fixedLabFacePlacement(face,await createFemaleGarmentLayout(canonical));
+ const head=labHeadAnchors(target,evidence);
+ for(const id of ['79','80','81','14','5']){
+  const hair=await asset('seedream-hairstyles/references/'+id+'.png'),m=await measureLabHair(hair);
+  assert.equal(m.calibration.id,id);
+  const f=labHairRegistration(head,m.calibration,target);
+  const q=(head.right.x-head.left.x)/(m.calibration.right.x-m.calibration.left.x);
+  assert(f.q>=q*.94&&f.q<=q*1.08);
+  assert(Math.abs(f.ty+f.q*m.calibration.forehead.y-head.forehead.y-target.height*.055)<.01);
+  const layer=await fitLabHairBehindFace(hair,target,evidence);assert(layer,id);
+  assert(layer.top<head.forehead.y,id);
+ }
+});
 test('selected hair aligns behind the original face and garment across all lab categories',async()=>{
  const face=await prepareFemaleFace(person,evidence);
  const long=await asset('seedream-hairstyles/references/80.png'),short=await asset('seedream-hairstyles/references/79.png');
