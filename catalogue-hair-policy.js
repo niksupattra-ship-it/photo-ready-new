@@ -45,8 +45,8 @@ const details={
 };
 export function catalogueHairDetail(id){return details[id]||null}
 export function catalogueHairInstruction(selected,kind){
- const description=details[selected?.id]||(selected?.interfaceLanguage==='en'?selected.description:null);if(!description)return '';
- const lengths=selected.interfaceLanguage==='en'&&selected.gender==='male'
+ const description=details[selected?.id]||(selected?.interfaceLanguage==='en'||selected?.sharedMale?selected.description:null);if(!description)return '';
+ const lengths=(selected.interfaceLanguage==='en'||selected.sharedMale)&&selected.gender==='male'
   ?'Retain the exact short top, forehead fringe and side taper shown ABOVE the under-ear boundary; sideburns and nape hair must not extend below either ear or onto the neck. Preserve intentional curls and curtain pieces; never substitute a bob, long rear hair, beard or a generic business haircut.'
   :kind==='gathered'
   ?`Retain the exact compact gathering and ${selected.id==='seedream-20'||selected.referenceWisps?'intentional cheek wisps':'clear neck silhouette'} shown. Remove all old rear curtains and long source lengths absent from this gathered reference.`

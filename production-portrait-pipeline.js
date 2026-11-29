@@ -355,7 +355,7 @@ FINAL CORRECTION FOR THIS SELECTED SIDE-PARTED GATHERED STYLE: From the front, s
   if(!bounded&&!(singlePass&&fields.femaleEyeStyle==='makeup'))prompt+='\n'+(preparedNatural?NATURAL_PREPARED_PRIORITY:preparedMakeup?ORIGINAL_AI_PREPARED_SKIN_PRIORITY:ORIGINAL_AI_TARGET_PRIORITY);
  }
  if(!preparedNatural&&needsNaturalClearSkin(fields)){prompt+='\n'+NATURAL_CLEAR_SKIN_PRIORITY;prompt=naturalSpotRepairPrompt(prompt,fields);}
- const compactHairBoard=Boolean(pickerGuide&&['short','gathered'].includes(selectedHairDesign(chosen)?.kind));
+ const compactHairBoard=Boolean(pickerGuide&&!chosen?.sharedMale&&['short','gathered'].includes(selectedHairDesign(chosen)?.kind));
  if(compactHairBoard)hair=await thaiCompactHairReference({selected:chosen,hair,root});
  if(pickerGuide)prompt+='\n'+(bounded?'':catalogueHairInstruction(chosen,selectedHairDesign(chosen)?.kind))+'\n'+PICKER_HAIR_PRIORITY;
  if(completeNeck)prompt=completeThaiNeckPrompt(prompt);
@@ -687,8 +687,8 @@ ${usesUnifiedThaiBodyGeometry(fields)?'':` PROPORTION CHECK: Measure cheek-to-ch
  if(usesThaiSingleSkinCollarSeam(fields))prompt+=thaiSingleSkinCollarSeamInstruction();
  if(usesCleanThaiNecklineReference(fields))prompt+=CLEAN_NECK_REFERENCE_POLICY;
  if(isThaiOutfitAi(fields)&&fields.thaiCollarlessVersion===THAI_COLLARLESS_VERSION&&chosen&&!keepCurrentHair){
-  if(fields.hairReferenceVersion===HAIR_REFERENCE_VERSION&&['short','gathered'].includes(selectedHairDesign(chosen)?.kind))prompt+='\n'+THAI_COMPACT_HAIR_REFERENCE_CONTEXT;
-  prompt+='\nFINAL COMPLETE GARMENT / SELECTED HAIR CONTRACT: Removing old source hair exposes the NEW selected garment, never a hole. Reconstruct both COMPLETE shoulders, shoulder boards, collar and jacket fabric beneath every removed hair section from the real outfit reference. Background must remain OUTSIDE the true garment silhouette; never paint a blue/background notch inside either shoulder, collar or epaulette. No transparent bite, missing fabric, cut-off shoulder board or hair-shaped hole. The hair reference board supplies hairstyle and its absence only; its blue background and reference clothing never replace any garment pixels. Finish this in the SAME generation, without a pasted garment, repair mask or second AI call.\n'+selectedHairBoundaryInstruction(chosen,{portraitMode:selected.gender,english:false,referenceBoard:fields.hairReferenceVersion===HAIR_REFERENCE_VERSION&&['short','gathered'].includes(selectedHairDesign(chosen)?.kind)});
+  if(fields.hairReferenceVersion===HAIR_REFERENCE_VERSION&&!chosen?.sharedMale&&['short','gathered'].includes(selectedHairDesign(chosen)?.kind))prompt+='\n'+THAI_COMPACT_HAIR_REFERENCE_CONTEXT;
+  prompt+='\nFINAL COMPLETE GARMENT / SELECTED HAIR CONTRACT: Removing old source hair exposes the NEW selected garment, never a hole. Reconstruct both COMPLETE shoulders, shoulder boards, collar and jacket fabric beneath every removed hair section from the real outfit reference. Background must remain OUTSIDE the true garment silhouette; never paint a blue/background notch inside either shoulder, collar or epaulette. No transparent bite, missing fabric, cut-off shoulder board or hair-shaped hole. The hair reference board supplies hairstyle and its absence only; its blue background and reference clothing never replace any garment pixels. Finish this in the SAME generation, without a pasted garment, repair mask or second AI call.\n'+selectedHairBoundaryInstruction(chosen,{portraitMode:selected.gender,english:false,referenceBoard:fields.hairReferenceVersion===HAIR_REFERENCE_VERSION&&!chosen?.sharedMale&&['short','gathered'].includes(selectedHairDesign(chosen)?.kind)});
  }
 
  if(isThaiOutfitAi(fields)&&fields.thaiCollarlessVersion===THAI_COLLARLESS_VERSION)prompt+='\n'+THAI_REAR_HAIR_FINAL_POLICY;

@@ -1,11 +1,11 @@
 import {englishProfessionalDefaultHair} from './english-auto-hair.js';
 import {ENGLISH_FEMALE_HAIR_CATALOG,englishFemaleHairInstruction} from './english-female-hair-catalog.js';
-import {ENGLISH_MALE_HAIR_CATALOG,englishMaleHairInstruction} from './english-male-hair-catalog.js';
+import {ENGLISH_MALE_HAIR_CATALOG,RETIRED_ENGLISH_MALE_HAIR_CATALOG,englishMaleHairInstruction} from './english-male-hair-catalog.js';
 // Current hairstyle choices; reference PNGs are never replaced by face previews.
 export const PRODUCTION_HAIR_CATALOG=[
  {id:'seedream-80',gender:'female',name:'ผมยาวแสกกลางใหม่',file:'80.png',src:'/assets/seedream-hairstyles/previews/80.webp'},
  {id:'seedream-81',gender:'female',name:'ผมสั้นรวบเรียบใหม่',file:'81.png',src:'/assets/seedream-hairstyles/previews/81.webp'},
- {"id": "thai-male-auto", "gender": "male", "name": "ผมชายอัตโนมัติ", "promptOnly": true, "autoHair": "english-male", "src": "/assets/seedream-hairstyles/previews/thai-male-auto-formal.webp"},
+ {"id": "thai-male-auto", "gender": "male", "hidden": true, "name": "ผมชายอัตโนมัติ", "promptOnly": true, "autoHair": "english-male", "src": "/assets/seedream-hairstyles/previews/thai-male-auto-formal.webp"},
  {"id": "seedream-40", "gender": "female", "name": "ทรงผมหญิง 1", "file": "40.png", "src": "/assets/seedream-hairstyles/previews/40.webp"},
  {"id": "seedream-79", "gender": "female", "name": "ผมรวบเรียบ", "file": "79.png", "src": "/assets/seedream-hairstyles/previews/79.webp"},
  {"id": "seedream-42", "gender": "female", "name": "ทรงผมหญิง 3", "file": "42.png", "src": "/assets/seedream-hairstyles/previews/42.webp"},
@@ -24,17 +24,18 @@ export const PRODUCTION_HAIR_CATALOG=[
  {"id": "seedream-06", "gender": "female", "name": "ทรงผม 6", "file": "6.png", "src": "/assets/seedream-hairstyles/previews/6.webp"},
  {"id": "seedream-23", "gender": "female", "name": "ทรงผม 23", "file": "23.png", "src": "/assets/seedream-hairstyles/previews/23.webp"},
  {"id": "seedream-24", "gender": "female", "name": "ทรงผม 24", "file": "24.png", "src": "/assets/seedream-hairstyles/previews/24.webp"},
- {"id": "seedream-28", "gender": "male", "name": "ทรงผม 28", "file": "28.png", "src": "/assets/seedream-hairstyles/previews/28.webp"},
- {"id": "seedream-29", "gender": "male", "name": "ทรงผม 29", "file": "29.png", "src": "/assets/seedream-hairstyles/previews/29.webp"},
- {"id": "seedream-30", "gender": "male", "name": "ทรงผม 30", "file": "30.png", "src": "/assets/seedream-hairstyles/previews/30.webp"},
- {"id": "seedream-31", "gender": "male", "name": "ทรงผม 31", "file": "31.png", "src": "/assets/seedream-hairstyles/previews/31.webp"},
- {"id": "seedream-32", "gender": "male", "name": "ทรงผม 32", "file": "32.png", "src": "/assets/seedream-hairstyles/previews/32.webp"},
- {"id": "seedream-33", "gender": "male", "name": "ทรงผม 33", "file": "33.png", "src": "/assets/seedream-hairstyles/previews/33.webp"},
- {"id": "seedream-34", "gender": "male", "name": "ทรงผม 34", "file": "34.png", "src": "/assets/seedream-hairstyles/previews/34.webp"},
- {"id": "seedream-36", "gender": "male", "name": "ทรงผม 36", "file": "36.png", "src": "/assets/seedream-hairstyles/previews/36.webp"},
- {"id": "seedream-37", "gender": "male", "name": "ทรงผม 37", "file": "37.png", "src": "/assets/seedream-hairstyles/previews/37.webp"},
+ {"id": "seedream-28", "gender": "male", "hidden": true, "name": "ทรงผม 28", "file": "28.png", "src": "/assets/seedream-hairstyles/previews/28.webp"},
+ {"id": "seedream-29", "gender": "male", "hidden": true, "name": "ทรงผม 29", "file": "29.png", "src": "/assets/seedream-hairstyles/previews/29.webp"},
+ {"id": "seedream-30", "gender": "male", "hidden": true, "name": "ทรงผม 30", "file": "30.png", "src": "/assets/seedream-hairstyles/previews/30.webp"},
+ {"id": "seedream-31", "gender": "male", "hidden": true, "name": "ทรงผม 31", "file": "31.png", "src": "/assets/seedream-hairstyles/previews/31.webp"},
+ {"id": "seedream-32", "gender": "male", "hidden": true, "name": "ทรงผม 32", "file": "32.png", "src": "/assets/seedream-hairstyles/previews/32.webp"},
+ {"id": "seedream-33", "gender": "male", "hidden": true, "name": "ทรงผม 33", "file": "33.png", "src": "/assets/seedream-hairstyles/previews/33.webp"},
+ {"id": "seedream-34", "gender": "male", "hidden": true, "name": "ทรงผม 34", "file": "34.png", "src": "/assets/seedream-hairstyles/previews/34.webp"},
+ {"id": "seedream-36", "gender": "male", "hidden": true, "name": "ทรงผม 36", "file": "36.png", "src": "/assets/seedream-hairstyles/previews/36.webp"},
+ {"id": "seedream-37", "gender": "male", "hidden": true, "name": "ทรงผม 37", "file": "37.png", "src": "/assets/seedream-hairstyles/previews/37.webp"},
  {"id": "seedream-39", "gender": "female", "name": "ทรงผม 39", "file": "39.png", "src": "/assets/seedream-hairstyles/previews/39.webp"},
  ...ENGLISH_FEMALE_HAIR_CATALOG,
+ ...RETIRED_ENGLISH_MALE_HAIR_CATALOG,
  ...ENGLISH_MALE_HAIR_CATALOG
 ];
 export const FREE_PNG_HAIR_CATALOG=[21,25,26].map(number=>({id:'hair-'+number,gender:'female',name:'ทรงผม '+number,file:'hair-'+number+'.png',referenceDirectory:'hair',src:'/assets/hairstyle-previews/hair-'+number+'.png'}));
@@ -50,7 +51,7 @@ export function isTrialHairAllowed(id){return !id||id==='original'||Boolean(prod
 // Thai first-generation defaults: use the first of the three selectable free cuts.
 // Retired non-selectable references are removed; saved completed pixels remain in work history.
 export const THAI_FREE_FEMALE_HAIR_IDS=Object.freeze(['seedream-80','seedream-81','seedream-79']);
-export const THAI_FREE_MALE_HAIR_IDS=Object.freeze(['thai-male-auto','seedream-36','seedream-28']);
+export const THAI_FREE_MALE_HAIR_IDS=Object.freeze(['seedream-82','seedream-86']);
 export const FIRST_GENERATION_FEMALE_HAIR=THAI_FREE_FEMALE_HAIR_IDS[0];
 export function firstGenerationHairFor(gender,thaiMale=false){return gender==='female'?FIRST_GENERATION_FEMALE_HAIR:gender==='male'&&thaiMale?THAI_FREE_MALE_HAIR_IDS[0]:''}
 
@@ -96,7 +97,7 @@ const longDesigns={
 };
 export function selectedHairDesign(selected){
  if(!selected?.id)return null;
- if(selected.interfaceLanguage==='en')return {kind:selected.kind,description:selected.description};
+ if(selected.interfaceLanguage==='en'||selected.sharedMale)return {kind:selected.kind,description:selected.description};
  const freeDesigns={'hair-21':['gathered','smooth side-parted hair gathered close to the head'],'hair-25':['short','short side-swept pixie with the same fringe and silhouette as the reference'],'hair-26':['gathered','centre-parted hair with a flat braid across the crown, gathered close to the head']};
  const pair=compact[selected.id]||freeDesigns[selected.id];
  return pair?{kind:pair[0],description:pair[1],...(selected.id==='seedream-20'?{faceFraming:true}:{})}:{kind:selected.gender==='male'?'short':'long',description:longDesigns[selected.id]||'the exact parting, fringe, texture, silhouette and cut length in Image 2'};

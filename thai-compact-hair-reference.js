@@ -20,7 +20,7 @@ export const THAI_COMPACT_HAIR_REFERENCE_CONTEXT='SELECTED COMPACT HAIR / NEGATI
 // neck beside it. Add the matching photographic context to the SAME reference
 // slot. Native guides and previews stay untouched; no result pixels are edited.
 export async function thaiCompactHairReference({selected,hair,root}){
- if(!hair||selected?.interfaceLanguage==='en'||typeof selected?.id!=='string'||!selected.id.startsWith('seedream-')||!['short','gathered'].includes(selectedHairDesign(selected)?.kind))return hair;
+ if(!hair||selected?.sharedMale||selected?.interfaceLanguage==='en'||typeof selected?.id!=='string'||!selected.id.startsWith('seedream-')||!['short','gathered'].includes(selectedHairDesign(selected)?.kind))return hair;
  if(!/^seedream-\d{2}$/.test(selected?.id||''))throw unavailable();
  const manifest=await catalogueManifest(root),entry=manifest.entries?.[selected.id];
  if(manifest.version!==HAIR_REFERENCE_VERSION||!entry||entry.preview!==selected.src||!/^\/assets\/[A-Za-z0-9_./-]+$/.test(entry.preview)||entry.preview.split('/').includes('..')||digest(hair)!==entry.guideSha256)throw unavailable();

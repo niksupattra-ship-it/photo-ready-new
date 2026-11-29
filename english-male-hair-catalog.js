@@ -67,11 +67,80 @@ const styles=[
   "polished dark brown medium-short side part, soft backward swept front and clean restrained side volume"
  ]
 ];
-export const ENGLISH_MALE_HAIR_CATALOG=styles.map(([name,kind,description],i)=>({
- id:'seedream-'+String(66+i),gender:'male',interfaceLanguage:'en',
+export const RETIRED_ENGLISH_MALE_HAIR_CATALOG=styles.map(([name,kind,description],i)=>({
+ id:'seedream-'+String(66+i),gender:'male',interfaceLanguage:'en',hidden:true,
  name,kind,description,file:String(66+i)+'.png',
  src:'/assets/seedream-hairstyles/previews/'+String(66+i)+'.webp'
 }));
+// Shared current Thai/English male collection, exact uploaded hair PNGs.
+export const ENGLISH_MALE_HAIR_CATALOG=[
+  {
+    "id": "seedream-82",
+    "gender": "male",
+    "name": "ทรงผม 1",
+    "kind": "short",
+    "description": "neat centre-parted brushed-back short hair with a gently swept crown and close sides",
+    "file": "82.png",
+    "src": "/assets/male-hairstyles/male-hair-01.webp",
+    "sharedMale": true,
+    "styleNumber": 1
+  },
+  {
+    "id": "seedream-83",
+    "gender": "male",
+    "name": "ทรงผม 2",
+    "kind": "short",
+    "description": "layered short hair with natural textured forward fringe and close sides",
+    "file": "83.png",
+    "src": "/assets/male-hairstyles/male-hair-02.webp",
+    "sharedMale": true,
+    "styleNumber": 2
+  },
+  {
+    "id": "seedream-84",
+    "gender": "male",
+    "name": "ทรงผม 3",
+    "kind": "short",
+    "description": "wavy centre-parted curtain hairstyle with softly curled front pieces and short sides",
+    "file": "84.png",
+    "src": "/assets/male-hairstyles/male-hair-03.webp",
+    "sharedMale": true,
+    "styleNumber": 3
+  },
+  {
+    "id": "seedream-85",
+    "gender": "male",
+    "name": "ทรงผม 4",
+    "kind": "short",
+    "description": "neat short side-parted hair with smooth combed crown and close sides",
+    "file": "85.png",
+    "src": "/assets/male-hairstyles/male-hair-04.webp",
+    "sharedMale": true,
+    "styleNumber": 4
+  },
+  {
+    "id": "seedream-86",
+    "gender": "male",
+    "name": "ทรงผม 5",
+    "kind": "short",
+    "description": "classic swept side part with raised swept front, tidy sides and open forehead",
+    "file": "86.png",
+    "src": "/assets/male-hairstyles/male-hair-05.webp",
+    "sharedMale": true,
+    "styleNumber": 5
+  },
+  {
+    "id": "seedream-87",
+    "gender": "male",
+    "name": "ทรงผม 6",
+    "kind": "short",
+    "description": "smooth centre-parted curtains with rounded side sections and short tapered sides",
+    "file": "87.png",
+    "src": "/assets/male-hairstyles/male-hair-06.webp",
+    "sharedMale": true,
+    "styleNumber": 6
+  }
+];
 export function englishMaleHairInstruction(selected){
  if(selected?.interfaceLanguage!=='en'||selected.gender!=='male')return '';
  return `SELECTED ENGLISH MALE HAIRSTYLE ${selected.id}: ${selected.description}. Image 2 is exactly the hairstyle selected in the numbered picker and is the sole hairstyle authority. Copy the recognizable selected parting, forehead opening and bangs, curl/wave texture, flow direction, crown shape and side taper; do not substitute any other similar curtain, short crop, quiff or slick cut from the menu. Preserve the uploaded customer's face, eyes, ears, skull size, expression and natural skin; Image 2 supplies hairstyle only, never the reference model's facial features or body. Fit the hair roots naturally to the customer without making the head larger. Keep a tidy short male nape without added strands running behind the ears, down the neck or onto the collar; do not cut away deliberate front/side curls shown in the chosen hair. No mullet or long rear hair absent from this reference. Selected hairstyle specifics override generic neat-hair cleanup or default side-part instructions.`;

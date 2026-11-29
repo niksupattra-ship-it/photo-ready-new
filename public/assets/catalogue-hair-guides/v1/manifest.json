@@ -12322,6 +12322,48 @@
           "y": 0.3554207682609558
         }
       }
+    },
+    "seedream-82": {
+      "preview": "/assets/male-hairstyles/male-hair-01.webp",
+      "previewSha256": "e8c6b6a065ad8e1e96f557367de16c5d3868ff6c2342324ec62402a0b586e7cc",
+      "guideSha256": "09e91101f9054b7848dceba93fa8d23d98ff5b9420f599bf80739033554339c8",
+      "width": 1086,
+      "height": 1448
+    },
+    "seedream-83": {
+      "preview": "/assets/male-hairstyles/male-hair-02.webp",
+      "previewSha256": "d82fa8128fe639a1369f6f15266b9be4613cc38f929b07fca736baaccd000ee6",
+      "guideSha256": "e849d4c07e6aaa57ed36f72f811271711ccfe835a38f83251a0d7095e6478c6c",
+      "width": 1086,
+      "height": 1448
+    },
+    "seedream-84": {
+      "preview": "/assets/male-hairstyles/male-hair-03.webp",
+      "previewSha256": "765d902a3827b7c0a9ca1c1be0d715c861a21b7c82a1f1d6582b244bfa9083db",
+      "guideSha256": "35c4c53cda6bb8a5e5a69ede8cab76f4f03537943b5e9a4f31b5a854a2070eaf",
+      "width": 1086,
+      "height": 1448
+    },
+    "seedream-85": {
+      "preview": "/assets/male-hairstyles/male-hair-04.webp",
+      "previewSha256": "53019b50eba7699d07c66e507ee57292836af5dd1bef7715ccdb7669b1eac187",
+      "guideSha256": "a7253effb24be99295f47be7e60d412cf88fb555f44a95248fd2c26946241bf7",
+      "width": 1086,
+      "height": 1448
+    },
+    "seedream-86": {
+      "preview": "/assets/male-hairstyles/male-hair-05.webp",
+      "previewSha256": "1cbcc87974eba12b31eeef598742c26fa4270855c44a0e99ac72ed4964a7b1e7",
+      "guideSha256": "f69ff65e696686a282ce2793fe343db4874ecccf8f70181dfbf419b216a12b1b",
+      "width": 1086,
+      "height": 1448
+    },
+    "seedream-87": {
+      "preview": "/assets/male-hairstyles/male-hair-06.webp",
+      "previewSha256": "3f7675efe013fcc63806645b85c4da2d1a346c081ac8b7f2f1b7d2660354926b",
+      "guideSha256": "73bef94dce84729abe4407c2a6abd43ab74edb11f4d3d313ddfca74014a6052d",
+      "width": 464,
+      "height": 548
     }
   }
 }
