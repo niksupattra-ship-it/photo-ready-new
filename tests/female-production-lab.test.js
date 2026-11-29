@@ -69,17 +69,17 @@ test('detailed 2K PNG larger than the SVG XML text limit is framed without embed
 });
 
 test('5.5 studio ID prompt preserves identity, geometry, exact selected hair and natural photographic lighting',()=>{
- assert.match(FEMALE_55_LAB_PROMPT,/STRICT FACIAL IDENTITY LOCK/);
- assert.match(FEMALE_55_LAB_PROMPT,/existing photographic content to preserve/);
- assert.match(FEMALE_55_LAB_PROMPT,/Facial identity takes priority over hairstyle, garment, lighting and composition/);
+ assert.match(FEMALE_55_LAB_PROMPT,/ABSOLUTE FACIAL IDENTITY LOCK/);
+ assert.match(FEMALE_55_LAB_PROMPT,/protected photographic content/);
+ assert.match(FEMALE_55_LAB_PROMPT,/Facial identity must never be sacrificed to improve hairstyle, lighting, garment fitting or composition/);
  assert.match(FEMALE_55_LAB_PROMPT,/85mm equivalent portrait lens/);
- assert.match(FEMALE_55_LAB_PROMPT,/Vertical 3:4 composition/);
+ assert.match(FEMALE_55_LAB_PROMPT,/Vertical 3:4 aspect ratio/);
  assert.match(FEMALE_55_LAB_PROMPT,/5–7% headroom/);
- assert.match(FEMALE_55_LAB_PROMPT,/original head-to-shoulder ratio and chin-to-collar distance/);
- assert.match(FEMALE_55_LAB_PROMPT,/Image 2, including its empty spaces, is the sole hairstyle authority/);
- assert.match(FEMALE_55_LAB_PROMPT,/preserve the actual selected length/);
- assert.match(FEMALE_55_LAB_PROMPT,/Improve illumination, not skin colour/);
- assert.match(FEMALE_55_LAB_PROMPT,/Do not add pink blush, artificial cheek tint, skin whitening/);
+ assert.match(FEMALE_55_LAB_PROMPT,/Preserve the original facial aspect ratio/);
+ assert.match(FEMALE_55_LAB_PROMPT,/Respect the transparent and empty regions of the hairstyle PNG/);
+ assert.match(FEMALE_55_LAB_PROMPT,/retain the selected hairstyle's actual length/);
+ assert.match(FEMALE_55_LAB_PROMPT,/Improve photographic illumination, not the person's natural complexion/);
+ assert.match(FEMALE_55_LAB_PROMPT,/No beauty filters, artificial blush, excessive smoothing/);
  assert.notEqual(FEMALE_55_LAB_PROMPT,FEMALE_PORTRAIT_PROMPT);
 });
 
@@ -137,10 +137,10 @@ test('job outfit guides include selected long or gathered hair behind unchanged 
  }
 });
 
-test('both lab stages forbid inventing or duplicating garment details and preserve plain fabric',()=>{
- assert.match(FEMALE_55_LAB_PROMPT,/The garment must match Image 3 exactly/);
- assert.match(FEMALE_55_LAB_PROMPT,/Do not introduce additional collars, buttons, decorations, logos, badges or embroidery not present in Image 3/);
- assert.match(FEMALE_55_LAB_PROMPT,/Do not redesign the garment/);
+test('both lab stages forbid inventing or duplicating garment details',()=>{
+ assert.match(FEMALE_55_LAB_PROMPT,/The final garment must remain visually identical to Image 3/);
+ assert.match(FEMALE_55_LAB_PROMPT,/Do not add, remove, duplicate or relocate any buttons, insignia, embroidery or decorative elements/);
+ assert.match(FEMALE_55_LAB_PROMPT,/Do not redesign, reinterpret, simplify, replace or hallucinate any garment details/);
  assert.match(LAB_FLASH_PROMPT,/GARMENT IS READ-ONLY/);
  assert.match(LAB_FLASH_PROMPT,/Do not add, remove, duplicate, mirror, relocate or invent any emblem, crest, badge, logo/);
  assert.match(LAB_FLASH_PROMPT,/Plain fabric stays plain/);
