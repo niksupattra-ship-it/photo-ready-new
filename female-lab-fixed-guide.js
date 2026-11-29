@@ -241,10 +241,21 @@ export async function createFixedFemaleLabBase(outfit,face,hair=null,evidence=nu
  }
  // Scale the registered head around its chin/center anchor; hair registration follows the same resized face.
  if(guideHeadMultiplier!==1){
-  if(!Number.isFinite(guideHeadMultiplier)||guideHeadMultiplier<=0||guideHeadMultiplier>1)throw Error('Invalid guide head multiplier');
-  const placed=await sharp(target.placed).resize({width:Math.max(1,Math.round(target.width*guideHeadMultiplier)),height:Math.max(1,Math.round(target.height*guideHeadMultiplier)),fit:'inside'}).png().toBuffer();
+  if(!Number.isFinite(guideHeadMultiplier)||guideHeadMultiplier<=0||guideHeadMultiplier>1.08)throw Error('Invalid guide head multiplier');
+  // Keep the complete face inside the fixed canvas even for unusual source framing.
+  const limits=[guideHeadMultiplier];
+  if(guideHeadMultiplier>1){
+   const left=target.cx-target.left,right=target.left+target.width-target.cx,above=target.chin-target.top,below=target.top+target.height-target.chin;
+   if(left>0)limits.push(target.cx/left);
+   if(right>0)limits.push((W-target.cx)/right);
+   if(above>0)limits.push(target.chin/above);
+   if(below>0)limits.push((H-target.chin)/below);
+  }
+  const multiplier=Math.min(...limits);
+  const placed=await sharp(target.placed).resize({width:Math.max(1,Math.round(target.width*multiplier)),height:Math.max(1,Math.round(target.height*multiplier)),fit:'inside'}).png().toBuffer();
   const {width,height}=await sharp(placed).metadata();
-  target={...target,placed,width,height,left:Math.round(target.cx+(target.left-target.cx)*width/target.width),top:Math.round(target.chin+(target.top-target.chin)*height/target.height)};
+  const left=Math.round(target.cx+(target.left-target.cx)*width/target.width),top=Math.round(target.chin+(target.top-target.chin)*height/target.height);
+  target={...target,placed,width,height,left:guideHeadMultiplier>1?Math.max(0,Math.min(W-width,left)):left,top:guideHeadMultiplier>1?Math.max(0,Math.min(H-height,top)):top};
  }
  // Retain the prior garment and chin placement; resize only the complete photographic face layer uniformly.
  const isCanonical=outfit.equals(canonical.outfit);

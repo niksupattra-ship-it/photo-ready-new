@@ -3,7 +3,7 @@ import {prepareFemaleFace} from './female-preplaced-face.js';
 import {FEMALE_55_LAB_PROMPT,female55LabPayloadFrom} from './female-55-lab-prompt.js';
 
 // Same guide pixels as /api/female-production-lab/guide, including its registration.
-export async function createCurrentFemaleGuide({files,fields},guideHeadMultiplier=1){
+export async function createCurrentFemaleGuide({files,fields},guideHeadMultiplier=1.08){
  const person=files?.person?.[0]?.buffer,outfit=files?.outfit?.[0]?.buffer,hair=files?.hair?.[0]?.buffer;
  if(!person?.length||!outfit?.length)throw Error('Missing composite references');
  const face=files?.face?.[0]?.buffer||await prepareFemaleFace(person,fields?.femalePreplacedFace);
