@@ -30,7 +30,7 @@ export function registerFemaleProductionLab(app,{removeBackground, ...options}={
   try{
    if(error||!req.files?.outfit?.[0]||!req.files?.person?.[0])throw Error('Missing references');
    const face=await prepareFemaleFace(req.files.person[0].buffer,req.body.femalePreplacedFace);
-   res.type('png').send(await createFixedFemaleLabBase(req.files.outfit[0].buffer,face,req.files.hair?.[0]?.buffer,req.body.femalePreplacedFace));
+   res.type('png').send(await createFixedFemaleLabBase(req.files.outfit[0].buffer,face,req.files.hair?.[0]?.buffer,req.body.femalePreplacedFace,2,1.10));
   }catch{res.status(400).json({error:'เตรียมไกด์ไม่ได้ กรุณาใช้รูปหน้าตรงและเลือกชุดใหม่'});}
  }));
  registerFemaleLabTransport(app,{...options,route,fieldLimit:5,extraFiles:['guide'],payloadFor:female55LabPayloadFrom(fixedFemaleLabPayload,productionLabPrompt()),processResult:png=>completeGuideEditLabResult(png,removeBackground)});
