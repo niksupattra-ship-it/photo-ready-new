@@ -100,11 +100,14 @@ export async function createFixedFemaleLabBase(outfit,face,hair=null){
  const hairLayer=hair&&await isJobOutfit(outfit)?await fitLabHairBehindFace(hair,target):null;
  return sharp({create:{width:W,height:H,channels:4,background:'#ffffff'}}).composite([...(hairLayer?[hairLayer]:[]),{input:neck},{input:garment.visible,left:garment.left,top:garment.top},{input:target.placed,left:target.left,top:target.top}]).png().toBuffer();
 }
-export async function fixedFemaleLabPayload({prompt,order,files,fields}){
+export async function fixedFemaleLabPayload({prompt,order,files,fields,includeJobIdentity=false}){
  if(order!=='person-outfit-hair')throw Error('Invalid reference order');
  const person=files?.person?.[0]?.buffer,outfit=files?.outfit?.[0]?.buffer,hair=files?.hair?.[0]?.buffer;
  if(!person?.length||!outfit?.length||!hair?.length)throw Error('Missing references');
  const reference=async buffer=>{const meta=await sharp(buffer,{limitInputPixels:33554432}).metadata(),mime={png:'image/png',jpeg:'image/jpeg',webp:'image/webp'}[meta.format];if(!mime)throw Error('Unsupported reference');return 'data:'+mime+';base64,'+buffer.toString('base64');};
  const face=await prepareFemaleFace(person,fields?.femalePreplacedFace),guide=await createFixedFemaleLabBase(outfit,face,hair);
- return seedreamProPayload(prompt,['data:image/png;base64,'+guide.toString('base64'),await reference(hair),await reference(outfit)]);
+ const payload=seedreamProPayload(prompt,['data:image/png;base64,'+guide.toString('base64'),await reference(hair),await reference(outfit)]);
+ // Keep the native prepared face at its own resolution, never enlarge or use a generated face.
+ if(includeJobIdentity&&await isJobOutfit(outfit))payload.image.push(await reference(face));
+ return payload;
 }
