@@ -19,14 +19,14 @@ async function reference(){
  })().catch(e=>{referencePromise=null;throw e;});
  return referencePromise;
 }
-export async function fixedLabFacePlacement(face,layout,{legacy=false}={}){
+export async function fixedLabFacePlacement(face,layout,{legacy=false,headScale=1}={}){
  const span=layout.shoulderSpan,cx=layout.centerX;
  const previous=await sharp(face).resize({width:Math.round(span*.35),height:Math.round(span*.465),fit:'inside'}).png().toBuffer();
  const priorSize=await sharp(previous).metadata();
  let chin=femaleLabChinPlacement(layout);
  const from=femaleLabChinPlacement({...layout,innerCollarSeatY:null});
  if(chin>from)chin=guardCollarRegistration({garmentAlpha:await sharp(layout.nativeForeground).extractChannel(3).raw().toBuffer(),faceAlpha:await sharp(previous).extractChannel(3).raw().toBuffer(),faceWidth:priorSize.width,faceHeight:priorSize.height,w:W,h:H,cx,from,to:chin});
- const placed=legacy?previous:await sharp(face).resize({width:Math.round(span*.32),height:Math.round(span*.43),fit:'inside'}).png().toBuffer();
+ const placed=legacy?previous:await sharp(face).resize({width:Math.round(span*.32*headScale),height:Math.round(span*.43*headScale),fit:'inside'}).png().toBuffer();
  const {width,height}=await sharp(placed).metadata();
  return {placed,width,height,left:Math.round(cx-width/2),top:Math.round(chin-height),chin,cx,span};
 }
@@ -206,9 +206,9 @@ export async function fitLabHairBehindFace(hair,target,evidence=null,renderScale
  if(width<=0||height<=0)return null;
  return {input:await sharp(trimmed).extract({left:sx,top:sy,width,height}).png().toBuffer(),left:dx,top:dy};
 }
-export async function createFixedFemaleLabBase(outfit,face,hair=null,evidence=null,renderScale=LAB_GUIDE_RENDER_SCALE){
+export async function createFixedFemaleLabBase(outfit,face,hair=null,evidence=null,renderScale=LAB_GUIDE_RENDER_SCALE,headScale=1){
  if(![1,LAB_GUIDE_RENDER_SCALE].includes(renderScale))throw Error('Invalid guide render scale');
- const canonical=await reference(),target=await fixedLabFacePlacement(face,canonical.layout);
+ const canonical=await reference(),target=await fixedLabFacePlacement(face,canonical.layout,{headScale});
  // Retain the prior garment and chin placement; resize only the complete photographic face layer uniformly.
  const isCanonical=outfit.equals(canonical.outfit);
  const hairLayer=hair?await fitLabHairBehindFace(hair,target,evidence,renderScale):null;
