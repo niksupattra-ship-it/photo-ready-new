@@ -1,7 +1,7 @@
 import {createFixedFemaleLabBase,fixedLabFacePlacement,fixedFemaleLabPayload,fitLabHairBehindFace} from '../female-lab-fixed-guide.js';
 import {createFemaleGarmentLayout} from '../female-portrait-layout.js';
 import {LAB_FLASH_MODEL,LAB_FLASH_PROMPT,finishFemaleLabWithFlash} from '../female-lab-flash-finish.js';
-import {FEMALE_55_LAB_PROMPT} from '../female-55-lab-prompt.js';
+import {FEMALE_55_LAB_PROMPT,FEMALE_55_JOB_IDENTITY_PROMPT,female55LabPayloadFrom} from '../female-55-lab-prompt.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
@@ -151,4 +151,19 @@ test('both lab stages forbid inventing or duplicating garment details and preser
  assert.match(LAB_FLASH_PROMPT,/GARMENT IS READ-ONLY/);
  assert.match(LAB_FLASH_PROMPT,/Do not add, remove, duplicate, mirror, relocate or invent any emblem, crest, badge, logo/);
  assert.match(LAB_FLASH_PROMPT,/Plain fabric stays plain/);
+});
+
+test('job experiment sends native source face as fourth reference without changing the guide or other categories',async()=>{
+ const face=await prepareFemaleFace(person,evidence);
+ const build=female55LabPayloadFrom(fixedFemaleLabPayload,productionLabPrompt());
+ for(const [path,isJob] of [['job-uniforms/female-job-navy-white-collar.png',true],['job-uniforms/female-job-ivory-bow-blouse.png',true],['government-uniforms/female-operational.png',false],['gown-uniforms/kmitl-female.png',false]]){
+  const outfit=await asset(path),opts={order:'person-outfit-hair',fields,files:{person:[{buffer:person}],outfit:[{buffer:outfit}],hair:[{buffer:hair}]}};
+  const baseline=await fixedFemaleLabPayload({...opts,prompt:productionLabPrompt()});
+  const payload=await build({...opts,prompt:FEMALE_55_LAB_PROMPT});
+  assert.equal(payload.image.length,isJob?4:3);assert.deepEqual(payload.image.slice(0,3),baseline.image);
+  assert.equal(payload.prompt,isJob?FEMALE_55_JOB_IDENTITY_PROMPT:FEMALE_55_LAB_PROMPT);
+  if(isJob)assert.deepEqual(Buffer.from(payload.image[3].split(',')[1],'base64'),face);
+ }
+ assert.match(FEMALE_55_JOB_IDENTITY_PROMPT,/IMAGE 4 — ORIGINAL FACE DETAIL ONLY/);
+ assert.match(FEMALE_55_JOB_IDENTITY_PROMPT,/Use Image 1 for placement and Image 4 only for the details/);
 });
