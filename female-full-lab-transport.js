@@ -9,9 +9,9 @@ import {proLabPayload} from './seedream-pro-lab.js';
 const endpoint='https://ark.ap-southeast.bytepluses.com/api/v3/images/generations';
 
 // Separate BYOK experiment: never touches production prompts, wallet or matting.
-export function registerFemaleLabTransport(app,{fetchImpl=fetch,timeoutMs=240000,ttlMs=600000,route='/api/seedream-pro-lab',payloadFor=proLabPayload,extraFiles=[],fieldLimit=4,processResult=async png=>png}={}){
+export function registerFemaleLabTransport(app,{fetchImpl=fetch,timeoutMs=240000,ttlMs=600000,route='/api/seedream-pro-lab',payloadFor=proLabPayload,extraFiles=[],fieldLimit=4,flashFinish=false,processResult=async png=>png}={}){
  const jobs=new Map();
- const flashEnabled=['/api/female-production-lab','/api/female-guide-edit-lab'].includes(route);
+ const flashEnabled=flashFinish===true&&['/api/female-production-lab','/api/female-guide-edit-lab'].includes(route);
  if(flashEnabled){
   app.get(route+'/flash-prompt',(_req,res)=>res.set('Cache-Control','no-store').type('text').send(LAB_FLASH_PROMPT));
   app.get(route+'/:id/base',(req,res)=>{res.set('Cache-Control','no-store');const job=jobs.get(req.params.id);if(!job?.basePng)return res.status(404).json({error:'ยังไม่มีภาพ V6 หรืองานหมดอายุ'});res.type('png').send(job.basePng);});
