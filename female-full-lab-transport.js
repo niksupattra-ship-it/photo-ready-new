@@ -11,6 +11,7 @@ const endpoint='https://ark.ap-southeast.bytepluses.com/api/v3/images/generation
 // Separate BYOK experiment: never touches production prompts, wallet or matting.
 export function registerFemaleLabTransport(app,{fetchImpl=fetch,timeoutMs=240000,ttlMs=600000,route='/api/seedream-pro-lab',payloadFor=proLabPayload,extraFiles=[],fieldLimit=4,flashFinish=false,processResult=async png=>png}={}){
  const jobs=new Map();
+ const compositeOnly=['/api/female-production-lab','/api/female-guide-edit-lab'].includes(route);
  const flashEnabled=flashFinish===true&&['/api/female-production-lab','/api/female-guide-edit-lab'].includes(route);
  if(flashEnabled){
   app.get(route+'/flash-prompt',(_req,res)=>res.set('Cache-Control','no-store').type('text').send(LAB_FLASH_PROMPT));
@@ -70,6 +71,14 @@ export function registerFemaleLabTransport(app,{fetchImpl=fetch,timeoutMs=240000
     }catch{job.flashStatus='fallback';job.png=basePng;}
     console.info('Female lab Flash finish:',JSON.stringify({requestId:id,model:LAB_FLASH_MODEL,status:job.flashStatus,baseSha256:createHash('sha256').update(basePng).digest('hex'),finalSha256:createHash('sha256').update(job.png).digest('hex')}));
    }catch(error){job.error=error?.name==='TimeoutError'?'AI ใช้เวลาเกิน 4 นาที':String(error?.message||'เชื่อมต่อ AI ไม่สำเร็จ').replaceAll(key,'[redacted]').slice(0,800);}})();
-  }catch{res.status(400).json({error:'กรุณาตรวจ Prompt ลำดับภาพ และไฟล์ภาพทั้ง 3 รูป'});}
+  }catch(error){
+   if(compositeOnly){
+    const reason=error?.message;
+    const detail=reason==='Prompt does not match current 5.5 experiment'?'หน้าเว็บใช้ Prompt เก่า กรุณาโหลดหน้าใหม่':reason==='Expected complete 1536×2048 PNG guide'?'ภาพไกด์ต้องเป็น PNG 1536 × 2048 พิกเซล':reason==='Composite guide must be the only uploaded image'?'ส่งเฉพาะภาพไกด์ 1 รูปเท่านั้น':'เตรียมภาพไกด์ไม่สำเร็จ กรุณาเลือกภาพใหม่';
+    console.warn('Composite lab validation rejected:',JSON.stringify({route,reason:detail}));
+    return res.status(400).json({error:detail});
+   }
+   res.status(400).json({error:'กรุณาตรวจ Prompt ลำดับภาพ และไฟล์ภาพทั้ง 3 รูป'});
+  }
  }));
 }
