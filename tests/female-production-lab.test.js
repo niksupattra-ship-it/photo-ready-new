@@ -39,7 +39,7 @@ test('lab guide, immutable prompt, async submission, matting and framed PNG use 
  const outfit=await asset('government-uniforms/female-operational.png');
  let calls=0,mattes=0;
  const mask=await sharp({create:{width:480,height:640,channels:4,background:'#00000000'}}).composite([{input:await sharp({create:{width:360,height:600,channels:4,background:'#ffffff'}}).png().toBuffer(),left:60,top:40}]).png().toBuffer();
- const app=express();registerFemaleProductionLab(app,{removeBackground:async()=>{mattes++;return mask;},fetchImpl:async(_url,options)=>{calls++;const p=JSON.parse(options.body);assert.equal(p.model,'dola-seedream-5-5-261028');assert.notEqual(p.model,PRO_LAB_MODEL);assert.equal(p.image.length,3);assert.equal(p.prompt,FEMALE_55_LAB_PROMPT);assert.notEqual(p.prompt,FEMALE_PORTRAIT_PROMPT);return {ok:true,json:async()=>({data:[{b64_json:person.toString('base64')}]})};}});
+ const app=express();registerFemaleProductionLab(app,{removeBackground:async()=>{mattes++;return mask;},fetchImpl:async(_url,options)=>{calls++;const p=JSON.parse(options.body);assert.equal(p.model,'dola-seedream-5-5-261028');assert.notEqual(p.model,PRO_LAB_MODEL);assert.equal(p.image.length,1);assert.equal(p.size,'1.5K');assert.equal(p.prompt,FEMALE_55_LAB_PROMPT);assert.notEqual(p.prompt,FEMALE_PORTRAIT_PROMPT);return {ok:true,json:async()=>({data:[{b64_json:person.toString('base64')}]})};}});
  const server=app.listen(0,'127.0.0.1');await new Promise(r=>server.once('listening',r));t.after(()=>{server.closeAllConnections();server.close();});const base='http://127.0.0.1:'+server.address().port+'/api/female-production-lab';
  assert.equal(await(await fetch(base+'/prompt')).text(),FEMALE_55_LAB_PROMPT);
  assert((await(await fetch(base+'/face-contract.js')).text()).includes('captureFemaleFaceEvidence'));
@@ -69,18 +69,18 @@ test('detailed 2K PNG larger than the SVG XML text limit is framed without embed
  assert(data.some(v=>v!==data[0]),'The actual image must be composited, not replaced by a blank output');
 });
 
-test('5.5 studio ID prompt preserves identity, geometry, exact selected hair and natural photographic lighting',()=>{
- assert.match(FEMALE_55_LAB_PROMPT,/ABSOLUTE FACIAL IDENTITY LOCK/);
+test('5.5 composite prompt protects original face, gaze, hair and garment',()=>{
+ assert.match(FEMALE_55_LAB_PROMPT,/PHOTOGRAPHIC COMPOSITE REFINEMENT, NOT PERSON GENERATION/);
+ assert.match(FEMALE_55_LAB_PROMPT,/EYE IDENTITY AND GAZE PRESERVATION — HIGHEST PRIORITY/);
+ assert.match(FEMALE_55_LAB_PROMPT,/Original iris colour, texture and diameter/);
+ assert.match(FEMALE_55_LAB_PROMPT,/Original pupil size and position/);
+ assert.match(FEMALE_55_LAB_PROMPT,/Original gaze direction and focus/);
  assert.match(FEMALE_55_LAB_PROMPT,/protected photographic content/);
- assert.match(FEMALE_55_LAB_PROMPT,/Facial identity must never be sacrificed to improve hairstyle, lighting, garment fitting or composition/);
- assert.match(FEMALE_55_LAB_PROMPT,/85mm equivalent portrait lens/);
+ assert.match(FEMALE_55_LAB_PROMPT,/All hair must remain within the existing hairstyle silhouette/);
  assert.match(FEMALE_55_LAB_PROMPT,/Vertical 3:4 aspect ratio/);
  assert.match(FEMALE_55_LAB_PROMPT,/5–7% headroom/);
  assert.match(FEMALE_55_LAB_PROMPT,/Preserve the original facial aspect ratio/);
- assert.match(FEMALE_55_LAB_PROMPT,/Respect the transparent and empty regions of the hairstyle PNG/);
- assert.match(FEMALE_55_LAB_PROMPT,/retain the selected hairstyle's actual length/);
- assert.match(FEMALE_55_LAB_PROMPT,/Improve photographic illumination, not the person's natural complexion/);
- assert.match(FEMALE_55_LAB_PROMPT,/No beauty filters, artificial blush, excessive smoothing/);
+ assert.match(FEMALE_55_LAB_PROMPT,/1\.5K output resolution/);
  assert.notEqual(FEMALE_55_LAB_PROMPT,FEMALE_PORTRAIT_PROMPT);
 });
 
@@ -188,9 +188,9 @@ test('both experiment pages download the displayed hair-aligned guide PNG withou
 });
 
 test('both lab stages forbid inventing or duplicating garment details',()=>{
- assert.match(FEMALE_55_LAB_PROMPT,/The final garment must remain visually identical to Image 3/);
- assert.match(FEMALE_55_LAB_PROMPT,/Do not add, remove, duplicate or relocate any buttons, insignia, embroidery or decorative elements/);
- assert.match(FEMALE_55_LAB_PROMPT,/Do not redesign, reinterpret, simplify, replace or hallucinate any garment details/);
+ assert.match(FEMALE_55_LAB_PROMPT,/Preserve the exact garment from the supplied reference image/);
+ assert.match(FEMALE_55_LAB_PROMPT,/Do not add, remove, duplicate or relocate any garment details/);
+ assert.match(FEMALE_55_LAB_PROMPT,/Do not redesign, replace, simplify, stretch or distort the garment/);
  assert.match(LAB_FLASH_PROMPT,/GARMENT IS READ-ONLY/);
  assert.match(LAB_FLASH_PROMPT,/Do not add, remove, duplicate, mirror, relocate or invent any emblem, crest, badge, logo/);
  assert.match(LAB_FLASH_PROMPT,/Plain fabric stays plain/);
