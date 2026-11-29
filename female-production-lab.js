@@ -1,14 +1,11 @@
-import {FEMALE_55_LAB_PROMPT,female55LabPayloadFrom} from './female-55-lab-prompt.js';
-import {prepareFemaleLabForeground} from './female-lab-output.js';
-import {compositeFemaleLabBackground} from './female-lab-output.js';
+import {FEMALE_55_LAB_PROMPT} from './female-55-lab-prompt.js';
+import {completeCurrentFemaleResult} from './female-current-output.js';
+import {createCurrentFemaleGuide,currentFemaleCompositePayload} from './female-current-composite.js';
 import sharp from 'sharp';
 import multer from 'multer';
 import {PRODUCTION_LAB_FLASH_PROMPT} from './female-lab-flash-finish.js';
 import {fileURLToPath} from 'node:url';
 import {registerFemaleLabTransport} from './female-full-lab-transport.js';
-import {prepareFemaleFace} from './female-preplaced-face.js';
-import {createFixedFemaleLabBase,fixedFemaleLabPayload} from './female-lab-fixed-guide.js';
-import {femaleMatchedProPayload} from './female-matched-pro-payload.js';
 import {FEMALE_PORTRAIT_PROMPT} from './female-portrait-prompt.js';
 
 
@@ -39,42 +36,12 @@ export async function defringeProductionLab(png){
  return sharp(data,{raw:{width:w,height:h,channels:4}}).png().toBuffer();
 }
 
-// Final photo only: derive a 3:4 crop from the foreground mask and fill the bottom edge.
-export async function frameProductionLabFinal(foreground){
- const {data,info}=await sharp(foreground).ensureAlpha().raw().toBuffer({resolveWithObject:true});
- const {width:w,height:h}=info;
- let top=h,bottom=-1;
- for(let y=0;y<h;y++){
-  let n=0;for(let x=0;x<w;x++)if(data[(y*w+x)*4+3]>160)n++;
-  if(n>=Math.max(4,w*.015)){top=Math.min(top,y);bottom=y;}
- }
- if(bottom<=top)return foreground;
- const rowY=Math.max(top,Math.min(bottom,Math.round(bottom-(bottom-top)*.025)));
- let l=w,r=-1;
- for(let y=Math.max(top,rowY-Math.round(h*.015));y<=rowY;y++)for(let x=0;x<w;x++)if(data[(y*w+x)*4+3]>160){l=Math.min(l,x);r=Math.max(r,x);}
- if(r<=l)return foreground;
- const maxH=Math.floor(Math.min(h,w*4/3)/4)*4;
- const wantedH=Math.floor((r-l+1)*4/3/4)*4;
- const protectH=Math.ceil((bottom-top+1+h*.035)/4)*4;
- const ch=Math.min(maxH,Math.max(4,wantedH,protectH)),cw=ch*3/4;
- const y=Math.max(0,Math.min(h-ch,bottom-ch+1));
- const x=Math.max(0,Math.min(w-cw,Math.round((l+r)/2-cw/2)));
- if(x===0&&y===0&&cw===w&&ch===h)return foreground;
- return sharp(foreground).extract({left:x,top:y,width:cw,height:ch}).resize(w,h,{fit:'fill',kernel:'lanczos3'}).png().toBuffer();
-}
+export {frameProductionLabFinal} from './female-current-output.js';
 
 const route='/api/female-production-lab';
 export const productionLabPrompt=()=>FEMALE_PORTRAIT_PROMPT;
-export async function productionLabPayload({prompt,order,files,fields}){
- prompt=typeof prompt==='string'?prompt.replace(/\r\n/g,'\n'):prompt;
- if(prompt!==productionLabPrompt())throw Error('Prompt does not match current production');
- const person=files?.person?.[0]?.buffer;
- if(!person)throw Error('Missing original portrait');
- const face=await prepareFemaleFace(person,fields?.femalePreplacedFace);
- if(order!=='person-outfit-hair')throw Error('Invalid reference order');
- return femaleMatchedProPayload({prompt,identityFaceOnly:true,fields,files:{...files,face:[{buffer:face}]}});
-}
-export {completeGuideEditLabResult as productionLabResult} from './female-guide-edit-lab-frame.js';
+export async function productionLabPayload(options){return currentFemaleCompositePayload(options);}
+export {completeCurrentFemaleResult as productionLabResult} from './female-current-output.js';
 export function registerFemaleProductionLab(app,{removeBackground, ...options}={}){
  app.get('/female-reference-evidence-client.js',(_req,res)=>res.type('application/javascript').sendFile(fileURLToPath(new URL('./female-reference-evidence-client.js',import.meta.url))));
  app.get(route+'/prompt',(_req,res)=>res.set('Cache-Control','no-store').type('text').send(FEMALE_55_LAB_PROMPT));
@@ -84,9 +51,8 @@ export function registerFemaleProductionLab(app,{removeBackground, ...options}={
   res.set('Cache-Control','no-store');
   try{
    if(error||!req.files?.outfit?.[0]||!req.files?.person?.[0])throw Error('Missing references');
-   const face=await prepareFemaleFace(req.files.person[0].buffer,req.body.femalePreplacedFace);
-   res.type('png').send(await createFixedFemaleLabBase(req.files.outfit[0].buffer,face,req.files.hair?.[0]?.buffer,req.body.femalePreplacedFace,2,1.045,1.00,.162));
+   res.type('png').send(await createCurrentFemaleGuide({files:req.files,fields:req.body}));
   }catch{res.status(400).json({error:'เตรียมไกด์ไม่ได้ กรุณาใช้รูปหน้าตรงและเลือกชุดใหม่'});}
  }));
- registerFemaleLabTransport(app,{...options,route,fieldLimit:5,extraFiles:['guide'],flashFinish:true,flashPrompt:PRODUCTION_LAB_FLASH_PROMPT,payloadFor:female55LabPayloadFrom(fixedFemaleLabPayload,productionLabPrompt()),processResult:async png=>compositeFemaleLabBackground(await frameProductionLabFinal(await prepareFemaleLabForeground(png,removeBackground)))});
+ registerFemaleLabTransport(app,{...options,route,fieldLimit:5,extraFiles:['guide'],flashFinish:true,flashPrompt:PRODUCTION_LAB_FLASH_PROMPT,payloadFor:productionLabPayload,processResult:png=>completeCurrentFemaleResult(png,removeBackground)});
 }

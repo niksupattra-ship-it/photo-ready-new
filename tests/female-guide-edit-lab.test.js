@@ -19,17 +19,17 @@ const person=await sharp({create:{width:480,height:640,channels:4,background:'#b
 const hair=await readFile(root+'public/assets/seedream-hairstyles/references/5.png');
 const asset=path=>readFile(root+'public/assets/'+path);
 
-test('both labs share the exact guide-only prompt and only guide, hair and garment references',async()=>{
+test('both lab variants use the same current 5.5 prompt and one composite reference',async()=>{
  const originalPrompt=productionLabPrompt();assert.equal(FEMALE_GUIDE_EDIT_LAB_PROMPT,originalPrompt);
  for(const path of ['government-uniforms/female-operational.png','job-uniforms/female-job-navy-notch-white-shirt.png']){
   const files={person:[{buffer:person}],outfit:[{buffer:await asset(path)}],hair:[{buffer:hair}]};
   const options={files,fields,order:'person-outfit-hair'};
   const baseline=await productionLabPayload({...options,prompt:originalPrompt});
   const experiment=await guideEditLabPayload({...options,prompt:FEMALE_GUIDE_EDIT_LAB_PROMPT});
-  assert.deepEqual(experiment,baseline);assert.equal(experiment.image.length,3);assert(!experiment.image.includes('data:image/png;base64,'+person.toString('base64')));
-  assert.equal(experiment.model,baseline.model);
+  assert.equal(experiment.prompt,baseline.prompt);assert.equal(experiment.image.length,1);assert(!experiment.image.includes('data:image/png;base64,'+person.toString('base64')));
+  assert.equal(experiment.model,'dola-seedream-5-5-261028');
   assert.equal(productionLabPrompt(),originalPrompt);
-  await assert.rejects(guideEditLabPayload({...options,prompt:originalPrompt+' changed'}),/guide-edit experiment/);
+  await assert.rejects(guideEditLabPayload({...options,prompt:originalPrompt+' changed'}),/current 5.5 experiment/);
  }
 });
 
@@ -63,8 +63,8 @@ test('trial page submits one 5.5 request without Flash, recovers the same result
  assert.equal(response.status,200);assert.equal(response.headers.get('x-lab-flash-status'),null);const result=Buffer.from(await response.arrayBuffer());assert.equal((await sharp(result).metadata()).format,'png');
  const delivered=await sharp(result).removeAlpha().raw().toBuffer({resolveWithObject:true});
  for(const x of [0,delivered.info.width-1]){const i=((delivered.info.height-1)*delivered.info.width+x)*3;assert.deepEqual([...delivered.data.subarray(i,i+3)],[176,143,127],'delivered lower corners contain the original person, not background margins');}
- assert.equal(calls,1);assert.equal(mattes,1);assert.equal(captured.prompt,FEMALE_55_LAB_PROMPT);assert.notEqual(captured.prompt,productionLabPrompt());
- assert.equal(captured.size,'1.5K');assert.equal(captured.model,'dola-seedream-5-5-261028');assert.notEqual(captured.model,PRO_LAB_MODEL);
+ assert.equal(calls,1);assert.equal(mattes,1);assert.equal(captured.prompt,FEMALE_55_LAB_PROMPT);assert.equal(captured.prompt,productionLabPrompt());
+ assert.equal(captured.size,'1344x1792');assert.equal(captured.model,'dola-seedream-5-5-261028');assert.notEqual(captured.model,PRO_LAB_MODEL);
  assert.deepEqual(captured.image.map(value=>Buffer.from(value.split(',')[1],'base64')),[guide]);
  assert.equal((await fetch(base+endpoint,{method:'POST',body:request})).status,202);
  assert.equal(calls,1);assert.equal(mattes,1);

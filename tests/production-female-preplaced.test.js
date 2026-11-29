@@ -23,6 +23,8 @@ const root=new URL('..',import.meta.url).pathname;
 const base={faceIdentityBox:JSON.stringify([.2,.1,.8,.7]),thaiAdaptiveFaceGeometry:JSON.stringify({version:1,faceAspect:1.48,jawRatio:.75,eyeRatio:.53}),portraitMode:'female',femaleEyeStyle:'makeup',thaiWholeHeadGuideVersion:VERSION,thaiOutfitAiVersion:THAI_OUTFIT_AI_VERSION,thaiOutfitAppearanceVersion:THAI_OUTFIT_APPEARANCE_VERSION,thaiBodyGeometryVersion:THAI_BODY_GEOMETRY_VERSION,thaiCollarlessVersion:THAI_COLLARLESS_VERSION,thaiRealFaceVersion:THAI_REAL_FACE_VERSION,thaiPortraitPolishVersion:THAI_PORTRAIT_POLISH_VERSION,thaiCollarContextVersion:THAI_COLLAR_CONTEXT_VERSION,thaiFemaleHeadSizeVersion:THAI_FEMALE_HEAD_SIZE_VERSION,englishStudioFinishVersion:ENGLISH_FEMALE_BALANCED_PROPORTION_VERSION,englishOutfitFidelityVersion:ENGLISH_OUTFIT_FIDELITY_VERSION,portraitComposition:'en-outfit-body-v1',studioSkinVersion:ORIGINAL_PORTRAIT_AI_VERSION,femaleFinishSingleVersion:FEMALE_SINGLE_FINISH_VERSION,singlePassPortraitVersion:'single-pass-portrait-v1',hairReferenceVersion:'picker-hair-v1'};
 
 import {captureFemaleFaceEvidence,FEMALE_FACE_OUTLINE,parseFemaleFaceEvidence} from '../female-preplaced-face-contract.js';
+import {createCurrentFemaleGuide} from '../female-current-composite.js';
+import {PRODUCTION_LAB_FLASH_PROMPT} from '../female-lab-flash-prompt.js';
 import {prepareFemaleFace} from '../female-preplaced-face.js';
 const landmarks=[];
 for(const [i,id]of FEMALE_FACE_OUTLINE.entries()){const a=2*Math.PI*i/FEMALE_FACE_OUTLINE.length;landmarks[id]={x:.5+.22*Math.sin(a),y:.475-.275*Math.cos(a)};}
@@ -40,42 +42,37 @@ test('missing or invalid face evidence fails before provider, never falls back t
  assert.equal(calls,0);
 });
 
-test('current production matches the active Pro lab request exactly across outfit and hair changes',async()=>{
- const {FEMALE_LAB_PROCESS_VERSION}=await import('../female-portrait-prompt.js');
+test('live creation and hair changes use the exact production-lab guide and 5.5-to-Flash request sequence',async()=>{
  const {productionLabPayload,productionLabPrompt}=await import('../female-production-lab.js');
- const {guideEditLabPayload}=await import('../female-guide-edit-lab.js');
- const prompt=productionLabPrompt();
- assert.equal(prompt, (await import('../female-guide-edit-lab.js')).FEMALE_GUIDE_EDIT_LAB_PROMPT);
- assert(!prompt.includes('Image 4'));assert(prompt.includes('face already present in Image 1'));
- for(const [path,id,file]of [['job-uniforms/female-job-navy-notch-white-shirt.png','seedream-80','80.png'],['government-uniforms/female-operational.png','seedream-81','81.png'],['job-uniforms/female-job-navy-notch-white-shirt.png','seedream-05','5.png'],['government-uniforms/female-operational.png','seedream-14','14.png'],['gown-uniforms/kmitl-female.png','seedream-79','79.png'],['student-uniforms/female-01.png','seedream-24','24.png']]){
+ for(const [path,id,file]of [['job-uniforms/female-job-navy-notch-white-shirt.png','seedream-80','80.png'],['government-uniforms/female-operational.png','seedream-81','81.png'],['gown-uniforms/kmitl-female.png','seedream-79','79.png'],['student-uniforms/female-01.png','seedream-24','24.png']]){
   const outfit=await readFile(root+'public/assets/'+path),hair=await readFile(root+'public/assets/seedream-hairstyles/references/'+file);
-  const expected=await productionLabPayload({prompt,order:'person-outfit-hair',files:{person:[input],outfit:[{buffer:outfit}],hair:[{buffer:hair}]},fields:{femalePreplacedFace:JSON.stringify(evidence)}});
-  assert.deepEqual(expected,await guideEditLabPayload({prompt,order:'person-outfit-hair',files:{person:[input],outfit:[{buffer:outfit}],hair:[{buffer:hair}]},fields:{femalePreplacedFace:JSON.stringify(evidence)}}));
+  const options={prompt:productionLabPrompt(),files:{person:[input],outfit:[{buffer:outfit}],hair:[{buffer:hair}]},fields};
+  const expected=await productionLabPayload(options),guide=await createCurrentFemaleGuide(options);
+  assert.equal(expected.model,'dola-seedream-5-5-261028');assert.equal(expected.size,'1344x1792');assert.deepEqual(expected.image,['data:image/png;base64,'+guide.toString('base64')]);
   let calls=0;const audit=createMakeupRequestAudit(async args=>{
-   calls++;assert.equal(args.singleAttempt,true);assert.equal(args.prompt,prompt);assert.deepEqual(seedreamReviewPayload(args),expected);
-   const {createFemaleLabBase}=await import('../female-portrait-layout.js');const face=await prepareFemaleFace(input.buffer,evidence);assert.deepEqual(expected.image.map(value=>Buffer.from(value.split(',')[1],'base64')),[await createFemaleLabBase(outfit,face),hair,outfit]);assert.equal(expected.model,'dola-seedream-5-0-pro-260628');assert.equal(expected.image.length,3);assert.notDeepEqual(hair,await readFile(root+'public/assets/seedream-hairstyles/previews/'+file.replace('.png','.webp')));assert.equal(expected.size,'2K');return {png};
+   calls++;assert.equal(args.singleAttempt,true);
+   if(calls===1)assert.deepEqual(seedreamReviewPayload(args),expected);
+   else {assert.equal(calls,2);assert.equal(args.prompt,PRODUCTION_LAB_FLASH_PROMPT);assert.deepEqual(args.portrait,png);assert.equal(args.outputSize,'1728x2304');assert.equal(args.femaleFinishingVersion,VERSION);assert.equal(seedreamReviewPayload(args).model,'dola-seedream-5-0-flash-260915');}
+   return {png};
   },{requirePolicy:true});
-  await processProductionPortrait({input,fields:{...fields,hairId:id,sourceJobId:'previous-completed-job',creditKind:'hairstyle',neckOutfitReferencePath:'/assets/'+path,thaiWholeHeadGuideVersion:FEMALE_LAB_PROCESS_VERSION},root,key:'inert',removeBackground:async()=>png,requestPortrait:audit.requestPortrait});
-  assert.equal(calls,1);assert.equal(audit.snapshot().makeupPolicyVersion,FEMALE_LAB_PROCESS_VERSION);
-  let attempts=0;
-  await assert.rejects(requestReviewSeedream({key:'inert',prompt,preparedFemalePayload:expected,femalePreplacedVersion:FEMALE_LAB_PROCESS_VERSION},{fetchImpl:async()=>{attempts++;return Response.json({error:{message:'inert'}},{status:503});}}));assert.equal(attempts,1);
+  await processProductionPortrait({input,fields:{...fields,hairId:id,sourceJobId:'previous-completed-job',creditKind:'hairstyle',neckOutfitReferencePath:'/assets/'+path},root,key:'inert',removeBackground:async()=>await sharp({create:{width:480,height:640,channels:4,background:'#fff'}}).extend({left:1,right:1,top:1,bottom:1,background:'#00000000'}).resize(480,640).png().toBuffer(),requestPortrait:audit.requestPortrait});
+  assert.equal(calls,2);assert.equal(audit.snapshot().providerCalls,2);assert.equal(audit.snapshot().makeupPolicyVersion,VERSION);
  }
 });
 
-test('new production uses the complete lab foreground process and needs no second framing pass',async()=>{
- const {FEMALE_LAB_PROCESS_VERSION}=await import('../female-portrait-prompt.js');
- const {prepareGuideEditForeground,completeGuideEditLabResult}=await import('../female-guide-edit-lab-frame.js');
- const {compositeFemaleLabBackground}=await import('../female-lab-output.js');
+test('production and lab apply identical final framing after exactly one matting pass',async()=>{
  const {productionLabResult}=await import('../female-production-lab.js');
- const mask=await sharp({create:{width:480,height:640,channels:4,background:'#00000000'}}).composite([{input:await sharp({create:{width:360,height:580,channels:4,background:'#ffffff'}}).png().toBuffer(),left:60,top:60}]).png().toBuffer();
- const remove=async()=>mask;
- let calls=0,mattes=0;
- const main=await processProductionPortrait({input,fields:{...fields,thaiWholeHeadGuideVersion:FEMALE_LAB_PROCESS_VERSION},root,key:'inert',removeBackground:async()=>{mattes++;return mask},requestPortrait:createMakeupRequestAudit(async()=>{calls++;return {png};},{requirePolicy:true}).requestPortrait});
- assert.equal(calls,1);assert.equal(mattes,1);
- const expected=await prepareGuideEditForeground(png,remove);assert.deepEqual(main,expected);
- assert.deepEqual(await compositeFemaleLabBackground(main),await completeGuideEditLabResult(png,remove),'Experiment and production apply identical full-frame output geometry');
- const size=await sharp(main).metadata();assert.equal(size.width,480);assert.equal(size.height,640);
- assert.deepEqual(await compositeFemaleLabBackground(main),await productionLabResult(png,remove),'The same AI result produces identical finished lab pixels');
+ const {compositeFemaleLabBackground}=await import('../female-lab-output.js');
+ const mask=await sharp({create:{width:480,height:640,channels:4,background:'#00000000'}}).composite([{input:await sharp({create:{width:360,height:570,channels:4,background:'#fff'}}).png().toBuffer(),left:60,top:50}]).png().toBuffer();
+ let calls=0,mattes=0;const audit=createMakeupRequestAudit(async()=>{calls++;return {png};},{requirePolicy:true});
+ const main=await processProductionPortrait({input,fields,root,key:'inert',removeBackground:async()=>{mattes++;return mask;},requestPortrait:audit.requestPortrait});
+ assert.equal(calls,2);assert.equal(mattes,1);assert.deepEqual(await compositeFemaleLabBackground(main),await productionLabResult(png,async()=>mask));
+});
+
+test('Flash failure stops without matting, fallback or an automatic extra generation',async()=>{
+ let calls=0,mattes=0;const audit=createMakeupRequestAudit(async()=>{if(++calls===2)throw Error('inert_flash_failure');return {png};},{requirePolicy:true});
+ await assert.rejects(processProductionPortrait({input,fields,root,key:'inert',removeBackground:async()=>{mattes++;return png;},requestPortrait:audit.requestPortrait}),/inert_flash_failure/);
+ assert.equal(calls,2);assert.equal(mattes,0);
 });
 
 test('valid high-detail source over SVG attribute limit still prepares exact face guide',async()=>{
@@ -94,15 +91,53 @@ test('previous generated portrait cannot replace selected hair PNG in exact Thai
  assert.equal(calls,0);
 });
 
-test('same upload and outfit repeatedly select long, gathered, long and gathered native PNGs',async()=>{
+test('repeated hairstyle edits use the original upload and exact selected PNG in a reproducible composite',async()=>{
  const {productionLabPayload,productionLabPrompt}=await import('../female-production-lab.js');
- const outfit=await readFile(root+'public/assets/government-uniforms/female-operational.png');
- let guide,calls=0;
+ const outfit=await readFile(root+'public/assets/government-uniforms/female-operational.png'),guides=new Map();let calls=0;
+ const hash=value=>createHash('sha256').update(value).digest('hex');
  for(const n of [80,79,80,79]){
   const id='seedream-'+n,hair=await readFile(root+'public/assets/seedream-hairstyles/references/'+n+'.png');
-  const expected=await productionLabPayload({prompt:productionLabPrompt(),order:'person-outfit-hair',files:{person:[input],outfit:[{buffer:outfit}],hair:[{buffer:hair}]},fields:{femalePreplacedFace:JSON.stringify(evidence)}});
-  if(guide)assert.equal(expected.image[0],guide);else guide=expected.image[0];
-  await processProductionPortrait({input,fields:{...fields,hairId:id,sourceJobId:'previous-completed-job',creditKind:'hairstyle'},root,key:'inert',currentHair:Buffer.from('must not become reference'),removeBackground:async()=>png,requestPortrait:createMakeupRequestAudit(async request=>{calls++;assert.deepEqual(seedreamReviewPayload(request),expected);return {png};},{requirePolicy:true}).requestPortrait});
+  const expected=await productionLabPayload({prompt:productionLabPrompt(),files:{person:[input],outfit:[{buffer:outfit}],hair:[{buffer:hair}]},fields});
+  const digest=hash(expected.image[0]);if(guides.has(n))assert.equal(digest,guides.get(n));else guides.set(n,digest);
+  let stage=0;const audit=createMakeupRequestAudit(async request=>{calls++;stage++;if(stage===1)assert.equal(hash(JSON.stringify(seedreamReviewPayload(request))),hash(JSON.stringify(expected)));else {assert.equal(stage,2);assert.equal(request.prompt,PRODUCTION_LAB_FLASH_PROMPT);assert.deepEqual(request.portrait,png);}return {png};},{requirePolicy:true});
+  const mask=await sharp({create:{width:478,height:638,channels:4,background:'#fff'}}).extend({left:1,right:1,top:1,bottom:1,background:'#00000000'}).png().toBuffer();
+  await processProductionPortrait({input,fields:{...fields,hairId:id,sourceJobId:'previous-completed-job',creditKind:'hairstyle'},root,key:'inert',currentHair:Buffer.from('must not become reference'),removeBackground:async()=>mask,requestPortrait:audit.requestPortrait});
  }
- assert.equal(calls,4);
+ assert.notEqual(guides.get(79),guides.get(80));assert.equal(calls,8);
+});
+
+test('physical provider bodies and final pixels match the production lab, including its Flash pass',async t=>{
+ const {default:express}=await import('express');
+ const {registerFemaleProductionLab}=await import('../female-production-lab.js');
+ const {compositeFemaleLabBackground}=await import('../female-lab-output.js');
+ const {randomUUID}=await import('node:crypto');
+ const outfit=await readFile(root+'public'+fields.neckOutfitReferencePath),hair=await readFile(root+'public/assets/seedream-hairstyles/references/14.png');
+ const final=await sharp({create:{width:480,height:640,channels:3,background:'#c17a65'}}).png().toBuffer();
+ const mask=await sharp({create:{width:450,height:600,channels:4,background:'#fff'}}).extend({left:15,right:15,top:20,bottom:20,background:'#00000000'}).png().toBuffer();
+ const mainBodies=[],labBodies=[];
+ const transport=bodies=>async(_url,options)=>{bodies.push(options.body);return Response.json({data:[{b64_json:(bodies.length===1?png:final).toString('base64')}]});};
+ const audit=createMakeupRequestAudit(args=>requestReviewSeedream(args,{fetchImpl:transport(mainBodies)}),{requirePolicy:true});
+ const foreground=await processProductionPortrait({input,fields,root,key:'inert-key',removeBackground:async source=>{assert.deepEqual(source,final);return mask;},requestPortrait:audit.requestPortrait});
+ const app=express();registerFemaleProductionLab(app,{fetchImpl:transport(labBodies),removeBackground:async source=>{assert.deepEqual(source,final);return mask;}});
+ const server=app.listen(0,'127.0.0.1');await new Promise(resolve=>server.once('listening',resolve));t.after(()=>{server.closeAllConnections();server.close();});
+ const base='http://127.0.0.1:'+server.address().port+'/api/female-production-lab',form=new FormData();
+ for(const [name,buffer]of [['person',png],['outfit',outfit],['hair',hair]])form.set(name,new Blob([buffer],{type:'image/png'}),name+'.png');form.set('femalePreplacedFace',JSON.stringify(evidence));
+ const response=await fetch(base+'/guide',{method:'POST',body:form});assert.equal(response.status,200);const guide=Buffer.from(await response.arrayBuffer());
+ const id=randomUUID(),submit=new FormData();submit.set('key','inert-key');submit.set('requestId',id);submit.set('guide',new Blob([guide],{type:'image/png'}),'guide.png');
+ assert.equal((await fetch(base,{method:'POST',body:submit})).status,202);
+ let delivered;for(let n=0;n<200;n++){delivered=await fetch(base+'/'+id);if(delivered.status!==202)break;await new Promise(resolve=>setTimeout(resolve,20));}
+ assert.equal(delivered.status,200);
+ const digest=s=>createHash('sha256').update(s).digest('hex');
+ assert.deepEqual(mainBodies.map(digest),labBodies.map(digest),'Both physical provider requests must be identical, including their image bytes');
+ assert.equal(mainBodies.length,2);assert.equal(audit.snapshot().providerCalls,2);assert.equal(audit.snapshot().makeupPolicyVersion,VERSION);
+ assert.deepEqual(await compositeFemaleLabBackground(foreground),Buffer.from(await delivered.arrayBuffer()));
+});
+
+test('finishing audit rejects a wrong source image or duplicate Flash before contacting the provider',async()=>{
+ const {FEMALE_PORTRAIT_PROMPT}=await import('../female-portrait-prompt.js');let calls=0;
+ const audit=createMakeupRequestAudit(async()=>{calls++;return {png};},{requirePolicy:true});
+ await audit.requestPortrait({prompt:FEMALE_PORTRAIT_PROMPT,preparedFemalePayload:{prompt:FEMALE_PORTRAIT_PROMPT},femalePreplacedVersion:VERSION});
+ const finish={prompt:PRODUCTION_LAB_FLASH_PROMPT,portrait:png,femaleFinishingVersion:VERSION,outputSize:'1728x2304',singleAttempt:true};
+ await assert.rejects(audit.requestPortrait({...finish,portrait:Buffer.from('wrong-image')}),/Invalid composite finishing sequence/);assert.equal(calls,1);
+ await audit.requestPortrait(finish);await assert.rejects(audit.requestPortrait(finish),/Invalid composite finishing sequence/);assert.equal(calls,2);
 });
