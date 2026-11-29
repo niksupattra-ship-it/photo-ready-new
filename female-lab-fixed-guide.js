@@ -1,5 +1,6 @@
 import sharp from 'sharp';
 import {readFile} from 'node:fs/promises';
+import {createHash} from 'node:crypto';
 import {createFemaleGarmentLayout,createFemaleLabBase,femaleLabChinPlacement,guardCollarRegistration} from './female-portrait-layout.js';
 import {prepareFemaleFace} from './female-preplaced-face.js';
 import {femaleFaceCropGeometry,FEMALE_FACE_OUTLINE} from './female-preplaced-face-contract.js';
@@ -62,6 +63,41 @@ export function labHeadAnchors(target,evidence){
  const at=id=>{const p=g.polygon[FEMALE_FACE_OUTLINE.indexOf(id)];return {x:target.left+((p.x-g.minX)*g.q+3)*target.width/g.width,y:target.top+((p.y-g.minY)*g.q+3)*target.height/g.height};};
  return {forehead:at(10),left:at(234),right:at(454)};
 }
+// Calibration belongs to the exact PNG bytes, never to the person.
+// Source points are measured on the selected template's forehead opening and
+// ear-side contours in normalized image coordinates. Preserve the native crown.
+const calibratedTemplates={
+ '80':{forehead:[494/1024,177/1024],left:[326/1024,350/1024],right:[674/1024,350/1024]},
+ '79':{forehead:[278/512,83/512],left:[162/512,157/512],right:[348/512,157/512]},
+ '81':{forehead:[236/464,126/548],left:[145/464,200/548],right:[319/464,200/548]},
+ '14':{forehead:[620/1248,249/1248],left:[385/1248,510/1248],right:[866/1248,510/1248]},
+ '5':{forehead:[232/464,103/548],left:[128/464,180/548],right:[333/464,180/548]}
+};
+const digest=buffer=>createHash('sha256').update(buffer).digest('hex');
+let calibrationsPromise;
+async function sourceCalibration(hair,w,h){
+ calibrationsPromise??=Promise.all(Object.entries(calibratedTemplates).map(async([id,points])=>{
+  const bytes=await readFile(new URL('./public/assets/seedream-hairstyles/references/'+id+'.png',import.meta.url));
+  return [digest(bytes),{id,points}];
+ })).then(entries=>new Map(entries)).catch(error=>{calibrationsPromise=null;throw error});
+ const found=(await calibrationsPromise).get(digest(hair));
+ if(!found)return null;
+ const p=Object.fromEntries(Object.entries(found.points).map(([key,[x,y]])=>[key,{x:x*w,y:y*h}]));
+ return {...p,id:found.id};
+}
+export function labHairRegistration(head,source,target){
+ const sourceWidth=source.right.x-source.left.x,headWidth=head.right.x-head.left.x;
+ const sourceSideY=(source.left.y+source.right.y)/2,headSideY=(head.left.y+head.right.y)/2;
+ const widthScale=headWidth/sourceWidth;
+ if(!Number.isFinite(widthScale)||widthScale<=0)return null;
+ const heightScale=(headSideY-head.forehead.y)/Math.max(1,sourceSideY-source.forehead.y);
+ // A single uniform scale is anchored to the ear-side span, with a small
+ // vertical correction based on the measured forehead-to-side distance.
+ const q=widthScale*Math.max(.94,Math.min(1.08,.8+.2*heightScale/widthScale));
+ const tx=(head.left.x+head.right.x)/2-q*(source.left.x+source.right.x)/2;
+ const ty=head.forehead.y+target.height*.055-q*source.forehead.y;
+ return {q,tx,ty};
+}
 // Derive the upper opening from actual hair pixels. Exclude the wide lower
 // neck/chest opening and do not anchor the crown to a transparent stray pixel.
 // Older PNGs may contain residual template skin/clothing: use the dark
@@ -69,7 +105,7 @@ export function labHeadAnchors(target,evidence){
 // sent unchanged as the separate hairstyle reference.
 export async function measureLabHair(hair){
  const {data,info}=await sharp(hair,{limitInputPixels:33554432}).ensureAlpha().raw().toBuffer({resolveWithObject:true});
- const {width:w,height:h}=info;
+ const {width:w,height:h}=info,calibration=await sourceCalibration(hair,w,h);
  let minX=w,maxX=-1,minY=h,maxY=-1;
  for(let y=0;y<h;y++)for(let x=0;x<w;x++)if(data[(y*w+x)*4+3]>160){minX=Math.min(minX,x);maxX=Math.max(maxX,x);minY=Math.min(minY,y);maxY=Math.max(maxY,y);}
  if(maxX-minX<16||maxY-minY<16)return null;
@@ -85,64 +121,55 @@ export async function measureLabHair(hair){
  if(r-l<16||b-t<16)return null;
  const span=r-l+1,center=Math.round((l+r)/2),band=Math.max(2,Math.round(span*.025));
  const filled=y=>{let n=0;for(let x=center-band;x<=center+band;x++)if(dark(x,y))n++;return n>=band;};
- let crown=null,forehead=null,run=0;
- for(let y=t;y<=Math.min(b,t+Math.round(span*.72));y++){
-  if(filled(y)){run++;if(run>=3&&crown===null)crown=y-run+1;forehead=null;}
-  else if(crown!==null&&run>=3){let clear=true;for(let k=1;k<=Math.max(3,Math.round(span*.025));k++)if(y+k<=b&&filled(y+k)){clear=false;break;}if(clear){forehead=y;break;}}
- }
- if(crown===null||forehead===null)return null;
+ let forehead=null;
  const rows=[];
- for(let y=forehead;y<=Math.min(b,forehead+Math.round(span*.57));y++){
+ // The parting may be bright or transparent. Require a real two-sided
+ // opening of substantial width, not the narrow bright line at the crown.
+ for(let y=t;y<=Math.min(b,t+Math.round(span*.72));y++){
+  if(filled(y))continue;
   let a=center,z=center;
   while(a>l&&!dark(a,y))a--;
   while(z<r&&!dark(z,y))z++;
   if(!dark(a,y)||!dark(z,y)||z-a<span*.15)continue;
-  rows.push({y,left:a,right:z,width:z-a});
+  if(forehead===null)forehead=y;
+  if(y<=forehead+Math.round(span*.45))rows.push({y,left:a,right:z,width:z-a});
  }
- if(rows.length<3)return null;
+ if(calibration)forehead=calibration.forehead.y;
+ if(forehead===null)return null;
+ if(rows.length<3&&!calibration)return null;
  const max=Math.max(...rows.map(v=>v.width));
  // First sustained broad opening belongs to temples/ear sides, not the
  // increasingly wide opening at the bottom of long hair.
  const broad=rows.filter(v=>v.width>=max*.90);
  const anchor=broad[Math.floor((broad.length-1)*.25)];
- return {data,info,bounds:{left:l,top:t,right:r,bottom:b},forehead,anchor,rows,threshold,center};
+ return {data,info,bounds:{left:l,top:t,right:r,bottom:b},forehead,anchor,rows,threshold,center,calibration};
 }
 export async function fitLabHairBehindFace(hair,target,evidence=null){
  const m=await measureLabHair(hair);
  if(!m)return null;
- const {data,info,bounds,forehead,anchor,rows,threshold}=m;
+ const {data,info,bounds,forehead,anchor,rows,threshold,calibration}=m;
  const {left,top,right,bottom}=bounds;
- const head=labHeadAnchors(target,evidence),earY=(head.left.y+head.right.y)/2,earX=(head.left.x+head.right.x)/2,earSpan=head.right.x-head.left.x;
- if(earSpan<=0)return null;
- const desired=earSpan*.94; // overlap the original face slightly, behind it
- const initial=desired/anchor.width;
- // Preserve the PNG aspect ratio. Select a uniform scale that matches the
- // measured side landmarks at their actual vertical level, with the forehead
- // opening slightly overlapping the protected original forehead.
- const fitY=head.forehead.y+target.height*.025,delta=Math.max(1,earY-fitY);
- let best=null;
- for(let j=0;j<=60;j++){
-  const q=initial*(.66+j*.011);
-  if(!Number.isFinite(q)||q<=0||q*(right-left+1)>W*.94)continue;
-  const desiredRow=forehead+delta/q;
-  let row=rows[0];for(const v of rows)if(Math.abs(v.y-desiredRow)<Math.abs(row.y-desiredRow))row=v;
-  const span=row.width*q,err=Math.abs(span-desired)/earSpan+Math.abs(row.y-desiredRow)*q/Math.max(1,target.height)*.7+Math.abs(q/initial-1)*.06;
-  if(!best||err<best.err)best={q,row,err};
- }
- if(!best)return null;
- const {q,row}=best,sourceCenter=(row.left+row.right)/2;
+ const head=labHeadAnchors(target,evidence);
+ const source=calibration||{forehead:{x:m.center,y:forehead},left:{x:anchor.left,y:anchor.y},right:{x:anchor.right,y:anchor.y}};
+ const fit=labHairRegistration(head,source,target);
+ if(!fit)return null;
+ const {q,tx,ty}=fit;
+ if(q*(right-left+1)>W*.94)return null;
  // Keep only the actual hair region for the guide. In particular, do not
  // composite residual face/neck/garment pixels from old reference PNGs.
  const {width:w,height:h}=info;
  for(let y=0;y<h;y++)for(let x=0;x<w;x++){
   const i=(y*w+x)*4;
   const peak=Math.max(data[i],data[i+1],data[i+2]);
-  if(peak>threshold+30)data[i+3]=0;
-  else if(peak>threshold)data[i+3]=Math.round(data[i+3]*(threshold+30-peak)/30);
+  // Keep crown highlights and the parting in the original hair asset.
+  // Remove brighter template skin below the measured hairline only.
+  const cutoff=y<forehead?Math.max(200,threshold+45):threshold+30;
+  if(peak>cutoff)data[i+3]=0;
+  else if(peak>cutoff-30)data[i+3]=Math.round(data[i+3]*(cutoff-peak)/30);
  }
  const width0=right-left+1,height0=bottom-top+1;
  const trimmed=await sharp(data,{raw:{width:w,height:h,channels:4}}).extract({left,top,width:width0,height:height0}).resize({width:Math.max(1,Math.round(width0*q))}).png().toBuffer();
- const dim=await sharp(trimmed).metadata(),x=Math.round(earX-(sourceCenter-left)*q),y=Math.round(fitY-(forehead-top)*q);
+ const dim=await sharp(trimmed).metadata(),x=Math.round(tx+left*q),y=Math.round(ty+top*q);
  const sx=Math.max(0,-x),sy=Math.max(0,-y),dx=Math.max(0,x),dy=Math.max(0,y),width=Math.min(dim.width-sx,W-dx),height=Math.min(dim.height-sy,H-dy);
  if(width<=0||height<=0)return null;
  return {input:await sharp(trimmed).extract({left:sx,top:sy,width,height}).png().toBuffer(),left:dx,top:dy};
