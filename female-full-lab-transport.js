@@ -9,12 +9,12 @@ import {proLabPayload} from './seedream-pro-lab.js';
 const endpoint='https://ark.ap-southeast.bytepluses.com/api/v3/images/generations';
 
 // Separate BYOK experiment: never touches production prompts, wallet or matting.
-export function registerFemaleLabTransport(app,{fetchImpl=fetch,timeoutMs=240000,ttlMs=600000,route='/api/seedream-pro-lab',payloadFor=proLabPayload,extraFiles=[],fieldLimit=4,flashFinish=false,processResult=async png=>png}={}){
+export function registerFemaleLabTransport(app,{fetchImpl=fetch,timeoutMs=240000,ttlMs=600000,route='/api/seedream-pro-lab',payloadFor=proLabPayload,extraFiles=[],fieldLimit=4,flashFinish=false,flashPrompt=LAB_FLASH_PROMPT,processResult=async png=>png}={}){
  const jobs=new Map();
  const compositeOnly=['/api/female-production-lab','/api/female-guide-edit-lab'].includes(route);
  const flashEnabled=flashFinish===true&&['/api/female-production-lab','/api/female-guide-edit-lab'].includes(route);
  if(flashEnabled){
-  app.get(route+'/flash-prompt',(_req,res)=>res.set('Cache-Control','no-store').type('text').send(LAB_FLASH_PROMPT));
+  app.get(route+'/flash-prompt',(_req,res)=>res.set('Cache-Control','no-store').type('text').send(flashPrompt));
   app.get(route+'/:id/base',(req,res)=>{res.set('Cache-Control','no-store');const job=jobs.get(req.params.id);if(!job?.basePng)return res.status(404).json({error:'ยังไม่มีภาพ V6 หรืองานหมดอายุ'});res.type('png').send(job.basePng);});
  }
  const upload=multer({storage:multer.memoryStorage(),limits:{fileSize:20*1024*1024,files:3+extraFiles.length,fields:fieldLimit,parts:3+fieldLimit+extraFiles.length,fieldSize:64*1024}}).fields([{name:'outfit',maxCount:1},{name:'person',maxCount:1},{name:'hair',maxCount:1},...extraFiles.map(name=>({name,maxCount:1}))]);
@@ -66,7 +66,7 @@ export function registerFemaleLabTransport(app,{fetchImpl=fetch,timeoutMs=240000
     if(!flashEnabled){job.png=basePng;return;}
     job.basePng=basePng;job.phase='flash';
     try{
-     const edited=await finishFemaleLabWithFlash(basePng,{key,fetchImpl,timeoutMs});
+     const edited=await finishFemaleLabWithFlash(basePng,{key,fetchImpl,timeoutMs,prompt:flashPrompt});
      job.flashStatus='success';job.png=edited;
     }catch{job.flashStatus='fallback';job.png=basePng;}
     console.info('Female lab Flash finish:',JSON.stringify({requestId:id,model:LAB_FLASH_MODEL,status:job.flashStatus,baseSha256:createHash('sha256').update(basePng).digest('hex'),finalSha256:createHash('sha256').update(job.png).digest('hex')}));
