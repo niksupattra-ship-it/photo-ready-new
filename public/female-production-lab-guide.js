@@ -6,15 +6,15 @@ export async function prepareLabSubmission(data){data.set('femalePreplacedFace',
 async function preview(){
  const current=++sequence;controller?.abort();controller=new AbortController();const active=controller;
  if(url)URL.revokeObjectURL(url);url=null;image.removeAttribute('src');image.hidden=true;download.removeAttribute('href');download.hidden=true;
- const person=form.elements.person.files[0],outfit=form.elements.outfit.files[0];panel.hidden=!person&&!outfit;
+ const person=form.elements.person.files[0],outfit=form.elements.outfit.files[0],hair=form.elements.hair.files[0];panel.hidden=!person&&!outfit;
  if(!person||!outfit){status.textContent='เลือกรูปคนและชุดเพื่อดูไกด์';return;}
  status.textContent='กำลังจัดไกด์ใบหน้า–คอใหม่ตามชุด…';
  try{
-  const data=new FormData();data.set('person',person);data.set('outfit',outfit);await prepareLabSubmission(data);if(current!==sequence)return;
+  const data=new FormData();data.set('person',person);data.set('outfit',outfit);if(hair)data.set('hair',hair);await prepareLabSubmission(data);if(current!==sequence)return;
   const r=await fetch('/api/female-production-lab/guide',{method:'POST',body:data,signal:AbortSignal.any([active.signal,AbortSignal.timeout(30000)])});
   if(!r.ok)throw Error('เตรียมไกด์ไม่สำเร็จ กรุณาเลือกรูปหน้าตรงและชุดใหม่');
   const blob=await r.blob();if(current!==sequence)return;url=URL.createObjectURL(blob);image.src=url;image.hidden=false;download.href=url;download.hidden=false;
-  status.textContent='ภาพที่ 1 ที่ส่งให้ AI จริง · หัว คอ และชุด · ไม่มีเลเยอร์ทรงผม';
+  status.textContent=hair?'ภาพที่ 1 ที่ส่งให้ AI จริง · วางผมด้านหลังใบหน้าและชุด':'ไกด์เบื้องต้น · เลือกทรงผมเพื่อดูไกด์สุดท้าย';
  }catch(e){if(current===sequence)status.textContent=e.message;}
 }
-for(const name of ['person','outfit'])form.elements[name].addEventListener('change',()=>void preview());
+for(const name of ['person','outfit','hair'])form.elements[name].addEventListener('change',()=>void preview());
