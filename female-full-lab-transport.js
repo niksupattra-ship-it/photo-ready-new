@@ -21,7 +21,7 @@ export function registerFemaleLabTransport(app,{fetchImpl=fetch,timeoutMs=240000
   res.set('Cache-Control','no-store');
   const job=jobs.get(req.params.id);
   if(!job)return res.status(404).json({error:'งานหมดอายุหรือเซิร์ฟเวอร์เริ่มใหม่'});
-  if(job.png){if(job.flashStatus)res.set('X-Lab-Flash-Status',job.flashStatus);return res.type('png').send(job.png);}
+  if(job.png){if(job.referenceCount)res.set('X-Lab-Reference-Count',String(job.referenceCount));if(job.flashStatus)res.set('X-Lab-Flash-Status',job.flashStatus);return res.type('png').send(job.png);}
   if(job.error)return res.status(502).json({error:job.error});
   res.status(202).json({status:'processing',...(job.phase?{phase:job.phase}:{})});
  });
@@ -40,7 +40,7 @@ export function registerFemaleLabTransport(app,{fetchImpl=fetch,timeoutMs=240000
    const prior=jobs.get(id);
    if(prior){if(prior.fingerprint!==fingerprint)return res.status(409).json({error:'ข้อมูลไม่ตรงกับงานเดิม กรุณาเริ่มงานใหม่'});return res.status(202).json({id});}
    if(jobs.size>=20)return res.status(503).json({error:'หน้าทดลองเต็ม กรุณารอสักครู่'});
-   const job={fingerprint};jobs.set(id,job);setTimeout(()=>jobs.delete(id),flashEnabled?Math.max(ttlMs,900000):ttlMs).unref();
+   const job={fingerprint,...(experimental?{referenceCount:payload.image.length}:{})};jobs.set(id,job);setTimeout(()=>jobs.delete(id),flashEnabled?Math.max(ttlMs,900000):ttlMs).unref();
    if(proof)logFemaleRequestProof('lab',proof,{requestId:id});
    res.status(202).json({id});
    void(async()=>{try{
