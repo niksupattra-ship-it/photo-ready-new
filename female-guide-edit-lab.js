@@ -7,9 +7,8 @@ import multer from 'multer';
 
 // Guide-only request shared with current Thai female production.
 export {FEMALE_55_LAB_PROMPT as FEMALE_GUIDE_EDIT_LAB_PROMPT} from './female-55-lab-prompt.js';
-import {FEMALE_GUIDE_EDIT_LAB_PROMPT} from './female-guide-edit-prompt.js';
 
-export const guideEditLabPayload=female55LabPayloadFrom(fixedFemaleLabPayload,FEMALE_GUIDE_EDIT_LAB_PROMPT);
+export const guideEditLabPayload=female55LabPayloadFrom(fixedFemaleLabPayload,FEMALE_55_LAB_PROMPT);
 
 export function registerFemaleGuideEditLab(app,{removeBackground,...options}={}){
  const route='/api/female-guide-edit-lab';
