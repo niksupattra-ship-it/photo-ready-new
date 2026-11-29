@@ -52,26 +52,57 @@ async function transformGarment(layout,target,face){
  const visible=await sharp(resized).extract({left,top,width:iw,height:ih}).png().toBuffer();
  return {visible,left:dx,top:dy,collar:layout.collarTopY*scale+y};
 }
-// The master guide contains only the original face, neck and garment.
-export async function createFixedFemaleLabBase(outfit,face){
+// Fit the selected transparent hair by its actual central face opening.
+ // The source face, neck and garment are composited above the hair, never warped.
+export async function fitLabHairBehindFace(hair,target){
+ const {data,info}=await sharp(hair,{limitInputPixels:33554432}).ensureAlpha().raw().toBuffer({resolveWithObject:true});
+ const {width:w,height:h}=info;let left=w,right=-1,top=h,bottom=-1;
+ for(let y=0;y<h;y++)for(let x=0;x<w;x++)if(data[(y*w+x)*4+3]>128){left=Math.min(left,x);right=Math.max(right,x);top=Math.min(top,y);bottom=Math.max(bottom,y);}
+ if(right-left<16||bottom-top<16)return null;
+ const cx=Math.round((left+right)/2),rows=[];
+ for(let y=top;y<=bottom;y++){
+  const a=x=>data[(y*w+x)*4+3];
+  if(a(cx)>64)continue;
+  let l=cx,r=cx;while(l>left&&a(l)<96)l--;while(r<right&&a(r)<96)r++;
+  if(a(l)<96||a(r)<96||r-l<(right-left)*.06)continue;
+  rows.push({y,l,r,gap:r-l});
+ }
+ if(rows.length<4)return null;
+ const openingTop=rows[0].y;
+ const broad=rows.filter(v=>v.y<=openingTop+(right-left)*.90).sort((a,b)=>a.gap-b.gap);
+ if(broad.length<4)return null;
+ const anchor=broad[Math.floor((broad.length-1)*.85)],center=(anchor.l+anchor.r)/2;
+ const q=target.width/anchor.gap;
+ if(!Number.isFinite(q)||q<=0||q*(right-left)>W*.9)return null;
+ const trimmed=await sharp(hair).extract({left,top,width:right-left+1,height:bottom-top+1}).resize({width:Math.max(1,Math.round((right-left+1)*q))}).png().toBuffer();
+ const dim=await sharp(trimmed).metadata(),x=Math.round(target.cx-(center-left)*q),y=Math.round(target.top-(openingTop-top)*q);
+ const sx=Math.max(0,-x),sy=Math.max(0,-y),dx=Math.max(0,x),dy=Math.max(0,y),width=Math.min(dim.width-sx,W-dx),height=Math.min(dim.height-sy,H-dy);
+ if(width<=0||height<=0)return null;
+ return {input:await sharp(trimmed).extract({left:sx,top:sy,width,height}).png().toBuffer(),left:dx,top:dy};
+}
+export async function createFixedFemaleLabBase(outfit,face,hair=null){
  const canonical=await reference(),target=await fixedLabFacePlacement(face,canonical.layout);
  // Keep the approved reference garment byte-for-byte equivalent to V6.
- if(outfit.equals(canonical.outfit))return createFemaleLabBase(outfit,face);
- const garment=await transformGarment(await createFemaleGarmentLayout(outfit),target,target);
+ const isCanonical=outfit.equals(canonical.outfit);
+ const hairLayer=hair?await fitLabHairBehindFace(hair,target):null;
+ if(isCanonical&&!hairLayer)return createFemaleLabBase(outfit,face);
+ const garment=isCanonical?{visible:canonical.layout.nativeForeground,left:0,top:0,collar:canonical.layout.collarTopY}:await transformGarment(await createFemaleGarmentLayout(outfit),target,target);
  const {cx,span,chin}=target;
  const {data}=await sharp(face).ensureAlpha().raw().toBuffer({resolveWithObject:true});
  let r=0,g=0,b=0,n=0;
  for(let i=0;i<data.length;i+=4)if(data[i+3]>192&&data[i]>data[i+1]&&data[i+1]>data[i+2]){r+=data[i];g+=data[i+1];b+=data[i+2];n++;}
  const colour=n?`rgb(${Math.round(r/n)},${Math.round(g/n)},${Math.round(b/n)})`:'#cba28c';
- const collar=Math.max(chin,garment.collar);
+ const collar=isCanonical?garment.collar:Math.max(chin,garment.collar);
  const neck=Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="768" height="1024"><path d="M ${cx-span*.10} ${chin-span*.03} L ${cx-span*.12} ${collar+span*.10} L ${cx-span*.22} ${collar+span*.22} L ${cx+span*.22} ${collar+span*.22} L ${cx+span*.12} ${collar+span*.10} L ${cx+span*.10} ${chin-span*.03} Z" fill="${colour}"/></svg>`);
- return sharp({create:{width:W,height:H,channels:4,background:'#ffffff'}}).composite([{input:neck},{input:garment.visible,left:garment.left,top:garment.top},{input:target.placed,left:target.left,top:target.top}]).png().toBuffer();
+ const garmentLayer={input:garment.visible,left:garment.left,top:garment.top},faceLayer={input:target.placed,left:target.left,top:target.top};
+ // Hair is always behind neck, face and garment. Preserve each existing layer's geometry and original stacking order.
+ return sharp({create:{width:W,height:H,channels:4,background:'#ffffff'}}).composite([...(hairLayer?[hairLayer]:[]),{input:neck},...(isCanonical?[faceLayer,garmentLayer]:[garmentLayer,faceLayer])]).png().toBuffer();
 }
 export async function fixedFemaleLabPayload({prompt,order,files,fields}){
  if(order!=='person-outfit-hair')throw Error('Invalid reference order');
  const person=files?.person?.[0]?.buffer,outfit=files?.outfit?.[0]?.buffer,hair=files?.hair?.[0]?.buffer;
  if(!person?.length||!outfit?.length||!hair?.length)throw Error('Missing references');
  const reference=async buffer=>{const meta=await sharp(buffer,{limitInputPixels:33554432}).metadata(),mime={png:'image/png',jpeg:'image/jpeg',webp:'image/webp'}[meta.format];if(!mime)throw Error('Unsupported reference');return 'data:'+mime+';base64,'+buffer.toString('base64');};
- const face=await prepareFemaleFace(person,fields?.femalePreplacedFace),guide=await createFixedFemaleLabBase(outfit,face);
+ const face=await prepareFemaleFace(person,fields?.femalePreplacedFace),guide=await createFixedFemaleLabBase(outfit,face,hair);
  return seedreamProPayload(prompt,['data:image/png;base64,'+guide.toString('base64'),await reference(hair),await reference(outfit)]);
 }
