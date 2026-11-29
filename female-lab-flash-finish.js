@@ -11,11 +11,11 @@ Brightness refers only to photographic illumination and exposure, not lighter sk
 
 export const PRODUCTION_LAB_FLASH_PROMPT=`Apply subtle Korean-style makeup suited to the complexion in the reference photo. Use a sheer base that matches the original skin tone and undertone. Leave the cheeks free of blush or added tint. Preserve their natural color variations, skin texture, and shadows under the original lighting and exposure. Gently groom the brows along their existing shape. Keep the eyes, gaze, expression, and facial features as photographed.`;
 
-export async function finishFemaleLabWithFlash(png,{key,fetchImpl,timeoutMs,prompt=LAB_FLASH_PROMPT}){
+export async function finishFemaleLabWithFlash(png,{key,fetchImpl,timeoutMs,prompt=LAB_FLASH_PROMPT,allowDifferentSize=false}){
  const before=await sharp(png).metadata();
  const {png:edited}=await requestReviewSeedream({key,portrait:png,prompt,singleAttempt:true},{fetchImpl,timeoutMs});
  const after=await sharp(edited).metadata();
- if(after.format!=='png'||before.width!==after.width||before.height!==after.height)throw Error('Flash canvas changed');
+ if(after.format!=='png'||(!allowDifferentSize&&(before.width!==after.width||before.height!==after.height)))throw Error('Flash canvas changed');
  // Decode fully before accepting. A corrupt response must not replace the V6 result.
  await sharp(edited).stats();
  return edited;
