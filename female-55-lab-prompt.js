@@ -15,12 +15,15 @@ LIGHTING — PROFESSIONAL STUDIO PHOTOGRAPH. Relight the existing portrait as if
 
 FINAL CHECK: Same person and geometry as Image 1; exact hair from Image 2, including parting, crown, root direction, side silhouette, volume and visible length, with no conflicting old hair; garment details from Image 3. Return exactly one realistic high-resolution photograph with the same aspect ratio and composition as Image 1.`;
 
+// Job outfits alone get a separate original face at its native crop resolution.
+export const FEMALE_55_JOB_IDENTITY_PROMPT=FEMALE_55_LAB_PROMPT.replace('It is the sole authority for identity, age, expression, natural complexion, head size, chin position, neck length, shoulder width, garment placement and framing.','It is the sole authority for head size, chin position, neck length, shoulder width, garment placement and framing. Image 4 is a higher-resolution view of the same original photographed face, and is the authority for identity, age, expression, natural complexion and fine facial details.').replace('GEOMETRY AND FRAMING.','IMAGE 4 — ORIGINAL FACE DETAIL ONLY. This is the same original photograph used in Image 1, before resizing into the guide. Retain its real facial features, expression, skin tone, natural asymmetry and identifying marks. Its crop, scale and transparent edges must not influence the framing, hair, garment or background. Do not replace or idealize the photographed face. Use Image 1 for placement and Image 4 only for the details of the existing face.\n\nGEOMETRY AND FRAMING.');
+
 // Use the existing tested guide builder and change only the experiment prompt.
 export function female55LabPayloadFrom(buildBaseline,baselinePrompt){
  return async options=>{
   const prompt=typeof options.prompt==='string'?options.prompt.replace(/\r\n/g,'\n'):options.prompt;
   if(prompt!==FEMALE_55_LAB_PROMPT)throw Error('Prompt does not match current 5.5 experiment');
-  const payload=await buildBaseline({...options,prompt:baselinePrompt});
-  return {...payload,prompt};
+  const payload=await buildBaseline({...options,prompt:baselinePrompt,includeJobIdentity:true});
+  return {...payload,prompt:payload.image.length===4?FEMALE_55_JOB_IDENTITY_PROMPT:prompt};
  };
 }
