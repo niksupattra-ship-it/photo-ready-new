@@ -224,8 +224,9 @@ export async function createFixedFemaleLabBase(outfit,face,hair=null,evidence=nu
  const garmentLayer=await renderRegisteredGarment(outfit,layout,garment,renderScale);
  const faceImage=renderScale===1?target.placed:await sharp(face).resize({width:target.width*renderScale,height:target.height*renderScale,fit:'fill'}).png().toBuffer();
  const faceLayer={input:faceImage,left:target.left*renderScale,top:target.top*renderScale};
- // Hair is always behind neck, face and garment. Preserve each existing layer's geometry and original stacking order.
- return sharp({create:{width:W*renderScale,height:H*renderScale,channels:4,background:'#ffffff'}}).composite([...(hairLayer?[hairLayer]:[]),{input:neck},...(isCanonical?[faceLayer,garmentLayer]:[garmentLayer,faceLayer])]).png().toBuffer();
+ // Lab only: composite neck, original face, selected hair, then garment.
+ // The topmost garment occludes any overlapping hair; no layer moves.
+ return sharp({create:{width:W*renderScale,height:H*renderScale,channels:4,background:'#ffffff'}}).composite([{input:neck},faceLayer,...(hairLayer?[hairLayer]:[]),garmentLayer]).png().toBuffer();
 }
 export async function fixedFemaleLabPayload({prompt,order,files,fields}){
  if(order!=='person-outfit-hair')throw Error('Invalid reference order');
