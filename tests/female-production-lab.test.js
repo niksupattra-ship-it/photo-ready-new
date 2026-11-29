@@ -134,7 +134,7 @@ test('calibrated source hairline is not mistaken for the bright center parting',
   assert(layer.top<head.forehead.y,id);
  }
 });
-test('selected hair aligns behind the original face and garment across all lab categories',async()=>{
+test('selected hair overlays the original face while garment remains above hair across all lab categories',async()=>{
  const face=await prepareFemaleFace(person,evidence);
  const long=await asset('seedream-hairstyles/references/80.png'),short=await asset('seedream-hairstyles/references/79.png');
  const canonical=await asset('government-uniforms/female-operational.png'),target=await fixedLabFacePlacement(face,await createFemaleGarmentLayout(canonical));
@@ -147,10 +147,12 @@ test('selected hair aligns behind the original face and garment across all lab c
    assert.notDeepEqual(guide,base,path);
    const rawGuide=await sharp(guide).ensureAlpha().raw().toBuffer();
    const original=await sharp(target.placed).ensureAlpha().raw().toBuffer();
+   const layer=await fitLabHairBehindFace(selectedHair,target,evidence);assert(layer);
+   const mask=await sharp({create:{width:768,height:1024,channels:4,background:'#00000000'}}).composite([layer]).raw().toBuffer();
    for(let y=0;y<target.height;y++)for(let x=0;x<target.width;x++){
     if(original[(y*target.width+x)*4+3]!==255)continue;
     const dest=((target.top+y)*768+target.left+x)*4;
-    for(let k=0;k<3;k++)assert.equal(rawGuide[dest+k],rawBase[dest+k],path);
+    if(mask[dest+3]===0)for(let k=0;k<3;k++)assert.equal(rawGuide[dest+k],rawBase[dest+k],path);
    }
    const payload=await fixedFemaleLabPayload({prompt:productionLabPrompt(),order:'person-outfit-hair',fields,files:{person:[{buffer:person}],outfit:[{buffer:outfit}],hair:[{buffer:selectedHair}]}});
    const refs=payload.image.map(s=>Buffer.from(s.split(',')[1],'base64'));
@@ -164,6 +166,8 @@ test('2K guide resamples the source face directly and maintains the registered f
  const face=await prepareFemaleFace(person,evidence),canonical=await asset('government-uniforms/female-operational.png');
  const target=await fixedLabFacePlacement(face,await createFemaleGarmentLayout(canonical));
  const guide=await createFixedFemaleLabBase(outfit,face,hair,evidence);
+ const layer=await fitLabHairBehindFace(hair,target,evidence,2);assert(layer);
+ const mask=await sharp({create:{width:1536,height:2048,channels:4,background:'#00000000'}}).composite([layer]).raw().toBuffer();
  const expected=await sharp(face).resize({width:target.width*2,height:target.height*2,fit:'fill'}).ensureAlpha().raw().toBuffer();
  const actual=await sharp(guide).ensureAlpha().raw().toBuffer({resolveWithObject:true});
  assert.equal(actual.info.width,1536);assert.equal(actual.info.height,2048);
@@ -171,9 +175,28 @@ test('2K guide resamples the source face directly and maintains the registered f
  for(let y=0;y<target.height*2;y++)for(let x=0;x<target.width*2;x++){
   const src=(y*target.width*2+x)*4;if(expected[src+3]!==255)continue;
   const dst=((target.top*2+y)*1536+target.left*2+x)*4;
+  if(mask[dst+3]!==0)continue;
   for(let k=0;k<3;k++)assert.equal(actual.data[dst+k],expected[src+k]);checked++;
  }
  assert(checked>4000);
+});
+test('canonical guide uses exact hair-over-face and garment-over-hair composition',async()=>{
+ const outfit=await asset('government-uniforms/female-operational.png'),face=await prepareFemaleFace(person,evidence);
+ const layout=await createFemaleGarmentLayout(outfit),target=await fixedLabFacePlacement(face,layout);
+ const selectedHair=await asset('seedream-hairstyles/references/80.png');
+ const layer=await fitLabHairBehindFace(selectedHair,target,evidence);assert(layer);
+ const base=await createFixedFemaleLabBase(outfit,face,null,null,1);
+ const expected=await sharp(base).composite([layer,{input:layout.nativeForeground,left:0,top:0}]).png().toBuffer();
+ const actual=await createFixedFemaleLabBase(outfit,face,selectedHair,evidence,1);
+ const pixels=await Promise.all([expected,actual].map(p=>sharp(p).ensureAlpha().raw().toBuffer()));
+ const alpha=await sharp(layout.nativeForeground).ensureAlpha().extractChannel(3).raw().toBuffer();
+ // The garment is applied once in the actual composite; exclude its
+ // translucent edges in the comparison against the flattened base.
+ for(let i=0;i<alpha.length;i++)if(alpha[i]===0||alpha[i]===255)
+  for(let k=0;k<4;k++){
+   if(alpha[i]===255)assert.equal(pixels[0][i*4+k],pixels[1][i*4+k]);
+   else assert(Math.abs(pixels[0][i*4+k]-pixels[1][i*4+k])<=2,'Intermediate flattening can round partially transparent hair by one or two channel levels');
+  }
 });
 test('both experiment pages download the displayed hair-aligned guide PNG without another generation',async()=>{
  const source=await readFile(new URL('../public/female-production-lab-guide.js',import.meta.url),'utf8');
