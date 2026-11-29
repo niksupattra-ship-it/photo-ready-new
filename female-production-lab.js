@@ -24,13 +24,13 @@ export function registerFemaleProductionLab(app,{removeBackground, ...options}={
  app.get('/female-reference-evidence-client.js',(_req,res)=>res.type('application/javascript').sendFile(fileURLToPath(new URL('./female-reference-evidence-client.js',import.meta.url))));
  app.get(route+'/prompt',(_req,res)=>res.set('Cache-Control','no-store').type('text').send(FEMALE_55_LAB_PROMPT));
  app.get(route+'/face-contract.js',(_req,res)=>res.type('application/javascript').sendFile(fileURLToPath(new URL('./female-preplaced-face-contract.js',import.meta.url))));
- const upload=multer({storage:multer.memoryStorage(),limits:{fileSize:20*1024*1024,files:2,fields:1,parts:3,fieldSize:12000}}).fields([{name:'person',maxCount:1},{name:'outfit',maxCount:1}]);
+ const upload=multer({storage:multer.memoryStorage(),limits:{fileSize:20*1024*1024,files:3,fields:1,parts:4,fieldSize:12000}}).fields([{name:'person',maxCount:1},{name:'outfit',maxCount:1},{name:'hair',maxCount:1}]);
  app.post(route+'/guide',(req,res)=>upload(req,res,async error=>{
   res.set('Cache-Control','no-store');
   try{
    if(error||!req.files?.outfit?.[0]||!req.files?.person?.[0])throw Error('Missing references');
    const face=await prepareFemaleFace(req.files.person[0].buffer,req.body.femalePreplacedFace);
-   res.type('png').send(await createFixedFemaleLabBase(req.files.outfit[0].buffer,face));
+   res.type('png').send(await createFixedFemaleLabBase(req.files.outfit[0].buffer,face,req.files.hair?.[0]?.buffer));
   }catch{res.status(400).json({error:'เตรียมไกด์ไม่ได้ กรุณาใช้รูปหน้าตรงและเลือกชุดใหม่'});}
  }));
  registerFemaleLabTransport(app,{...options,route,fieldLimit:5,payloadFor:female55LabPayloadFrom(fixedFemaleLabPayload,productionLabPrompt()),processResult:png=>completeGuideEditLabResult(png,removeBackground)});
