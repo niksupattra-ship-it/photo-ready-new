@@ -158,3 +158,13 @@ test('current male live outfit matches the lab guide, both model requests and fi
  const result=await processProductionPortrait({input,fields:f,root,key:'inert',onStage:async s=>stages.push(s),requestPortrait:async args=>{calls++;assert.equal(args.singleAttempt,true);if(calls===1){assert.equal(args.prompt,MALE_LAB_PROMPT);assert.deepEqual(seedreamReviewPayload(args),expected);}else{assert.equal(calls,2);assert.equal(args.prompt,MALE_LAB_FLASH_PROMPT);assert.deepEqual(args.portrait,png);assert.equal(args.outputSize,'1728x2304');assert.equal(seedreamReviewPayload(args).model,'dola-seedream-5-0-flash-260915');}return {png};},removeBackground:async()=>{mattes++;return mask;}});
  assert.equal(calls,2);assert.equal(mattes,1);assert.deepEqual(stages,['preparing','generation','flash','matting','edges']);assert.deepEqual(await compositeFemaleLabBackground(result),await productionLabResult(png,async()=>mask));
 });
+
+
+test('male composite accepts every current uploaded hairstyle and rejects retired or mismatched references',async()=>{
+ const {resolveMaleCompositeHair}=await import('../male-current-composite.js');
+ const {productionHair}=await import('../hairstyle-catalog.js');
+ for(let i=82;i<=87;i++){const selected=productionHair('seedream-'+i);assert.equal(resolveMaleCompositeHair(selected).file,i+'.png');}
+ assert.equal(resolveMaleCompositeHair(null).id,'seedream-82');
+ assert.throws(()=>resolveMaleCompositeHair(productionHair('seedream-28')));
+ assert.throws(()=>resolveMaleCompositeHair({...productionHair('seedream-82'),file:'99.png'}));
+});
