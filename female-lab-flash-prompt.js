@@ -12,4 +12,3 @@ Gently lift and separate the existing upper lashes with a single light coat of f
 Apply a translucent rose balm close to the person’s natural lip color. Keep the lip texture visible, with a subtle sheen where the light catches the lips.
 
 Preserve facial identity, expression, lighting, and exposure. Refine flat hair texture only within the original hairstyle. Keep the outfit, insignia, background, and framing exactly as supplied. Return one photorealistic ID portrait.`;
-
