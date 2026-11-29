@@ -1,4 +1,4 @@
-import {createFixedFemaleLabBase,fixedLabFacePlacement,fixedFemaleLabPayload,fitLabHairBehindFace} from '../female-lab-fixed-guide.js';
+import {createFixedFemaleLabBase,fixedLabFacePlacement,fixedFemaleLabPayload,fitLabHairBehindFace,labHeadAnchors} from '../female-lab-fixed-guide.js';
 import {createFemaleGarmentLayout} from '../female-portrait-layout.js';
 import {LAB_FLASH_MODEL,LAB_FLASH_PROMPT,finishFemaleLabWithFlash} from '../female-lab-flash-finish.js';
 import {FEMALE_55_LAB_PROMPT} from '../female-55-lab-prompt.js';
@@ -107,7 +107,7 @@ test('experimental guide keeps the approved government guide and fixed original 
   }
   assert(checked>1000);
   const payload=await fixedFemaleLabPayload({prompt:productionLabPrompt(),order:'person-outfit-hair',fields,files:{person:[{buffer:person}],outfit:[{buffer:outfit}],hair:[{buffer:hair}]}});
-  assert.deepEqual(payload.image.map(s=>Buffer.from(s.split(',')[1],'base64')),[await createFixedFemaleLabBase(outfit,face,hair),hair,outfit]);
+  assert.deepEqual(payload.image.map(s=>Buffer.from(s.split(',')[1],'base64')),[await createFixedFemaleLabBase(outfit,face,hair,evidence),hair,outfit]);
  }
 });
 
@@ -115,12 +115,12 @@ test('selected hair aligns behind the original face and garment across all lab c
  const face=await prepareFemaleFace(person,evidence);
  const long=await asset('seedream-hairstyles/references/80.png'),short=await asset('seedream-hairstyles/references/79.png');
  const canonical=await asset('government-uniforms/female-operational.png'),target=await fixedLabFacePlacement(face,await createFemaleGarmentLayout(canonical));
- assert(await fitLabHairBehindFace(long,target));assert(await fitLabHairBehindFace(short,target));
+ const anchors=labHeadAnchors(target,evidence);assert(anchors.left.x<anchors.forehead.x&&anchors.forehead.x<anchors.right.x);assert(anchors.forehead.y<anchors.left.y&&anchors.forehead.y<anchors.right.y);assert(await fitLabHairBehindFace(long,target,evidence));assert(await fitLabHairBehindFace(short,target,evidence));
  for(const path of ['job-uniforms/female-job-navy-white-collar.png','job-uniforms/female-job-dusty-rose-tweed-pearl-buttons.png','job-uniforms/female-job-ivory-bow-blouse.png','government-uniforms/female-operational.png','government-uniforms/female-academic.png','gown-uniforms/kmitl-female.png','student-uniforms/female-01.png']){
   const outfit=await asset(path),base=await createFixedFemaleLabBase(outfit,face);
   const rawBase=await sharp(base).ensureAlpha().raw().toBuffer();
   for(const selectedHair of [long,short]){
-   const guide=await createFixedFemaleLabBase(outfit,face,selectedHair);
+   const guide=await createFixedFemaleLabBase(outfit,face,selectedHair,evidence);
    assert.notDeepEqual(guide,base,path);
    const rawGuide=await sharp(guide).ensureAlpha().raw().toBuffer();
    const original=await sharp(target.placed).ensureAlpha().raw().toBuffer();
