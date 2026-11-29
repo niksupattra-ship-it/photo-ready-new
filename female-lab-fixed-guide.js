@@ -105,11 +105,11 @@ const calibratedTemplates={
  // The six male catalogue PNGs have different fringe/opening shapes. These
  // measured source anchors use the same registration contract as the female
  // references, with no gender-specific geometric warp.
- '82':{forehead:[543/1086,302/1448],left:[225/1086,579/1448],right:[847/1086,579/1448]},
+ '82':{forehead:[500/1056,311/1408],left:[235/1056,525/1408],right:[780/1056,525/1408]},
  '83':{forehead:[532/1086,391/1448],left:[267/1086,579/1448],right:[831/1086,579/1448]},
  '84':{forehead:[554/1086,319/1448],left:[270/1086,579/1448],right:[847/1086,579/1448]},
  '85':{forehead:[532/1086,304/1448],left:[304/1086,464/1448],right:[793/1086,464/1448]},
- '86':{forehead:[532/1086,304/1448],left:[250/1086,521/1448],right:[793/1086,521/1448]},
+ '86':{forehead:[520/1056,267/1408],left:[290/1056,470/1408],right:[742/1056,470/1408]},
  '87':{forehead:[232/464,159/548],left:[93/464,290/548],right:[367/464,290/548]}
 };
 const digest=buffer=>createHash('sha256').update(buffer).digest('hex');
