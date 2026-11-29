@@ -1,5 +1,5 @@
 import {FEMALE_55_LAB_PROMPT,female55LabPayloadFrom} from './female-55-lab-prompt.js';
-import {prepareGuideEditForeground} from './female-guide-edit-lab-frame.js';
+import {prepareFemaleLabForeground} from './female-lab-output.js';
 import {compositeFemaleLabBackground} from './female-lab-output.js';
 import sharp from 'sharp';
 import multer from 'multer';
@@ -64,5 +64,5 @@ export function registerFemaleProductionLab(app,{removeBackground, ...options}={
    res.type('png').send(await createFixedFemaleLabBase(req.files.outfit[0].buffer,face,req.files.hair?.[0]?.buffer,req.body.femalePreplacedFace,2,1.045,1.00,.162));
   }catch{res.status(400).json({error:'เตรียมไกด์ไม่ได้ กรุณาใช้รูปหน้าตรงและเลือกชุดใหม่'});}
  }));
- registerFemaleLabTransport(app,{...options,route,fieldLimit:5,extraFiles:['guide'],flashFinish:true,flashPrompt:PRODUCTION_LAB_FLASH_PROMPT,payloadFor:female55LabPayloadFrom(fixedFemaleLabPayload,productionLabPrompt()),processResult:async png=>compositeFemaleLabBackground(await defringeProductionLab(await prepareGuideEditForeground(png,removeBackground)))});
+ registerFemaleLabTransport(app,{...options,route,fieldLimit:5,extraFiles:['guide'],flashFinish:true,flashPrompt:PRODUCTION_LAB_FLASH_PROMPT,payloadFor:female55LabPayloadFrom(fixedFemaleLabPayload,productionLabPrompt()),processResult:async png=>compositeFemaleLabBackground(await prepareFemaleLabForeground(png,removeBackground))});
 }
