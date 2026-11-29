@@ -5,7 +5,7 @@ import {PRODUCTION_HAIR_CATALOG,productionHair} from '../hairstyle-catalog.js';
 import {buildProLabCatalogue} from '../scripts/build-pro-lab-catalogue.mjs';
 const root=new URL('..',import.meta.url);
 test('every selectable Thai/English hairstyle has a preview and its native/verified-guide dependency',async()=>{
- for(const hair of PRODUCTION_HAIR_CATALOG){
+ for(const hair of PRODUCTION_HAIR_CATALOG.filter(hair=>!hair.hidden)){
   assert(!hair.hidden);await access(new URL('public'+hair.src,root));
   if(hair.file){
    try{await access(new URL('public/assets/seedream-hairstyles/references/'+hair.file,root))}
@@ -13,6 +13,7 @@ test('every selectable Thai/English hairstyle has a preview and its native/verif
   }
  }
  const catalogue=await buildProLabCatalogue();assert(catalogue.outfits.length>0&&catalogue.hairs.length>0);
+ const hidden=new Set(PRODUCTION_HAIR_CATALOG.filter(hair=>hair.hidden).map(hair=>hair.id));assert(catalogue.hairs.every(hair=>!hidden.has(hair.id)));
 });
 test('removed menu styles are rejected before trying to load their deleted references',()=>{
  for(const id of ['seedream-41','seedream-25','seedream-26','seedream-27','seedream-19','seedream-01','seedream-35','seedream-38','female-default-reference'])assert.equal(productionHair(id),null);

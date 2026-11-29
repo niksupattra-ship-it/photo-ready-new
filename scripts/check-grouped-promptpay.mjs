@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
+import {createThaiWorkAiCredits,THAI_WORK_AI_PACKAGE} from '../thai-work-ai-credits.js';
 import {readFile,writeFile,mkdir} from 'node:fs/promises';
 import {dirname} from 'node:path';
 import {packageFor,remaining} from '../package-rules.js';
@@ -19,7 +20,7 @@ const pool={
  async connect(){const release=await acquire();return {query:rawQuery,release}}
 };
 const pg={Pool:class{constructor(){return pool}}};
-const load=(source,names)=>new Function('crypto','pg','packageFor','remaining','process',source.replace(/^import .*;\n/gm,'').replace(/export /g,'')+'\nreturn {'+names.join(',')+'};')(crypto,pg,packageFor,remaining,{env:{DATABASE_URL:'postgres://localhost/isolated-grouped-test'}});
+const load=(source,names)=>new Function('crypto','pg','packageFor','remaining','process','createThaiWorkAiCredits','THAI_WORK_AI_PACKAGE',source.replace(/^import .*;\n/gm,'').replace(/export /g,'')+'\nreturn {'+names.join(',')+'};')(crypto,pg,packageFor,remaining,{env:{DATABASE_URL:'postgres://localhost/isolated-grouped-test'}},createThaiWorkAiCredits,THAI_WORK_AI_PACKAGE);
 const payment=load(await readFile(new URL('../payment-store.js',import.meta.url),'utf8'),['ready','creditPaid','getWallet','ensureWallet','recordDownloadRefund','pendingDownloadRefunds']);
 const policySource=await readFile(new URL('../download-policy-store.js',import.meta.url),'utf8');
 const {createDownloadPolicy}=load(policySource.slice(0,policySource.indexOf('\nconst pool=')),['createDownloadPolicy']);
@@ -106,7 +107,7 @@ try{
   const a=await create(g.jobs[0],{attempt}),b=await create(g.jobs[1],{attempt:'attempt_device_B_0001'});
   assert.equal(a.status,200);assert.equal(b.status,200);assert.equal(a.data.paymentIntentId,b.data.paymentIntentId);
   const request=gatewayCalls.find(call=>call.endpoint==='payment_intents'&&call.params['metadata[job_id]']===g.jobs[0]);
-  assert.equal(request.key,crypto.createHash('sha256').update('idprom_promptpay_v1walletAdownload_89_v1'+attempt).digest('hex'));
+  assert.equal(request.key,crypto.createHash('sha256').update('idprom_promptpay_v1walletAdownload_99_v1'+attempt).digest('hex'));
   assert.equal(request.params['metadata[job_id]'],g.jobs[0]);
   const row=await intentStore.findByIntent(a.data.paymentIntentId);assert.equal(row.work_scope,g.scope);assert.equal(row.job_id,g.jobs[0]);
  });
@@ -227,7 +228,7 @@ try{
   const g=await group('settlementduringcreate'),pause=pauseNextCreation(),creation=create(g.jobs[1]);await pause.started;const old=makeIntent({walletId:g.wallet,jobId:g.jobs[0],status:'succeeded'});intents.set(old.id,old);
   const paid=paymentApi.settleIntent(clone(old));await new Promise(resolve=>setImmediate(resolve));pause.release();const [created]=await Promise.all([creation,paid]);assert.equal(created.status,200);assert.equal(intents.get(created.data.paymentIntentId).status,'canceled');assert.equal(await policy.allowed(g.wallet,g.jobs[1]),true);
  });
- await check('89 payment permits a distinct full-price159 premium upgrade with five retained suit choices',async()=>{
+ await check('99 payment permits a distinct full-price159 premium upgrade with five retained suit choices',async()=>{
   const g=await group('upgrade'),a=await create(g.jobs[0]);pay(a.data.paymentIntentId);assert.equal((await poll(a.data.paymentIntentId)).data.ok,true);assert.equal(await policy.premiumHair(g.wallet,g.jobs[0]),false);
   const basicSuits=await policy.suits(g.wallet,g.jobs[0],['/suit/1','/suit/2','/suit/3']);assert.equal(basicSuits.limit,3);await assert.rejects(policy.suits(g.wallet,g.jobs[1],['/suit/4']));
   const premium=await create(g.jobs[1],{packageId:'159'});assert.equal(premium.status,200);assert.notEqual(premium.data.paymentIntentId,a.data.paymentIntentId);assert.equal(premium.data.amount,159);pay(premium.data.paymentIntentId);assert.equal((await poll(premium.data.paymentIntentId)).data.ok,true);assert.equal(await policy.premiumHair(g.wallet,g.jobs[0]),true);
@@ -274,10 +275,10 @@ try{
   const g=await group('checkoutfirst'),attempt='attempt_checkout_stable_01',a=await checkout(g.jobs[0],{attempt});assert.equal(a.status,200);assert.match(a.data.url,/checkout\.stripe\.com/);
   const b=await create(g.jobs[1]);assert.equal(b.status,409);assert.equal(b.data.error,'payment_pending_checkout');
   const replay=await checkout(g.jobs[1],{attempt:'attempt_checkout_sibling_01'});assert.equal(replay.status,200);assert.equal(replay.data.url,a.data.url);
-  const call=gatewayCalls.find(item=>item.endpoint==='checkout/sessions'&&item.params['metadata[job_id]']===g.jobs[0]);assert.equal(call.key,crypto.createHash('sha256').update(JSON.stringify(['idprom_checkout_v1',g.wallet,'download_89_v1',g.jobs[0],attempt])).digest('hex'));
+  const call=gatewayCalls.find(item=>item.endpoint==='checkout/sessions'&&item.params['metadata[job_id]']===g.jobs[0]);assert.equal(call.key,crypto.createHash('sha256').update(JSON.stringify(['idprom_checkout_v1',g.wallet,'download_99_v1',g.jobs[0],attempt])).digest('hex'));
   const other=await group('qrbeforecheckout'),qr=await create(other.jobs[0]),blocked=await checkout(other.jobs[1]);assert.equal(blocked.status,409);assert.equal(blocked.data.error,'payment_pending_promptpay');assert.equal(blocked.data.paymentIntentId,qr.data.paymentIntentId);
  });
- await check('Checkout89 success permits159 upgrade and same-session replay never refunds its own grant',async()=>{
+ await check('Checkout99 success permits159 upgrade and same-session replay never refunds its own grant',async()=>{
   const g=await group('checkoutupgrade'),a=await checkout(g.jobs[0]);assert.equal(a.status,200);const session=[...sessions.values()].find(value=>value.metadata.job_id===g.jobs[0]),paid=paySession(session.id);
   const out=await paymentApi.settleSession(paid,g.wallet);assert.equal(out.overlap,false);const ownReplay=await paymentApi.settleSession(paid,g.wallet);assert.equal(ownReplay.duplicate,true);assert.equal(ownReplay.overlap,false);
   let upgrade=await create(g.jobs[1],{packageId:'159'});if(upgrade.status===409&&upgrade.data.error==='payment_finished')upgrade=await create(g.jobs[1],{packageId:'159'});
@@ -304,17 +305,17 @@ try{
   assert.notEqual(one.data.paymentIntentId,two.data.paymentIntentId);assert.notEqual(one.data.paymentIntentId,three.data.paymentIntentId);assert.equal((await poll(one.data.paymentIntentId,'walletB')).status,403);assert((await create(c.jobs[0])).status>=400);
   const malicious=makeIntent({walletId:'walletA',jobId:c.jobs[0]});intents.set(malicious.id,malicious);assert((await poll(malicious.id)).status>=400);
  });
- await check('current89 and premium159 create exact THB prices with distinct public offer IDs',async()=>{
-  for(const [publicId,key,amount] of [['89','download_89_v1',8900],['159','download_159_hair_v1',15900]]){
+ await check('current99 and legacy premium159 create exact THB prices with distinct public offer IDs',async()=>{
+  for(const [publicId,key,amount] of [['99','download_99_v1',9900],['159','download_159_hair_v1',15900]]){
    const g=await group('currentprice'+publicId),out=await create(g.jobs[0],{packageId:publicId});assert.equal(out.status,200);assert.equal(out.data.amount,amount/100);assert.equal(out.data.packageId,publicId);assert.equal(out.data.packageKey,key);
    const intent=intents.get(out.data.paymentIntentId);assert.equal(intent.amount,amount);assert.equal(intent.metadata.package_id,key);const before=(await payment.getWallet(g.wallet)).processRemaining;pay(intent.id);const paid=await poll(intent.id);assert.equal(paid.data.ok,true);assert.equal((await payment.getWallet(g.wallet)).processRemaining,before);assert.equal(await policy.allowed(g.wallet,g.jobs[1]),true);
   }
  });
- await check('obsolete119 aliases create new89 charges in both QR and Checkout without changing frozen descriptors',async()=>{
+ await check('obsolete119 aliases create new99 charges in both QR and Checkout without changing frozen descriptors',async()=>{
   assert.equal(packageFor('download_119_v1').price,119);assert.equal(packageFor('download_89_v1').price,89);
   for(const publicId of ['119','download_119_v1'])for(const channel of ['qr','checkout']){
-   const g=await group('obsolete'+publicId+channel),out=await (channel==='qr'?create:checkout)(g.jobs[0],{packageId:publicId});assert.equal(out.status,200);assert.equal(out.data.packageId,'89');assert.equal(out.data.packageKey,'download_89_v1');
-   const row=await intentStore.findActive(g.wallet,g.scope);assert.equal(row.package_id,'download_89_v1');assert.equal(channel==='qr'?intents.get(row.intent_id).amount:sessions.get(row.intent_id).amount_total,8900);
+   const g=await group('obsolete'+publicId+channel),out=await (channel==='qr'?create:checkout)(g.jobs[0],{packageId:publicId});assert.equal(out.status,200);assert.equal(out.data.packageId,'99');assert.equal(out.data.packageKey,'download_99_v1');
+   const row=await intentStore.findActive(g.wallet,g.scope);assert.equal(row.package_id,'download_99_v1');assert.equal(channel==='qr'?intents.get(row.intent_id).amount:sessions.get(row.intent_id).amount_total,9900);
   }
  });
  await check('pending unbound119 retry preserves the original key, price, email and job across the cutover',async()=>{
@@ -324,11 +325,11 @@ try{
   const again=await create(g.jobs[1],{packageId:'89',attempt:'attempt_cutover_other_device_01'});assert.equal(again.data.paymentIntentId,out.data.paymentIntentId);assert.equal(again.data.amount,119);
   pay(out.data.paymentIntentId);assert.equal((await poll(out.data.paymentIntentId)).data.ok,true);assert.equal(await policy.allowed(g.wallet,g.jobs[1]),true);assert.equal((await create(g.jobs[1],{packageId:'89'})).status,409);
  });
- await check('closed119 attempt stays terminal while an explicitly new attempt uses89',async()=>{
+ await check('closed119 attempt stays terminal while an explicitly new attempt uses99',async()=>{
   const g=await group('cutoverclosed119'),attempt='attempt_cutover_closed119_01';await intentStore.reserve({walletId:g.wallet,scope:g.scope,packageId:'download_119_v1',jobId:g.jobs[0],email:'old@fixture.invalid',attempt});
   const old=await create(g.jobs[0],{packageId:'89',attempt});assert.equal(old.data.amount,119);assert.equal((await cancel(old.data.paymentIntentId)).data.status,'canceled');const created=intents.size;
   const replay=await create(g.jobs[0],{packageId:'89',attempt});assert.equal(replay.data.status,'canceled');assert.equal(intents.size,created);assert.equal(replay.data.paymentIntentId,old.data.paymentIntentId);
-  const fresh=await create(g.jobs[1],{packageId:'89',attempt:'attempt_cutover_fresh89_01'});assert.equal(fresh.data.amount,89);assert.equal(fresh.data.packageId,'89');assert.notEqual(fresh.data.paymentIntentId,old.data.paymentIntentId);
+  const fresh=await create(g.jobs[1],{packageId:'89',attempt:'attempt_cutover_fresh89_01'});assert.equal(fresh.data.amount,99);assert.equal(fresh.data.packageId,'99');assert.notEqual(fresh.data.paymentIntentId,old.data.paymentIntentId);
  });
  await check('frozen119 Checkout retry reuses its stored payload and settles at119 after cutover',async()=>{
   const g=await group('cutovercheckout119'),attempt='attempt_cutover_checkout119_01',offer=packageFor('download_119_v1'),payload={mode:'payment','line_items[0][price_data][currency]':'thb','line_items[0][price_data][unit_amount]':11900,'line_items[0][price_data][product_data][name]':`IDพร้อม — ${offer.name}`,'line_items[0][quantity]':1,'payment_method_types[0]':'promptpay',success_url:'https://frozen.invalid/?payment=success&session_id={CHECKOUT_SESSION_ID}',cancel_url:'https://frozen.invalid/?payment=cancelled','metadata[wallet_id]':g.wallet,'metadata[package_id]':'download_119_v1','metadata[job_id]':g.jobs[0]};
@@ -405,11 +406,12 @@ try{
   await Promise.all([worker.retryReconciliations(),worker.retryReconciliations()]);assert.equal(reads.length,10);assert.equal(await policy.allowed(paid.g.wallet,paid.g.jobs[0]),false);
   const posts=gatewayCalls.length;await worker.retryReconciliations();assert.equal(reads.length,20);assert.equal(await policy.allowed(paid.g.wallet,paid.g.jobs[1]),true);assert.equal(gatewayCalls.length,posts);assert.equal(new Set(reads).size,13);
  });
- await check('restored current159 grants the original photo/hair rights without a ten-use bundle',async()=>{
+ await check('current159 grants ten AI uses on the original work without wallet credits',async()=>{
   const g=await group('restored159','old-offer-buyer');
   const first=await route('POST','/api/payments/promptpay',{wallet:g.wallet,body:{jobId:g.jobs[0],packageId:'159'},attempt:'restored_offer_attempt_001'});assert.equal(first.status,200);
-  const intent=intents.get(first.data.paymentIntentId);assert.equal(intent.metadata.package_id,'download_159_hair_v1');assert.equal(intent.amount,15900);
+  const intent=intents.get(first.data.paymentIntentId);assert.equal(intent.metadata.package_id,'download_159_work_ai10_v3');assert.equal(intent.amount,15900);
   pay(intent.id);assert.equal((await poll(intent.id,g.wallet)).data.ok,true);await poll(intent.id,g.wallet);
+  const grant=(await pool.query('SELECT quantity,work_id FROM thai_work_ai_grants WHERE payment_id=$1',[intent.id])).rows;assert.deepEqual(grant,[{quantity:10,work_id:g.scope}]);
   assert.equal((await payment.getWallet(g.wallet)).processRemaining,0);assert.equal(await policy.allowed(g.wallet,g.jobs[0]),true);assert.equal(await policy.premiumHair(g.wallet,g.jobs[0]),true);
   assert.equal((await policy.suits(g.wallet,g.jobs[0],['/suit/1'])).limit,5);
  });

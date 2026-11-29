@@ -13,6 +13,16 @@ export function ResultInsigniaDrag({handles=[],onStart,onTransform,onEnd,onBackd
  const pending=useRef(null),frameId=useRef(null),transformRef=useRef(onTransform);
  transformRef.current=onTransform;
  const [active,setActive]=useState(null);
+ // Follow the layer just placed or replaced in the picker. Box coordinates
+ // change while dragging, so they must never reset the selected collar side.
+ const selectedHandle=handles.find(handle=>handle.selected);
+ const selectedId=selectedHandle?.id||selectedHandle?.kind||null;
+ const selectedAsset=selectedHandle?.assetId||'';
+ useEffect(()=>{
+  // A direct tap may select the right collar pin at the same time its parent
+  // layer becomes selected. Keep that side instead of jumping to the left pin.
+  setActive(current=>handles.some(handle=>handle.selected&&(handle.id||handle.kind)===current)?current:selectedId);
+ },[selectedId,selectedAsset]);
  // Keep the actual layer transforms, but draw no more than once per screen frame.
  const flush=()=>{
   if(frameId.current!==null){cancelAnimationFrame(frameId.current);frameId.current=null}
@@ -101,7 +111,7 @@ export function ResultInsigniaDrag({handles=[],onStart,onTransform,onEnd,onBackd
       data-kind={id||kind} style={{left:left+'%',top:top+'%',width:width+'%',height:height+'%'}}>
       {active===(id||kind)&&<button type="button"
        className={'thai-result-insignia-move-arrow'+(left+width>75?' on-left':'')}
-       data-insignia-move="true" aria-label="ลากเพื่อย้ายเครื่องหมาย" title="ลากเพื่อย้าย"
+       data-insignia-move="true" aria-label="ลากเพื่อย้ายเครื่องหมาย" title="ลากเพื่อย้าย" disabled={busy}
        onKeyDown={e=>{
         const delta={ArrowUp:[0,-8],ArrowDown:[0,8],ArrowLeft:[-8,0],ArrowRight:[8,0]}[e.key];
         if(!delta)return;e.preventDefault();e.stopPropagation();const pinId=id||kind;
