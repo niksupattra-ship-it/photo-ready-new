@@ -6,7 +6,7 @@ import {productionHair,THAI_FREE_MALE_HAIR_IDS} from './hairstyle-catalog.js';
 import {readFile} from 'node:fs/promises';
 import path from 'node:path';
 
-export const createCurrentMaleGuide=options=>createCurrentFemaleGuide(options,MALE_LAB_GUIDE_SCALE,{maleHairAttachment:true});
+export const createCurrentMaleGuide=options=>createCurrentFemaleGuide(options,MALE_LAB_GUIDE_SCALE);
 const fromGuide=female55LabPayloadFrom(()=>{throw Error('Missing complete guide');},FEMALE_55_LAB_PROMPT);
 export async function currentMaleCompositePayload(options){
  const guide=options.files?.guide?.[0]?.buffer;
