@@ -45,7 +45,7 @@ test('lab guide, immutable prompt, async submission, matting and framed PNG use 
  assert((await(await fetch(base+'/face-contract.js')).text()).includes('captureFemaleFaceEvidence'));
  const form=()=>{const f=new FormData();for(const [name,data]of [['person',person],['outfit',outfit],['hair',hair]])f.set(name,new Blob([data],{type:'image/png'}),name+'.png');f.set('femalePreplacedFace',JSON.stringify(evidence));return f;};
  const guide=form();guide.delete('hair');let r=await fetch(base+'/guide',{method:'POST',body:guide});assert.equal(r.status,200);
- assert.deepEqual(Buffer.from(await r.arrayBuffer()),await createFemaleLabBase(outfit,await prepareFemaleFace(person,evidence)));assert.equal(calls,0);
+ assert.deepEqual(Buffer.from(await r.arrayBuffer()),await createFixedFemaleLabBase(outfit,await prepareFemaleFace(person,evidence)));assert.equal(calls,0);
  const invalid=form();invalid.set('key','inert-key');invalid.set('requestId',randomUUID());invalid.set('order','person-outfit-hair');invalid.set('prompt','changed prompt');assert.equal((await fetch(base,{method:'POST',body:invalid})).status,400);assert.equal(calls,0);
  const f=form(),id=randomUUID();f.set('key','inert-key');f.set('requestId',id);f.set('order','person-outfit-hair');f.set('prompt',FEMALE_55_LAB_PROMPT);
  assert.equal((await fetch(base,{method:'POST',body:f})).status,202);
@@ -88,12 +88,19 @@ test('Flash rejects a changed canvas rather than resizing or cropping the finish
  await assert.rejects(finishFemaleLabWithFlash(person,{key:'inert',fetchImpl:async()=>{calls++;return Response.json({data:[{b64_json:other.toString('base64')}]});}}),/Flash canvas changed/);assert.equal(calls,1);
 });
 
-test('experimental guide keeps the approved government guide and fixed original face pixels across four garment categories',async()=>{
+test('experimental guide preserves garment coordinates and uniformly registers original face layer',async()=>{
  const canonical=await asset('government-uniforms/female-operational.png');
  const face=await prepareFemaleFace(person,evidence);
  const target=await fixedLabFacePlacement(face,await createFemaleGarmentLayout(canonical));
- const before=await createFemaleLabBase(canonical,face);
- assert.deepEqual(await createFixedFemaleLabBase(canonical,face),before);
+ const layout=await createFemaleGarmentLayout(canonical),previous=await fixedLabFacePlacement(face,layout,{legacy:true});
+ assert.equal(target.chin,previous.chin);assert.equal(target.cx,previous.cx);
+ assert(target.width<previous.width&&target.height<previous.height);
+ const expected=await sharp(face).resize({width:Math.round(layout.shoulderSpan*.32),height:Math.round(layout.shoulderSpan*.43),fit:'inside'}).png().toBuffer();
+ assert.deepEqual(target.placed,expected);
+ const before=await sharp(await createFemaleLabBase(canonical,face)).ensureAlpha().raw().toBuffer();
+ const after=await sharp(await createFixedFemaleLabBase(canonical,face)).ensureAlpha().raw().toBuffer();
+ const garmentAlpha=await sharp(layout.nativeForeground).ensureAlpha().extractChannel(3).raw().toBuffer();
+ for(let i=0;i<garmentAlpha.length;i++)if(garmentAlpha[i]===255)for(let k=0;k<3;k++)assert.equal(before[i*4+k],after[i*4+k]);
  const original=await sharp(target.placed).ensureAlpha().raw().toBuffer();
  for(const path of ['job-uniforms/female-job-navy-notch-white-shirt.png','gown-uniforms/kmitl-female.png','student-uniforms/female-01.png']){
   const outfit=await asset(path),guide=await createFixedFemaleLabBase(outfit,face);
@@ -121,7 +128,7 @@ test('calibrated source hairline is not mistaken for the bright center parting',
   const f=labHairRegistration(head,m.calibration,target);
   const q=(head.right.x-head.left.x)/(m.calibration.right.x-m.calibration.left.x);
   assert(f.q>=q*.94&&f.q<=q*1.08);
-  assert(Math.abs(f.ty+f.q*m.calibration.forehead.y-head.forehead.y-target.height*.055)<.01);
+  assert(Math.abs(f.ty+f.q*m.calibration.forehead.y-head.forehead.y-target.height*.018)<.01);
   const layer=await fitLabHairBehindFace(hair,target,evidence);assert(layer,id);
   assert(layer.top<head.forehead.y,id);
  }

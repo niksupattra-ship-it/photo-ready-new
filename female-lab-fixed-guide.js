@@ -1,7 +1,7 @@
 import sharp from 'sharp';
 import {readFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
-import {createFemaleGarmentLayout,createFemaleLabBase,femaleLabChinPlacement,guardCollarRegistration} from './female-portrait-layout.js';
+import {createFemaleGarmentLayout,femaleLabChinPlacement,guardCollarRegistration} from './female-portrait-layout.js';
 import {prepareFemaleFace} from './female-preplaced-face.js';
 import {femaleFaceCropGeometry,FEMALE_FACE_OUTLINE} from './female-preplaced-face-contract.js';
 import {seedreamProPayload} from './seedream-pro-payload.js';
@@ -17,13 +17,15 @@ async function reference(){
  })().catch(e=>{referencePromise=null;throw e;});
  return referencePromise;
 }
-export async function fixedLabFacePlacement(face,layout){
+export async function fixedLabFacePlacement(face,layout,{legacy=false}={}){
  const span=layout.shoulderSpan,cx=layout.centerX;
- const placed=await sharp(face).resize({width:Math.round(span*.35),height:Math.round(span*.465),fit:'inside'}).png().toBuffer();
- const {width,height}=await sharp(placed).metadata();
+ const previous=await sharp(face).resize({width:Math.round(span*.35),height:Math.round(span*.465),fit:'inside'}).png().toBuffer();
+ const priorSize=await sharp(previous).metadata();
  let chin=femaleLabChinPlacement(layout);
  const from=femaleLabChinPlacement({...layout,innerCollarSeatY:null});
- if(chin>from)chin=guardCollarRegistration({garmentAlpha:await sharp(layout.nativeForeground).extractChannel(3).raw().toBuffer(),faceAlpha:await sharp(placed).extractChannel(3).raw().toBuffer(),faceWidth:width,faceHeight:height,w:W,h:H,cx,from,to:chin});
+ if(chin>from)chin=guardCollarRegistration({garmentAlpha:await sharp(layout.nativeForeground).extractChannel(3).raw().toBuffer(),faceAlpha:await sharp(previous).extractChannel(3).raw().toBuffer(),faceWidth:priorSize.width,faceHeight:priorSize.height,w:W,h:H,cx,from,to:chin});
+ const placed=legacy?previous:await sharp(face).resize({width:Math.round(span*.32),height:Math.round(span*.43),fit:'inside'}).png().toBuffer();
+ const {width,height}=await sharp(placed).metadata();
  return {placed,width,height,left:Math.round(cx-width/2),top:Math.round(chin-height),chin,cx,span};
 }
 async function transformGarment(layout,target,face){
@@ -95,7 +97,7 @@ export function labHairRegistration(head,source,target){
  // vertical correction based on the measured forehead-to-side distance.
  const q=widthScale*Math.max(.94,Math.min(1.08,.8+.2*heightScale/widthScale));
  const tx=(head.left.x+head.right.x)/2-q*(source.left.x+source.right.x)/2;
- const ty=head.forehead.y+target.height*.055-q*source.forehead.y;
+ const ty=head.forehead.y+target.height*.018-q*source.forehead.y;
  return {q,tx,ty};
 }
 // Derive the upper opening from actual hair pixels. Exclude the wide lower
@@ -176,11 +178,10 @@ export async function fitLabHairBehindFace(hair,target,evidence=null){
 }
 export async function createFixedFemaleLabBase(outfit,face,hair=null,evidence=null){
  const canonical=await reference(),target=await fixedLabFacePlacement(face,canonical.layout);
- // Keep the approved reference garment byte-for-byte equivalent to V6.
+ // Retain the prior garment and chin placement; resize only the complete photographic face layer uniformly.
  const isCanonical=outfit.equals(canonical.outfit);
  const hairLayer=hair?await fitLabHairBehindFace(hair,target,evidence):null;
- if(isCanonical&&!hairLayer)return createFemaleLabBase(outfit,face);
- const garment=isCanonical?{visible:canonical.layout.nativeForeground,left:0,top:0,collar:canonical.layout.collarTopY}:await transformGarment(await createFemaleGarmentLayout(outfit),target,target);
+ const garment=isCanonical?{visible:canonical.layout.nativeForeground,left:0,top:0,collar:canonical.layout.collarTopY}:await transformGarment(await createFemaleGarmentLayout(outfit),target,await fixedLabFacePlacement(face,canonical.layout,{legacy:true}));
  const {cx,span,chin}=target;
  const {data}=await sharp(face).ensureAlpha().raw().toBuffer({resolveWithObject:true});
  let r=0,g=0,b=0,n=0;

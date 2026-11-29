@@ -52,7 +52,7 @@ test('trial page submits one 5.5 request without Flash, recovers the same result
  assert.equal(await(await fetch(base+data('prompt-url'))).text(),FEMALE_55_LAB_PROMPT);
  assert.equal(await(await fetch(base+'/api/female-production-lab/prompt')).text(),FEMALE_55_LAB_PROMPT);
  const form=()=>{const f=new FormData();for(const [name,buffer] of [['person',person],['outfit',outfit],['hair',hair]])f.set(name,new Blob([buffer],{type:'image/png'}),name+'.png');f.set('femalePreplacedFace',fields.femalePreplacedFace);return f;};
- const guideForm=form();guideForm.delete('hair');const guideResponse=await fetch(base+'/api/female-production-lab/guide',{method:'POST',body:guideForm});
+ const guideForm=form();const guideResponse=await fetch(base+'/api/female-production-lab/guide',{method:'POST',body:guideForm});
  assert.equal(guideResponse.status,200);const guide=Buffer.from(await guideResponse.arrayBuffer());
  assert.equal(calls,0);
  const request=form(),id=randomUUID();request.set('key','inert-test-key');request.set('requestId',id);request.set('order','person-outfit-hair');request.set('prompt',productionLabPrompt()+' changed');
