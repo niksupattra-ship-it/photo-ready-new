@@ -7,7 +7,7 @@ export const LAB_FLASH_PROMPT=`Edit the provided finished photograph in place. P
 
 Achieve a retouched, professional-photograph-quality complexion—bright, radiant, and featuring a soft, rosy, Korean-style makeup look.
 
-Brightness refers only to photographic illumination and exposure, not lighter skin pigmentation. Treat rosy makeup as a subtle cosmetic colour accent, not a change of complexion. Keep natural skin texture and permanent identifying marks. No whitening or beauty filter. Preserve all other photographic details. Return one PNG with the same canvas size and aspect ratio.`;
+Brightness refers only to photographic illumination and exposure, not lighter skin pigmentation. Treat rosy makeup as a subtle cosmetic colour accent, not a change of complexion. Keep natural skin texture and permanent identifying marks. No whitening or beauty filter. GARMENT IS READ-ONLY: Preserve the exact existing clothing, collar, seams, pockets, fabric, colour, buttons and existing decorations. Do not add, remove, duplicate, mirror, relocate or invent any emblem, crest, badge, logo, embroidery, insignia, pin, medal, ribbon, lettering, button, pocket or accessory. Plain fabric stays plain. Do not edit the garment or reinterpret it as a uniform. Preserve all other photographic details. Return one PNG with the same canvas size and aspect ratio.`;
 
 export async function finishFemaleLabWithFlash(png,{key,fetchImpl,timeoutMs}){
  const before=await sharp(png).metadata();

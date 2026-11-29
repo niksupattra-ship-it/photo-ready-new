@@ -143,3 +143,12 @@ test('job outfit guides include selected long or gathered hair behind unchanged 
   const outfit=await asset(path);assert.deepEqual(await createFixedFemaleLabBase(outfit,face,long),await createFixedFemaleLabBase(outfit,face));
  }
 });
+
+test('both lab stages forbid inventing or duplicating garment details and preserve plain fabric',()=>{
+ assert.match(FEMALE_55_LAB_PROMPT,/Absence is binding: plain fabric must remain plain/);
+ assert.match(FEMALE_55_LAB_PROMPT,/Never invent, duplicate, mirror, move or add any crest, emblem, badge, logo/);
+ assert.match(FEMALE_55_LAB_PROMPT,/not present at that exact location in Image 3/);
+ assert.match(LAB_FLASH_PROMPT,/GARMENT IS READ-ONLY/);
+ assert.match(LAB_FLASH_PROMPT,/Do not add, remove, duplicate, mirror, relocate or invent any emblem, crest, badge, logo/);
+ assert.match(LAB_FLASH_PROMPT,/Plain fabric stays plain/);
+});
