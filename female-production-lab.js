@@ -1,4 +1,4 @@
-import {FEMALE_55_LAB_PROMPT} from './female-55-lab-prompt.js';
+import {female55LabPayloadFrom,FEMALE_55_LAB_PROMPT} from './female-55-lab-prompt.js';
 import {completeCurrentFemaleResult} from './female-current-output.js';
 import {createCurrentFemaleGuide,currentFemaleCompositePayload} from './female-current-composite.js';
 import sharp from 'sharp';
@@ -43,6 +43,7 @@ export const productionLabPrompt=()=>FEMALE_PORTRAIT_PROMPT;
 export async function productionLabPayload(options){return currentFemaleCompositePayload(options);}
 export {completeCurrentFemaleResult as productionLabResult} from './female-current-output.js';
 export function registerFemaleProductionLab(app,{removeBackground, ...options}={}){
+ registerMaleProductionLab(app,{removeBackground,...options});
  app.get('/female-reference-evidence-client.js',(_req,res)=>res.type('application/javascript').sendFile(fileURLToPath(new URL('./female-reference-evidence-client.js',import.meta.url))));
  app.get(route+'/prompt',(_req,res)=>res.set('Cache-Control','no-store').type('text').send(FEMALE_55_LAB_PROMPT));
  app.get(route+'/face-contract.js',(_req,res)=>res.type('application/javascript').sendFile(fileURLToPath(new URL('./female-preplaced-face-contract.js',import.meta.url))));
@@ -55,4 +56,19 @@ export function registerFemaleProductionLab(app,{removeBackground, ...options}={
   }catch{res.status(400).json({error:'เตรียมไกด์ไม่ได้ กรุณาใช้รูปหน้าตรงและเลือกชุดใหม่'});}
  }));
  registerFemaleLabTransport(app,{...options,route,fieldLimit:5,extraFiles:['guide'],flashFinish:true,flashPrompt:PRODUCTION_LAB_FLASH_PROMPT,payloadFor:productionLabPayload,processResult:png=>completeCurrentFemaleResult(png,removeBackground)});
+}
+
+// Separate male BYOK lab: one composite, one 5.5 request, no Flash.
+const maleRoute='/api/male-production-lab';
+const malePrompt="Use the single supplied composite guide to produce one realistic ID photograph. Preserve the original facial identity, expression, gaze, natural skin tone, lighting, garment and insignia. Copy the selected hairstyle and its existing outline. Do not add hair outside the original boundary, including around the ears, neck or shoulders. Fill cutout gaps only with adjacent photographic skin. Preserve the neckline, garment details, composition and framing. Do not add makeup or change facial geometry. Return one finished photograph.";
+const maleGuidePayload=female55LabPayloadFrom(()=>{throw Error('Missing complete guide');},FEMALE_55_LAB_PROMPT);
+export function registerMaleProductionLab(app,{removeBackground,...options}={}){
+ app.get(maleRoute+'/prompt',(_req,res)=>res.set('Cache-Control','no-store').type('text').send(malePrompt));
+ const upload=multer({storage:multer.memoryStorage(),limits:{fileSize:20*1024*1024,files:3,fields:1,parts:4,fieldSize:12000}}).fields([{name:'person',maxCount:1},{name:'outfit',maxCount:1},{name:'hair',maxCount:1}]);
+ app.post(maleRoute+'/guide',(req,res)=>upload(req,res,async error=>{
+  res.set('Cache-Control','no-store');
+  try{if(error)throw error;res.type('png').send(await createCurrentFemaleGuide({files:req.files,fields:req.body}));}
+  catch{res.status(400).json({error:'เตรียมไกด์ไม่ได้ กรุณาใช้รูปหน้าตรงและเลือกชุดใหม่'});}
+ }));
+ registerFemaleLabTransport(app,{...options,route:maleRoute,fieldLimit:5,extraFiles:['guide'],flashFinish:false,payloadFor:async options=>({...await maleGuidePayload(options),prompt:malePrompt}),processResult:png=>completeCurrentFemaleResult(png,removeBackground)});
 }
