@@ -45,7 +45,8 @@ test('lab guide, immutable prompt, async submission, matting and framed PNG use 
  assert((await(await fetch(base+'/face-contract.js')).text()).includes('captureFemaleFaceEvidence'));
  const form=()=>{const f=new FormData();for(const [name,data]of [['person',person],['outfit',outfit],['hair',hair]])f.set(name,new Blob([data],{type:'image/png'}),name+'.png');f.set('femalePreplacedFace',JSON.stringify(evidence));return f;};
  const guide=form();guide.delete('hair');let r=await fetch(base+'/guide',{method:'POST',body:guide});assert.equal(r.status,200);
- assert.deepEqual(Buffer.from(await r.arrayBuffer()),await createFixedFemaleLabBase(outfit,await prepareFemaleFace(person,evidence)));assert.equal(calls,0);
+ const downloadedGuide=Buffer.from(await r.arrayBuffer()),guideSize=await sharp(downloadedGuide).metadata();assert.equal(guideSize.width,1536);assert.equal(guideSize.height,2048);
+ assert.deepEqual(downloadedGuide,await createFixedFemaleLabBase(outfit,await prepareFemaleFace(person,evidence)));assert.equal(calls,0);
  const invalid=form();invalid.set('key','inert-key');invalid.set('requestId',randomUUID());invalid.set('order','person-outfit-hair');invalid.set('prompt','changed prompt');assert.equal((await fetch(base,{method:'POST',body:invalid})).status,400);assert.equal(calls,0);
  const f=form(),id=randomUUID();f.set('key','inert-key');f.set('requestId',id);f.set('order','person-outfit-hair');f.set('prompt',FEMALE_55_LAB_PROMPT);
  assert.equal((await fetch(base,{method:'POST',body:f})).status,202);
@@ -98,12 +99,12 @@ test('experimental guide preserves garment coordinates and uniformly registers o
  const expected=await sharp(face).resize({width:Math.round(layout.shoulderSpan*.32),height:Math.round(layout.shoulderSpan*.43),fit:'inside'}).png().toBuffer();
  assert.deepEqual(target.placed,expected);
  const before=await sharp(await createFemaleLabBase(canonical,face)).ensureAlpha().raw().toBuffer();
- const after=await sharp(await createFixedFemaleLabBase(canonical,face)).ensureAlpha().raw().toBuffer();
+ const after=await sharp(await createFixedFemaleLabBase(canonical,face,null,null,1)).ensureAlpha().raw().toBuffer();
  const garmentAlpha=await sharp(layout.nativeForeground).ensureAlpha().extractChannel(3).raw().toBuffer();
  for(let i=0;i<garmentAlpha.length;i++)if(garmentAlpha[i]===255)for(let k=0;k<3;k++)assert.equal(before[i*4+k],after[i*4+k]);
  const original=await sharp(target.placed).ensureAlpha().raw().toBuffer();
  for(const path of ['job-uniforms/female-job-navy-notch-white-shirt.png','gown-uniforms/kmitl-female.png','student-uniforms/female-01.png']){
-  const outfit=await asset(path),guide=await createFixedFemaleLabBase(outfit,face);
+  const outfit=await asset(path),guide=await createFixedFemaleLabBase(outfit,face,null,null,1);
   const {data,info}=await sharp(guide).ensureAlpha().raw().toBuffer({resolveWithObject:true});
   assert.equal(info.width,768);assert.equal(info.height,1024);let checked=0;
   for(let y=0;y<target.height;y++)for(let x=0;x<target.width;x++){
@@ -139,10 +140,10 @@ test('selected hair aligns behind the original face and garment across all lab c
  const canonical=await asset('government-uniforms/female-operational.png'),target=await fixedLabFacePlacement(face,await createFemaleGarmentLayout(canonical));
  const anchors=labHeadAnchors(target,evidence);assert(anchors.left.x<anchors.forehead.x&&anchors.forehead.x<anchors.right.x);assert(anchors.forehead.y<anchors.left.y&&anchors.forehead.y<anchors.right.y);assert(await fitLabHairBehindFace(long,target,evidence));assert(await fitLabHairBehindFace(short,target,evidence));
  for(const path of ['job-uniforms/female-job-navy-white-collar.png','job-uniforms/female-job-dusty-rose-tweed-pearl-buttons.png','job-uniforms/female-job-ivory-bow-blouse.png','government-uniforms/female-operational.png','government-uniforms/female-academic.png','gown-uniforms/kmitl-female.png','student-uniforms/female-01.png']){
-  const outfit=await asset(path),base=await createFixedFemaleLabBase(outfit,face);
+  const outfit=await asset(path),base=await createFixedFemaleLabBase(outfit,face,null,null,1);
   const rawBase=await sharp(base).ensureAlpha().raw().toBuffer();
   for(const selectedHair of [long,short]){
-   const guide=await createFixedFemaleLabBase(outfit,face,selectedHair,evidence);
+   const guide=await createFixedFemaleLabBase(outfit,face,selectedHair,evidence,1);
    assert.notDeepEqual(guide,base,path);
    const rawGuide=await sharp(guide).ensureAlpha().raw().toBuffer();
    const original=await sharp(target.placed).ensureAlpha().raw().toBuffer();
@@ -152,9 +153,27 @@ test('selected hair aligns behind the original face and garment across all lab c
     for(let k=0;k<3;k++)assert.equal(rawGuide[dest+k],rawBase[dest+k],path);
    }
    const payload=await fixedFemaleLabPayload({prompt:productionLabPrompt(),order:'person-outfit-hair',fields,files:{person:[{buffer:person}],outfit:[{buffer:outfit}],hair:[{buffer:selectedHair}]}});
-   assert.deepEqual(payload.image.map(s=>Buffer.from(s.split(',')[1],'base64')),[guide,selectedHair,outfit],path);
+   const refs=payload.image.map(s=>Buffer.from(s.split(',')[1],'base64'));
+   assert.deepEqual(refs.slice(1),[selectedHair,outfit],path);
+   const size=await sharp(refs[0]).metadata();assert.equal(size.width,1536);assert.equal(size.height,2048);
   }
  }
+});
+test('2K guide resamples the source face directly and maintains the registered face coordinates',async()=>{
+ const outfit=await asset('job-uniforms/female-job-navy-notch-white-shirt.png');
+ const face=await prepareFemaleFace(person,evidence),canonical=await asset('government-uniforms/female-operational.png');
+ const target=await fixedLabFacePlacement(face,await createFemaleGarmentLayout(canonical));
+ const guide=await createFixedFemaleLabBase(outfit,face,hair,evidence);
+ const expected=await sharp(face).resize({width:target.width*2,height:target.height*2,fit:'fill'}).ensureAlpha().raw().toBuffer();
+ const actual=await sharp(guide).ensureAlpha().raw().toBuffer({resolveWithObject:true});
+ assert.equal(actual.info.width,1536);assert.equal(actual.info.height,2048);
+ let checked=0;
+ for(let y=0;y<target.height*2;y++)for(let x=0;x<target.width*2;x++){
+  const src=(y*target.width*2+x)*4;if(expected[src+3]!==255)continue;
+  const dst=((target.top*2+y)*1536+target.left*2+x)*4;
+  for(let k=0;k<3;k++)assert.equal(actual.data[dst+k],expected[src+k]);checked++;
+ }
+ assert(checked>4000);
 });
 test('both experiment pages download the displayed hair-aligned guide PNG without another generation',async()=>{
  const source=await readFile(new URL('../public/female-production-lab-guide.js',import.meta.url),'utf8');
