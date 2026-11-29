@@ -213,13 +213,13 @@ test('male lab sends only 5.5 result to male Flash with separate prompt and matt
 test('male guide equals the shared female compositor at male scale for all six current hair references',async()=>{
  const {createCurrentMaleGuide}=await import('../male-current-composite.js');
  const {createCurrentFemaleGuide}=await import('../female-current-composite.js');
- const {MALE_LAB_GUIDE_SCALE,MALE_GUIDE_HAIR_DOWN,MALE_GUIDE_HAIR_SCALE}=await import('../male-lab-contract.js');
+ const {MALE_LAB_GUIDE_SCALE,MALE_GUIDE_HAIR_DOWN,MALE_GUIDE_HAIR_SCALE,MALE_GUIDE_NECK_RISE}=await import('../male-lab-contract.js');
  assert.equal(MALE_LAB_GUIDE_SCALE,.95);
  const outfit=await asset('government-uniforms/interior-02.png');
  for(let id=82;id<=87;id++){
   const hair=await asset('seedream-hairstyles/references/'+id+'.png');
   const options={files:{person:[{buffer:person}],outfit:[{buffer:outfit}],hair:[{buffer:hair}]},fields};
-  const [male,shared]=await Promise.all([createCurrentMaleGuide(options),createCurrentFemaleGuide(options,MALE_LAB_GUIDE_SCALE,MALE_GUIDE_HAIR_DOWN,MALE_GUIDE_HAIR_SCALE)]);
+  const [male,shared]=await Promise.all([createCurrentMaleGuide(options),createCurrentFemaleGuide(options,MALE_LAB_GUIDE_SCALE,MALE_GUIDE_HAIR_DOWN,MALE_GUIDE_HAIR_SCALE,MALE_GUIDE_NECK_RISE)]);
   assert.deepEqual(male,shared,id);
   const {width,height}=await sharp(male).metadata();
   assert.equal(width,1536);assert.equal(height,2048);
@@ -263,4 +263,16 @@ test('native hair placement preserves every pixel and alpha opening using one wi
  assert.deepEqual(await sharp(layer.input).raw().toBuffer(),await sharp(expected).raw().toBuffer());
  assert.equal(layer.left,304);assert.equal(layer.top,180);
  const meta=await sharp(layer.input).metadata();assert.equal(meta.width,160);assert.equal(meta.height,120);
+});
+
+
+test('neck rise translates the intact face and its anchors without changing scale or garment',async()=>{
+ const {raiseGuideHeadForNeck,labHeadAnchors}=await import('../female-lab-fixed-guide.js');
+ const target={width:180,height:250,left:294,top:120,chin:370,cx:384,span:540};
+ assert.equal(raiseGuideHeadForNeck(target,0),target);
+ const moved=raiseGuideHeadForNeck(target,.02);
+ assert.deepEqual(moved,{...target,top:115,chin:365});
+ const before=labHeadAnchors(target,null),after=labHeadAnchors(moved,null);
+ for(const name of ['forehead','left','right']){assert.equal(after[name].x,before[name].x);assert.equal(after[name].y,before[name].y-5);}
+ assert.equal(raiseGuideHeadForNeck({...target,top:2},.02).top,0);
 });

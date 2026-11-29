@@ -245,7 +245,14 @@ export async function fitLabHairBehindFace(hair,target,evidence=null,renderScale
  if(width<=0||height<=0)return null;
  return {input:await sharp(trimmed).extract({left:sx,top:sy,width,height}).png().toBuffer(),left:dx,top:dy};
 }
-export async function createFixedFemaleLabBase(outfit,face,hair=null,evidence=null,renderScale=LAB_GUIDE_RENDER_SCALE,headScale=1,hairScale=1,hairLift=.082,guideHeadMultiplier=1,hairDownOffset=0){
+// Translate the assembled head only; do not scale face, hair or garment.
+export function raiseGuideHeadForNeck(target,rise=0){
+ if(!Number.isFinite(rise)||rise<0||rise>.05)throw Error('Invalid neck rise');
+ if(!rise)return target;
+ const dy=Math.max(0,Math.min(Math.floor(target.top),Math.round(target.height*rise)));
+ return {...target,top:target.top-dy,chin:target.chin-dy};
+}
+export async function createFixedFemaleLabBase(outfit,face,hair=null,evidence=null,renderScale=LAB_GUIDE_RENDER_SCALE,headScale=1,hairScale=1,hairLift=.082,guideHeadMultiplier=1,hairDownOffset=0,neckRise=0){
  if(![1,LAB_GUIDE_RENDER_SCALE].includes(renderScale))throw Error('Invalid guide render scale');
  const canonical=await reference();
  const adaptive=renderScale===2&&headScale===1.045&&hairLift===.162;
@@ -296,7 +303,8 @@ export async function createFixedFemaleLabBase(outfit,face,hair=null,evidence=nu
   const left=Math.round(target.cx+(target.left-target.cx)*width/target.width),top=Math.round(target.chin+(target.top-target.chin)*height/target.height);
   target={...target,placed,width,height,left:guideHeadMultiplier>1?Math.max(0,Math.min(W-width,left)):left,top:guideHeadMultiplier>1?Math.max(0,Math.min(H-height,top)):top};
  }
- // Retain the prior garment and chin placement; resize only the complete photographic face layer uniformly.
+ // The native garment remains fixed; hair registration follows the translated face.
+ if(adaptive)target=raiseGuideHeadForNeck(target,neckRise);
  const isCanonical=outfit.equals(canonical.outfit);
  const hairLayer=hair?await fitLabHairBehindFace(hair,target,evidence,renderScale,hairScale,hairLift-hairDownOffset):null;
  const layout=adaptive?layoutForGuide:isCanonical?canonical.layout:await createFemaleGarmentLayout(outfit);
