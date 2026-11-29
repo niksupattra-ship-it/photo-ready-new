@@ -11,8 +11,8 @@ const endpoint='https://ark.ap-southeast.bytepluses.com/api/v3/images/generation
 // Separate BYOK experiment: never touches production prompts, wallet or matting.
 export function registerFemaleLabTransport(app,{fetchImpl=fetch,timeoutMs=240000,ttlMs=600000,route='/api/seedream-pro-lab',payloadFor=proLabPayload,extraFiles=[],fieldLimit=4,flashFinish=false,flashPrompt=PRODUCTION_LAB_FLASH_PROMPT,processResult=async png=>png}={}){
  const jobs=new Map();
- const compositeOnly=['/api/female-production-lab','/api/female-guide-edit-lab'].includes(route);
- const flashEnabled=flashFinish===true&&['/api/female-production-lab','/api/female-guide-edit-lab'].includes(route);
+ const compositeOnly=['/api/female-production-lab','/api/female-guide-edit-lab','/api/male-production-lab'].includes(route);
+ const flashEnabled=flashFinish===true&&compositeOnly;
  if(flashEnabled){
   app.get(route+'/flash-prompt',(_req,res)=>res.set('Cache-Control','no-store').type('text').send(flashPrompt));
   app.get(route+'/:id/base',(req,res)=>{res.set('Cache-Control','no-store');const job=jobs.get(req.params.id);if(!job?.basePng)return res.status(404).json({error:'ยังไม่มีภาพ V6 หรืองานหมดอายุ'});res.type('png').send(job.basePng);});
@@ -61,7 +61,7 @@ export function registerFemaleLabTransport(app,{fetchImpl=fetch,timeoutMs=240000
     if(typeof encoded!=='string')throw Error('AI ไม่ได้ส่งภาพ PNG กลับมา');
     const png=Buffer.from(encoded,'base64');
     if(!png.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10])))throw Error('AI ส่งไฟล์ภาพไม่สมบูรณ์');
-    const directFlash=flashEnabled&&route==='/api/female-production-lab';
+    const directFlash=flashEnabled&&['/api/female-production-lab','/api/male-production-lab'].includes(route);
     const basePng=directFlash?png:await processResult(png,{files:req.files,fields:req.body,payload});
     if(proof)logFemaleRequestProof('lab',proof,{phase:'result',requestId:id,png,delivered:basePng});
     if(!flashEnabled){job.png=basePng;return;}
@@ -71,8 +71,8 @@ export function registerFemaleLabTransport(app,{fetchImpl=fetch,timeoutMs=240000
      job.phase='postprocess';
      const finalPng=directFlash?await processResult(edited,{files:req.files,fields:req.body,payload}):edited;
      job.flashStatus='success';job.png=finalPng;
-    }catch(error){if(directFlash){job.error='Flash 5.0 ไม่สำเร็จ: '+String(error?.message||'ไม่พบผลลัพธ์').replaceAll(key,'[redacted]').slice(0,500);console.warn('Female production lab Flash failed:',job.error);return;}job.flashStatus='fallback';job.png=basePng;}
-    console.info('Female lab Flash finish:',JSON.stringify({requestId:id,model:LAB_FLASH_MODEL,status:job.flashStatus,baseSha256:createHash('sha256').update(basePng).digest('hex'),finalSha256:createHash('sha256').update(job.png).digest('hex')}));
+    }catch(error){if(directFlash){job.error='Flash 5.0 ไม่สำเร็จ: '+String(error?.message||'ไม่พบผลลัพธ์').replaceAll(key,'[redacted]').slice(0,500);console.warn('Production lab Flash failed:',route,job.error);return;}job.flashStatus='fallback';job.png=basePng;}
+    console.info('Lab Flash finish:',JSON.stringify({route,requestId:id,model:LAB_FLASH_MODEL,status:job.flashStatus,baseSha256:createHash('sha256').update(basePng).digest('hex'),finalSha256:createHash('sha256').update(job.png).digest('hex')}));
    }catch(error){job.error=error?.name==='TimeoutError'?'AI ใช้เวลาเกิน 4 นาที':String(error?.message||'เชื่อมต่อ AI ไม่สำเร็จ').replaceAll(key,'[redacted]').slice(0,800);}})();
   }catch(error){
    if(compositeOnly){
