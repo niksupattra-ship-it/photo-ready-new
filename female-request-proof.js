@@ -4,9 +4,9 @@ export const femaleBytesHash=bytes=>createHash('sha256').update(bytes).digest('h
 
 // Fingerprint the actual provider body, never the caller's UI options. No key,
 // prompt text or photo bytes are retained in this diagnostic record.
-export function femaleRequestProof(payload){
- const roles=payload.image?.length===3?['guide','hair','outfit']:['guide','hair','outfit','identity'];
- if(!Array.isArray(payload.image)||![3,4].includes(payload.image.length))throw Error('Expected three current or four legacy female references');
+export function femaleRequestProof(payload,{allowSingleGuide=false}={}){
+ const roles=payload.image?.length===1?['guide']:payload.image?.length===3?['guide','hair','outfit']:['guide','hair','outfit','identity'];
+ if(!Array.isArray(payload.image)||!(allowSingleGuide?[1,3,4]:[3,4]).includes(payload.image.length))throw Error('Expected three current or four legacy female references');
  return {
   version:1,requestSha256:femaleBytesHash(JSON.stringify(payload)),
   promptSha256:femaleBytesHash(payload.prompt),model:payload.model,size:payload.size,
