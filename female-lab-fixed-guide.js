@@ -101,7 +101,16 @@ const calibratedTemplates={
  '79':{forehead:[278/512,83/512],left:[162/512,157/512],right:[348/512,157/512]},
  '81':{forehead:[236/464,126/548],left:[145/464,200/548],right:[319/464,200/548]},
  '14':{forehead:[620/1248,249/1248],left:[385/1248,510/1248],right:[866/1248,510/1248]},
- '5':{forehead:[232/464,103/548],left:[128/464,180/548],right:[333/464,180/548]}
+ '5':{forehead:[232/464,103/548],left:[128/464,180/548],right:[333/464,180/548]},
+ // The six male catalogue PNGs have different fringe/opening shapes. These
+ // measured source anchors use the same registration contract as the female
+ // references, with no gender-specific geometric warp.
+ '82':{forehead:[543/1086,302/1448],left:[225/1086,579/1448],right:[847/1086,579/1448]},
+ '83':{forehead:[532/1086,391/1448],left:[267/1086,579/1448],right:[831/1086,579/1448]},
+ '84':{forehead:[554/1086,319/1448],left:[270/1086,579/1448],right:[847/1086,579/1448]},
+ '85':{forehead:[532/1086,304/1448],left:[304/1086,464/1448],right:[793/1086,464/1448]},
+ '86':{forehead:[532/1086,304/1448],left:[250/1086,521/1448],right:[793/1086,521/1448]},
+ '87':{forehead:[232/464,159/548],left:[93/464,290/548],right:[367/464,290/548]}
 };
 const digest=buffer=>createHash('sha256').update(buffer).digest('hex');
 let calibrationsPromise;
@@ -200,13 +209,15 @@ export async function fitLabHairBehindFace(hair,target,evidence=null,renderScale
  }
  const width0=right-left+1,height0=bottom-top+1;
  const hairWidth=Math.max(1,Math.round(width0*q)),hairHeight=Math.max(1,Math.round(height0*hairWidth/width0));
- const trimmed=await sharp(data,{raw:{width:w,height:h,channels:4}}).extract({left,top,width:width0,height:height0}).resize({width:hairWidth*renderScale,height:hairHeight*renderScale,fit:'fill'}).png().toBuffer();
+ const selectedNewReference=calibration&&Number(calibration.id)>=82&&Number(calibration.id)<=87;
+ const image=sharp(data,{raw:{width:w,height:h,channels:4}}).extract({left,top,width:width0,height:height0});
+ const trimmed=await image.resize(selectedNewReference?{width:hairWidth*renderScale}:{width:hairWidth*renderScale,height:hairHeight*renderScale,fit:'fill'}).png().toBuffer();
  const dim=await sharp(trimmed).metadata(),x=Math.round(tx+left*q)*renderScale,y=Math.round(ty+top*q)*renderScale;
  const sx=Math.max(0,-x),sy=Math.max(0,-y),dx=Math.max(0,x),dy=Math.max(0,y),width=Math.min(dim.width-sx,W*renderScale-dx),height=Math.min(dim.height-sy,H*renderScale-dy);
  if(width<=0||height<=0)return null;
  return {input:await sharp(trimmed).extract({left:sx,top:sy,width,height}).png().toBuffer(),left:dx,top:dy};
 }
-export async function createFixedFemaleLabBase(outfit,face,hair=null,evidence=null,renderScale=LAB_GUIDE_RENDER_SCALE,headScale=1,hairScale=1,hairLift=.082,guideHeadMultiplier=1){
+export async function createFixedFemaleLabBase(outfit,face,hair=null,evidence=null,renderScale=LAB_GUIDE_RENDER_SCALE,headScale=1,hairScale=1,hairLift=.082,guideHeadMultiplier=1,hairDownOffset=0){
  if(![1,LAB_GUIDE_RENDER_SCALE].includes(renderScale))throw Error('Invalid guide render scale');
  const canonical=await reference();
  const adaptive=renderScale===2&&headScale===1.045&&hairLift===.162;
@@ -259,7 +270,7 @@ export async function createFixedFemaleLabBase(outfit,face,hair=null,evidence=nu
  }
  // Retain the prior garment and chin placement; resize only the complete photographic face layer uniformly.
  const isCanonical=outfit.equals(canonical.outfit);
- const hairLayer=hair?await fitLabHairBehindFace(hair,target,evidence,renderScale,hairScale,hairLift):null;
+ const hairLayer=hair?await fitLabHairBehindFace(hair,target,evidence,renderScale,hairScale,hairLift-hairDownOffset):null;
  const layout=adaptive?layoutForGuide:isCanonical?canonical.layout:await createFemaleGarmentLayout(outfit);
  const garment=(adaptive||isCanonical)?{visible:layout.nativeForeground,left:0,top:0,collar:layout.collarTopY}:await transformGarment(layout,target,await fixedLabFacePlacement(face,canonical.layout,{legacy:true}));
  const {cx,span,chin}=target;

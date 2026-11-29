@@ -213,13 +213,13 @@ test('male lab sends only 5.5 result to male Flash with separate prompt and matt
 test('male guide equals the shared female compositor at male scale for all six current hair references',async()=>{
  const {createCurrentMaleGuide}=await import('../male-current-composite.js');
  const {createCurrentFemaleGuide}=await import('../female-current-composite.js');
- const {MALE_LAB_GUIDE_SCALE}=await import('../male-lab-contract.js');
+ const {MALE_LAB_GUIDE_SCALE,MALE_GUIDE_HAIR_DOWN}=await import('../male-lab-contract.js');
  assert.equal(MALE_LAB_GUIDE_SCALE,.95);
  const outfit=await asset('government-uniforms/interior-02.png');
  for(let id=82;id<=87;id++){
   const hair=await asset('seedream-hairstyles/references/'+id+'.png');
   const options={files:{person:[{buffer:person}],outfit:[{buffer:outfit}],hair:[{buffer:hair}]},fields};
-  const [male,shared]=await Promise.all([createCurrentMaleGuide(options),createCurrentFemaleGuide(options,MALE_LAB_GUIDE_SCALE)]);
+  const [male,shared]=await Promise.all([createCurrentMaleGuide(options),createCurrentFemaleGuide(options,MALE_LAB_GUIDE_SCALE,MALE_GUIDE_HAIR_DOWN)]);
   assert.deepEqual(male,shared,id);
   const {width,height}=await sharp(male).metadata();
   assert.equal(width,1536);assert.equal(height,2048);
@@ -235,4 +235,16 @@ test('male lab and live use identical provider sequence and original Flash input
  const requests=[],stages=[];let intermediate;
  const result=await runMaleCompositeGeneration({preparedMalePayload:payload,key:'inert',requestPortrait:async args=>{requests.push(seedreamReviewPayload(args));return {png:person};},onStage:async stage=>stages.push(stage),onBase:async png=>{intermediate=png}});
  assert.deepEqual(requests[0],payload);assert.equal(requests[1].prompt,MALE_LAB_FLASH_PROMPT);assert.equal(requests[1].image,'data:image/png;base64,'+person.toString('base64'));assert.equal(requests[1].size,'1728x2304');assert.deepEqual(stages,['generation','flash']);assert.deepEqual(intermediate,person);assert.deepEqual(result.png,person);
+});
+
+
+test('current male reference files use measured native source anchors in the shared registration',async()=>{
+ const spans=[622,564,577,489,543,274];
+ for(let id=82;id<=87;id++){
+  const hair=await asset('seedream-hairstyles/references/'+id+'.png'),m=await measureLabHair(hair);assert(m,id);assert.equal(m.calibration.id,String(id));
+  assert(Math.abs(m.calibration.right.x-m.calibration.left.x-spans[id-82])<1e-7,id);
+  const head={forehead:{x:384,y:220},left:{x:300,y:330},right:{x:468,y:330}},target={height:250};
+  const fit=labHairRegistration(head,m.calibration,target,1,.142);assert(fit.q>0);assert(Number.isFinite(fit.ty));
+  const layer=await fitLabHairBehindFace(hair,{...target,cx:384,left:300,top:215,width:168},null,2,1,.142);assert(layer,id);
+ }
 });
