@@ -208,3 +208,10 @@ test('male lab sends only 5.5 result to male Flash with separate prompt and matt
  assert.deepEqual(Buffer.from(await (await fetch(base+'/'+id+'/base')).arrayBuffer()),person);
  assert.equal((await fetch(base,{method:'POST',body:f})).status,202);assert.equal(requests.length,2);
 });
+
+
+test('male hair roots meet forehead without changing face or garment scale',()=>{
+ const head={forehead:{x:384,y:220},left:{x:300,y:330},right:{x:468,y:330}},source={forehead:{x:250,y:100},left:{x:100,y:300},right:{x:400,y:300}},target={height:250};
+ const old=labHairRegistration(head,source,target,1,.162),fixed=labHairRegistration(head,source,target,1,-.035);
+ assert.equal(fixed.q,old.q);assert.equal(fixed.tx,old.tx);assert(Math.abs(fixed.ty+fixed.q*source.forehead.y-(head.forehead.y+target.height*.035))<1e-8);
+});

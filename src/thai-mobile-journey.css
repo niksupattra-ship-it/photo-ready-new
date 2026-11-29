@@ -834,3 +834,5 @@
 .thai-mobile-result-background-inline{width:100%;min-width:0}
 .thai-mobile-result-background-panel{padding:12px;border:1px solid #e6dbfa;border-radius:0 0 14px 14px;background:#fbf8ff}
 .thai-mobile-result-tool-panel .thai-mobile-result-background-panel{border:0;border-radius:0;padding:8px 0}
+
+.thai-mobile-result-hair-choices:has(>button:nth-child(4)){flex-wrap:wrap}

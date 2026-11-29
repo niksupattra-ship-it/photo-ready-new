@@ -175,7 +175,7 @@ export async function measureLabHair(hair){
  const anchor=broad[Math.floor((broad.length-1)*.25)];
  return {data,info,bounds:{left:l,top:t,right:r,bottom:b},forehead,anchor,rows,threshold,center,calibration};
 }
-export async function fitLabHairBehindFace(hair,target,evidence=null,renderScale=1,hairScale=1,hairLift=.082){
+export async function fitLabHairBehindFace(hair,target,evidence=null,renderScale=1,hairScale=1,hairLift=.082,{maleHairAttachment=false}={}){
  const m=await measureLabHair(hair);
  if(!m)return null;
  const {data,info,bounds,forehead,anchor,rows,threshold,calibration}=m;
@@ -184,7 +184,19 @@ export async function fitLabHairBehindFace(hair,target,evidence=null,renderScale
  const source=calibration||{forehead:{x:m.center,y:forehead},left:{x:anchor.left,y:anchor.y},right:{x:anchor.right,y:anchor.y}};
  const fit=labHairRegistration(head,source,target,hairScale,hairLift);
  if(!fit)return null;
- const {q,tx,ty}=fit;
+ const {q,tx}=fit;
+ let ty=fit.ty;
+ if(maleHairAttachment){
+  const w=info.width,cx=Math.max(left,Math.min(right,Math.round((head.forehead.x-tx)/q)));
+  let rootY=null;
+  for(let y=top;y<=Math.min(bottom,Math.ceil(forehead+(bottom-top)*.12));y++){
+   const i=(y*w+cx)*4;
+   if(data[i+3]>160&&Math.max(data[i],data[i+1],data[i+2])<=threshold)rootY=y;
+  }
+  if(rootY!==null)ty=Math.max(ty,head.forehead.y+target.height*.025-q*rootY);
+  const maxY=head.forehead.y+Math.max(0,((head.left.y+head.right.y)/2-head.forehead.y)*.18)-q*forehead;
+  ty=Math.min(ty,Math.max(fit.ty,maxY));
+ }
  if(q*(right-left+1)>W*.94)return null;
  // Keep only the actual hair region for the guide. In particular, do not
  // composite residual face/neck/garment pixels from old reference PNGs.
@@ -206,7 +218,7 @@ export async function fitLabHairBehindFace(hair,target,evidence=null,renderScale
  if(width<=0||height<=0)return null;
  return {input:await sharp(trimmed).extract({left:sx,top:sy,width,height}).png().toBuffer(),left:dx,top:dy};
 }
-export async function createFixedFemaleLabBase(outfit,face,hair=null,evidence=null,renderScale=LAB_GUIDE_RENDER_SCALE,headScale=1,hairScale=1,hairLift=.082,guideHeadMultiplier=1){
+export async function createFixedFemaleLabBase(outfit,face,hair=null,evidence=null,renderScale=LAB_GUIDE_RENDER_SCALE,headScale=1,hairScale=1,hairLift=.082,guideHeadMultiplier=1,{maleHairAttachment=false}={}){
  if(![1,LAB_GUIDE_RENDER_SCALE].includes(renderScale))throw Error('Invalid guide render scale');
  const canonical=await reference();
  const adaptive=renderScale===2&&headScale===1.045&&hairLift===.162;
@@ -259,7 +271,9 @@ export async function createFixedFemaleLabBase(outfit,face,hair=null,evidence=nu
  }
  // Retain the prior garment and chin placement; resize only the complete photographic face layer uniformly.
  const isCanonical=outfit.equals(canonical.outfit);
- const hairLayer=hair?await fitLabHairBehindFace(hair,target,evidence,renderScale,hairScale,hairLift):null;
+ // Male roots meet the face edge; do not use the female crown lift.
+ const hairLayer=hair?await fitLabHairBehindFace(hair,target,evidence,renderScale,hairScale,maleHairAttachment?-.035:hairLift,{maleHairAttachment}):null;
+ if(hair&&maleHairAttachment&&!hairLayer)throw Error('จัดแนวทรงผมชายไม่ได้ กรุณาเลือกทรงผมใหม่');
  const layout=adaptive?layoutForGuide:isCanonical?canonical.layout:await createFemaleGarmentLayout(outfit);
  const garment=(adaptive||isCanonical)?{visible:layout.nativeForeground,left:0,top:0,collar:layout.collarTopY}:await transformGarment(layout,target,await fixedLabFacePlacement(face,canonical.layout,{legacy:true}));
  const {cx,span,chin}=target;
