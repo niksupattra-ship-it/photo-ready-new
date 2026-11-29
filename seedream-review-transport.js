@@ -1,5 +1,6 @@
 import {FEMALE_LAB_PROCESS_VERSION,FEMALE_PORTRAIT_PROMPT} from './female-portrait-prompt.js';
 import {femaleRequestProof,logFemaleRequestProof} from './female-request-proof.js';
+import {MALE_LAB_PROMPT} from './male-lab-contract.js';
 // Transport for the isolated review server; no production route or key fallback.
 import {FEMALE_PORTRAIT_MODEL,PORTRAIT_AI_OUTPUT_SIZE} from './seedream-pro-payload.js';
 export const REVIEW_SEEDREAM_MODEL='dola-seedream-5-0-flash-260915';
@@ -8,7 +9,12 @@ export function seedreamLabPayload(prompt,image){
  if(!Array.isArray(image)||image.length!==3)throw Error('Exactly three references required');
  return {model:REVIEW_SEEDREAM_MODEL,prompt,image,size:PORTRAIT_AI_OUTPUT_SIZE,output_format:'png',response_format:'b64_json',watermark:false};
 }
-export function seedreamReviewPayload({prompt,portrait,portraitMime='image/png',hair,hairMime='image/png',identity,makeup,outfit,outfitMime='image/png',skinReference,neckReference,neckShapeReference,hairPlacementReference,compositionReference,makeupStudioReference,outfitDetailReference,adaptiveComposition,femaleExactPromptVersion,femalePreplacedVersion,preparedFemalePayload,outputSize}){
+export function seedreamReviewPayload({prompt,portrait,portraitMime='image/png',hair,hairMime='image/png',identity,makeup,outfit,outfitMime='image/png',skinReference,neckReference,neckShapeReference,hairPlacementReference,compositionReference,makeupStudioReference,outfitDetailReference,adaptiveComposition,femaleExactPromptVersion,femalePreplacedVersion,preparedFemalePayload,preparedMalePayload,outputSize}){
+ if(preparedMalePayload){
+  const p=preparedMalePayload;
+  if(prompt!==MALE_LAB_PROMPT||p.prompt!==prompt||p.model!=='dola-seedream-5-5-261028'||p.size!=='1344x1792'||!Array.isArray(p.image)||p.image.length!==1||!p.image[0]?.startsWith('data:image/png;base64,')||p.output_format!=='png'||p.response_format!=='b64_json'||p.watermark!==false)throw Error('Invalid current male payload');
+  return p;
+ }
  if(femalePreplacedVersion){
   if(femalePreplacedVersion!==FEMALE_LAB_PROCESS_VERSION||prompt!==FEMALE_PORTRAIT_PROMPT||preparedFemalePayload?.prompt!==prompt||preparedFemalePayload?.model!==FEMALE_PORTRAIT_MODEL||preparedFemalePayload?.size!=='1344x1792'||preparedFemalePayload?.image?.length!==1)throw Error('Invalid current female payload');
   return preparedFemalePayload;

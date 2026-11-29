@@ -655,7 +655,7 @@ app.post('/api/ai-jobs',(req,res,next)=>{
   // Only the immutable, owned work input reaches generation. A raw-upload proof
   // does not authorize substituting unrelated pixels beside that proof.
    if(!pinned.buffer.equals(image.buffer)){
-    if(fields.studioSkinVersion){
+    if(fields.studioSkinVersion||fields.maleLabProcessVersion){
      // Ownership and the untouched-source proof have already been checked.
      // Return that exact frozen input so the browser can measure it once more;
      // never apply a mask from a different encoder/orientation to these pixels.

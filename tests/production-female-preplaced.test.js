@@ -141,3 +141,20 @@ test('finishing audit rejects a wrong source image or duplicate Flash before con
  await assert.rejects(audit.requestPortrait({...finish,portrait:Buffer.from('wrong-image')}),/Invalid composite finishing sequence/);assert.equal(calls,1);
  await audit.requestPortrait(finish);await assert.rejects(audit.requestPortrait(finish),/Invalid composite finishing sequence/);assert.equal(calls,2);
 });
+
+
+test('current male live outfit matches the lab guide, both model requests and final framing',async()=>{
+ const {MALE_LAB_PROCESS_VERSION,MALE_LAB_PROMPT,MALE_LAB_FLASH_PROMPT}=await import('../male-lab-contract.js');
+ const {createCurrentMaleGuide,currentMaleCompositePayload}=await import('../male-current-composite.js');
+ const {englishTemplateBodyFinishForGender}=await import('../english-template-body-policy.js');
+ const {productionLabResult}=await import('../female-production-lab.js');
+ const {compositeFemaleLabBackground}=await import('../female-lab-output.js');
+ const outfitPath='/assets/job-uniforms/male-job-navy-three-piece-burgundy-tie.png',hair=await readFile(root+'public/assets/seedream-hairstyles/references/82.png'),outfit=await readFile(root+'public'+outfitPath);
+ const f={portraitMode:'male',femaleEyeStyle:'natural',interfaceLanguage:'en',portraitComposition:'en-outfit-body-v1',englishStudioFinishVersion:englishTemplateBodyFinishForGender('male'),neckOutfitReferencePath:outfitPath,maleLabProcessVersion:MALE_LAB_PROCESS_VERSION,hairId:'seedream-82',hairReferenceVersion:'picker-hair-v1',femalePreplacedFace:JSON.stringify(evidence)};
+ const guide=await createCurrentMaleGuide({files:{person:[input],outfit:[{buffer:outfit}],hair:[{buffer:hair}]},fields:f});
+ const expected=await currentMaleCompositePayload({files:{guide:[{buffer:guide}]}});
+ const mask=await sharp({create:{width:480,height:640,channels:4,background:'#00000000'}}).composite([{input:await sharp({create:{width:360,height:570,channels:4,background:'#fff'}}).png().toBuffer(),left:60,top:50}]).png().toBuffer();
+ let calls=0,mattes=0;const stages=[];
+ const result=await processProductionPortrait({input,fields:f,root,key:'inert',onStage:async s=>stages.push(s),requestPortrait:async args=>{calls++;assert.equal(args.singleAttempt,true);if(calls===1){assert.equal(args.prompt,MALE_LAB_PROMPT);assert.deepEqual(seedreamReviewPayload(args),expected);}else{assert.equal(calls,2);assert.equal(args.prompt,MALE_LAB_FLASH_PROMPT);assert.deepEqual(args.portrait,png);assert.equal(args.outputSize,'1728x2304');assert.equal(seedreamReviewPayload(args).model,'dola-seedream-5-0-flash-260915');}return {png};},removeBackground:async()=>{mattes++;return mask;}});
+ assert.equal(calls,2);assert.equal(mattes,1);assert.deepEqual(stages,['preparing','generation','flash','matting','edges']);assert.deepEqual(await compositeFemaleLabBackground(result),await productionLabResult(png,async()=>mask));
+});

@@ -1,0 +1,29 @@
+import {createCurrentFemaleGuide} from './female-current-composite.js';
+import {female55LabPayloadFrom,FEMALE_55_LAB_PROMPT} from './female-55-lab-prompt.js';
+import {MALE_LAB_GUIDE_SCALE,MALE_LAB_PROMPT,MALE_LAB_FLASH_PROMPT,usesMaleLabProcess} from './male-lab-contract.js';
+import {finishFemaleLabWithFlash} from './female-lab-flash-finish.js';
+import {productionHair,THAI_FREE_MALE_HAIR_IDS} from './hairstyle-catalog.js';
+import {readFile} from 'node:fs/promises';
+import path from 'node:path';
+
+export const createCurrentMaleGuide=options=>createCurrentFemaleGuide(options,MALE_LAB_GUIDE_SCALE);
+const fromGuide=female55LabPayloadFrom(()=>{throw Error('Missing complete guide');},FEMALE_55_LAB_PROMPT);
+export async function currentMaleCompositePayload(options){
+ const guide=options.files?.guide?.[0]?.buffer;
+ const payload=await fromGuide(guide?options:{files:{guide:[{buffer:await createCurrentMaleGuide(options)}]}});
+ return {...payload,prompt:MALE_LAB_PROMPT};
+}
+export async function generateExactMalePortrait({input,fields,root,key,chosen,requestPortrait,onStage}){
+ if(!usesMaleLabProcess(fields)||chosen&&chosen.gender!=='male')throw Error('Invalid male composite request');
+ // Default is the first free catalogue style, never an unselected donor portrait.
+ const selected=chosen||productionHair(THAI_FREE_MALE_HAIR_IDS[0]);
+ if(!selected?.sharedMale||selected.hidden||!/^seedream-\\d{2}$/.test(selected.id)||selected.file!==String(Number(selected.id.slice(9)))+'.png')throw Error('กรุณาเลือกทรงผมชายจากรายการล่าสุด');
+ await onStage('preparing');
+ const [outfit,hair]=await Promise.all([readFile(path.join(root,'public',fields.neckOutfitReferencePath.slice(1))),readFile(path.join(root,'public/assets/seedream-hairstyles/references',selected.file))]);
+ const preparedMalePayload=await currentMaleCompositePayload({files:{person:[input],outfit:[{buffer:outfit}],hair:[{buffer:hair}]},fields});
+ await onStage('generation');
+ const base=await requestPortrait({key,prompt:MALE_LAB_PROMPT,preparedMalePayload,singleAttempt:true});
+ await onStage('flash');
+ const png=await finishFemaleLabWithFlash(base.png,{key,prompt:MALE_LAB_FLASH_PROMPT,allowDifferentSize:true,requestPortrait});
+ return {...base,png};
+}

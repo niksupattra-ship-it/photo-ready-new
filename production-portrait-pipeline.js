@@ -5,6 +5,8 @@ import {hasFemaleExactPromptMarker,usesFemaleExactPrompt} from './female-portrai
 import {FEMALE_LAB_PROCESS_VERSION} from './female-portrait-prompt.js';
 import {parseFemaleFaceEvidence} from './female-preplaced-face-contract.js';
 import {generateExactFemalePortrait} from './female-exact-reference-request.js';
+import {usesMaleLabProcess} from './male-lab-contract.js';
+import {generateExactMalePortrait} from './male-current-composite.js';
 import {usesThaiCameraPhotography,applyThaiCameraPhotography} from './thai-camera-photography.js';
 import {usesFemaleFrontalContract,applyFemaleFrontalContract} from './thai-female-frontal-contract.js';
 import {usesNestedWholeHead,usesCropIndependentWholeHead,usesThaiWholeHeadGuide,thaiWholeHeadInstruction} from './thai-whole-head-guide.js';
@@ -121,6 +123,7 @@ export async function checkedFemaleMakeupReference(image){
 
 export function validateProductionPortrait(input,fields={}){
  if(fields.thaiWholeHeadGuideVersion===FEMALE_LAB_PROCESS_VERSION)parseFemaleFaceEvidence(fields.femalePreplacedFace);
+ if(fields.maleLabProcessVersion){if(!usesMaleLabProcess(fields))throw Error('Invalid male composite version');parseFemaleFaceEvidence(fields.femalePreplacedFace);}
  fields=thaiOutfitGenerationFields(fields);
  // Reject mixed old/new variants before provider/version-specific validation or credits.
  if(fields.femaleFinishSingleVersion&&(!isFemaleSingleFinish(fields)||fields.femaleFinishPair||!isOriginalPortraitAiRequest(fields)))throw Error('ตัวเลือกสร้างภาพเฉพาะรูปแบบไม่ถูกต้อง กรุณารีเฟรชหน้าเว็บ');
@@ -135,6 +138,7 @@ export function validateProductionPortrait(input,fields={}){
  if(fields.mode||fields.hairRootTarget||fields.maleHairReplacement)throw Error('กรุณารีเฟรชหน้าเว็บเพื่อใช้ขั้นตอนประมวลผลล่าสุด');
  if(fields.hairReferenceVersion&&fields.hairReferenceVersion!==HAIR_REFERENCE_VERSION)throw Error('ข้อมูลทรงผมไม่ตรงกับชุดล่าสุด กรุณารีเฟรชหน้าเว็บ');
  const id=fields.hairId||'original',selected=productionHair(id);
+ if(usesMaleLabProcess(fields)&&id!=='original'&&(!selected?.sharedMale||selected.hidden))throw Error('กรุณาเลือกทรงผมชายจากรายการล่าสุด');
  if(usesThaiBodyGeometry(fields)&&(selected?.gender||fields.portraitMode)==='female'&&!isSinglePassPortrait(fields))throw Error('กรุณารีเฟรชหน้าเว็บเพื่อสร้างภาพครั้งเดียว');
  if(selected?.interfaceLanguage==='en'&&(!isEnglishBodyPortrait(fields)||!usesEnglishStudioFinish(fields)||fields.hairReferenceVersion!==HAIR_REFERENCE_VERSION))throw Error('Please refresh the English Studio and choose a hairstyle again.');
  if(fields.femaleFinishPair&&(!isAiMakeupPairVersion(fields.femaleFinishPair)||(selected?.gender||fields.portraitMode)!=='female'||fields.femaleEyeStyle!=='natural'||!isOriginalPortraitAiRequest(fields)))throw Error('ตัวเลือกภาพแต่งหน้าคู่ไม่ถูกต้อง กรุณารีเฟรชหน้าเว็บ');
@@ -245,6 +249,10 @@ export async function processProductionPortrait({input,fields,root,removeBackgro
  // legacy paired Makeup, reference boards or automatic repair generations.
  if(usesFemaleExactPrompt(fields)){
   const result=await generateExactFemalePortrait({input,fields,root,key,chosen:requestedHair,currentHair,requestPortrait,onStage});
+  await onStage('matting');const foreground=await prepareCurrentFemaleForeground(result.png,removeBackground);await onStage('edges');return foreground;
+ }
+ if(usesMaleLabProcess(fields)){
+  const result=await generateExactMalePortrait({input,fields,root,key,chosen:requestedHair,requestPortrait,onStage});
   await onStage('matting');const foreground=await prepareCurrentFemaleForeground(result.png,removeBackground);await onStage('edges');return foreground;
  }
  const requestedMaleAuto=requestedHair?.autoHair==='english-male';
