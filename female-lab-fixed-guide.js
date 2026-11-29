@@ -256,7 +256,26 @@ export async function createFixedFemaleLabBase(outfit,face,hair=null,evidence=nu
  const faceLayer={input:faceImage,left:target.left*renderScale,top:target.top*renderScale};
  // Lab only: composite neck, original face, selected hair, then garment.
  // The topmost garment occludes any overlapping hair; no layer moves.
- return sharp({create:{width:W*renderScale,height:H*renderScale,channels:4,background:'#ffffff'}}).composite([{input:neck},faceLayer,...(hairLayer?[hairLayer]:[]),garmentLayer]).png().toBuffer();
+ const guide=await sharp({create:{width:W*renderScale,height:H*renderScale,channels:4,background:'#ffffff'}}).composite([{input:neck},faceLayer,...(hairLayer?[hairLayer]:[]),garmentLayer]).png().toBuffer();
+ if(!adaptive)return guide;
+ // Reframe the entire assembled photograph as one layer, never individual facial features.
+ const gw=W*renderScale,gh=H*renderScale;
+ const {data:mask,info:mi}=await sharp(garmentLayer.input).ensureAlpha().raw().toBuffer({resolveWithObject:true});
+ let bottom=-1,l=gw,r=-1;
+ for(let y=mi.height-1;y>=0;y--){
+  let a=mi.width,b=-1;
+  for(let x=0;x<mi.width;x++)if(mask[(y*mi.width+x)*4+3]>160){a=Math.min(a,x);b=Math.max(b,x);}
+  if(b-a>=mi.width*.35){bottom=y+garmentLayer.top;l=a+garmentLayer.left;r=b+garmentLayer.left;break;}
+ }
+ if(bottom<0||r<=l)return guide;
+ const center=Math.round((l+r)/2);
+ const headTop=Math.min(faceLayer.top,hairLayer?.top??faceLayer.top);
+ const minHeight=Math.ceil((bottom-headTop+gh*.055)/4)*4;
+ const desiredHeight=Math.floor(Math.min(gh,(r-l+1)*4/3)/4)*4;
+ const cropH=Math.min(gh,Math.max(minHeight,desiredHeight)),cropW=cropH*3/4;
+ const top=Math.max(0,Math.min(gh-cropH,bottom-cropH+1));
+ const left=Math.max(0,Math.min(gw-cropW,Math.round(center-cropW/2)));
+ return sharp(guide).extract({left,top,width:cropW,height:cropH}).resize(gw,gh,{fit:'fill',kernel:'lanczos3'}).png().toBuffer();
 }
 export async function fixedFemaleLabPayload({prompt,order,files,fields}){
  if(order!=='person-outfit-hair')throw Error('Invalid reference order');
