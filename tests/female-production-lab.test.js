@@ -1,4 +1,4 @@
-import {createFixedFemaleLabBase,fixedLabFacePlacement,fixedFemaleLabPayload,fitLabHairBehindFace} from '../female-lab-fixed-guide.js';
+import {createFixedFemaleLabBase,fixedLabFacePlacement,fixedFemaleLabPayload} from '../female-lab-fixed-guide.js';
 import {createFemaleGarmentLayout} from '../female-portrait-layout.js';
 import {LAB_FLASH_MODEL,LAB_FLASH_PROMPT,finishFemaleLabWithFlash} from '../female-lab-flash-finish.js';
 import {FEMALE_55_LAB_PROMPT} from '../female-55-lab-prompt.js';
@@ -107,33 +107,30 @@ test('experimental guide keeps the approved government guide and fixed original 
   }
   assert(checked>1000);
   const payload=await fixedFemaleLabPayload({prompt:productionLabPrompt(),order:'person-outfit-hair',fields,files:{person:[{buffer:person}],outfit:[{buffer:outfit}],hair:[{buffer:hair}]}});
-  assert.deepEqual(payload.image.map(s=>Buffer.from(s.split(',')[1],'base64')),[await createFixedFemaleLabBase(outfit,face,hair),hair,outfit]);
+  assert.deepEqual(payload.image.map(s=>Buffer.from(s.split(',')[1],'base64')),[guide,hair,outfit]);
  }
 });
 
-test('job outfit guides include selected long or gathered hair behind unchanged original face; other categories stay unchanged',async()=>{
- const canonical=await asset('government-uniforms/female-operational.png'),face=await prepareFemaleFace(person,evidence);
- const target=await fixedLabFacePlacement(face,await createFemaleGarmentLayout(canonical));
+test('all experimental guides are independent of selected hairstyle; hair stays a separate reference',async()=>{
+ const face=await prepareFemaleFace(person,evidence);
  const long=await asset('seedream-hairstyles/references/80.png'),short=await asset('seedream-hairstyles/references/79.png');
- assert(await fitLabHairBehindFace(long,target));assert(await fitLabHairBehindFace(short,target));
- const original=await sharp(target.placed).ensureAlpha().raw().toBuffer();
- for(const path of ['job-uniforms/female-job-navy-white-collar.png','job-uniforms/female-job-dusty-rose-tweed-pearl-buttons.png','job-uniforms/female-job-ivory-bow-blouse.png']){
-  const outfit=await asset(path);
-  const [base,withLong,withShort]=await Promise.all([createFixedFemaleLabBase(outfit,face),createFixedFemaleLabBase(outfit,face,long),createFixedFemaleLabBase(outfit,face,short)]);
-  assert.notDeepEqual(withLong,base);assert.notDeepEqual(withShort,base);assert.notDeepEqual(withLong,withShort);
-  for(const guide of [withLong,withShort]){
-   const data=await sharp(guide).ensureAlpha().raw().toBuffer();
-   for(let y=0;y<target.height;y++)for(let x=0;x<target.width;x++){
-    const src=(y*target.width+x)*4;if(original[src+3]!==255)continue;
-    const dest=((target.top+y)*768+target.left+x)*4;
-    for(let k=0;k<3;k++)assert.equal(data[dest+k],original[src+k]);
-   }
+ for(const path of ['job-uniforms/female-job-navy-white-collar.png','job-uniforms/female-job-dusty-rose-tweed-pearl-buttons.png','job-uniforms/female-job-ivory-bow-blouse.png','government-uniforms/female-operational.png','government-uniforms/female-academic.png','gown-uniforms/kmitl-female.png','student-uniforms/female-01.png']){
+  const outfit=await asset(path),base=await createFixedFemaleLabBase(outfit,face);
+  for(const selectedHair of [long,short]){
+   const payload=await fixedFemaleLabPayload({prompt:productionLabPrompt(),order:'person-outfit-hair',fields,files:{person:[{buffer:person}],outfit:[{buffer:outfit}],hair:[{buffer:selectedHair}]}});
+   assert.deepEqual(payload.image.map(s=>Buffer.from(s.split(',')[1],'base64')),[base,selectedHair,outfit],path);
   }
-  const payload=await fixedFemaleLabPayload({prompt:productionLabPrompt(),order:'person-outfit-hair',fields,files:{person:[{buffer:person}],outfit:[{buffer:outfit}],hair:[{buffer:long}]}});
-  assert.deepEqual(payload.image.map(s=>Buffer.from(s.split(',')[1],'base64')),[withLong,long,outfit]);
  }
- for(const path of ['government-uniforms/female-operational.png','government-uniforms/female-academic.png','gown-uniforms/kmitl-female.png','student-uniforms/female-01.png']){
-  const outfit=await asset(path);assert.deepEqual(await createFixedFemaleLabBase(outfit,face,long),await createFixedFemaleLabBase(outfit,face));
+});
+test('both experiment pages download the displayed hair-free guide PNG without another generation',async()=>{
+ const source=await readFile(new URL('../public/female-production-lab-guide.js',import.meta.url),'utf8');
+ assert.match(source,/download\.href=url/);
+ assert.match(source,/download\.hidden=false/);
+ assert.match(source,/\['person','outfit'\]/);
+ assert.doesNotMatch(source,/data\.set\('hair'/);
+ for(const page of ['female-production-lab.html','female-guide-edit-lab.html']){
+  const html=await readFile(new URL('../public/'+page,import.meta.url),'utf8');
+  assert.match(html,/id="guide-download"[^>]*download="idprom-guide\.png"/);
  }
 });
 
