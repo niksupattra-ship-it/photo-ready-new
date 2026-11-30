@@ -4,6 +4,8 @@ import {MALE_LAB_GUIDE_SCALE,MALE_GUIDE_HAIR_DOWN,MALE_GUIDE_HAIR_SCALE,MALE_GUI
 import {finishFemaleLabWithFlash} from './female-lab-flash-finish.js';
 import {productionHair,THAI_FREE_MALE_HAIR_IDS} from './hairstyle-catalog.js';
 import {readFile} from 'node:fs/promises';
+import {createHash} from 'node:crypto';
+const sha256=value=>createHash('sha256').update(value).digest('hex');
 import path from 'node:path';
 
 export const createCurrentMaleGuide=options=>createCurrentFemaleGuide(options,MALE_LAB_GUIDE_SCALE,MALE_GUIDE_HAIR_DOWN,MALE_GUIDE_HAIR_SCALE,MALE_GUIDE_NECK_RISE);
@@ -20,11 +22,13 @@ export function resolveMaleCompositeHair(chosen){
 }
 // The live worker and BYOK lab execute the same two provider requests.
 export async function runMaleCompositeGeneration({preparedMalePayload,key,requestPortrait,onStage=async()=>{},onBase=async()=>{}}){
+ const requestSha256=sha256(JSON.stringify(preparedMalePayload));
  await onStage('generation');
  const base=await requestPortrait({key,prompt:MALE_LAB_PROMPT,preparedMalePayload,singleAttempt:true});
  await onBase(base.png);
  await onStage('flash');
  const png=await finishFemaleLabWithFlash(base.png,{key,prompt:MALE_LAB_FLASH_PROMPT,allowDifferentSize:true,requestPortrait});
+ console.info('Male lab/live generation proof:',JSON.stringify({requestSha256,model:preparedMalePayload.model,guideSha256:sha256(Buffer.from(preparedMalePayload.image[0].split(',')[1],'base64')),baseSha256:sha256(base.png),flashSha256:sha256(png)}));
  return {...base,png};
 }
 export async function generateExactMalePortrait({input,fields,root,key,chosen,requestPortrait,onStage}){
