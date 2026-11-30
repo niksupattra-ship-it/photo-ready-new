@@ -27,7 +27,7 @@ test('copied member wallet and oversized suit batch cannot consume any choice',a
 test('male collar render factors preserve horizontal geometry and other categories',()=>{
  const p={collar:{left:.43,right:.56,width:.07,y:.05},chest:{width:.11},ribbon:{width:.29}};
  const z=collarPinSizePreset('collar',p,'male');assert.equal(z.collar.renderScale,.839325);assert.equal(z.collar.renderYScale,.9215);assert.equal(z.collar.left,p.collar.left);assert.equal(z.collar.right,p.collar.right);assert.equal(z.collar.width,p.collar.width);assert.equal(z.chest,p.chest);assert.equal(z.ribbon,p.ribbon);assert.equal(p.collar.renderScale,undefined);
- assert.equal(collarPinSizePreset('collar',p,'female'),p);assert.equal(collarPinSizePreset('chest',p,'male'),p);
+ const f=collarPinSizePreset('collar',p,'female');assert.deepEqual(f,{...p,collar:{...p.collar,left:p.collar.left+(.5-p.collar.left)*.05}});assert.equal(collarPinSizePreset('chest',p,'male'),p);
 });
 test('protected preview version agrees across server and editor; malformed saved operations fail before allocation or clean reads',()=>{
  assert.equal(PROTECTED_PREVIEW_VERSION,PROTECTED_OUTPUT_VERSION);

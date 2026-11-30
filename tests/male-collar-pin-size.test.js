@@ -7,7 +7,7 @@ test('male collar pins retain latest size and move only vertically',()=>{
  assert.ok(Math.abs(MALE_COLLAR_PIN_SCALE/.8835-.95)<1e-10);
  assert.deepEqual(collarPinSizePreset('collar',preset,'male'),{...preset,collar:{...preset.collar,renderScale:.839325,renderYScale:.9215}});
  for(const kind of ['chest','ribbon'])assert.equal(collarPinSizePreset(kind,preset,'male'),preset);
- assert.equal(collarPinSizePreset('collar',preset,'female'),preset);
+ assert.equal(collarPinSizePreset('collar',preset,'unknown'),preset);
 });
 
 test('male collar center moves upward by another three percent of its garment-relative vertical position, including seam-fitted centers',()=>{
@@ -18,4 +18,16 @@ test('male collar center moves upward by another three percent of its garment-re
   assert.equal(collarRenderCenterY(center,origin,p.collar),center);
  }
  assert.equal(p.collar.renderYScale,undefined);
+});
+
+test('female image-left collar alone moves inward 5% of the remaining center distance',()=>{
+ for(const left of [.265,.316,.318,.4]){
+  const preset={collar:{left,right:.68,y:.285,width:.054,bands:{left:{top:.2,bottom:.3},right:{top:.2,bottom:.3}}},chest:{width:.067},ribbon:{width:.204}};
+  const fitted=collarPinSizePreset('collar',preset,'female');
+  assert.ok(Math.abs((.5-fitted.collar.left)/(.5-left)-.95)<1e-10);
+  assert.deepEqual(fitted,{...preset,collar:{...preset.collar,left:left+(.5-left)*.05}});
+  assert.equal(preset.collar.left,left);
+  assert.equal(fitted.chest,preset.chest);assert.equal(fitted.ribbon,preset.ribbon);
+  for(const kind of ['chest','ribbon','suit'])assert.equal(collarPinSizePreset(kind,preset,'female'),preset);
+ }
 });
