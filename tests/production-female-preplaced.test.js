@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import {createHash,randomBytes} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import sharp from 'sharp';
+import {frameProductionLabFinal} from '../female-current-output.js';
+import {preserveExactFemalePixels} from '../female-exact-matting.js';
 import {FEMALE_LAB_PROCESS_VERSION as VERSION} from '../female-portrait-prompt.js';
 import {processProductionPortrait} from '../production-portrait-pipeline.js';
 import {createMakeupRequestAudit} from '../makeup-generation-audit.js';
@@ -60,13 +62,13 @@ test('live creation and hair changes use the exact production-lab guide and 5.5-
  }
 });
 
-test('production and lab apply identical final framing after exactly one matting pass',async()=>{
+test('production preserves the full matted source and lab renders its shared placement after exactly one matting pass',async()=>{
  const {productionLabResult}=await import('../female-production-lab.js');
  const {compositeFemaleLabBackground}=await import('../female-lab-output.js');
  const mask=await sharp({create:{width:480,height:640,channels:4,background:'#00000000'}}).composite([{input:await sharp({create:{width:360,height:570,channels:4,background:'#fff'}}).png().toBuffer(),left:60,top:50}]).png().toBuffer();
  let calls=0,mattes=0;const audit=createMakeupRequestAudit(async()=>{calls++;return {png};},{requirePolicy:true});
  const main=await processProductionPortrait({input,fields,root,key:'inert',removeBackground:async()=>{mattes++;return mask;},requestPortrait:audit.requestPortrait});
- assert.equal(calls,2);assert.equal(mattes,1);assert.deepEqual(await compositeFemaleLabBackground(main),await productionLabResult(png,async()=>mask));
+ assert.equal(calls,2);assert.equal(mattes,1);assert.deepEqual(main,(await preserveExactFemalePixels(png,mask)).png,'The production master must retain every original matted pixel');assert.deepEqual(await compositeFemaleLabBackground(await frameProductionLabFinal(main)),await productionLabResult(png,async()=>mask));
 });
 
 test('Flash failure stops without matting, fallback or an automatic extra generation',async()=>{
@@ -130,7 +132,7 @@ test('physical provider bodies and final pixels match the production lab, includ
  const digest=s=>createHash('sha256').update(s).digest('hex');
  assert.deepEqual(mainBodies.map(digest),labBodies.map(digest),'Both physical provider requests must be identical, including their image bytes');
  assert.equal(mainBodies.length,2);assert.equal(audit.snapshot().providerCalls,2);assert.equal(audit.snapshot().makeupPolicyVersion,VERSION);
- assert.deepEqual(await compositeFemaleLabBackground(foreground),Buffer.from(await delivered.arrayBuffer()));
+ assert.deepEqual(await compositeFemaleLabBackground(await frameProductionLabFinal(foreground)),Buffer.from(await delivered.arrayBuffer()));
 });
 
 test('finishing audit rejects a wrong source image or duplicate Flash before contacting the provider',async()=>{
@@ -156,7 +158,7 @@ test('current male live outfit matches the lab guide, both model requests and fi
  const mask=await sharp({create:{width:480,height:640,channels:4,background:'#00000000'}}).composite([{input:await sharp({create:{width:360,height:570,channels:4,background:'#fff'}}).png().toBuffer(),left:60,top:50}]).png().toBuffer();
  let calls=0,mattes=0;const stages=[];
  const result=await processProductionPortrait({input,fields:f,root,key:'inert',onStage:async s=>stages.push(s),requestPortrait:async args=>{calls++;assert.equal(args.singleAttempt,true);if(calls===1){assert.equal(args.prompt,MALE_LAB_PROMPT);assert.deepEqual(seedreamReviewPayload(args),expected);}else{assert.equal(calls,2);assert.equal(args.prompt,MALE_LAB_FLASH_PROMPT);assert.deepEqual(args.portrait,png);assert.equal(args.outputSize,'1728x2304');assert.equal(seedreamReviewPayload(args).model,'dola-seedream-5-0-flash-260915');}return {png};},removeBackground:async()=>{mattes++;return mask;}});
- assert.equal(calls,2);assert.equal(mattes,1);assert.deepEqual(stages,['preparing','generation','flash','matting','edges']);assert.deepEqual(await compositeFemaleLabBackground(result),await productionLabResult(png,async()=>mask));
+ assert.equal(calls,2);assert.equal(mattes,1);assert.deepEqual(stages,['preparing','generation','flash','matting','edges']);assert.deepEqual(await compositeFemaleLabBackground(await frameProductionLabFinal(result)),await productionLabResult(png,async()=>mask));
 });
 
 

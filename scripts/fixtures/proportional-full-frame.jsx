@@ -1,0 +1,11 @@
+import React from 'react';
+import {createRoot} from 'react-dom/client';
+import {StudioEditor} from '../../src/studio-editor.jsx';
+import {planGuideEditLabFrame} from '../../src/portrait-full-frame.js';
+import '../../src/style.css';
+const source=document.createElement('canvas');source.width=300;source.height=400;
+const x=source.getContext('2d');x.fillStyle='#c49b86';x.fillRect(125,36,50,100);x.fillRect(140,136,20,60);x.fillStyle='#293758';x.fillRect(35,180,230,220);x.fillStyle='#f000dc';x.fillRect(35,390,230,10);
+const paidIds=['frame-fixture-job'];
+const nativeSource=source.toDataURL(),plan=planGuideEditLabFrame(x.getImageData(0,0,300,400).data,300,400,{W:900,H:1200}),snapshot={current:null};
+window.frameFixture={nativeSource,plan,snapshot:()=>snapshot.current?.()};
+createRoot(document.getElementById('root')).render(<StudioEditor initialLayers={[{id:'whole-person',name:'หัว · คอ · ผม',kind:'head',jobId:'frame-fixture-job',restrictedTrial:false,source:nativeSource,sourceFrame:{x:plan.x,y:plan.y,w:300*plan.scale,h:400*plan.scale}}]} accountScope="frame-fixture" paidOutputIds={paidIds} editableOutputIds={paidIds} onVerifyOutput={async()=>({checked:true,unlocked:true,fullEdit:true,paidDownload:true})} purchaseSnapshotRef={snapshot} templates={[]} backgrounds={[]} onClose={()=>{}}/>);
