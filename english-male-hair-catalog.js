@@ -139,6 +139,17 @@ export const ENGLISH_MALE_HAIR_CATALOG=[
     "src": "/assets/male-hairstyles/male-hair-06.webp",
     "sharedMale": true,
     "styleNumber": 6
+  },
+  {
+    "id": "seedream-36",
+    "gender": "male",
+    "name": "ทรงผม 7",
+    "kind": "short",
+    "description": "textured centre-parted male haircut with a soft M-shaped forehead opening, layered top and short tapered sides",
+    "file": "36.png",
+    "src": "/assets/seedream-hairstyles/previews/36.webp",
+    "sharedMale": true,
+    "styleNumber": 7
   }
 ];
 export function englishMaleHairInstruction(selected){

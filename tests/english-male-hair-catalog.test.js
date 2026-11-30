@@ -17,8 +17,8 @@ const image=await sharp({create:{width:96,height:128,channels:4,background:'#b99
 const matte=await sharp(image).extend({top:2,bottom:2,left:2,right:2,background:{r:0,g:0,b:0,alpha:0}}).png().toBuffer();
 const fields={interfaceLanguage:'en',portraitComposition:'en-outfit-body-v1',englishStudioFinishVersion:ENGLISH_TEMPLATE_BODY_FINISH_VERSION,portraitMode:'male',femaleEyeStyle:'natural',hairReferenceVersion:HAIR_REFERENCE_VERSION,neckOutfitReferencePath:'/assets/job-uniforms/male-job-navy-three-piece-burgundy-tie.png'};
 
-test('six current shared male choices retain the latest preview and native guide bindings in both locales',async()=>{
- assert.deepEqual(ENGLISH_MALE_HAIR_CATALOG.map(hair=>hair.id),[82,83,84,85,86,87].map(n=>'seedream-'+n));
+test('seven current shared male choices retain the latest preview and native guide bindings in both locales',async()=>{
+ assert.deepEqual(ENGLISH_MALE_HAIR_CATALOG.map(hair=>hair.id),[82,83,84,85,86,87,36].map(n=>'seedream-'+n));
  for(const hair of ENGLISH_MALE_HAIR_CATALOG){
   assert.equal(hair.sharedMale,true);assert.equal(hair.gender,'male');assert.equal(productionHair(hair.id),hair);assert(downloadHairAllowed(hair.id));
   const entry=manifest.entries[hair.id],preview=await readFile(root+'public'+hair.src),guide=await loadCatalogueHairGuide(hair.id,root),native=await readFile(root+'public/assets/seedream-hairstyles/references/'+hair.file);
@@ -48,7 +48,7 @@ test('Thai shows the shared catalogue while historical English IDs still require
  const thai=Function('PRODUCTION_HAIR_CATALOG','BASIC_MALE_HAIR_IDS',declaration+'return MALE_HAIR_OPTIONS;')(PRODUCTION_HAIR_CATALOG,THAI_FREE_MALE_HAIR_IDS);
  assert(thai.length>4);assert.deepEqual(thai.slice(0,THAI_FREE_MALE_HAIR_IDS.filter(id=>productionHair(id)).length).map(h=>h.id),THAI_FREE_MALE_HAIR_IDS.filter(id=>productionHair(id)));assert(thai.every(h=>h.interfaceLanguage!=='en'));
  assert(raw.includes("maleHair={MALE_HAIR_OPTIONS}"));
- assert.deepEqual(thai.map(h=>h.id),[82,86,83,84,85,87].map(n=>'seedream-'+n));
+ assert.deepEqual(thai.map(h=>h.id),[82,36,83,84,85,86,87].map(n=>'seedream-'+n));
  for(const hair of RETIRED_ENGLISH_MALE_HAIR_CATALOG){
   assert.equal(validateProductionPortrait({buffer:image,mimetype:'image/png'},{...fields,hairId:hair.id}).id,hair.id);
   for(const patch of [{interfaceLanguage:'th',portraitComposition:undefined,englishStudioFinishVersion:undefined},{hairReferenceVersion:undefined},{englishStudioFinishVersion:undefined}])assert.throws(()=>validateProductionPortrait({buffer:image,mimetype:'image/png'},{...fields,hairId:hair.id,...patch}));

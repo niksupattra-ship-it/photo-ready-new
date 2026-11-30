@@ -210,13 +210,13 @@ test('male lab sends only 5.5 result to male Flash with separate prompt and matt
 });
 
 
-test('male guide equals the shared female compositor at male scale for all six current hair references',async()=>{
+test('male guide equals the shared female compositor at male scale for all seven current hair references',async()=>{
  const {createCurrentMaleGuide}=await import('../male-current-composite.js');
  const {createCurrentFemaleGuide}=await import('../female-current-composite.js');
  const {MALE_LAB_GUIDE_SCALE,MALE_GUIDE_HAIR_DOWN,MALE_GUIDE_HAIR_SCALE,MALE_GUIDE_NECK_RISE}=await import('../male-lab-contract.js');
  assert.equal(MALE_LAB_GUIDE_SCALE,1.027425);
  const outfit=await asset('government-uniforms/interior-02.png');
- for(let id=82;id<=87;id++){
+ for(const id of [82,83,84,85,86,87,36]){
   const hair=await asset('seedream-hairstyles/references/'+id+'.png');
   const options={files:{person:[{buffer:person}],outfit:[{buffer:outfit}],hair:[{buffer:hair}]},fields};
   const [male,shared]=await Promise.all([createCurrentMaleGuide(options),createCurrentFemaleGuide(options,MALE_LAB_GUIDE_SCALE,MALE_GUIDE_HAIR_DOWN,MALE_GUIDE_HAIR_SCALE,MALE_GUIDE_NECK_RISE)]);
@@ -254,9 +254,9 @@ test('male lab and live use identical provider sequence and original Flash input
 
 test('current male reference files use measured native source anchors in the shared registration',async()=>{
  const spans=[545/1056,564/1086,577/1086,489/1086,452/1056,274/464];
- for(let id=82;id<=87;id++){
+ for(const id of [82,83,84,85,86,87,36]){
   const hair=await asset('seedream-hairstyles/references/'+id+'.png'),m=await measureLabHair(hair);assert(m,id);assert.equal(m.calibration.id,String(id));
-  assert(Math.abs((m.calibration.right.x-m.calibration.left.x)/m.info.width-spans[id-82])<1e-7,id);
+  assert(Math.abs((m.calibration.right.x-m.calibration.left.x)/m.info.width-(id===36?269/464:spans[id-82]))<1e-7,id);
   const head={forehead:{x:384,y:220},left:{x:300,y:330},right:{x:468,y:330}},target={height:250};
   const fit=labHairRegistration(head,m.calibration,target,1,.142);assert(fit.q>0);assert(Number.isFinite(fit.ty));
   const layer=await fitLabHairBehindFace(hair,{...target,cx:384,left:300,top:215,width:168},null,2,1,.142);assert(layer,id);

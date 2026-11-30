@@ -974,13 +974,24 @@
       "sha256": "09e91101f9054b7848dceba93fa8d23d98ff5b9420f599bf80739033554339c8"
     },
     {
+      "id": "seedream-36",
+      "name": "ทรงผม 7",
+      "gender": "male",
+      "group": "hair",
+      "groupName": "ทรงผม",
+      "preview": "/assets/seedream-hairstyles/previews/36.webp",
+      "premium": false,
+      "reference": "/assets/seedream-hairstyles/references/36.png",
+      "sha256": "66a6bcba5a435fc07dda8e9a9c96326b182eac0243c71649b2dbec0f34dba623"
+    },
+    {
       "id": "seedream-86",
       "name": "ทรงผม 5",
       "gender": "male",
       "group": "hair",
       "groupName": "ทรงผม",
       "preview": "/assets/male-hairstyles/male-hair-05.webp",
-      "premium": false,
+      "premium": true,
       "reference": "/assets/seedream-hairstyles/references/86.png",
       "sha256": "f69ff65e696686a282ce2793fe343db4874ecccf8f70181dfbf419b216a12b1b"
     },

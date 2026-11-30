@@ -31,7 +31,6 @@ export const PRODUCTION_HAIR_CATALOG=[
  {"id": "seedream-32", "gender": "male", "hidden": true, "name": "ทรงผม 32", "file": "32.png", "src": "/assets/seedream-hairstyles/previews/32.webp"},
  {"id": "seedream-33", "gender": "male", "hidden": true, "name": "ทรงผม 33", "file": "33.png", "src": "/assets/seedream-hairstyles/previews/33.webp"},
  {"id": "seedream-34", "gender": "male", "hidden": true, "name": "ทรงผม 34", "file": "34.png", "src": "/assets/seedream-hairstyles/previews/34.webp"},
- {"id": "seedream-36", "gender": "male", "hidden": true, "name": "ทรงผม 36", "file": "36.png", "src": "/assets/seedream-hairstyles/previews/36.webp"},
  {"id": "seedream-37", "gender": "male", "hidden": true, "name": "ทรงผม 37", "file": "37.png", "src": "/assets/seedream-hairstyles/previews/37.webp"},
  {"id": "seedream-39", "gender": "female", "name": "ทรงผม 39", "file": "39.png", "src": "/assets/seedream-hairstyles/previews/39.webp"},
  ...ENGLISH_FEMALE_HAIR_CATALOG,
@@ -51,7 +50,7 @@ export function isTrialHairAllowed(id){return !id||id==='original'||Boolean(prod
 // Thai first-generation defaults: use the first of the three selectable free cuts.
 // Retired non-selectable references are removed; saved completed pixels remain in work history.
 export const THAI_FREE_FEMALE_HAIR_IDS=Object.freeze(['seedream-80','seedream-81','seedream-79']);
-export const THAI_FREE_MALE_HAIR_IDS=Object.freeze(['seedream-82','seedream-86']);
+export const THAI_FREE_MALE_HAIR_IDS=Object.freeze(['seedream-82','seedream-36']);
 export const FIRST_GENERATION_FEMALE_HAIR=THAI_FREE_FEMALE_HAIR_IDS[0];
 export function firstGenerationHairFor(gender,thaiMale=false){return gender==='female'?FIRST_GENERATION_FEMALE_HAIR:gender==='male'&&thaiMale?THAI_FREE_MALE_HAIR_IDS[0]:''}
 

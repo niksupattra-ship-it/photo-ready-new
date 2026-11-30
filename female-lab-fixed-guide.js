@@ -102,9 +102,10 @@ const calibratedTemplates={
  '81':{forehead:[236/464,126/548],left:[145/464,200/548],right:[319/464,200/548]},
  '14':{forehead:[620/1248,249/1248],left:[385/1248,510/1248],right:[866/1248,510/1248]},
  '5':{forehead:[232/464,103/548],left:[128/464,180/548],right:[333/464,180/548]},
- // The six male catalogue PNGs have different fringe/opening shapes. These
+ // The male catalogue PNGs have different fringe/opening shapes. These
  // measured source anchors use the same registration contract as the female
  // references, with no gender-specific geometric warp.
+ '36':{forehead:[232/464,234/548],left:[110/464,340/548],right:[379/464,340/548]},
  '82':{forehead:[500/1056,311/1408],left:[235/1056,525/1408],right:[780/1056,525/1408]},
  '83':{forehead:[532/1086,391/1448],left:[267/1086,579/1448],right:[831/1086,579/1448]},
  '84':{forehead:[554/1086,319/1448],left:[270/1086,579/1448],right:[847/1086,579/1448]},
@@ -214,7 +215,7 @@ export async function placeNativeCatalogueHair(hair,source,head,target,renderSca
 export async function fitLabHairBehindFace(hair,target,evidence=null,renderScale=1,hairScale=1,hairLift=.082){
  const meta=await sharp(hair,{limitInputPixels:33554432}).metadata();
  const prepared=await sourceCalibration(hair,meta.width,meta.height);
- if(prepared&&Number(prepared.id)>=82&&Number(prepared.id)<=87)return placeNativeCatalogueHair(hair,prepared,labHeadAnchors(target,evidence),target,renderScale,hairScale,hairLift);
+ if(prepared&&(prepared.id==='36'||Number(prepared.id)>=82&&Number(prepared.id)<=87))return placeNativeCatalogueHair(hair,prepared,labHeadAnchors(target,evidence),target,renderScale,hairScale,hairLift);
  const m=await measureLabHair(hair);
  if(!m)return null;
  const {data,info,bounds,forehead,anchor,rows,threshold,calibration}=m;

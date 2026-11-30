@@ -163,7 +163,7 @@ test('current male live outfit matches the lab guide, both model requests and fi
 test('male composite accepts every current uploaded hairstyle and rejects retired or mismatched references',async()=>{
  const {resolveMaleCompositeHair}=await import('../male-current-composite.js');
  const {productionHair}=await import('../hairstyle-catalog.js');
- for(let i=82;i<=87;i++){const selected=productionHair('seedream-'+i);assert.equal(resolveMaleCompositeHair(selected).file,i+'.png');}
+ for(const i of [82,83,84,85,86,87,36]){const selected=productionHair('seedream-'+i);assert.equal(resolveMaleCompositeHair(selected).file,i+'.png');}
  assert.equal(resolveMaleCompositeHair(null).id,'seedream-82');
  assert.throws(()=>resolveMaleCompositeHair(productionHair('seedream-28')));
  assert.throws(()=>resolveMaleCompositeHair({...productionHair('seedream-82'),file:'99.png'}));
