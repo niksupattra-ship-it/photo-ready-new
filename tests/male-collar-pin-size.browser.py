@@ -17,10 +17,10 @@ with sync_playwright() as pw:
   for gender in ['male','female']:
    before,after=measure(OLD,gender,width),measure(BASE,gender,width)
    for kind in ['collar-left','collar-right','chest','ribbon']:
-    a,z=before[kind],after[kind];factor=.93 if gender=='male' and kind.startswith('collar') else 1
+    a,z=before[kind],after[kind];factor=.95 if gender=='male' and kind.startswith('collar') else 1
     assert abs(z['w']/a['w']-factor)<.012,(width,gender,kind,a,z)
     assert abs(z['h']/a['h']-factor)<.012,(width,gender,kind,a,z)
     assert abs((z['x']+z['w']/2)-(a['x']+a['w']/2))<.08,(gender,kind,a,z)
     assert abs((z['y']+z['h']/2)-(a['y']+a['h']/2))<.08,(gender,kind,a,z)
-   print(json.dumps({'width':width,'gender':gender,'maleCollarScale':.93 if gender=='male' else 1,'centresAndOtherInsigniaPreserved':True}),flush=True)
+   print(json.dumps({'width':width,'gender':gender,'maleCollarScale':.95 if gender=='male' else 1,'centresAndOtherInsigniaPreserved':True}),flush=True)
  b.close()
