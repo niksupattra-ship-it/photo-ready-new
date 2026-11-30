@@ -25,3 +25,22 @@ test('faint detached original fringe is filled while brows and lower isolated ma
   assert.equal(result.data[i+3],data[i+3]);
  }
 });
+
+test('warm saturated skin with red-blue difference over 100 is a valid reference; short forehead remains protected',()=>{
+ const w=100,h=130,data=new Uint8Array(w*h*4),brows=BROW_IDS.map((_,i)=>({x:i<10?30:70,y:19}));
+ const skin=[249,164,107,255],hair=[193,116,72,255];
+ for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+  const i=(y*w+x)*4;data.set(skin,i);
+  if(y>=1&&y<=7&&x>=36&&x<=43)data.set(hair,i);
+  if(y>=18&&y<=21&&x>=25&&x<=75)data.set([80,53,39,255],i);
+ }
+ const result=cleanForeheadPixels(data,w,h,brows);
+ assert.ok(result.changed>0);
+ assert.ok(result.data[(4*w+39)*4]>=240);
+ for(let y=17;y<h;y++)for(let x=0;x<w;x++){const i=(y*w+x)*4;assert.deepEqual([...result.data.slice(i,i+4)],[...data.slice(i,i+4)]);}
+});
+test('uniform warm skin needs no repair',()=>{
+ const w=100,h=120,data=new Uint8Array(w*h*4),brows=BROW_IDS.map((_,i)=>({x:i<10?30:70,y:45}));
+ for(let i=0;i<data.length;i+=4)data.set([249,164,107,255],i);
+ assert.equal(cleanForeheadPixels(data,w,h,brows).changed,0);
+});

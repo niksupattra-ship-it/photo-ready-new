@@ -68,7 +68,7 @@ export function registerMaleProductionLab(app,{removeBackground,...options}={}){
  const upload=multer({storage:multer.memoryStorage(),limits:{fileSize:20*1024*1024,files:3,fields:2,parts:5,fieldSize:12000}}).fields([{name:'person',maxCount:1},{name:'outfit',maxCount:1},{name:'hair',maxCount:1}]);
  app.post(maleRoute+'/guide',(req,res)=>upload(req,res,async error=>{
   res.set('Cache-Control','no-store');
-  try{if(error)throw error;res.set('X-IDPROM-Guide-Revision',MALE_GUIDE_REVISION).type('png').send(await createCurrentMaleGuide({files:req.files,fields:req.body}));}
+  try{if(error)throw error;res.set('X-IDPROM-Guide-Revision',MALE_GUIDE_REVISION).type('png').send(await createCurrentMaleGuide({files:req.files,fields:req.body,onForeheadCleanup:({changed,reason})=>res.set({'X-IDPROM-Forehead-Changed':String(changed),'X-IDPROM-Forehead-Reason':reason})}));}
   catch{res.status(400).json({error:'เตรียมไกด์ไม่ได้ กรุณาใช้รูปหน้าตรงและเลือกชุดใหม่'});}
  }));
  registerFemaleLabTransport(app,{...options,route:maleRoute,fieldLimit:5,extraFiles:['guide'],flashFinish:true,flashPrompt:MALE_LAB_FLASH_PROMPT,payloadFor:async options=>{if(!options.files?.guide?.[0]?.buffer)throw Error('Missing complete guide');return currentMaleCompositePayload(options);},processResult:png=>completeCurrentFemaleResult(png,removeBackground)});
