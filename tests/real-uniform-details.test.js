@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import sharp from 'sharp';
 import {readFile} from 'node:fs/promises';
-import {detectUniformDetails,matchUniformDetails,REAL_UNIFORM_DETAIL_TEMPLATES,realUniformDetailsVersionFor,hasAdjustedRealUniformDetails} from '../src/real-uniform-details.js';
+import {detectUniformDetails,matchUniformDetails,REAL_UNIFORM_DETAIL_TEMPLATES,realUniformDetailsVersionFor,hasAdjustedRealUniformDetails,finalUniformDetailScale} from '../src/real-uniform-details.js';
 import {replaceHairstyleLayer} from '../src/replace-hairstyle-layer.js';
 const root=new URL('..',import.meta.url);
 async function pixels(file){return sharp(await readFile(new URL('public/assets/government-uniforms/'+file,root))).resize({width:640}).ensureAlpha().raw().toBuffer({resolveWithObject:true}).then(({data,info})=>({data,width:info.width,height:info.height}))}
@@ -86,8 +86,8 @@ test('restored male placement preserves native insignia aspect and approved butt
   else assert(Math.abs(p.target.w/p.target.h-p.source.w/p.source.h)<1e-10);
  }
  assert.deepEqual(portrait,before,'Read-only placement geometry never rewrites the native or AI photo');
- assert.equal(realUniformDetailsVersionFor('/assets/government-uniforms/female-operational.png'),'real-uniform-details-v4-covered-cleanup');
- assert.equal(realUniformDetailsVersionFor('/assets/government-uniforms/interior-01.png'),'real-uniform-details-v2-male-reference');
+ assert.equal(realUniformDetailsVersionFor('/assets/government-uniforms/female-operational.png'),'real-uniform-details-v6-button105-alpha-safe-cleanup');
+ assert.equal(realUniformDetailsVersionFor('/assets/government-uniforms/interior-01.png'),'real-uniform-details-v6-button105-male-equal-boards');
  const measured=matchUniformDetails(reference,portrait);for(const part of measured){const original=part.source.kind==='button'?portrait.buttons[measured.filter(p=>p.source.kind==='button').indexOf(part)]:portrait.boards[part.name.endsWith('ขวา')?1:0];assert.equal(part.target.w,original.w);assert.equal(part.target.h,original.h);assert.equal(part.target.angle,original.angle)}
  const browser=await readFile(new URL('../src/real-uniform-details-browser.js',import.meta.url),'utf8');assert(browser.includes('maleReference:realUniformDetailsVersionFor(templatePath)!==REAL_UNIFORM_DETAILS_VERSION'),'Male native aspect is restored while the female path is unchanged');
 });
@@ -105,4 +105,12 @@ test('same government outfit keeps selected native insignia and exact manual edi
  assert.deepEqual(retainedGovernmentInsignia([{kind:'uniform-detail'},...insignia],head,{...head,jobId:'new'}),insignia);
  assert.equal(retainedGovernmentInsignia(insignia,head,head)[0],insignia[0],'Keep original native source and manual controls');
  for(const [old,next,options] of [[head,head,{englishFlow:true}],[null,head,{}],[head,{generatedOutfitTemplate:'/assets/government-uniforms/female-senior.png'},{}]])assert.deepEqual(retainedGovernmentInsignia(insignia,old,next,options),[]);
+});
+
+test('final button overlay grows 5% around the unchanged center, other detail transforms stay exact',()=>{
+ for(const [sx,sy] of [[1,1],[.7,1.4],[2,2],[1.2,.8]]){
+  const before=Math.sqrt(sx*sy),after=finalUniformDetailScale('button',sx,sy);
+  assert.ok(Math.abs(after.sx/before-1.05)<1e-12);assert.equal(after.sx,after.sy);
+  for(const kind of ['shoulder','collar','chest','ribbon'])assert.deepEqual(finalUniformDetailScale(kind,sx,sy),{sx,sy});
+ }
 });

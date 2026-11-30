@@ -1,4 +1,4 @@
-import {detectUniformDetails,matchUniformDetails,insideDetail,REAL_UNIFORM_DETAILS_VERSION,REAL_UNIFORM_DETAIL_TEMPLATES,realUniformDetailsVersionFor} from './real-uniform-details.js';
+import {detectUniformDetails,matchUniformDetails,insideDetail,REAL_UNIFORM_DETAILS_VERSION,REAL_UNIFORM_DETAIL_TEMPLATES,realUniformDetailsVersionFor,finalUniformDetailScale} from './real-uniform-details.js';
 const make=(w,h)=>Object.assign(document.createElement('canvas'),{width:w,height:h});
 const load=source=>source instanceof HTMLCanvasElement?Promise.resolve(source):new Promise((resolve,reject)=>{const im=new Image();im.onload=()=>resolve(im);im.onerror=()=>reject(Error('โหลดภาพชุดจริงไม่สำเร็จ'));im.src=source});
 function analyze(im){const scale=640/im.width,c=make(640,Math.round(im.height*scale));c.getContext('2d').drawImage(im,0,0,c.width,c.height);return {pixels:c.getContext('2d').getImageData(0,0,c.width,c.height),geometry:detectUniformDetails(c.getContext('2d').getImageData(0,0,c.width,c.height)),scale:im.width/640}}
@@ -45,8 +45,7 @@ export async function prepareRealUniformDetails({originalSource,templatePath}){
  const parts=[];
  for(const {source,target,name}of pairs){
   const s=a.scale,t=b.scale,patch=sourceCutout(reference,source,s),c=Math.cos(target.angle),sn=Math.sin(target.angle);
-  let sx=target.w*t/(source.w*s),sy=target.h*t/(source.h*s);
-  if(source.kind==='button')sx=sy=Math.sqrt(sx*sy); // Keep genuine round metal buttons round.
+  const {sx,sy}=finalUniformDetailScale(source.kind,target.w*t/(source.w*s),target.h*t/(source.h*s)); // Keep buttons round, enlarge only the final overlay.
   const drawW=source.w*s*sx,drawH=source.h*s*sy;
   const halfW=(Math.abs(drawW*c)+Math.abs(drawH*sn))/2+4,halfH=(Math.abs(drawW*sn)+Math.abs(drawH*c))/2+4;
   const left=Math.floor(target.cx*t-halfW),top=Math.floor(target.cy*t-halfH),canvas=make(Math.ceil(halfW*2),Math.ceil(halfH*2)),ctx=canvas.getContext('2d');
