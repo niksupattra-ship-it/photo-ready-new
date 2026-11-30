@@ -24,9 +24,9 @@ test('current editor outfit is forwarded without trusting client package flags',
 test('copied member wallet and oversized suit batch cannot consume any choice',async()=>{
  const f=route();assert.equal((await f.request({templates:['/a']},null)).status,401);assert.equal((await f.request({templates:['/a','/b','/c']})).status,400);assert.equal(f.calls.length,0);
 });
-test('male collar reduction is a final uniform render factor, without changing centres or other categories',()=>{
+test('male collar render factors preserve horizontal geometry and other categories',()=>{
  const p={collar:{left:.43,right:.56,width:.07,y:.05},chest:{width:.11},ribbon:{width:.29}};
- const z=collarPinSizePreset('collar',p,'male');assert.equal(z.collar.renderScale,.93);assert.equal(z.collar.left,p.collar.left);assert.equal(z.collar.right,p.collar.right);assert.equal(z.collar.width,p.collar.width);assert.equal(z.chest,p.chest);assert.equal(z.ribbon,p.ribbon);assert.equal(p.collar.renderScale,undefined);
+ const z=collarPinSizePreset('collar',p,'male');assert.equal(z.collar.renderScale,.839325);assert.equal(z.collar.renderYScale,.95);assert.equal(z.collar.left,p.collar.left);assert.equal(z.collar.right,p.collar.right);assert.equal(z.collar.width,p.collar.width);assert.equal(z.chest,p.chest);assert.equal(z.ribbon,p.ribbon);assert.equal(p.collar.renderScale,undefined);
  assert.equal(collarPinSizePreset('collar',p,'female'),p);assert.equal(collarPinSizePreset('chest',p,'male'),p);
 });
 test('protected preview version agrees across server and editor; malformed saved operations fail before allocation or clean reads',()=>{

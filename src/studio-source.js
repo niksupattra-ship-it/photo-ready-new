@@ -1,6 +1,7 @@
 // Full-resolution layer sources; placement is workspace metadata, not baked pixels.
 const make=(w,h)=>Object.assign(document.createElement('canvas'),{width:w,height:h});
 import {decodedStudioImage as load} from './studio-image-cache.js';
+import {collarRenderCenterY} from './male-collar-pin-size.js';
 import {boundedPhotoCanvas} from './photo-input.js';
 import thumbnailMap from './studio-thumbnail-map.json' with {type:'json'};
 export function nativeSource(im){const c=boundedPhotoCanvas(im);try{const source=c.toDataURL('image/png');if(!source.startsWith('data:image/'))throw Error('เตรียมภาพไม่สำเร็จ กรุณาลองเลือกภาพใหม่');return source}finally{c.width=1;c.height=1}}
@@ -44,6 +45,7 @@ async function buildNativeAsset(kind,option,frame,preset,maxDensity=2){
   const band=bands?.[i?'right':'left'],h=w*c.height/c.width;
   let cy=y;
   if(band){const top=frame.y+frame.h*band.top,bottom=frame.y+frame.h*band.bottom;cy=(top+bottom)/2}
+  cy=collarRenderCenterY(cy,frame.y,v);
   return {x:frame.x+frame.w*(i?v.right:v.left)-w/2,y:cy-h/2,w,h};
  });
  // Preserve native insignia detail and room for the existing independent +/-300px controls.
