@@ -290,3 +290,21 @@ test('neck rise translates the intact face and its anchors without changing scal
  for(const name of ['forehead','left','right']){assert.equal(after[name].x,before[name].x);assert.equal(after[name].y,before[name].y-5);}
  assert.equal(raiseGuideHeadForNeck({...target,top:2},.02).top,0);
 });
+
+
+test('male paid pipeline and lab submit byte-identical catalogue guides and provider requests for the same inputs',async()=>{
+ const {createCurrentMaleGuide,currentMaleCompositePayload,generateExactMalePortrait}=await import('../male-current-composite.js');
+ const {MALE_LAB_PROCESS_VERSION}=await import('../male-lab-contract.js');
+ const {productionHair}=await import('../hairstyle-catalog.js');
+ const {seedreamReviewPayload}=await import('../seedream-review-transport.js');
+ const {fileURLToPath}=await import('node:url');
+ const root=fileURLToPath(new URL('..',import.meta.url));
+ const outfitPath='/assets/government-uniforms/interior-02.png',outfit=await asset('government-uniforms/interior-02.png'),hair=await asset('seedream-hairstyles/references/82.png');
+ const guide=await createCurrentMaleGuide({files:{person:[{buffer:person}],outfit:[{buffer:outfit}],hair:[{buffer:hair}]},fields});
+ const lab=await currentMaleCompositePayload({files:{guide:[{buffer:guide}]}});
+ for(const languageFields of [{thaiOutfitAiVersion:'th-full-outfit-ai-v1'},{interfaceLanguage:'en'}]){
+  const requests=[];
+  const result=await generateExactMalePortrait({input:{buffer:person,mimetype:'image/png'},fields:{...fields,...languageFields,portraitMode:'male',portraitComposition:'en-outfit-body-v1',maleLabProcessVersion:MALE_LAB_PROCESS_VERSION,neckOutfitReferencePath:outfitPath},root,key:'inert',chosen:productionHair('seedream-82'),onStage:async()=>{},requestPortrait:async args=>{requests.push(seedreamReviewPayload(args));return {png:person};}});
+  assert.equal(requests.length,2);assert.deepEqual(requests[0],lab);assert.equal(requests[1].image,'data:image/png;base64,'+person.toString('base64'));assert.deepEqual(result.png,person);
+ }
+});
