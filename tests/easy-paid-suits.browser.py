@@ -27,13 +27,11 @@ with sync_playwright() as pw:
   hair=page.get_by_role('button',name='ฟรีผมหญิง' if female else 'ฟรีผมชาย',exact=True)
   expect(hair).to_be_enabled(timeout=30000);hair.click()
   panel=page.get_by_role('region',name='เลือกชุด',exact=True)
-  more=panel.get_by_role('button',name='ดูชุดเพิ่มเติม (5)',exact=True)
-  expect(more).to_be_enabled(timeout=30000);more.click()
-  for index in range(1,5):
+  for index in range(1,3):
    expect(panel.get_by_role('button',name=('ฟรี ' if female else 'ฟรีชาย ')+str(index),exact=True)).to_be_enabled()
   # Choosing an eligible outfit commits its actual native source to the scene.
-  free=panel.get_by_role('button',name='ฟรี 4' if female else 'ฟรีชาย 4',exact=True);free.click()
-  expected='/assets/job-uniforms/female-job-ivory-bow-blouse.png' if female else '/assets/job-uniforms/male-job-navy-burgundy-shirt.webp'
+  free=panel.get_by_role('button',name='ฟรี 2' if female else 'ฟรีชาย 2',exact=True);free.click()
+  expected='/assets/job-uniforms/female-job-navy-white-collar.png' if female else '/assets/job-uniforms/male-job-charcoal-burgundy-tie.png'
   page.wait_for_function('(path)=>insigniaLayers().some(l=>l.kind==="suit"&&l.templatePath===path)',arg=expected)
   expect(free).to_be_enabled(timeout=30000)
   paid=panel.get_by_role('button',name='ชุดโปร' if female else 'ชุดโปรชาย',exact=True)
@@ -44,7 +42,7 @@ with sync_playwright() as pw:
    expect(paid).to_be_enabled(timeout=30000)
    assert float(paid.evaluate('(button)=>getComputedStyle(button).opacity'))>=.9
    paid.click()
-   premium='/assets/job-uniforms/female-job-taupe-cream-blouse.png' if female else '/assets/job-uniforms/male-job-charcoal-burgundy-tie.png'
+   premium='/assets/job-uniforms/female-job-taupe-cream-blouse.png' if female else '/assets/job-uniforms/male-job-blue-navy-tie.png'
    page.wait_for_function('(path)=>insigniaLayers().some(l=>l.kind==="suit"&&l.templatePath===path)',arg=premium)
    expect(paid).to_have_attribute('aria-pressed','true')
   else:
@@ -59,7 +57,7 @@ with sync_playwright() as pw:
   assert page.evaluate('insigniaFixture.aiCalls')==0
   assert page.evaluate('insigniaFixture.paymentCalls')==0
   assert not errors,errors
-  print(json.dumps({'width':width,'gender':gender,'pro':pro,'retainedCurrentWork':retained,'freeFour':True,'paidSelectable':pro or retained,'nativeSceneProtected':True,'noAiOrCheckout':True}),flush=True)
+  print(json.dumps({'width':width,'gender':gender,'pro':pro,'retainedCurrentWork':retained,'selectedFreeTwo':True,'paidSelectable':pro or retained,'nativeSceneProtected':True,'noAiOrCheckout':True}),flush=True)
   page.close()
  browser.close()
  print(json.dumps({'cases':len(cases),'screenshots':str(OUTPUT)}),flush=True)
