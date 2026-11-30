@@ -1,10 +1,11 @@
 import React,{forwardRef,useLayoutEffect,useRef} from 'react';
 import {observeElementResize} from './browser-compat.js';
 import './preview-watermark.css';
+import {PREVIEW_WATERMARK_TEXT,PREVIEW_WATERMARK_STYLE as STYLE} from './preview-watermark-style.js';
 
-// Same logical 900x1200 grid in both views; never draw it into source pixels.
+// Original logical 900x1200 grid. Protected results already contain this pattern.
 export const PreviewWatermark=forwardRef(function PreviewWatermark({className='',style,...props},ref){
- return <div ref={ref} className={'idprom-preview-watermark '+className} style={style} {...props}>{Array.from({length:27},(_,i)=><span key={i} style={{fontSize:34}}>ตัวอย่าง IDพร้อม</span>)}</div>;
+ return <div ref={ref} className={'idprom-preview-watermark '+className} style={style} {...props}>{Array.from({length:STYLE.rows*STYLE.columns},(_,i)=><span key={i} style={{fontSize:STYLE.fontSize}}>{PREVIEW_WATERMARK_TEXT}</span>)}</div>;
 });
 export function FittedPreviewWatermark(){
  const ref=useRef(null);
