@@ -4,7 +4,7 @@ import {CatalogPreview} from '../../src/studio-editor.jsx';
 import {PRODUCTION_HAIR_CATALOG,HAIR_DESIGN_VERSION} from '../../hairstyle-catalog.js';
 import {FREE_FEMALE_HAIR_OPTIONS} from '../../src/free-female-hair.js';
 const params=new URLSearchParams(location.search),gender=params.get('gender')||'female',english=params.get('lang')==='en';
-const choices=PRODUCTION_HAIR_CATALOG.filter(h=>h.gender===gender&&!h.hidden&&(english?h.interfaceLanguage==='en':h.interfaceLanguage!=='en'));
+const choices=PRODUCTION_HAIR_CATALOG.filter(h=>h.gender===gender&&!h.hidden&&(english?(h.interfaceLanguage==='en'||h.sharedMale):h.interfaceLanguage!=='en'));
 if(!english&&gender==='female')choices.push(...FREE_FEMALE_HAIR_OPTIONS);
 window.hairFixture={choices,selected:null};
 function Fixture(){

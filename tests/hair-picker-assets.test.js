@@ -1,14 +1,14 @@
 import test,{after} from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
-import {mkdtemp,readFile,readdir,rm} from 'node:fs/promises';
+import {mkdtemp,readFile,readdir,rm,mkdir,symlink,writeFile} from 'node:fs/promises';
 import path from 'node:path';
 import {tmpdir} from 'node:os';
 import {fileURLToPath} from 'node:url';
 import sharp from 'sharp';
 import {PRODUCTION_HAIR_CATALOG} from '../hairstyle-catalog.js';
 import {FREE_FEMALE_HAIR_OPTIONS} from '../src/free-female-hair.js';
-import {HAIR_PICKER_SOURCES,buildHairPickerThumbnails} from '../scripts/build-hair-picker-thumbnails.mjs';
+import {HAIR_PICKER_SOURCES,hairPickerInput,buildHairPickerThumbnails} from '../scripts/build-hair-picker-thumbnails.mjs';
 
 const root=fileURLToPath(new URL('../',import.meta.url)),publicDir=path.join(root,'public');
 const manifest=JSON.parse(await readFile(new URL('../src/hair-picker-thumbnails.json',import.meta.url),'utf8'));
@@ -31,7 +31,7 @@ test('every Thai, English and free hair has one deterministic display-only thumb
 test('content-addressed WebP tiles fit inside 192px and preserve the full original composition and alpha',async()=>{
  let sourceBytes=0,thumbnailBytes=0;
  for(const src of HAIR_PICKER_SOURCES){
-  const url=manifest[src],input=await readFile(path.join(publicDir,src.slice(1))),output=await readFile(path.join(publicDir,url.slice(1)));
+  const url=manifest[src],input=await readFile(path.join(publicDir,hairPickerInput(src).slice(1))),output=await readFile(path.join(publicDir,url.slice(1)));
   assert.match(url,/^\/assets\/hair-picker-thumbnails\/[a-zA-Z0-9_-]+\.[a-f0-9]{12}\.webp$/);
   assert(url.endsWith('.'+digest(output).slice(0,12)+'.webp'),'URL hash matches encoded bytes');
   assert(output.length<20_000,'A picker tile must remain small: '+src);
@@ -59,3 +59,19 @@ test('regeneration is deterministic and leaves every preview, native overlay and
  for(const url of Object.values(manifest))assert.deepEqual(await readFile(path.join(outputDir,path.basename(url))),await readFile(path.join(publicDir,url.slice(1))));
  for(const src of originals)assert.equal(digest(await readFile(path.join(publicDir,src.slice(1)))),before.get(src),'Native/source file was modified: '+src);
 });
+
+ test('uploaded female and shared male picker tiles use the actual selected native hair, without changing catalogue URLs',()=>{
+  for(const item of PRODUCTION_HAIR_CATALOG.filter(item=>item.sharedMale||['seedream-79','seedream-80'].includes(item.id)))assert.equal(hairPickerInput(item.src),'/assets/seedream-hairstyles/references/'+item.file);
+  for(const item of PRODUCTION_HAIR_CATALOG.filter(item=>!item.sharedMale&&!['seedream-79','seedream-80'].includes(item.id)))assert.equal(hairPickerInput(item.src),item.src);
+ });
+
+ test('changing an uploaded native hair invalidates only its thumbnail URL while the catalogue preview stays unchanged',async()=>{
+  const isolated=path.join(temp,'public'),inputs=[...new Set([...HAIR_PICKER_SOURCES,...HAIR_PICKER_SOURCES.map(hairPickerInput)])];
+  for(const src of inputs){const target=path.join(isolated,src.slice(1));await mkdir(path.dirname(target),{recursive:true});await symlink(path.join(publicDir,src.slice(1)),target)}
+  const preview='/assets/seedream-hairstyles/previews/80.webp',native=hairPickerInput(preview),target=path.join(isolated,native.slice(1)),oldPreview=digest(await readFile(path.join(isolated,preview.slice(1))));
+  const edited=await sharp(await readFile(target)).composite([{input:{create:{width:24,height:24,channels:4,background:'#f04060'}},left:0,top:0}]).png().toBuffer();
+  await rm(target);await writeFile(target,edited);
+  const manifestFile=path.join(temp,'changed.json');await buildHairPickerThumbnails({publicDir:isolated,outputDir:path.join(temp,'changed-tiles'),manifestFile});const changed=JSON.parse(await readFile(manifestFile,'utf8'));
+  assert.notEqual(changed[preview],manifest[preview]);for(const src of HAIR_PICKER_SOURCES.filter(src=>src!==preview))assert.equal(changed[src],manifest[src]);
+  assert.equal(digest(await readFile(path.join(isolated,preview.slice(1)))),oldPreview);
+ });

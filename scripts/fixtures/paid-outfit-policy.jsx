@@ -1,0 +1,12 @@
+import React from 'react';
+import {createRoot} from 'react-dom/client';
+import {ENGLISH_MALE_HAIR_CATALOG} from '../../english-male-hair-catalog.js';
+import {ThaiMobileJourney} from '../../src/thai-mobile-journey.jsx';
+import '../../src/style.css';
+const params=new URLSearchParams(location.search),limit=params.get('plan')==='premium'?5:3,unlimited=params.has('unlimited');
+const image='data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="96" height="128"><rect width="96" height="128" fill="#c6dcfa"/></svg>');
+const templates=Array.from({length:6},(_,i)=>({id:'outfit-'+i,name:'ชุดทดสอบ '+(i+1),template:'/fixture-outfit-'+i+'.png',preview:image,gender:'male',group:'สมัครงาน'}));
+const result=params.has('result');
+const hairs=result?ENGLISH_MALE_HAIR_CATALOG.map(h=>({...h,src:image})):[{id:'seedream-82',name:'ทรงผมทดสอบ',src:image,sharedMale:true}];
+window.outfitPolicyFixture={calls:[],limit,templates};
+createRoot(document.getElementById('root')).render(<ThaiMobileJourney sourcePreview={image} hasResult={result} ready busy={false} photoTypeSelected gender="male" hairs={hairs} templates={templates} onHair={id=>outfitPolicyFixture.calls.push(id)} onSuit={t=>outfitPolicyFixture.calls.push(t.template)} suitChoiceLimit={limit} suitPolicy={{limited:!unlimited,choices:templates.slice(0,limit).map(t=>t.template)}} onUpload={()=>{}} onHome={()=>{}}/>);
