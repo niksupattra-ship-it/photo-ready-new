@@ -1,7 +1,7 @@
 // Scale the native pair once, after anatomy/template fitting and before rendering.
 // Keep horizontal centres, chest pins, ribbons and female insignia unchanged.
 export const MALE_COLLAR_PIN_SCALE=.839325;
-export const MALE_COLLAR_PIN_Y_SCALE=.95;
+export const MALE_COLLAR_PIN_Y_SCALE=.9215;
 // Apply after seam fitting, relative to the garment frame, not canvas origin.
 export function collarRenderCenterY(cy,frameY,preset){
  const scale=preset.renderYScale;

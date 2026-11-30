@@ -2,6 +2,7 @@
 const make=(w,h)=>Object.assign(document.createElement('canvas'),{width:w,height:h});
 import {decodedStudioImage as load} from './studio-image-cache.js';
 import {collarRenderCenterY} from './male-collar-pin-size.js';
+import {chestPinRenderScale} from './chest-pin-size.js';
 import {boundedPhotoCanvas} from './photo-input.js';
 import thumbnailMap from './studio-thumbnail-map.json' with {type:'json'};
 export function nativeSource(im){const c=boundedPhotoCanvas(im);try{const source=c.toDataURL('image/png');if(!source.startsWith('data:image/'))throw Error('เตรียมภาพไม่สำเร็จ กรุณาลองเลือกภาพใหม่');return source}finally{c.width=1;c.height=1}}
@@ -20,13 +21,14 @@ async function cropped(src){
  }).catch(error=>{if(croppedSources.get(src)===entry)croppedSources.delete(src);throw error});
  croppedSources.set(src,entry);return entry.promise;
 }
-async function buildNativeAsset(kind,option,frame,preset,maxDensity=2){
+async function buildNativeAsset(kind,option,frame,preset,maxDensity=2,originalOption=option){
  if(kind==='suit'||kind==='background'){const im=await load(kind==='suit'?option.template:option.src);const source=make(im.naturalWidth||im.width,im.naturalHeight||im.height);source.getContext('2d').drawImage(im,0,0);return {source,sourceFrame:kind==='suit'?frame:{x:0,y:0,w:900,h:1200},collarParts:null}}
  if(['chest','collar','ribbon'].includes(kind)&&!Number.isFinite(preset[kind]?.height)&&Number.isFinite(option.sizeScale)&&option.sizeScale>0)preset={...preset,[kind]:{...preset[kind],width:preset[kind].width*option.sizeScale}};
  if(kind==='chest'||kind==='ribbon'){
   const c=await cropped(option.src),v=preset[kind];
   let w=frame.w*v.width,h=w*c.height/c.width;
   if(Number.isFinite(v.height)){h=frame.w*v.height;w=h*c.width/c.height}
+  const badgeScale=chestPinRenderScale(kind,originalOption);w*=badgeScale;h*=badgeScale;
   const centered=kind==='chest'||Number.isFinite(v.centerY),y=kind==='chest'?v.y:(v.centerY??v.top);
   return {source:c,sourceFrame:{x:frame.x+frame.w*v.x-w/2,y:frame.y+frame.h*y-(centered?h/2:0),w,h},collarParts:null};
  }
@@ -82,7 +84,7 @@ export function warmAssetPreview(kind,option){
 }
 export function nativeAssetPreview(kind,option,frame,preset){
  const small=thumbnailOption(kind,option);if(!small)return Promise.resolve(null);
- return buildNativeAsset(kind,small,frame,preset,.5).then(result=>{
+ return buildNativeAsset(kind,small,frame,preset,.5,option).then(result=>{
   if(kind==='collar')return result;
   const source=make(result.source.width,result.source.height);source.getContext('2d').drawImage(result.source,0,0);
   return {...result,source};
