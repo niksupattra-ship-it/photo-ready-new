@@ -121,7 +121,7 @@ export function CatalogPreview({src,eager=false,maleHair=false,englishHair=false
   if(element.current)observer.observe(element.current);
   return()=>{active=false;observer.disconnect()};
  },[src,eager,suitTemplate,assetKind,assetOption,smallHair]);
- const sharedMalePreview=src.includes('/male-hairstyles/')||(smallHair&&hairSource.includes('seedream-hairstyles--references--'));
+ const sharedMalePreview=src.includes('/male-hairstyles/');
  const closeMalePreview=maleHair&&/\/seedream-hairstyles\/previews\/(?:36|37)\.webp(?:\?|$)/.test(src);
  return <img ref={element} src={visible?(smallHair?hairSource:thumbnailMap[src]||src):undefined} alt="" loading="eager" fetchPriority={eager?'high':smallHair?'auto':'low'} decoding="async" width="96" height="96" style={suitTemplate||sharedMalePreview?{objectFit:'contain',objectPosition:'center',transform:'none',transformOrigin:'center'}:maleHair&&englishHair?{objectFit:'cover',objectPosition:'50% 0%',transform:'scale(1.2)',transformOrigin:'50% 0%'}:maleHair?{objectFit:'cover',objectPosition:closeMalePreview?'50% 57.5%':'50% 12%',transform:closeMalePreview?'scale(1.01)':'scale(1.35)',transformOrigin:'50% 12%'}:(src.includes('/female-hair-catalog-v12/')||src.includes('/seedream-hairstyles/'))?{objectFit:'contain',objectPosition:'center',transform:'none',transformOrigin:'center'}:undefined} onLoad={e=>{if(suitTemplate)rememberSuitPreview(suitTemplate,e.currentTarget)}} onPointerDown={e=>{if(suitTemplate)rememberSuitPreview(suitTemplate,e.currentTarget)}} onError={e=>{if(e.currentTarget.dataset.fallback)return;e.currentTarget.dataset.fallback='1';e.currentTarget.src=src}}/>;
 }
