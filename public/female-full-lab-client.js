@@ -44,8 +44,40 @@ function showResult(blob,snapshot,flashStatus=null,id=null){
  const preview=document.createElement('div');preview.className='preview';const image=document.createElement('img');image.src=url;image.alt=labConfig.resultLabel||'ภาพต้นฉบับจาก '+modelLabel;preview.append(image);
  const actions=document.createElement('div');actions.className='actions';const edit=document.createElement('button');edit.type='button';edit.textContent='แก้ไข';edit.onclick=()=>{if(busy)return;restoreSnapshot(snapshot);form.scrollIntoView({behavior:'smooth'});$('prompt').focus();};
  const regenerate=document.createElement('button');regenerate.type='button';regenerate.textContent='สร้างอีกครั้ง';regenerate.onclick=()=>{if(busy)return;restoreSnapshot(snapshot);form.requestSubmit();};
- const download=document.createElement('a');download.className='download';download.href=url;download.download=labConfig.downloadName||'seedream-pro-original.png';download.textContent='ดาวน์โหลด PNG';actions.append(edit,regenerate,download);if(flashStatus&&id){const baseUrl=labEndpoint+'/'+encodeURIComponent(id)+'/base';const baseDownload=document.createElement('a');baseDownload.className='download';baseDownload.href=baseUrl;baseDownload.download='female-55-original.png';baseDownload.textContent='ดาวน์โหลด 5.5 ก่อน Flash';actions.append(baseDownload);if(flashStatus==='success'){const compare=document.createElement('button');compare.type='button';compare.textContent='ดู 5.5 ก่อน Flash';let showingBase=false;compare.onclick=()=>{showingBase=!showingBase;image.src=showingBase?baseUrl:url;compare.textContent=showingBase?'ดูผล Flash':'ดู 5.5 ก่อน Flash';};actions.prepend(compare);}}card.append(time,caption,settings,preview,actions);results.prepend(card);results.hidden=false;if(labConfig.skinControls!=='off')addSkinControls({card,preview,image,blob,originalUrl:url});
- if(results.children.length>5){results.lastElementChild.skinControlsDispose?.();results.lastElementChild.remove();URL.revokeObjectURL(urls.shift());}card.scrollIntoView({behavior:'smooth',block:'start'});
+ const download=document.createElement('a');download.className='download';download.href=url;download.download=labConfig.downloadName||'seedream-pro-original.png';download.textContent='ดาวน์โหลด PNG';actions.append(edit,regenerate,download);if(flashStatus&&id){
+  const baseEndpoint=labEndpoint+'/'+encodeURIComponent(id)+'/base';
+  const baseDownload=document.createElement('a');baseDownload.className='download';baseDownload.download=labEndpoint.includes('/male-')?'male-55-original.png':'female-55-original.png';baseDownload.textContent='ดาวน์โหลด 5.5 ก่อน Flash';
+  const baseNotice=document.createElement('p');baseNotice.className='note';baseNotice.setAttribute('role','status');baseNotice.hidden=true;
+  const compare=document.createElement('button');compare.type='button';compare.textContent='ดู 5.5 ก่อน Flash';
+  let baseObjectUrl=null,loading=null,showingBase=false,disposed=false;
+  async function loadBase(){
+   if(baseObjectUrl)return baseObjectUrl;
+   if(loading)return loading;
+   loading=(async()=>{
+    baseNotice.hidden=false;baseNotice.textContent='กำลังโหลดภาพ 5.5 ต้นฉบับ…';
+    try{
+     const response=await fetch(baseEndpoint,{cache:'no-store',signal:AbortSignal.timeout(20000)});
+     if(response.status===404)throw Error('ภาพ 5.5 หมดอายุหรือเซิร์ฟเวอร์เริ่มใหม่');
+     if(!response.ok)throw Error('โหลดภาพ 5.5 ไม่สำเร็จ กรุณาลองอีกครั้ง');
+     const original=await response.blob();
+     if(original.type!=='image/png'||!original.size)throw Error('ไฟล์ภาพ 5.5 ไม่สมบูรณ์');
+     if(disposed)return null;
+     baseObjectUrl=URL.createObjectURL(original);baseDownload.href=baseObjectUrl;baseNotice.hidden=true;return baseObjectUrl;
+    }catch(error){if(!disposed){baseNotice.hidden=false;baseNotice.textContent=error.message||'โหลดภาพ 5.5 ไม่สำเร็จ';}return null;}
+   })();
+   try{return await loading;}finally{loading=null;}
+  }
+  baseDownload.href='#';baseDownload.onclick=async event=>{
+   if(baseObjectUrl)return;
+   event.preventDefault();const local=await loadBase();if(local&&!disposed)baseDownload.click();
+  };
+  compare.onclick=async()=>{if(showingBase){showingBase=false;image.src=url;compare.textContent='ดู 5.5 ก่อน Flash';return;}const local=await loadBase();if(local&&!disposed){showingBase=true;image.src=local;compare.textContent='ดูผล Flash';}};
+  actions.append(baseDownload);if(flashStatus==='success')actions.prepend(compare);
+  actions.append(baseNotice);
+  card.baseImageDispose=()=>{disposed=true;if(baseObjectUrl)URL.revokeObjectURL(baseObjectUrl);};
+  void loadBase();
+ }card.append(time,caption,settings,preview,actions);results.prepend(card);results.hidden=false;if(labConfig.skinControls!=='off')addSkinControls({card,preview,image,blob,originalUrl:url});
+ if(results.children.length>5){results.lastElementChild.skinControlsDispose?.();results.lastElementChild.baseImageDispose?.();results.lastElementChild.remove();URL.revokeObjectURL(urls.shift());}card.scrollIntoView({behavior:'smooth',block:'start'});
 }
 async function poll(id,snapshot){
  if(checking)return;checking=true;check.hidden=true;
