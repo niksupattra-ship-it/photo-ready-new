@@ -22,7 +22,7 @@ const femaleSuitTemplates=[{id:'female-job-taupe-cream-blouse',name:'ชุด�
 const fullbody=query.get('fullbody')==='1';
 const staleNeck=query.get('staleNeck')==='1';
 const stalePatch=Object.assign(document.createElement('canvas'),{width:100,height:40});stalePatch.getContext('2d').fillStyle='#ff00ff';stalePatch.getContext('2d').fillRect(0,0,100,40);
-const suitTemplates=query.get('maleSuits')==='1'?[{id:'paid-male',name:'ชุดโปรชาย',template:'/assets/job-uniforms/male-job-charcoal-burgundy-tie.png',gender:'male',cat:'job',group:'สมัครงาน'},...THAI_FREE_MALE_SUIT_PATHS.map((template,i)=>({id:'free-male-'+i,name:'ฟรีชาย '+(i+1),template,gender:'male',cat:'job',group:'สมัครงาน'}))]:femaleSuitTemplates;
+const suitTemplates=query.get('maleSuits')==='1'?[{id:'paid-male',name:'ชุดโปรชาย',template:'/assets/job-uniforms/male-job-blue-navy-tie.png',gender:'male',cat:'job',group:'สมัครงาน'},...THAI_FREE_MALE_SUIT_PATHS.map((template,i)=>({id:'free-male-'+i,name:'ฟรีชาย '+(i+1),template,gender:'male',cat:'job',group:'สมัครงาน'}))]:femaleSuitTemplates;
 const template='/assets/government-uniforms/'+(gender==='male'?'male-government-employee':'female-operational')+'.png';
 const load=src=>new Promise((resolve,reject)=>{const image=new Image();image.onload=()=>resolve(image);image.onerror=reject;image.src=src});
 const make=()=>Object.assign(document.createElement('canvas'),{width:900,height:1200});
@@ -77,8 +77,8 @@ createRoot(document.getElementById('root')).render(<StudioEditor initialEasy={!s
  ]}
  templates={suitTest?suitTemplates:[templateInfo]} freeTemplatePaths={[template]} placement={{W:900,H:1200,uX:frame.x,uY:frame.y,uW:frame.w,uH:frame.h,templatePath:template}}
  collarPins={collarPins} chestPins={chestPins} ribbons={ribbons} backgrounds={resultBackgrounds}
- maleHair={uploadedHair?[...THAI_FREE_MALE_HAIR_IDS.map(id=>PRODUCTION_HAIR_CATALOG.find(h=>h.id===id)),...PRODUCTION_HAIR_CATALOG.filter(h=>h.gender==='male'&&!h.hidden&&h.interfaceLanguage!=='en'&&!THAI_FREE_MALE_HAIR_IDS.includes(h.id))]:(freshSuitTest||basic89)?[{id:'thai-male-auto',name:'ฟรีผมชาย',src:'/assets/seedream-hairstyles/previews/thai-male-auto.webp'}]:[]}
- femaleHair={uploadedHair?[...THAI_FREE_FEMALE_HAIR_IDS.map(id=>PRODUCTION_HAIR_CATALOG.find(h=>h.id===id)),...PRODUCTION_HAIR_CATALOG.filter(h=>h.gender==='female'&&!h.hidden&&h.interfaceLanguage!=='en'&&!THAI_FREE_FEMALE_HAIR_IDS.includes(h.id))]:(freshSuitTest||basic89)?[{id:'seedream-14',name:'ฟรีผมหญิง',src:'/assets/seedream-hairstyles/previews/14.webp'}]:[]}
+ maleHair={uploadedHair?[...THAI_FREE_MALE_HAIR_IDS.map(id=>PRODUCTION_HAIR_CATALOG.find(h=>h.id===id)),...PRODUCTION_HAIR_CATALOG.filter(h=>h.gender==='male'&&!h.hidden&&h.interfaceLanguage!=='en'&&!THAI_FREE_MALE_HAIR_IDS.includes(h.id))]:(freshSuitTest||basic89)?[{...PRODUCTION_HAIR_CATALOG.find(h=>h.id===THAI_FREE_MALE_HAIR_IDS[0]),name:'ฟรีผมชาย'}]:[]}
+ femaleHair={uploadedHair?[...THAI_FREE_FEMALE_HAIR_IDS.map(id=>PRODUCTION_HAIR_CATALOG.find(h=>h.id===id)),...PRODUCTION_HAIR_CATALOG.filter(h=>h.gender==='female'&&!h.hidden&&h.interfaceLanguage!=='en'&&!THAI_FREE_FEMALE_HAIR_IDS.includes(h.id))]:(freshSuitTest||basic89)?[{...PRODUCTION_HAIR_CATALOG.find(h=>h.id===THAI_FREE_FEMALE_HAIR_IDS[0]),name:'ฟรีผมหญิง'}]:[]}
  paidOutputIds={unpaid?[]:['fixture-government']} editableOutputIds={unpaid?[]:['fixture-government']} hasCredits={!unpaid} allOptionsAvailable paidHairAccess premiumHairCreditAvailable={pro}
  onChangeHair={basic89?async(id,mode,finish,outfit)=>{window.insigniaFixture.aiCalls++;window.insigniaFixture.hairRequest={id,mode,finish,outfit};throw Error('FIXTURE_NO_PROVIDER')}:undefined}
  onVerifyOutput={async()=>({basicFreeHairOnly:basic89,basicAiOutfitTemplates:basic89?[template]:[],unlocked:!unpaid,fullEdit:!unpaid,paidDownload:!unpaid,premiumHair:!basic89&&!unpaid&&(suitTest?(pro||workPro):true)})}

@@ -21,7 +21,7 @@ function selection({easyMode=true,englishFlow=false,pro=false,currentWorkPro=fal
 }
 
 test('actual Easy selection rejects paid suits before clearing drafts, changing a scene or selecting an outfit',async()=>{
- for(const template of ['/assets/job-uniforms/female-job-taupe-cream-blouse.png','/assets/job-uniforms/male-job-charcoal-burgundy-tie.png']){
+ for(const template of ['/assets/job-uniforms/female-job-taupe-cream-blouse.png','/assets/job-uniforms/male-job-blue-navy-tie.png']){
   for(const options of [{},{manualOverride:true}]){
    const {run,events}=selection();
    assert.equal(await run('suit',{template},options),undefined);
@@ -30,7 +30,7 @@ test('actual Easy selection rejects paid suits before clearing drafts, changing 
  }
 });
 
-test('the actual policy keeps four free suits per gender and unlocks only current Pro or retained current-work rights',async()=>{
+test('the actual policy keeps the selected two free suits per gender and unlocks only current Pro or retained current-work rights',async()=>{
  for(const template of [...THAI_FREE_FEMALE_SUIT_PATHS,...THAI_FREE_MALE_SUIT_PATHS,'/assets/government-uniforms/female-operational.png']){
   const {run}=selection();assert.equal(await run('suit',{template}),'allowed');
  }
