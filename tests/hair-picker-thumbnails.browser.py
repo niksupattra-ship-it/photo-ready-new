@@ -27,7 +27,7 @@ async def run():
      state=await page.locator('#hair-grid img').evaluate_all("images=>images.map(im=>({src:im.getAttribute('src'),priority:im.getAttribute('fetchpriority'),fit:getComputedStyle(im).objectFit,transform:getComputedStyle(im).transform}))")
      assert all('/hair-picker-thumbnails/' in im['src'] for im in state),state
      assert all(im['priority']!='low' for im in state),state
-     assert all(im['fit']=='contain' and im['transform']=='none' for im in state if '--references--' in im['src']),state
+     assert all('--references--' not in im['src'] and '/references/' not in im['src'] for im in state),state
      await page.wait_for_function("[...document.querySelectorAll('#hair-grid img')].every(im=>im.complete&&im.naturalWidth>0)",timeout=15000)
      await page.locator('#hair-scroll').evaluate('(el)=>el.scrollTop=el.scrollHeight')
      last=page.locator('#hair-grid button').last
