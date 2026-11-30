@@ -1,3 +1,4 @@
+import {drawInsigniaWithContactLight} from './insignia-contact-light.js';
 import {hasProtectedOutput,initializeProtectedEdits,beginProtectedJournal,resetProtectedWarp,restoreProtectedLayer,protectedMakeupEdit,resetProtectedMakeup} from './protected-output-edits.js';
 import {refineLapelCollarFit} from './lapel-pin-clearance.js';
 import {refitGovernmentInsignia} from './refit-government-insignia.js';
@@ -174,7 +175,7 @@ function paintLayers(ctx,layers,assets,allLayers=layers){
    }
   }
   if(a.dirty){const src=a.collarRendered||a.warped||a.original,bw=src.width,bh=src.height;let region=a.dirtyRect;if(a.buffer.width!==bw||a.buffer.height!==bh){a.buffer.width=bw;a.buffer.height=bh;region=null}const cx=a.buffer.getContext('2d');cx.save();if(region){cx.beginPath();cx.rect(region.x,region.y,region.w,region.h);cx.clip()}cx.clearRect(0,0,bw,bh);cx.imageSmoothingEnabled=true;cx.imageSmoothingQuality='high';if(region&&a.directPixelsReady)cx.drawImage(src,region.x,region.y,region.w,region.h,region.x,region.y,region.w,region.h);else cx.drawImage(src,0,0);cx.globalCompositeOperation='destination-in';if(region&&a.directPixelsReady)cx.drawImage(a.mask,region.x*a.mask.width/bw,region.y*a.mask.height/bh,region.w*a.mask.width/bw,region.h*a.mask.height/bh,region.x,region.y,region.w,region.h);else cx.drawImage(a.mask,0,0,bw,bh);if(a.frameSources?.englishNeckClipMask){cx.globalCompositeOperation='destination-in';cx.drawImage(a.frameSources.englishNeckClipMask,0,0,bw,bh)}cx.restore();a.dirty=false;a.dirtyRect=undefined}
-  ctx.save();ctx.translate(W/2+l.x,H/2+l.y);ctx.rotate(l.rotation*Math.PI/180);ctx.scale(layerAxes(l).x,layerAxes(l).y);ctx.globalAlpha=l.opacity;const frame=l.sourceFrame||{x:0,y:0,w:W,h:H};ctx.drawImage(a.buffer,frame.x-W/2,frame.y-H/2,frame.w,frame.h);ctx.restore();
+  ctx.save();ctx.translate(W/2+l.x,H/2+l.y);ctx.rotate(l.rotation*Math.PI/180);ctx.scale(layerAxes(l).x,layerAxes(l).y);ctx.globalAlpha=l.opacity;const frame=l.sourceFrame||{x:0,y:0,w:W,h:H};drawInsigniaWithContactLight(ctx,layerKind(l),a.buffer,frame.x-W/2,frame.y-H/2,frame.w,frame.h);ctx.restore();
  }
 }
 const sceneCaches=new WeakMap();
