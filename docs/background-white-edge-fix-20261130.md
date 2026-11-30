@@ -1,5 +1,7 @@
 # Native white-fringe cleanup — 2026-11-30
 
+Status: rolled back at the owner’s request. The active background-removal stage again matches the pre-PR #331 code; this document records the earlier experiment. The original Thai watermark and other later changes remain in place.
+
 The active MODNet path retained original RGB when attaching its predicted alpha. Boundary RGB can already contain a blend with the original white background, so putting that cutout onto blue or dark backgrounds reveals a pale fringe. Thai production/labs also restore original RGB after matting; fixing only the service's RGB would be undone there. The old lab defringe helper is outside the active output pipeline.
 
 `portrait-white-edge.js` now performs the same conservative cleanup in native MODNet packing and after the original-RGB restoration. It requires nearby consistent opaque foreground and clear, bright neutral background samples, then checks the observed boundary against the foreground/background mixture. Only supported fractional boundary pixels have white contamination removed and excess coverage reduced. No blur, global sharpening, morphological erosion, portrait resize, AI generation or provider/model/prompt change is introduced.

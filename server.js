@@ -32,7 +32,6 @@ import {isOriginalPortraitAiRequest,validateOriginalPortraitUpload} from './orig
 import {generateJobOutfit,isJobOutfitTemplate} from './job-outfit-ai.js';
 import {registerYoucamHairApi} from './youcam-hair-api.js';
 import {refineBackgroundAlpha} from './background-edge-refine.js';
-import {cleanWhiteMatteEdgesRgba,BACKGROUND_EDGE_VERSION} from './portrait-white-edge.js';
 import {hairRootTargetInstruction} from './hair-root-target.js';
 import {registerPasswordResetApi} from './password-reset-api.js';
 import {registerPromptpayApi,settlePromptpay} from './promptpay-api.js';
@@ -344,9 +343,8 @@ registerSourceDownloadApi(app,{upload,walletId,ensureWallet,metadata:buffer=>sha
 
 // V77: zero-per-image-cost portrait matting after AI using MODNet + ONNX Runtime WebAssembly.
 // Uses onnxruntime-web instead of the native onnxruntime-node package so container builds do not need native NuGet binaries.
-// The model predicts alpha only. Native RGB is retained except for verified
-// white-matted boundary pixels; opaque face/outfit pixels stay exact. No global
-// beauty, sharpening, denoising or colour pass is applied here.
+// The model only predicts an alpha matte. RGB pixels from the exact AI PNG are retained;
+// no beauty/skin/sharpen/denoise/color pass is applied here.
 let modnetSessionPromise=null,modnetReady=false;
 async function getModnetSession(){
  if(modnetSessionPromise)return modnetSessionPromise;
@@ -417,8 +415,7 @@ async function modnetRemoveBackground(input,{refine=true}={}){
   for(let i=0,j=0,k=0;i<W*H;i++,j+=3,k+=4){
     rgba[k]=rgb[j];rgba[k+1]=rgb[j+1];rgba[k+2]=rgb[j+2];rgba[k+3]=refinedAlpha[i];
   }
-  const clean=cleanWhiteMatteEdgesRgba(rgba,W,H);
-  return sharp(clean.pixels,{raw:{width:W,height:H,channels:4}}).png().toBuffer();
+  return sharp(rgba,{raw:{width:W,height:H,channels:4}}).png().toBuffer();
 }
 
 // Isolated Seedream sandbox: caller supplies their own Ark key; no wallet or production image pipeline.
@@ -460,7 +457,6 @@ app.post("/api/remove-background",upload.single("image"),async(req,res)=>{
     const data=await modnetRemoveBackground(req.file.buffer);
     res.set("Content-Type","image/png");
     res.set("X-Background-Provider","MODNet-local");
-    res.set("X-Background-Edge",BACKGROUND_EDGE_VERSION);
     res.set("Cache-Control","no-store");
     res.send(data);
   }catch(e){
@@ -862,7 +858,7 @@ app.use((err,req,res,next)=>{
 });
 
 let thaiWorkAiReady=false;void prepareThaiWorkAi().then(()=>{thaiWorkAiReady=true}).catch(error=>console.error('Thai work AI schema unavailable',error.code||error.message));
-app.get("/api/health",(req,res)=>res.status(modnetReady?200:503).json({ok:modnetReady,provider:"MODNet-local",configured:true,mattingReady:modnetReady,thaiWorkAiReady,backgroundEdgeVersion:BACKGROUND_EDGE_VERSION,mattingModelSha256:MODNET_MODEL_SHA256,removeBgCreditRequired:false}));
+app.get("/api/health",(req,res)=>res.status(modnetReady?200:503).json({ok:modnetReady,provider:"MODNet-local",configured:true,mattingReady:modnetReady,thaiWorkAiReady,mattingModelSha256:MODNET_MODEL_SHA256,removeBgCreditRequired:false}));
 // Serve an indexable English landing at /en/ with the same built app and APIs.
 // All Thai pages and Stripe endpoints continue to use their existing routes.
 // Keep the original Thai photo-information/catalogue page indexable at its own URL.
