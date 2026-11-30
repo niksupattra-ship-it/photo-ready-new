@@ -170,10 +170,11 @@ test('both experiment pages download the displayed hair-aligned guide PNG withou
  }
 });
 
-test('base and final finishing use the unchanged lab garment-preservation instructions',async()=>{
+test('base and latest Flash preserve garment/framing while permitting the owner-selected frontal studio light',async()=>{
  const {PRODUCTION_LAB_FLASH_PROMPT}=await import('../female-lab-flash-prompt.js');
  assert.match(FEMALE_55_LAB_PROMPT,/Retain every visible garment detail, the original proportions, framing, and background/);
- assert.match(PRODUCTION_LAB_FLASH_PROMPT,/Preserve the original lighting, exposure, outfit, insignia, background, and framing/);
+ assert.match(PRODUCTION_LAB_FLASH_PROMPT,/Preserve the exact facial identity, facial anatomy, expression, gaze, hairstyle, outfit, insignia, background, proportions, and framing/);
+ assert.match(PRODUCTION_LAB_FLASH_PROMPT,/Modify facial and neck illumination as required to achieve consistent professional frontal studio flash lighting/);
 });
 
 
