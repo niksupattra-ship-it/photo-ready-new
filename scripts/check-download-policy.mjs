@@ -182,5 +182,35 @@ try{
   await query("UPDATE saved_studio_work SET expires_at=clock_timestamp()-interval '1 second' WHERE id=$1",[saved.id]);assert.equal((await store.listWorks('retention')).length,2);await assert.rejects(store.getWork('retention',saved.id),e=>e.code==='saved_work_expired');
   await store.saveWork('retention','',project());assert.equal(await store.purgeExpiredWorks({limit:100}),1);await assert.rejects(store.saveWork('retention',saved.id,project()),e=>e.code==='saved_work_expired');await assert.rejects(store.getWork('retention',saved.id),e=>e.code==='saved_work_expired');
  });
+ await check('actual Thai and English suit API enforces paid 3/5 slots, seeds the purchased outfit and rejects a copied member wallet',async()=>{
+  await query('ALTER TABLE ai_jobs ADD COLUMN IF NOT EXISTS fields jsonb');
+  await query("INSERT INTO wallets(id) VALUES('conditions')");
+  const work=await policy.beginWork('conditions',bytes);
+  for(const id of ['conditions-first','conditions-hair']){await job(id,'conditions');await policy.attach('conditions',work,id)}
+  await query("UPDATE ai_jobs SET fields=$2 WHERE id=$1",['conditions-first',{neckOutfitReferencePath:'/purchased-original.png'}]);
+  await query("INSERT INTO paid_image_unlocks(wallet_id,job_id,full_edit) VALUES('conditions','conditions-first',true)");
+  const server=await readFile(new URL('../server.js',import.meta.url),'utf8'),start=server.indexOf("app.post('/api/images/:id/suits'"),end=server.indexOf("\napp.post('/api/images/:id/unlock'",start);let handler;
+  Function('env','with(env){'+server.slice(start,end)+'}')({app:{post:(_path,fn)=>handler=fn},walletId:req=>req.accountUser?.wallet_id||req.get('X-Wallet-Id'),accountPolicy:()=>policy,walletHasAccount:async wallet=>wallet==='conditions'});
+  const request=async(templates,language='th',id='conditions-hair',user={id:'member',wallet_id:'conditions'})=>{let status=200,data;const res={set(){return this},status(n){status=n;return this},json(d){data=d;return this}};await handler({accountUser:user,body:{templates,...(language?{interfaceLanguage:language}:{})},params:{id},get:()=> 'conditions'},res);return {status,data}};
+  let out=await request(['/second.png']);assert.equal(out.status,200);assert.equal(out.data.limit,3);assert.deepEqual(out.data.choices,['/purchased-original.png','/second.png']);
+  out=await request(['/third.png'],'en');assert.equal(out.status,200);assert.equal(out.data.choices.length,3);
+  for(const language of ['th','en','','en-US'])assert.equal((await request(['/blocked-'+language+'.png'],language)).status,409);
+  assert.equal((await request(['/second.png'],'th')).status,200);
+  assert.equal((await request(['/anonymous.png'],'th','conditions-first',null)).status,401);
+  assert.equal((await request(['/foreign.png'],'th','conditions-first',{id:'foreign',wallet_id:'foreign'})).status,404);
+  await query("INSERT INTO premium_hair_unlocks(wallet_id,job_id) VALUES('conditions','conditions-first')");
+  out=await request(['/fourth.png','/fifth.png'],'th');assert.equal(out.status,200);assert.equal(out.data.limit,5);assert.deepEqual(out.data.choices,['/purchased-original.png','/second.png','/third.png','/fourth.png','/fifth.png']);
+  for(const language of ['th','en',''])assert.equal((await request(['/sixth.png'],language)).status,409);
+  assert.equal((await request(['/purchased-original.png'],'th')).status,200);
+ });
+ await check('a manually worn PNG before payment is the first slot; generated and tried outfits do not double count or reset it',async()=>{
+  const work=await policy.beginWork('conditions',Buffer.from('manual-before-pay'));await job('conditions-manual','conditions');await policy.attach('conditions',work,'conditions-manual');
+  await query("UPDATE ai_jobs SET fields=$2 WHERE id=$1",['conditions-manual',{neckOutfitReferencePath:'/generated.png'}]);
+  await query("INSERT INTO paid_image_unlocks(wallet_id,job_id,full_edit) VALUES('conditions','conditions-manual',true)");
+  assert.deepEqual((await policy.suits('conditions','conditions-manual',[], '', '/worn-png.png')).choices,['/worn-png.png']);
+  assert.deepEqual((await policy.suits('conditions','conditions-manual',['/second.png'], '', '/reset-attempt.png')).choices,['/worn-png.png','/second.png']);
+  assert.deepEqual((await policy.suits('conditions','conditions-manual',['/third.png'])).choices,['/worn-png.png','/second.png','/third.png']);
+  await assert.rejects(policy.suits('conditions','conditions-manual',['/fourth.png'], '', '/reset.png'),e=>e.status===409);
+ });
  console.log(JSON.stringify({passed:cases.length,cases,scope:'actual download-policy and saved-work SQL on isolated PostgreSQL WASM; no production database, customer writes or charges',limits:'single PostgreSQL session; native concurrent transaction behavior is not exercised'}));
 }finally{await db.close()}

@@ -1,3 +1,4 @@
+import {validateProtectedEdits,validateProtectedOutputProof} from './protected-output-contract.js';
 import {portraitFinishChoice} from './portrait-finish-choice.js';
 import {createProjectResourceGuard,encodedImageSize,PROJECT_IMAGE_MAX_PIXELS} from './project-resource-guard.js';
 import {isFemaleFinishProfile} from './female-finish-profile.js';
@@ -42,6 +43,7 @@ export async function normalizeSavedProjectMasks(project,{inspectMask=opaqueMask
 export function validateSavedProject(project){
  if(project?.format!=='idprom-studio'||project.version!==1||project.width!==900||project.height!==1200||!Array.isArray(project.layers)||!project.layers.length||project.layers.length>20)throw Error('รูปแบบโปรเจกต์ไม่ถูกต้อง');
  for(const l of project.layers){
+  if(l.protectedOutput){validateProtectedOutputProof(l.protectedOutput);if(l.protectedEdits)validateProtectedEdits(l.protectedEdits);else if(l.warpSource||l.eraseRestoreSource)throw Error('งานนี้ไม่มีประวัติแก้ไขภาพตัวอย่างครบ กรุณาเก็บงานเดิมไว้')}
   if(typeof l.name!=='string'||!imageURL.test(l.source)||![l.x,l.y,l.scale,l.rotation,l.opacity].every(Number.isFinite)||l.scale<.1||l.scale>5||l.opacity<0||l.opacity>1)throw Error('ข้อมูลเลเยอร์ไม่ถูกต้อง');
   if(['squeezeX','squeezeY'].some(k=>l[k]!==undefined&&(!Number.isFinite(l[k])||l[k]<.1||l[k]>3)))throw Error('สัดส่วนเลเยอร์ไม่ถูกต้อง');
   if(['collarLeftScale','collarRightScale'].some(k=>l[k]!==undefined&&(!Number.isFinite(l[k])||l[k]<.1||l[k]>3)))throw Error('ขนาดเข็มปกคอไม่ถูกต้อง');

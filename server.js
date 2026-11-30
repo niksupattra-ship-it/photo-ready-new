@@ -1,4 +1,5 @@
 import {femaleBytesHash} from './female-request-proof.js';
+import {protectedImagePreview,PROTECTED_PREVIEW_VERSION} from './protected-image-preview.js';
 import {FEMALE_CURRENT_PROMPT_CACHE_KEY} from './female-prompt-cache-key.js';
 import {usesFemaleExactPrompt} from './female-portrait-prompt.js';
 import {registerGptImageLab} from './gpt-image-lab.js';
@@ -467,6 +468,9 @@ app.post("/api/remove-background",upload.single("image"),async(req,res)=>{
 
 // V114: separate provider engine; no Hair Donor, no mask upload, no implicit fallback.
 app.get("/api/hairstyle/providers",(req,res)=>res.json(providerStatus()));
+// Public generation uses durable, owned AI jobs. The old synchronous transports
+// returned clean pixels without a download grant; reject them before AI/credits.
+app.post(['/api/hairstyle/edit','/api/ai-finish','/api/job-outfit/generate'],(_req,res)=>res.status(410).set('Cache-Control','no-store').json({error:'async_jobs_required',message:'กรุณารีเฟรชหน้าเว็บเพื่อใช้ระบบสร้างภาพล่าสุด'}));
 app.post("/api/hairstyle/edit",upload.single("image"),async(req,res)=>{
  let creditUse=null;
  try{
@@ -770,8 +774,10 @@ app.post('/api/ai-jobs/:id/proportions',async(req,res)=>{
  }catch(error){if(claimed)await failEnglishProportionCorrection(req.params.id,wid).catch(()=>{});console.error('English proportion correction:',req.params.id,error.message);res.status(error.status===400?400:502).json({error:'proportion_correction_failed'})}
 });
 app.get('/api/ai-jobs/:id',async(req,res)=>{try{const j=await getAiJob(req.params.id,walletId(req));if(!j)return res.status(404).json({error:'job_not_found'});res.json(j)}catch(e){res.status(500).json({error:'job_status_failed'})}});
-app.get('/api/ai-jobs/:id/result',async(req,res)=>{try{
- const wid=walletId(req),j=await getAiJobResult(req.params.id,wid,Boolean(req.query.finish));if(!j)return res.status(404).send('ไม่พบงาน');
+app.get('/api/ai-jobs/:id/result',async(req,res)=>{res.set('Cache-Control','private, no-store').set('Vary','Authorization, X-Wallet-Id');try{
+ const wid=walletId(req);
+ if(await walletHasAccount(wid)&&req.accountUser?.wallet_id!==wid)return res.status(401).send('กรุณาเข้าสู่ระบบบัญชีที่เป็นเจ้าของรูป');
+ const j=await getAiJobResult(req.params.id,wid,Boolean(req.query.finish));if(!j)return res.status(404).send('ไม่พบงาน');
  if(j.status==='failed')return res.status(409).send(j.error||'ประมวลผลไม่สำเร็จ');if(j.status!=='completed'||!j.result)return res.status(202).send('กำลังประมวลผล');
  if(req.query.finish&&!['natural','makeup'].includes(req.query.finish))return res.status(400).send('รูปแบบภาพไม่ถูกต้อง');
  let chosen=j.result;
@@ -784,7 +790,9 @@ app.get('/api/ai-jobs/:id/result',async(req,res)=>{try{
   chosen=j.result_makeup;
  }
  const trial=!await accountPolicy(req).allowed(wid,req.params.id,{savedWorkId:req.get('X-IDPROM-Saved-Work')||''});
- res.type('png').set('Cache-Control','no-store').set('X-IDPROM-Trial',trial?'1':'0').send(chosen);
+ if(req.query.clean==='1'&&trial)return res.status(403).set('Cache-Control','no-store').send('รูปนี้ยังไม่ปลดล็อกดาวน์โหลด');
+ const delivered=trial?await protectedImagePreview(chosen):chosen;
+ res.type('png').set('Cache-Control','private, no-store').set('Vary','Authorization, X-Wallet-Id').set('X-IDPROM-Trial',trial?'1':'0').set('X-IDPROM-Protected-Preview',trial?PROTECTED_PREVIEW_VERSION:'').send(delivered);
 }catch(e){res.status(500).send('โหลดผลลัพธ์ไม่สำเร็จ')}});
 app.post('/api/images/:id/claim',async(req,res)=>{try{
  const user=req.accountUser||await authUser(req);if(!user)return res.status(401).json({error:'auth_required'});
@@ -805,9 +813,9 @@ app.get('/api/images/:id/rights',async(req,res)=>{res.set('Cache-Control','no-st
 app.post('/api/images/:id/suits',async(req,res)=>{res.set('Cache-Control','no-store');try{
  const templates=Array.isArray(req.body?.templates)?req.body.templates:[];if(templates.length>2)return res.status(400).json({message:'ข้อมูลชุดไม่ถูกต้อง'});
  const wid=walletId(req),policy=accountPolicy(req);
+ if(await walletHasAccount(wid)&&req.accountUser?.wallet_id!==wid)return res.status(401).json({error:'auth_required',message:'กรุณาเข้าสู่ระบบบัญชีที่เป็นเจ้าของรูป'});
 
- if(req.body?.interfaceLanguage!=='en'){await policy.ownedJob(wid,req.params.id);return res.json({limited:false,choices:[]})}
- res.json(await policy.suits(wid,req.params.id,templates,req.get('X-IDPROM-Saved-Work')||''));
+ res.json(await policy.suits(wid,req.params.id,templates,req.get('X-IDPROM-Saved-Work')||'',req.body?.currentTemplate||''));
 }catch(e){res.status(e.status||503).json({message:e.message||'ตรวจสอบชุดไม่สำเร็จ กรุณาลองใหม่'})}});
 app.post('/api/images/:id/unlock',async(req,res)=>{res.set('Cache-Control','no-store');try{
  if(!req.accountUser)return res.status(401).json({error:'auth_required',message:'กรุณาเข้าสู่ระบบเพื่อใช้สิทธิ์ดาวน์โหลด'});

@@ -74,6 +74,7 @@ export function createProjectResourceGuard(project){
  for(const layer of project.layers){for(const key of fields)add(layer[key],Boolean(layer.collarParts));if(layer.collarParts){add(layer.collarParts.left,true);add(layer.collarParts.right,true)}
   // Finish references consume encoded and decoded memory, but no editable surface.
   add(layer.femaleFinishReference);
+  add(layer.protectedEdits?.alpha);add(layer.protectedEdits?.mask);
  }
  add(project.compareSource);add(project.downloadSource);
  // The canonical AI input is retained as encoded bytes and restored as a Blob;
