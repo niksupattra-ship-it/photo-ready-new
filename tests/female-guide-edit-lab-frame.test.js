@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import sharp from 'sharp';
 import {planGuideEditLabFrame,frameGuideEditLabForeground} from '../female-guide-edit-lab-frame.js';
+import {frameProductionLabFinal,prepareCurrentFemaleForeground} from '../female-current-output.js';
 import {createFemaleGarmentLayout,femaleLabChinPlacement,measureFemaleNeckSeat} from '../female-portrait-layout.js';
 
 function portrait(width,height,bodyWidth,crown=60,bottom=height){
@@ -32,7 +33,7 @@ test('actual government, business and gown garment silhouettes cover the bottom 
   const outfit=await readFile(new URL('../public/assets/'+path,import.meta.url)),layout=await createFemaleGarmentLayout(outfit),chin=femaleLabChinPlacement(layout),span=layout.shoulderSpan;
   const svg=Buffer.from(`<svg width="768" height="1024"><rect x="${layout.centerX-span*.175}" y="${chin-span*.465}" width="${span*.35}" height="${span*.465}" fill="#b99080"/><rect x="${layout.centerX-span*.09}" y="${chin-2}" width="${span*.18}" height="${layout.collarTopY-chin+span*.2}" fill="#b99080"/></svg>`);
   const png=await sharp({create:{width:768,height:1024,channels:4,background:'#00000000'}}).composite([{input:svg},{input:layout.nativeForeground}]).png().toBuffer();
-  const result=await sharp(await frameGuideEditLabForeground(png)).ensureAlpha().raw().toBuffer({resolveWithObject:true});assertFrame(result.data,768,1024);
+  const result=await sharp(await frameProductionLabFinal(png)).ensureAlpha().raw().toBuffer({resolveWithObject:true});assertFrame(result.data,768,1024);
  }
 });
 
@@ -106,4 +107,29 @@ test('government garment guides retain native garment pixels and use bounded mea
   assert(next>=old);assert(next-old<=layout.shoulderSpan*.12+1);
   console.log('Government collar registration',name,JSON.stringify({old,next,inner:layout.innerCollarSeatY}));
  }
+});
+
+test('logical Studio placement retains whole source and lower overflow for portrait, square and wide inputs',()=>{
+ for(const [width,height] of [[300,400],[320,400],[400,400],[300,500],[1728,2304]]){
+  const data=Buffer.alloc(width*height*4),crown=Math.round(height*.09);
+  for(let y=crown;y<height;y++){
+   const half=y<height*.4?width*.12:y<height*.48?width*.05:width*.38;
+   for(let x=Math.ceil(width/2-half);x<width/2+half;x++)data[(y*width+x)*4+3]=255;
+  }
+  const original=Buffer.from(data),p=planGuideEditLabFrame(data,width,height,{W:900,H:1200});
+  assert(p?.fullWidth);assert(Math.abs(p.y+crown*p.scale-84)<1e-8);assert(p.y+height*p.scale>1200);
+  assert(Math.abs((width*p.scale)/(height*p.scale)-width/height)<1e-12);assert.deepEqual(data,original);
+  // The same transform applies to face, neck, insignia and garment distances.
+  const points=[crown,crown+height*.08,height*.42,height*.75,height-1].map(y=>p.y+y*p.scale);
+  assert(Math.abs((points[1]-points[0])/(points[4]-points[2])-(height*.08)/(height-1-height*.42))<1e-10);
+ }
+});
+
+test('production matting preserves bottom markers outside the viewport instead of cutting or resizing the master',async()=>{
+ const width=300,height=400,data=portrait(width,height,230,35);
+ for(let y=390;y<height;y++)for(let x=35;x<265;x++)data.set([240,0,220,255],(y*width+x)*4);
+ const png=await sharp(data,{raw:{width,height,channels:4}}).png().toBuffer();let calls=0;
+ const output=await prepareCurrentFemaleForeground(png,async original=>{calls++;assert.deepEqual(original,png);return png;});
+ const raw=await sharp(output).ensureAlpha().raw().toBuffer({resolveWithObject:true});
+ assert.equal(calls,1);assert.equal(raw.info.width,width);assert.equal(raw.info.height,height);assert.deepEqual(raw.data,data);
 });

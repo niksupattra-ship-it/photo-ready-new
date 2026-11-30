@@ -1,3 +1,4 @@
+import {planGuideEditLabFrame} from './portrait-full-frame.js';
 import {protectedPreviewMetadata} from './protected-output-contract.js';
 import {FEMALE_CURRENT_PROMPT_CACHE_KEY} from '../female-prompt-cache-key.js';
 import {MALE_LAB_PROCESS_VERSION,maleLabCacheRevision} from '../male-lab-contract.js';
@@ -568,7 +569,14 @@ async function composePortrait(headBlob,adjust={scale:1,x:0,y:0},templatePath='/
   const image=await decodedPortraitImage(headBlob),w=image.naturalWidth||image.width,h=image.naturalHeight||image.height;
   let scale=Math.min(900/w,1200/h),hX=(900-w*scale)/2,hY=(1200-h*scale)/2;
   const completedLabFrame=headBlob.idpromMakeupPolicyVersion===FEMALE_EXACT_PROMPT_VERSION;
-  // Current PR #279 output already has full-frame placement and 7% headroom.
+  // Position the complete native master like a Studio layer: one X/Y scale,
+  // 7% crown clearance and lower/side overflow kept outside the viewport.
+  if(completedLabFrame||headBlob.idpromMaleLabProcessVersion===MALE_LAB_PROCESS_VERSION){
+   const native=canvasFor(w,h),ctx=native.getContext('2d',{willReadFrequently:true});
+   try{ctx.drawImage(image,0,0);const plan=planGuideEditLabFrame(ctx.getImageData(0,0,w,h).data,w,h,{W:900,H:1200});if(plan){scale=plan.scale;hX=plan.x;hY=plan.y;}}
+   finally{native.width=native.height=1}
+  }
+
   const rearHairFrame=headBlob.idpromMakeupPolicyVersion==='thai-female-exact-three-ref-pro-v12-age-face-lock';
   if(!completedLabFrame&&(rearHairFrame||headBlob.idpromEnglishFramingVersion!=='seedream-lab-native-frame-v1'&&headBlob.idpromThaiRealFaceVersion===THAI_REAL_FACE_VERSION&&!headBlob.idpromThaiFemaleHeadSizeVersion&&!/female/i.test(templatePath))){
    const native=canvasFor(w,h),ctx=native.getContext('2d',{willReadFrequently:true});
