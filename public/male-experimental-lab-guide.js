@@ -1,11 +1,10 @@
-import {measureFemaleReference} from './female-reference-evidence-client.js';
+import {measureFemaleReference,maleForeheadBrowEvidence} from './female-reference-evidence-client.js?v=male-forehead-v1';
 const form=document.getElementById('form'),panel=document.getElementById('guide-panel'),image=document.getElementById('guide-image'),status=document.getElementById('guide-status'),download=document.getElementById('guide-download');
 let sequence=0,controller,url,guideBlob=null,guideInputs=null,previewPending=null;
 const selectedFiles=()=>['person','outfit','hair'].map(name=>form.elements[name].files[0]);
 export async function prepareEvidence(file){return (await measureFemaleReference(file)).evidence;}
 export async function prepareLabSubmission(data){data.set('femalePreplacedFace',JSON.stringify(await prepareEvidence(data.get('person'))));}
 const cleanup=document.getElementById('forehead-cleanup');
-const browIds=[46,53,52,65,55,70,63,105,66,107,276,283,282,295,285,300,293,334,296,336];
 async function preview(){
  guideBlob=null;guideInputs=null;
  const current=++sequence;controller?.abort();controller=new AbortController();const active=controller;
@@ -14,7 +13,7 @@ async function preview(){
  if(!person||!outfit){status.textContent='เลือกรูปคนและชุดเพื่อดูไกด์';return;}
  status.textContent='กำลังจัดไกด์ใบหน้า–คอใหม่ตามชุด…';
  try{
-  const data=new FormData();data.set('person',person);data.set('outfit',outfit);if(hair)data.set('hair',hair);const measured=await measureFemaleReference(person);data.set('femalePreplacedFace',JSON.stringify(measured.evidence));if(cleanup?.checked){const brows=browIds.map(id=>({x:measured.landmarks[id]?.x,y:measured.landmarks[id]?.y}));if(brows.every(p=>Number.isFinite(p.x)&&Number.isFinite(p.y)))data.set('maleForeheadBrows',JSON.stringify(brows));}if(current!==sequence)return;
+  const data=new FormData();data.set('person',person);data.set('outfit',outfit);if(hair)data.set('hair',hair);const measured=await measureFemaleReference(person);data.set('femalePreplacedFace',JSON.stringify(measured.evidence));if(cleanup?.checked){const brows=maleForeheadBrowEvidence(measured.landmarks);if(brows)data.set('maleForeheadBrows',JSON.stringify(brows));}if(current!==sequence)return;
   const r=await fetch((document.documentElement.dataset.endpoint||'/api/female-production-lab')+'/guide',{method:'POST',body:data,signal:AbortSignal.any([active.signal,AbortSignal.timeout(30000)])});
   if(!r.ok)throw Error('เตรียมไกด์ไม่สำเร็จ กรุณาเลือกรูปหน้าตรงและชุดใหม่');
   const blob=await r.blob();if(current!==sequence)return;guideBlob=blob;guideInputs=[person,outfit,hair];url=URL.createObjectURL(blob);image.src=url;image.hidden=false;download.href=url;download.hidden=false;

@@ -1,6 +1,6 @@
-import {createCurrentFemaleGuide} from './female-current-composite.js';
+import {createExperimentalMaleGuide} from './male-lab-forehead-guide.js';
 import {female55LabPayloadFrom,FEMALE_55_LAB_PROMPT} from './female-55-lab-prompt.js';
-import {MALE_LAB_GUIDE_SCALE,MALE_GUIDE_HAIR_DOWN,MALE_GUIDE_HAIR_SCALE,MALE_GUIDE_NECK_RISE,MALE_LAB_PROMPT,MALE_LAB_FLASH_PROMPT,usesMaleLabProcess} from './male-lab-contract.js';
+import {MALE_LAB_PROMPT,MALE_LAB_FLASH_PROMPT,usesMaleLabProcess} from './male-lab-contract.js';
 import {finishFemaleLabWithFlash} from './female-lab-flash-finish.js';
 import {productionHair,THAI_FREE_MALE_HAIR_IDS} from './hairstyle-catalog.js';
 import {readFile} from 'node:fs/promises';
@@ -8,7 +8,7 @@ import {createHash} from 'node:crypto';
 const sha256=value=>createHash('sha256').update(value).digest('hex');
 import path from 'node:path';
 
-export const createCurrentMaleGuide=options=>createCurrentFemaleGuide(options,MALE_LAB_GUIDE_SCALE,MALE_GUIDE_HAIR_DOWN,MALE_GUIDE_HAIR_SCALE,MALE_GUIDE_NECK_RISE);
+export const createCurrentMaleGuide=createExperimentalMaleGuide;
 const fromGuide=female55LabPayloadFrom(()=>{throw Error('Missing complete guide');},FEMALE_55_LAB_PROMPT);
 export async function currentMaleCompositePayload(options){
  const guide=options.files?.guide?.[0]?.buffer;

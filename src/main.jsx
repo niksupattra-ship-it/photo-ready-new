@@ -2,7 +2,7 @@ import {protectedPreviewMetadata} from './protected-output-contract.js';
 import {FEMALE_CURRENT_PROMPT_CACHE_KEY} from '../female-prompt-cache-key.js';
 import {MALE_LAB_PROCESS_VERSION,maleLabCacheRevision} from '../male-lab-contract.js';
 import {FEMALE_LAB_PROCESS_VERSION as FEMALE_EXACT_PROMPT_VERSION} from '../female-portrait-prompt.js';
-import {measureFemaleReference} from '../female-reference-evidence-client.js';
+import {measureFemaleReference,maleForeheadBrowEvidence} from '../female-reference-evidence-client.js';
 import {FEMALE_HAIR_SUBMISSION_REVISION,shouldRecoverHairSubmission} from './female-hair-submission.js';
 import {THAI_WHOLE_HEAD_GUIDE_VERSION,thaiFemaleGuideCacheRevision} from '../thai-whole-head-guide.js';
 import {scanNewPortrait} from './photo-upload-scan.js';
@@ -3174,7 +3174,7 @@ async function measuredHairRootTarget(blob){
   return calculateHairRootTarget({brow,foreheadTop});
  }finally{URL.revokeObjectURL(url)}
 }
-async function replacementFaceIdentityBox(blob,{protectFeatures=false,returnEvidence=false,includeFemalePreparation=false}={}){
+async function replacementFaceIdentityBox(blob,{protectFeatures=false,returnEvidence=false,includeFemalePreparation=false,includeMaleForehead=false}={}){
  const shared=includeFemalePreparation?await measureFemaleReference(blob):null;
  const image=shared?null:await decodedPortraitImage(blob),W=shared?.width??image.naturalWidth,H=shared?.height??image.naturalHeight;
  const face=shared?.landmarks??await portraitFaceLandmarks(blob,image);
@@ -3186,7 +3186,7 @@ async function replacementFaceIdentityBox(blob,{protectFeatures=false,returnEvid
  if((box[2]-box[0])*W<16||(box[3]-box[1])*H<16)throw Error('ใบหน้าในรูปใหม่เล็กเกินไป กรุณาใช้รูปที่เห็นใบหน้าชัดเจน');
  // Female production and lab use the same worker, downsampling, landmarks
  // and evidence. Other portrait flows retain their existing analysis.
- return returnEvidence?{box,geometry:measureThaiAdaptiveFace(face,W,H),...(includeFemalePreparation?{femalePreplacedFace:shared.evidence}:{})}:box;
+ return returnEvidence?{box,geometry:measureThaiAdaptiveFace(face,W,H),...(includeFemalePreparation?{femalePreplacedFace:shared.evidence}:{}),...(includeMaleForehead?{maleForeheadBrows:maleForeheadBrowEvidence(face)}:{})}:box;
 }
 const englishHairPlacementCache=new WeakMap();
 function measureEnglishHairPlacement(blob){
@@ -3327,10 +3327,11 @@ async function aiFinishPortraitUncached(originalFile,hairId,options={},neckline=
  if(maleLab)fd.append('maleLabProcessVersion',MALE_LAB_PROCESS_VERSION);
  if(thaiWholeOutfit||maleLab){
   if(selected&&!selected.hidden)fd.append('hairReferenceVersion',HAIR_REFERENCE_VERSION);
-  const measured=await replacementFaceIdentityBox(aiInput,{returnEvidence:true,includeFemalePreparation:portraitMode==='female'||maleLab});
+  const measured=await replacementFaceIdentityBox(aiInput,{returnEvidence:true,includeFemalePreparation:portraitMode==='female'||maleLab,includeMaleForehead:maleLab});
   fd.append('faceIdentityBox',JSON.stringify(measured.box));
   if(thaiWholeOutfit)fd.append('thaiAdaptiveFaceGeometry',JSON.stringify(measured.geometry));
   if(measured.femalePreplacedFace)fd.append('femalePreplacedFace',JSON.stringify(measured.femalePreplacedFace));
+  if(maleLab&&measured.maleForeheadBrows)fd.append('maleForeheadBrows',JSON.stringify(measured.maleForeheadBrows));
   assertProcessActive(operation);
  }
  else if(selected){if(!selected.hidden)fd.append('hairReferenceVersion',HAIR_REFERENCE_VERSION);fd.append('faceIdentityBox',JSON.stringify(await replacementFaceIdentityBox(aiInput)));assertProcessActive(operation)}

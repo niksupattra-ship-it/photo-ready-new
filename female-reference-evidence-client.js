@@ -21,3 +21,10 @@ export function createFemaleReferenceAnalyzer({createWorker=()=>new Worker('/fem
  };
 }
 export const measureFemaleReference=createFemaleReferenceAnalyzer();
+
+// Identical normalized eyebrow evidence for the male lab and live portrait.
+export function maleForeheadBrowEvidence(landmarks){
+ const ids=[46,53,52,65,55,70,63,105,66,107,276,283,282,295,285,300,293,334,296,336];
+ const brows=ids.map(id=>({x:landmarks?.[id]?.x,y:landmarks?.[id]?.y}));
+ return brows.every(p=>Number.isFinite(p.x)&&Number.isFinite(p.y)&&p.x>=0&&p.x<=1&&p.y>=0&&p.y<=1)?brows:null;
+}
