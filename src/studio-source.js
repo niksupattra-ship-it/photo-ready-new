@@ -39,6 +39,7 @@ async function buildNativeAsset(kind,option,frame,preset,maxDensity=2){
   const available=Math.min(...Object.values(bands).map(band=>band.bottom-band.top))*frame.h;
   if(available>0)w=Math.min(w,available*(v.bandFill??.82)/ratio);
  }
+ if(Number.isFinite(v.renderScale)&&v.renderScale>0)w*=v.renderScale;
  const frames=[left,right].map((c,i)=>{
   const band=bands?.[i?'right':'left'],h=w*c.height/c.width;
   let cy=y;

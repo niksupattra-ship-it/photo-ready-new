@@ -32,8 +32,8 @@ export function requestDownloadPolicy(req,policy,{getJobsAccess,premiumCredits,u
    const rows=await getJobsAccess(ids,wallet);
    return rows.length===ids.length&&rows.every(row=>ids.includes(row.id)&&row.status==='completed');
   },
-  async suits(wallet,job,templates=[],savedWorkId=''){
-   if(!owner(wallet)&&!await premiumActive(wallet))return policy.suits(wallet,job,templates,savedWorkId);
+  async suits(wallet,job,templates=[],savedWorkId='',currentTemplate=''){
+   if(!owner(wallet)&&!await premiumActive(wallet))return policy.suits(wallet,job,templates,savedWorkId,currentTemplate);
    if(templates.length>2||templates.some(value=>value&&(typeof value!=='string'||value.length>500||!value.startsWith('/'))))throw Object.assign(Error('ชุดไม่ถูกต้อง'),{status:400});
    await owned(wallet,job);return {limited:false,limit:null,choices:[]};
   },

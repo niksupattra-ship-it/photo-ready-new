@@ -2,6 +2,8 @@
 // are unrelated to the approved production list; no real code is redeemed.
 import assert from 'node:assert/strict';
 import {FEMALE_SINGLE_FINISH_VERSION} from '../female-single-finish-policy.js';
+import {protectedImagePreview,PROTECTED_PREVIEW_VERSION} from '../protected-image-preview.js';
+import sharp from 'sharp';
 import crypto from 'node:crypto';
 import http from 'node:http';
 import {once} from 'node:events';
@@ -13,6 +15,7 @@ import {PACKAGE_UNLOCK_CODES} from '../package-unlock-codes.js';
 import {requestDownloadPolicy} from '../account-feature-policy.js';
 
 const {PGlite}=await import(process.env.PGLITE_MODULE||'@electric-sql/pglite');
+const resultFixture=await sharp({create:{width:240,height:320,channels:4,background:'#aabbcc'}}).png().toBuffer();
 const db=new PGlite(),cases=[],jobs=new Map();let server,injectFailure=false,releaseCount=0;
 const query=async(sql,args=[])=>{
  if(injectFailure&&sql.startsWith('INSERT INTO paid_image_unlocks')){injectFailure=false;throw Error('inert simulated write failure')}
@@ -32,7 +35,7 @@ const addJob=async(key,id,{scope='',status='completed',standalone=false}={})=>{
  const work=standalone?'':scope||await policy.beginWork(wallet,Buffer.from('input-'+id));
  await query('INSERT INTO ai_jobs(id,wallet_id,usage_id,status) VALUES($1,$2,$3,$4)',[id,wallet,'free_code_fixture',status]);
  if(work)await policy.attach(wallet,work,id);
- jobs.set(id,{id,wallet_id:wallet,status,result:Buffer.from('clean-fixture-png-'+id)});return work||'job:'+id;
+ jobs.set(id,{id,wallet_id:wallet,status,result:resultFixture});return work||'job:'+id;
 };
 try{
  await db.exec(`CREATE TABLE wallets(id text PRIMARY KEY,credits int NOT NULL DEFAULT 42,generation_remaining int NOT NULL DEFAULT 0,hair_remaining int NOT NULL DEFAULT 0,full_edit_remaining int NOT NULL DEFAULT 0);
@@ -62,7 +65,7 @@ try{
  const serverSource=await readFile(new URL('../server.js',import.meta.url),'utf8');
  const a=serverSource.indexOf("app.get('/api/ai-jobs/:id/result'"),b=serverSource.indexOf('\nconst resumeQueuedAiJobs=',a);
  new Function('env',`with(env){${serverSource.slice(a,b)}}`)({
-  app,FEMALE_SINGLE_FINISH_VERSION,walletId:req=>req.accountUser?.wallet_id||req.get('X-Wallet-Id')||'',getWallet:async wallet=>({walletId:wallet,processRemaining:0}),
+  app,FEMALE_SINGLE_FINISH_VERSION,protectedImagePreview,PROTECTED_PREVIEW_VERSION,walletId:req=>req.accountUser?.wallet_id||req.get('X-Wallet-Id')||'',getWallet:async wallet=>({walletId:wallet,processRemaining:0}),
   accountPolicy:req=>requestDownloadPolicy(req,policy),downloadPolicy:policy,getAiJobResult:async(id,wallet)=>jobs.get(id)?.wallet_id===wallet?jobs.get(id):null,
   authUser:async req=>req.accountUser,walletHasAccount:async()=>true,claimTrialImage:async()=>false
  });
@@ -107,9 +110,9 @@ try{
   const response=await redeem(' '+tokens.basic.toLowerCase()+'\n','basic',{body:{packageId:'159',walletId:accounts.other.wallet_id}});
   assert.equal(response.status,200);assert.deepEqual(response.data,{ok:true,packageId:'89',jobId:'basic',workScope:basicScope,reused:false});
   assert.deepEqual((await request('/api/images/basic-peer/rights')).data,{unlocked:true,fullEdit:true,premiumHair:false,paidDownload:true,basicFreeHairOnly:false,basicAiOutfitTemplates:[]});
-  const after=await request('/api/ai-jobs/basic/result');assert.equal(after.headers.get('x-idprom-trial'),'0');assert.equal(after.data,before.data);
-  for(let i=0;i<3;i++){const suit=await request('/api/images/basic/suits',{body:{interfaceLanguage:'en',templates:['/basic-suit-'+i+'.png']}});assert.equal(suit.status,200);assert.equal(suit.data.limit,3)}
-  assert.equal((await request('/api/images/basic/suits',{body:{interfaceLanguage:'en',templates:['/basic-suit-4.png']}})).status,409);assert.equal(await count(),1);
+  const after=await request('/api/ai-jobs/basic/result');assert.equal(after.headers.get('x-idprom-trial'),'0');assert.notEqual(after.data,before.data);assert.equal(before.headers.get('x-idprom-protected-preview'),PROTECTED_PREVIEW_VERSION);assert.equal(after.headers.get('x-idprom-protected-preview'),'');
+  for(let i=0;i<3;i++){const suit=await request('/api/images/basic/suits',{body:{templates:['/basic-suit-'+i+'.png']}});assert.equal(suit.status,200);assert.equal(suit.data.limit,3)}
+  assert.equal((await request('/api/images/basic/suits',{body:{templates:['/basic-suit-4.png']}})).status,409);assert.equal(await count(),1);
  });
  await check('same account same work retries survive reload and grouped peers but cannot unlock a second work',async()=>{
   for(const jobId of ['basic','basic-peer']){const response=await redeem(tokens.basic,jobId);assert.equal(response.status,200);assert.equal(response.data.reused,true)}
@@ -121,8 +124,8 @@ try{
  await check('159 code unlocks premium hair and five suits across the owned work without saving privileges',async()=>{
   const saveBefore=await policy.summary(accounts.a.wallet_id);const response=await redeem(tokens.premium,'premium');assert.equal(response.status,200);assert.equal(response.data.packageId,'159');
   assert.deepEqual((await request('/api/images/premium-peer/rights')).data,{unlocked:true,fullEdit:true,premiumHair:true,paidDownload:true,basicFreeHairOnly:false,basicAiOutfitTemplates:[]});assert.equal(await policy.premiumWork(accounts.a.wallet_id,premiumScope),true);
-  for(let i=0;i<5;i++){const suit=await request('/api/images/premium/suits',{body:{interfaceLanguage:'en',templates:['/premium-suit-'+i+'.png']}});assert.equal(suit.status,200);assert.equal(suit.data.limit,5)}
-  assert.equal((await request('/api/images/premium/suits',{body:{interfaceLanguage:'en',templates:['/premium-suit-six.png']}})).status,409);
+  for(let i=0;i<5;i++){const suit=await request('/api/images/premium/suits',{body:{templates:['/premium-suit-'+i+'.png']}});assert.equal(suit.status,200);assert.equal(suit.data.limit,5)}
+  assert.equal((await request('/api/images/premium/suits',{body:{templates:['/premium-suit-six.png']}})).status,409);
   assert.deepEqual(await policy.summary(accounts.a.wallet_id),saveBefore);assert.equal(saveBefore.canSave,false);
  });
  await check('unused equivalent89 or159 codes are preserved on already-unlocked work',async()=>{
@@ -134,8 +137,8 @@ try{
  await check('159 upgrades a basic work while retaining its existing suit choices and preserving counters',async()=>{
   const response=await redeem(tokens.upgrade,'basic');assert.equal(response.status,200);assert.equal(response.data.packageId,'159');
   assert.equal((await request('/api/images/basic/rights')).data.premiumHair,true);
-  for(let i=3;i<5;i++){const suit=await request('/api/images/basic/suits',{body:{interfaceLanguage:'en',templates:['/basic-suit-'+i+'.png']}});assert.equal(suit.status,200);assert.equal(suit.data.limit,5);assert.equal(suit.data.choices.length,i+1)}
-  assert.equal((await request('/api/images/basic/suits',{body:{interfaceLanguage:'en',templates:['/new-six.png']}})).status,409);
+  for(let i=3;i<5;i++){const suit=await request('/api/images/basic/suits',{body:{templates:['/basic-suit-'+i+'.png']}});assert.equal(suit.status,200);assert.equal(suit.data.limit,5);assert.equal(suit.data.choices.length,i+1)}
+  assert.equal((await request('/api/images/basic/suits',{body:{templates:['/new-six.png']}})).status,409);
  });
  await check('a failed grant write rolls back code consumption and retry can use the same code once',async()=>{
   const before=await count();injectFailure=true;const failed=await redeem(tokens.retry,'rollback');assert.equal(failed.status,503);assert.equal(failed.data.error,'package_code_unavailable');assert(!JSON.stringify(failed.data).includes(tokens.retry));assert.equal(await count(),before);

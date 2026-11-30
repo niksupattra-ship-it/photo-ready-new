@@ -140,7 +140,8 @@ export function createDownloadPolicy(pool,{prepareSavedWorks=async()=>{}}={}){
   },
   async paidWorkForSource(wallet,image,originalSource=null){await ready();return (await paidSourceWork(wallet,image,originalSource))?.id||''},
   async scopeForJob(wallet,job){await ready();await ownedJob(wallet,job);const q=await pool.query('SELECT work_id FROM download_work_jobs WHERE wallet_id=$1 AND job_id=$2',[wallet,job]);return q.rows[0]?.work_id||'job:'+job},
-  async suits(wallet,job,templates=[],savedWorkId=''){
+  async suits(wallet,job,templates=[],savedWorkId='',currentTemplate=''){
+   if(currentTemplate&&(typeof currentTemplate!=='string'||currentTemplate.length>500||!currentTemplate.startsWith('/')))throw Object.assign(Error('ชุดไม่ถูกต้อง'),{status:400});
    await ready();await ownedJob(wallet,job);
    if(!await allowed(wallet,job,{savedWorkId})||await legacyAllows(wallet,savedWorkId,[job])||await legacyGroup(wallet,job)||await oldPaid(wallet,await jobIds(wallet,job)))return {limited:false,choices:[]};
    const w=await pool.query('SELECT work_id FROM download_work_jobs WHERE job_id=$1 AND wallet_id=$2',[job,wallet]),scope=w.rows[0]?.work_id||job,c=await pool.connect();
@@ -154,6 +155,16 @@ export function createDownloadPolicy(pool,{prepareSavedWorks=async()=>{}}={}){
     const ids=await jobIds(wallet,job,c),scopes=[...new Set([scope,...ids,...ids.map(id=>'job:'+id)])];
     const q=await c.query('SELECT scope,choices FROM download_suit_choices WHERE wallet_id=$1 AND scope=ANY($2::text[]) ORDER BY scope FOR UPDATE',[wallet,scopes]);
     const choices=[...new Set([...(q.rows.find(r=>r.scope===scope)?.choices||[]),...q.rows.flatMap(r=>r.choices)])];
+    // The outfit currently worn is the first choice, including a PNG placed
+    // before payment. Once recorded, reopening cannot reset it. Clients without
+    // editor context fall back to the purchased job, so omission costs a slot.
+    if(!choices.length&&currentTemplate)choices.push(currentTemplate);
+    if(!choices.length){
+     const initial=await c.query(`SELECT COALESCE(NULLIF(to_jsonb(j)->'fields'->>'neckOutfitReferencePath',''),to_jsonb(j)->'fields'->>'outfitReferencePath','') AS template
+      FROM paid_image_unlocks p JOIN ai_jobs j ON j.id=p.job_id AND j.wallet_id=p.wallet_id
+      WHERE p.wallet_id=$1 AND p.job_id=ANY($2::text[]) ORDER BY to_jsonb(p)->>'created_at' NULLS LAST,j.id LIMIT 1`,[wallet,ids]);
+     const template=initial.rows[0]?.template;if(typeof template==='string'&&template.startsWith('/')&&template.length<=500)choices.push(template);
+    }
     for(const value of templates){if(!value)continue;if(typeof value!=='string'||value.length>500||!value.startsWith('/'))throw Object.assign(Error('ชุดไม่ถูกต้อง'),{status:400});if(!choices.includes(value)){if(choices.length>=limit)throw Object.assign(Error(`เลือกชุดครบ ${limit} ชุดแล้ว กรุณาเลือกชุดที่เคยเลือกไว้`),{status:409});choices.push(value)}}
     await c.query('UPDATE download_suit_choices SET choices=$3 WHERE wallet_id=$1 AND scope=$2',[wallet,scope,choices]);await c.query('COMMIT');return {limited:true,choices,limit};
    }catch(e){await c.query('ROLLBACK');throw e}finally{c.release()}
