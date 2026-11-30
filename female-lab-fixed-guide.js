@@ -252,7 +252,7 @@ export function raiseGuideHeadForNeck(target,rise=0){
  const dy=Math.max(0,Math.min(Math.floor(target.top),Math.round(target.height*rise)));
  return {...target,top:target.top-dy,chin:target.chin-dy};
 }
-export async function createFixedFemaleLabBase(outfit,face,hair=null,evidence=null,renderScale=LAB_GUIDE_RENDER_SCALE,headScale=1,hairScale=1,hairLift=.082,guideHeadMultiplier=1,hairDownOffset=0,neckRise=0){
+export async function createFixedFemaleLabBase(outfit,face,hair=null,evidence=null,renderScale=LAB_GUIDE_RENDER_SCALE,headScale=1,hairScale=1,hairLift=.082,guideHeadMultiplier=1,hairDownOffset=0,neckRise=0,neckColourFace=face){
  if(![1,LAB_GUIDE_RENDER_SCALE].includes(renderScale))throw Error('Invalid guide render scale');
  const canonical=await reference();
  const adaptive=renderScale===2&&headScale===1.045&&hairLift===.162;
@@ -310,7 +310,7 @@ export async function createFixedFemaleLabBase(outfit,face,hair=null,evidence=nu
  const layout=adaptive?layoutForGuide:isCanonical?canonical.layout:await createFemaleGarmentLayout(outfit);
  const garment=(adaptive||isCanonical)?{visible:layout.nativeForeground,left:0,top:0,collar:layout.collarTopY}:await transformGarment(layout,target,await fixedLabFacePlacement(face,canonical.layout,{legacy:true}));
  const {cx,span,chin}=target;
- const {data}=await sharp(face).ensureAlpha().raw().toBuffer({resolveWithObject:true});
+ const {data}=await sharp(neckColourFace).ensureAlpha().raw().toBuffer({resolveWithObject:true});
  let r=0,g=0,b=0,n=0;
  for(let i=0;i<data.length;i+=4)if(data[i+3]>192&&data[i]>data[i+1]&&data[i+1]>data[i+2]){r+=data[i];g+=data[i+1];b+=data[i+2];n++;}
  const colour=n?`rgb(${Math.round(r/n)},${Math.round(g/n)},${Math.round(b/n)})`:'#cba28c';
