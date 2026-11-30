@@ -469,7 +469,7 @@ export function StudioEditor({onLoadCleanOutput,onCheckoutPreview,onReceiveImage
    }
   }
   if(!result.allowed){reportBlock(result.purchase?'rights_blocked':'download_failed',{errorStage:'rights',errorCode:result.purchase?'rights_required':'rights_unavailable'});setStatus(result.message);if(errorTitle)setSavePopup(result.purchase?null:{state:'error',title:errorTitle,message:result.message});if(result.purchase){if(closeCropOnPurchase)setDownloadCrop(null);onRequestUnlock?.()}return false}
-  if(onSelectSuit)try{const suit=state.current.find(l=>layerKind(l)==='suit')?.templatePath,policy=await onSelectSuit(heads[0].jobId,suit?[suit]:[],selectedOutfit());if(!current())return changed();setSuitPolicy(policy)}catch(e){reportBlock('download_failed',{errorStage:'suit',errorCode:'suit_unavailable'});setStatus(e.message);return false}
+  if(onSelectSuit)try{const suit=state.current.find(l=>layerKind(l)==='suit'&&l.visible!==false)?.templatePath,policy=await onSelectSuit(heads[0].jobId,suit?[suit]:[],selectedOutfit());if(!current())return changed();setSuitPolicy(policy)}catch(e){reportBlock('download_failed',{errorStage:'suit',errorCode:'suit_unavailable'});setStatus(e.message);return false}
   if(heads.some(head=>head.protectedOutput?.version==='server-watermark-v1'))try{await ensureCleanOutputs();if(!current())return changed()}catch(error){reportBlock('download_failed',{errorStage:'rights',errorCode:'clean_output_unavailable'});setStatus(error.message);if(errorTitle)setSavePopup({state:'error',title:errorTitle,message:error.message});return false}
   for(const head of heads)sessionUnlockedJobs.current.add(head.jobId);return true;
  };
@@ -500,7 +500,7 @@ export function StudioEditor({onLoadCleanOutput,onCheckoutPreview,onReceiveImage
  const [governmentPanelOpen,setGovernmentPanelOpen]=useState(false);
  const selectedOutfit=(items=state.current)=>items.find(l=>layerKind(l)==='suit'&&l.visible!==false)?.templatePath||outputHeads(items)[0]?.generatedOutfitTemplate||placementRef.current?.templatePath||'';
  const suitChoiceLimit=suitPolicy.limit===5?5:3;
- const currentSuit=layers.find(l=>layerKind(l)==='suit')?.templatePath||'';
+ const currentSuit=layers.find(l=>layerKind(l)==='suit'&&l.visible!==false)?.templatePath||'';
  const governmentImageHead=outputHeads(layers).find(l=>l.kind==='head'&&l.kind!=='source-photo');
  const governmentTemplate=governmentImageHead?.generatedOutfitTemplate||currentSuit;
  const governmentTemplateInfo=templates.find(t=>t.template===governmentTemplate||t.template===currentSuit);
@@ -1279,7 +1279,7 @@ export function StudioEditor({onLoadCleanOutput,onCheckoutPreview,onReceiveImage
    // Re-check the server policy without holding the entire editor hostage.
    if(onSelectSuit){
     const head=outputHeads(previous).find(l=>l.jobId);
-    if(head)void onSelectSuit(head.jobId,[target?.templatePath,option.template].filter(Boolean),selectedOutfit(previous))
+    if(head)void onSelectSuit(head.jobId,[target?.visible!==false?target?.templatePath:'',option.template].filter(Boolean),selectedOutfit(previous))
      .then(policy=>{if(state.current.some(l=>l.id===created.id&&l.templatePath===option.template))setSuitPolicy(policy)})
      .catch(error=>setStatus(error.message||'ยังตรวจสิทธิ์ของชุดนี้ไม่ได้ กรุณาตรวจสอบก่อนดาวน์โหลด'));
    }
@@ -1531,7 +1531,7 @@ export function StudioEditor({onLoadCleanOutput,onCheckoutPreview,onReceiveImage
    // Keep the provisional choice interactive until both its original PNG and
    // rights are ready. Commit once; a late response must never replace a newer
    // choice or briefly reveal an unapproved/previous garment.
-   if(kind==='suit'&&option&&onSelectSuit){const head=outputHeads(previous).find(l=>l.jobId);if(head)try{const checking=onSelectSuit(head.jobId,[target?.templatePath,option.template].filter(Boolean),selectedOutfit(previous));const policy=request?await request.wait(checking):await checking;setSuitPolicy(policy)}catch(e){if(e.code==='SUIT_SELECTION_REPLACED')throw e;setStatus(e.message);return}}
+   if(kind==='suit'&&option&&onSelectSuit){const head=outputHeads(previous).find(l=>l.jobId);if(head)try{const checking=onSelectSuit(head.jobId,[target?.visible!==false?target?.templatePath:'',option.template].filter(Boolean),selectedOutfit(previous));const policy=request?await request.wait(checking):await checking;setSuitPolicy(policy)}catch(e){if(e.code==='SUIT_SELECTION_REPLACED')throw e;setStatus(e.message);return}}
    const canCommit=()=>!request||suitRequestRef.current===request;
    const preparing=hydrate(next,new Set(previous.filter(l=>{const n=next.find(n=>n.id===l.id);return l.id!==target?.id&&n&&['sourceFrame','source','mask','englishNeckClipMask','warpSource','warpBaseMask','eraseRestoreSource','warpRestoreBase'].every(key=>n[key]===l[key])}).map(l=>l.id)),canCommit);
    if(request?await request.wait(preparing):await preparing){undo.current.push(previous);if(undo.current.length>15){undo.current.shift();historyTruncatedRef.current=true;historyBoundaryNoticeRef.current=false;}redo.current=[];const chosen=next.find(l=>layerKind(l)===kind);if(chosen){if(touch&&['collar','chest','ribbon'].includes(kind)){resetBrushSession();choosePart(chosen.id);setTouchTab('position')}else setSelected(chosen.id)}setRevision(v=>v+1);setStatus(option?'เลือก '+(option.name||option.title||ASSET_NAMES[kind])+' แล้ว'+(fitWarning?' · '+fitWarning:''):'นำ '+ASSET_NAMES[kind]+' ออกแล้ว');if(kind==='suit'&&(option?!target||!((option.id&&target.assetId===option.id)||(option.template&&target.templatePath===option.template)):Boolean(target)))trackUniformSelection(option,'apply',option?'new':'remove');if(kind==='suit'&&option&&combinedBody){if(englishFlow){setEnglishDraft(d=>({...d,outfitPath:option.template,gender:option.gender||portraitMode||'female'}));if(manualSuit)setEnglishRoute('manual')}else if(!aiSetup&&!manualSuit)setBodyOutfitRequest({template:option.template})}
