@@ -214,7 +214,7 @@ test('male guide equals the shared female compositor at male scale for all six c
  const {createCurrentMaleGuide}=await import('../male-current-composite.js');
  const {createCurrentFemaleGuide}=await import('../female-current-composite.js');
  const {MALE_LAB_GUIDE_SCALE,MALE_GUIDE_HAIR_DOWN,MALE_GUIDE_HAIR_SCALE,MALE_GUIDE_NECK_RISE}=await import('../male-lab-contract.js');
- assert.equal(MALE_LAB_GUIDE_SCALE,.9785);
+ assert.equal(MALE_LAB_GUIDE_SCALE,1.027425);
  const outfit=await asset('government-uniforms/interior-02.png');
  for(let id=82;id<=87;id++){
   const hair=await asset('seedream-hairstyles/references/'+id+'.png');
