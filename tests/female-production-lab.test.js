@@ -174,7 +174,7 @@ test('base and latest Flash preserve garment/framing while permitting the owner-
  const {PRODUCTION_LAB_FLASH_PROMPT}=await import('../female-lab-flash-prompt.js');
  assert.match(FEMALE_55_LAB_PROMPT,/Retain every visible garment detail, the original proportions, framing, and background/);
  assert.match(PRODUCTION_LAB_FLASH_PROMPT,/Preserve the exact facial identity, facial anatomy, expression, gaze, hairstyle, outfit, insignia, background, proportions, and framing/);
- assert.match(PRODUCTION_LAB_FLASH_PROMPT,/Modify facial and neck illumination as required to achieve consistent professional frontal studio flash lighting/);
+ assert.match(PRODUCTION_LAB_FLASH_PROMPT,/Modify facial and neck illumination and skin finish as needed to achieve consistent professional frontal studio flash lighting and a bright, fair, clear, evenly balanced complexion/);
 });
 
 

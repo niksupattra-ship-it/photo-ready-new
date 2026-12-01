@@ -11,8 +11,31 @@ async function ready(){if(!init)init=(async()=>{await pool.query(`CREATE TABLE I
 function normEmail(v){return String(v||'').trim().toLowerCase()}
 async function hashPassword(password,salt=crypto.randomBytes(16).toString('hex')){const hash=(await scrypt(String(password),salt,64)).toString('hex');return `${salt}:${hash}`}
 async function verifyPassword(password,stored){try{const [salt,expected]=String(stored).split(':');const actual=await scrypt(String(password),salt,64);return crypto.timingSafeEqual(actual,Buffer.from(expected,'hex'))}catch{return false}}
-async function sessionFor(userId){const token=crypto.randomBytes(32).toString('hex'),tokenHash=crypto.createHash('sha256').update(token).digest('hex');await pool.query(`INSERT INTO user_sessions(token_hash,user_id,expires_at) VALUES($1,$2,now()+interval '30 days')`,[tokenHash,userId]);return token}
-export async function registerUser(email,password,walletId){await ready();email=normEmail(email);if(!/^\S+@\S+\.\S+$/.test(email))return {ok:false,error:'invalid_email'};if(String(password||'').length<8)return {ok:false,error:'weak_password'};const existing=await pool.query('SELECT id FROM users WHERE email=$1',[email]);if(existing.rowCount)return {ok:false,error:'email_exists'};const walletUsed=await pool.query('SELECT id FROM users WHERE wallet_id=$1',[walletId]);if(walletUsed.rowCount)return {ok:false,error:'wallet_in_use'};const id='usr_'+crypto.randomBytes(18).toString('hex');await pool.query('INSERT INTO users(id,email,password_hash,wallet_id) VALUES($1,$2,$3,$4)',[id,email,await hashPassword(password),walletId]);return {ok:true,token:await sessionFor(id),email,walletId}}
+async function sessionFor(userId,connection=pool){const token=crypto.randomBytes(32).toString('hex'),tokenHash=crypto.createHash('sha256').update(token).digest('hex');await connection.query(`INSERT INTO user_sessions(token_hash,user_id,expires_at) VALUES($1,$2,now()+interval '30 days')`,[tokenHash,userId]);return token}
+export async function registerUser(email,password,walletId){
+ email=normEmail(email);
+ if(email.length>254||!/^\S+@\S+\.\S+$/.test(email))return {ok:false,error:'invalid_email'};
+ if(typeof password!=='string'||password.length<8||password.length>128)return {ok:false,error:'weak_password'};
+ await ready();
+ // Hash before holding a database transaction; account and session commit together.
+ const passwordHash=await hashPassword(password),id='usr_'+crypto.randomBytes(18).toString('hex'),c=await pool.connect();
+ try{
+  await c.query('BEGIN');
+  const existing=await c.query('SELECT id FROM users WHERE email=$1',[email]);
+  if(existing.rowCount){await c.query('ROLLBACK');return {ok:false,error:'email_exists'}}
+  const walletUsed=await c.query('SELECT id FROM users WHERE wallet_id=$1',[walletId]);
+  if(walletUsed.rowCount){await c.query('ROLLBACK');return {ok:false,error:'wallet_in_use'}}
+  await c.query('INSERT INTO users(id,email,password_hash,wallet_id) VALUES($1,$2,$3,$4)',[id,email,passwordHash,walletId]);
+  const token=await sessionFor(id,c);await c.query('COMMIT');
+  return {ok:true,token,email,walletId};
+ }catch(error){
+  await c.query('ROLLBACK');
+  // Concurrent requests can pass the reads together; database uniqueness wins.
+  if(error.code==='23505'&&error.constraint==='users_email_key')return {ok:false,error:'email_exists'};
+  if(error.code==='23505'&&error.constraint==='users_wallet_id_key')return {ok:false,error:'wallet_in_use'};
+  throw error;
+ }finally{c.release()}
+}
 export async function loginUser(email,password){await ready();email=normEmail(email);const r=await pool.query('SELECT id,email,password_hash,wallet_id FROM users WHERE email=$1',[email]);const u=r.rows[0];if(!u||!await verifyPassword(password,u.password_hash))return {ok:false,error:'invalid_login'};return {ok:true,token:await sessionFor(u.id),email:u.email,walletId:u.wallet_id}}
 export async function authUser(req){const m=/^Bearer\s+(.+)$/i.exec(String(req.get('authorization')||''));if(!m)return null;await ready();const tokenHash=crypto.createHash('sha256').update(m[1]).digest('hex');const r=await pool.query(`SELECT u.id,u.email,u.wallet_id FROM user_sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=$1 AND s.expires_at>now()`,[tokenHash]);return r.rows[0]||null}
 

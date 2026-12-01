@@ -19,7 +19,7 @@ function fixture(surface,{mode='login',intent=null,trial=surface!=='home'}={}){
  const initial={...state};
  const route=(key,value)=>{events.push(['route',key,value]);state[key]=value};
  const e={
-  authMode:mode,authEmail:'auth-location@example.invalid',authPassword:'fixture-password',pendingPackage:intent,
+  document:{getElementById:()=>null},setAuthMode(){},authMode:mode,authEmail:'auth-location@example.invalid',authPassword:'fixture-password',pendingPackage:intent,
   AUTH_TOKEN_KEY:'token',WALLET_KEY:'wallet',authSubmitBusyRef:{current:false},authClaimRef:{current:null},currentOutputTrialRef:{current:trial},currentOutputJobRef:{current:surface==='home'?'':'job-fixture'},
   walletRefreshRef:{current:{invalidate:()=>events.push(['invalidate'])}},walletScope:(...args)=>JSON.stringify(args),hasWalletBalance:()=>false,normalizedRights:data=>data,withDeadline,
   appStorage:{getItem:key=>storage.get(key),setItem:(key,value)=>storage.set(key,value),removeItem:key=>storage.delete(key)},
