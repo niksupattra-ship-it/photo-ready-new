@@ -6372,6 +6372,16 @@ const selectionScope=liveLegacyWarningScope(),sequence=++photoPickSequenceRef.cu
  };
  packageCodeContextRef.current={jobId:outputJobId,editor:Boolean(studioData||screen==='process'),studio:Boolean(studioData),sourcePending:packageCodeSourcePending};
  const openCurrentEasy=()=>{window.location.assign('/')};
+ // The Thai landing intentionally has no recovery banner. Resume an owned
+ // checkout into the existing editor/dialog rather than stranding its draft.
+ const automaticCheckoutRecoveryRef=useRef('');
+ useEffect(()=>{
+  if(englishPreviewEnabled()||screen!=='home'||studioData||firstUploadedPhotoRef.current||currentOutputJobRef.current||qrPaymentRef.current||checkoutBusyRef.current||checkoutReturnRef.current||authSubmitBusyRef.current)return;
+  const payment=checkoutRecovery,scope=walletScope(authToken(),currentWalletId());
+  if(!authToken()||!payment?.jobId||payment.walletId!==currentWalletId()||!['requires_action','processing','succeeded','work_unlocked','canceled'].includes(payment.status))return;
+  const key=JSON.stringify([scope,payment.paymentIntentId]);if(automaticCheckoutRecoveryRef.current===key)return;
+  automaticCheckoutRecoveryRef.current=key;void resumeStoredCheckout();
+ },[checkoutRecovery,screen,studioData,walletScope(authToken(),currentWalletId())]);
  const showHome=screen==='home'||(screen==='studio'&&!studioData&&!purchasedOpening);
  const seoInformationPage=!englishPreviewEnabled()&&['/id-photo','/id-photo/'].includes(window.location.pathname);
  const easyLanding=showHome&&!seoInformationPage?<div className="easy-home-shell"><main className="idstudio"><input type="file" accept="image/*" aria-label="เลือกรูปต้นฉบับ" style={{display:'none'}} ref={fileInputRef} onClick={guardLegacyPhotoInputClick} onCancel={()=>{legacyUploadConsentRef.current=null;mobileLandingUploadRef.current=false}} onChange={pick}/><EasyMode adjustments={null} insignia={null} canvasRef={{current:null}} renderVersion={0} sourcePreview={landingPhotoPendingRef.current?a:null} hasResult={false} watermarked={false} studioOpening={studioBusy} studioOpenError={studioEntryFailed} onStudioIntent={()=>{void loadStudioEditor().catch(()=>{})}} ready={!photoPreparing&&!landingPhotoPendingRef.current&&!studioBusy} busy={photoPreparing||landingPhotoPendingRef.current||studioBusy} processing={landingPhotoPendingRef.current} status={msg} gender="female" hairs={[]} selectedHair="" templates={[]} backgrounds={[]} currentSuit="" currentBackground="" onUpload={()=>requestLegacyPhotoUpload(null,{landing:true})} onHair={()=>{}} onSuit={()=>{}} onBackground={()=>{}} onDownload={()=>{}} onStudio={()=>{if(studioEntryFailed){landingPhotoPendingRef.current=Boolean(restoredSourcePhoto);setScreen('studio');return}landingPhotoPendingRef.current=false;studioOriginRef.current={starter:true,easy:false};setRestoredSourcePhoto(null);setStudioData(null);setScreen('studio')}} onHome={()=>{}} memberMenu={<>{AccountUI()}<SupportCenter/></>}/></main></div>:null;
