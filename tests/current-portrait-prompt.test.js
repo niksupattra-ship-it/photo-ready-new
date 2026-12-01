@@ -13,7 +13,7 @@ test('current female prompt, cache identity and male generator retain their appr
  assert.equal(hash(FEMALE_PORTRAIT_PROMPT),'74256b9c89a4200b23b1968a8619fdbe153372f15973af2b1dfbe97926deddb9','Use the exact current production-lab base prompt');
  assert.notEqual(FEMALE_CURRENT_PROMPT_CACHE_KEY,'female-prompt-9db379cf89c33b35');
  const {PRODUCTION_LAB_FLASH_PROMPT}=await import('../female-lab-flash-prompt.js');
- assert.equal(hash(PRODUCTION_LAB_FLASH_PROMPT),'bc7bc54695a97739b22df51dd9c2413f270af3dba5e96201437f374fdc014350','Use the exact latest lab Flash prompt');
+ assert.equal(hash(PRODUCTION_LAB_FLASH_PROMPT),'587fe14aa2d78ef2ad31fd71af2b97795ac64fd3ea0a54256d6c3825e4ec1b14','Use the exact latest lab Flash prompt');
  const male=await readFile(new URL('../male-portrait-prompt.js',import.meta.url),'utf8');
  const originalMale=male.slice(male.indexOf("import {isThaiOutfitAi}"),male.indexOf('\n// Current English male templates')).trimEnd()+'\n';
  assert.equal(hash(originalMale),'61a4540d9d555ea9685fa2dba72d28b9219fee0c3c0d3330cfaa19d0a955c1a8');

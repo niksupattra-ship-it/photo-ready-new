@@ -216,6 +216,7 @@ export const ENGLISH_ADDITIONAL_COPY={
  "บันทึกและออก": "Save and leave",
  "เพิ่มรูปใหม่": "Upload new photo",
  "ออกจากหน้า": "Leave page",
+ "รหัสผ่านต้องมี 8–128 ตัวอักษร": "Password must contain 8–128 characters.",
  "รหัสผ่านทั้งสองช่องไม่ตรงกัน": "The passwords do not match.",
  "ตั้งรหัสผ่านใหม่": "Reset your password",
  "ตั้งรหัสใหม่เพื่อเข้าสู่บัญชีเดิม เครดิตและงานที่บันทึกยังอยู่ครบ": "Set a new password for your existing account. Your credits and saved projects will be retained.",
