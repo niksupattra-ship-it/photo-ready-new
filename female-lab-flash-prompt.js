@@ -5,10 +5,15 @@ PROFESSIONAL FRONTAL STUDIO FLASH LIGHTING
 
 Reproduce the illumination of a professional photography studio using a large frontal diffused softbox flash combined with balanced on-axis fill lighting.
 Replace uneven original facial illumination with bright, soft, evenly distributed photographic lighting across the entire face, ears, and neck.
+Create a soft, dreamy, luminous glow with airy, beautifully diffused studio lighting that wraps uniformly around the entire face, ears, jawline, and full visible neck.
 Lift excessive darkness around the forehead, temples, eye sockets, under-eye areas, sides of the nose, cheeks, mouth, chin, jawline, and neck.
 Eliminate harsh cast shadows, unwanted directional shadows, uneven exposure, and abrupt tonal transitions.
-Maintain consistent illumination across both sides of the face and the entire visible neck. Create a luminous, evenly exposed appearance while preserving the person's natural complexion.
-Retain subtle anatomical depth and realistic facial contours. Avoid overexposed highlights, artificial white patches, flat lighting, and mask-like skin.
+Maintain consistent brightness, softness, and luminous diffusion across both sides of the face and the entire visible neck.
+Create an elegant, dreamlike, milky-white radiance that is evenly distributed from the forehead to the chin and seamlessly continues down through the entire neck to the collar.
+Ensure the face, ears, jawline, and neck share the same luminous skin tone, brightness, and soft glow. Never allow the face to appear brighter or whiter than the neck.
+Apply delicate photographic light bloom uniformly across all visible skin areas, rather than concentrating the glow on individual facial highlights.
+Retain subtle anatomical depth and realistic facial contours. Preserve sharp facial details, natural eye clarity, individual eyebrow hairs, eyelashes, and realistic skin texture.
+Avoid overexposed highlights, artificial white patches, uneven whitening, dark neck areas, localized brightness, harsh contrast, flat lighting, mask-like skin, and excessive optical blur.
 
 EYEBROWS
 
@@ -20,11 +25,16 @@ Keep the upper lashes at their original length and density. Add a trace of soft 
 
 PROFESSIONAL SKIN RETOUCHING AND MAKEUP
 
-Choose a sheer base that matches the person's natural complexion across the face, jaw, ears, and neck.
+Create a bright, fair, translucent, milky-white complexion with a soft, dreamy, luminous finish while preserving realistic human skin characteristics.
+Choose a sheer brightening base with a clean, neutral ivory tone that creates consistent fairness and luminosity across the entire face, jaw, ears, and neck.
 Use precise photographic micro dodge and burn to gently balance localized darkness and uneven illumination.
-Conceal individual temporary blemishes locally while retaining realistic fine pores, delicate skin texture, and a soft satin finish.
-Create seamless tonal transitions throughout the face and neck, without visible makeup boundaries, artificial brightening patches, excessive smoothing, or waxy skin.
+Conceal individual temporary blemishes locally while retaining realistic fine pores, delicate skin texture, and a soft luminous satin finish.
+Create seamless tonal transitions throughout the face and neck, with uniform skin brightness, delicate photographic diffusion, and elegant dreamlike radiance.
+Maintain the same degree of skin brightening and soft luminosity across the forehead, temples, cheeks, nose, chin, jawline, ears, and entire visible neck.
+Ensure that the skin appears naturally fair, clean, radiant, soft, and beautifully illuminated, without any visible difference in complexion between the face and neck.
 Blend any concentrated cheek color into the surrounding skin. Apply a translucent rose balm that lets the original lip color and texture show through.
+Avoid visible makeup boundaries, artificial brightening patches, uneven skin tone, yellow undertones, grayish skin, dark neck areas, excessive smoothing, plastic skin, waxy skin, and unnatural over-whitening.
+The dreamy softness must come from luminous photographic lighting and refined skin tonality, not from blurring facial features or removing natural photographic details.
 
 HAIR REFINEMENT
 
@@ -33,5 +43,8 @@ Refine flat hair texture only within the existing hairstyle. Keep the hairline, 
 FINAL PRESERVATION
 
 Preserve the exact facial identity, facial anatomy, expression, gaze, hairstyle, outfit, insignia, background, proportions, and framing.
-Modify facial and neck illumination as required to achieve consistent professional frontal studio flash lighting.
+Modify facial and neck illumination as required to achieve consistent professional frontal studio flash lighting with soft, dreamy, milky-white luminosity.
+Ensure perfectly seamless skin-tone continuity and evenly distributed luminous diffusion across the entire face, ears, jawline, and full visible neck.
+Keep the eyes, eyebrows, eyelashes, lips, hair strands, clothing texture, and insignia naturally sharp and photographically realistic.
+Restrict the dreamy luminous effect to the visible skin. Do not introduce haze, bloom, or softness over the hairstyle, clothing, insignia, or background.
 Return exactly one finished, authentic, professionally photographed ID portrait.`;
