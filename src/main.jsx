@@ -4073,10 +4073,10 @@ function App(){
   if(authSubmitBusyRef.current)return;
   const email=(document.getElementById("idprom-auth-email")?.value??authEmail).trim();
   const password=document.getElementById("idprom-auth-password")?.value??authPassword;
-  if(!email||!password||(mode==="register"&&password.length<8)){setAuthMsg(englishPreviewEnabled()?"Enter a valid email and password.":"กรุณากรอกอีเมลและรหัสผ่านให้ครบถ้วน");return;}authSubmitBusyRef.current=true;setAuthMode(mode);
+  if(!/^\S+@\S+\.\S+$/.test(email)||!password){setAuthMsg(englishPreviewEnabled()?"Enter a valid email and password.":"กรุณากรอกอีเมลและรหัสผ่านให้ถูกต้อง");return;}if(mode==='register'&&password.length<8){setAuthMsg(englishPreviewEnabled()?"Password must contain at least 8 characters.":"รหัสผ่านสำหรับสมัครสมาชิกต้องมีอย่างน้อย 8 ตัวอักษร");return;}authSubmitBusyRef.current=true;setAuthMode(mode);
   setAuthBusy(true);setAuthMsg('');let authenticated=false,nextPackage=null;
   try{
-   if(mode==='register')await withDeadline(()=>refreshWallet(),{timeoutMs:15000,message:'เตรียมบัญชีใช้เวลานาน กรุณาตรวจอินเทอร์เน็ตแล้วลองอีกครั้ง',code:'AUTH_WALLET_TIMEOUT'});
+   if(mode==='register'&&!currentWalletId())await withDeadline(()=>refreshWallet({throwOnError:true}),{timeoutMs:15000,message:'เตรียมบัญชีใช้เวลานาน กรุณาตรวจอินเทอร์เน็ตแล้วลองอีกครั้ง',code:'AUTH_WALLET_TIMEOUT'});
    const sourceWalletId=currentWalletId(),loginHeaders={...walletHeaders(),'Content-Type':'application/json'};
    const sourceJobId=currentOutputJobRef.current,sourceOwner=currentOutputOwnerRef.current;
    const activeGuestOutput=!authToken()&&Boolean(sourceWalletId)&&currentOutputTrialRef.current&&sourceJobId&&sourceOwner.jobId===sourceJobId&&sourceOwner.walletId===sourceWalletId&&((Boolean(studioData)&&!packageCodeSourcePending)||(screen==='process'&&Boolean(editCache.current)));
