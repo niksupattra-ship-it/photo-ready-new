@@ -8,11 +8,11 @@ import express from 'express';
 import {once} from 'node:events';
 import {fileURLToPath} from 'node:url';
 
-test('English landing is independently indexable with native English copy',async()=>{
+test('English landing is excluded from indexing with native English copy',async()=>{
  const thai=await readFile(new URL('../index.html',import.meta.url),'utf8');
  const html=englishLandingHtml(thai);
  assert.match(html,/<html lang="en">/);
- assert.match(html,/<meta name="robots" content="index,follow,max-image-preview:large">/);
+ assert.match(html,/<meta name="robots" content="noindex,follow">/);
  assert.match(html,/<link rel="canonical" href="https:\/\/idpromth\.com\/en\/">/);
  assert.match(html,/Create Professional ID and Job Application Photos Online/);
  assert.match(html,/"inLanguage": "en"/);
@@ -29,11 +29,11 @@ test('Thai is default, English has a separate path, old links still work',()=>{
  assert.equal(languageLink({href:'https://idpromth.com/en/'},false),'/');
  assert.equal(localizedLink('/',{href:'https://idpromth.com/en/',pathname:'/en/',search:''}),'/en/');
 });
-test('sitemap tells Google about both localized versions',async()=>{
+test('sitemap lists only indexable Thai pages',async()=>{
  const sitemap=await readFile(new URL('../public/sitemap.xml',import.meta.url),'utf8');
  assert.match(sitemap,/<loc>https:\/\/idpromth\.com\/<\/loc>/);
- assert.match(sitemap,/<loc>https:\/\/idpromth\.com\/en\/<\/loc>/);
- assert.equal((sitemap.match(/hreflang="th"/g)||[]).length,2);
+ assert.doesNotMatch(sitemap,/<loc>https:\/\/idpromth\.com\/en\//);
+ assert.equal((sitemap.match(/hreflang="th"/g)||[]).length,1);
  assert.equal((sitemap.match(/hreflang="en"/g)||[]).length,2);
  assert.match(sitemap,/<loc>https:\/\/idpromth\.com\/job-photo\.html<\/loc>/);
 });
@@ -60,7 +60,8 @@ test('English guides have unique canonical pages and useful text available witho
   const html=await readFile(new URL('../public/en/'+slug+'/index.html',import.meta.url),'utf8');
   assert.match(html,/<html lang="en">/);assert.equal((html.match(/<h1>/g)||[]).length,1);
   assert(html.includes('<link rel="canonical" href="https://idpromth.com/en/'+slug+'/">'));
-  assert(sitemap.includes('<loc>https://idpromth.com/en/'+slug+'/</loc>'));
+  assert(!sitemap.includes('<loc>https://idpromth.com/en/'+slug+'/</loc>'));
+  assert.match(html,/<meta name="robots" content="noindex,follow">/);
   assert.doesNotMatch(html,/<script[^>]+src=/);
   assert.match(html,/<a class="cta" href="\/en\/">/);
   const schemas=JSON.parse(html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)[1]);

@@ -240,8 +240,8 @@ export function startEnglishPreview(doc=globalThis.document){
  doc.title=ENGLISH_SEO_TITLE;
  const description=doc.querySelector('meta[name="description"]');if(description)description.content=ENGLISH_SEO_DESCRIPTION;
  const robots=doc.querySelector('meta[name="robots"]');
- // Only the canonical /en/ landing is indexable; legacy ?lang=en remains functional.
- if(robots)robots.content=/^\/en\/?$/.test(win.location.pathname)?'index,follow,max-image-preview:large':'noindex,follow';
+ // English pages remain functional but are excluded from search indexing.
+ if(robots)robots.content='noindex,follow';
  const observed=new WeakSet();
  const observer=new win.MutationObserver(records=>{
   for(const record of records){

@@ -56,7 +56,7 @@ export function englishLandingHtml(thaiHtml){
  let html=once(thaiHtml,/<html lang="th">/,'<html lang="en">','html language');
  html=once(html,/<title>[^<]*<\/title>/,'<title>'+TITLE+'</title>','title');
  html=meta(html,'name','description',DESCRIPTION);
- html=meta(html,'name','robots','index,follow,max-image-preview:large');
+ html=meta(html,'name','robots','noindex,follow');
  html=once(html,/<link rel="canonical" href="[^"]+">/,'<link rel="canonical" href="'+URL+'">','canonical');
  for(const [name,value] of [['og:locale','en_US'],['og:site_name','IDProm'],['og:title',TITLE],['og:description',DESCRIPTION],['og:url',URL]])html=meta(html,'property',name,value);
  for(const [name,value] of [['twitter:title',TITLE],['twitter:description',DESCRIPTION]])html=meta(html,'name',name,value);
