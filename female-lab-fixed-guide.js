@@ -195,6 +195,9 @@ export function nativeCatalogueHairRegistration(head,source,target,hairScale=1,h
 }
 export async function placeNativeCatalogueHair(hair,source,head,target,renderScale=1,hairScale=1,hairLift=.082){
  const fit=nativeCatalogueHairRegistration(head,source,target,hairScale,hairLift);
+ return placeNativeCatalogueHairAtFit(hair,fit,renderScale);
+}
+export async function placeNativeCatalogueHairAtFit(hair,fit,renderScale=1){
  if(!fit)return null;
  const {q,tx,ty}=fit,{data,info}=await sharp(hair,{limitInputPixels:33554432}).ensureAlpha().raw().toBuffer({resolveWithObject:true});
  const {width:w,height:h}=info;
@@ -253,7 +256,7 @@ export function raiseGuideHeadForNeck(target,rise=0){
  const dy=Math.max(0,Math.min(Math.floor(target.top),Math.round(target.height*rise)));
  return {...target,top:target.top-dy,chin:target.chin-dy};
 }
-export async function createFixedFemaleLabBase(outfit,face,hair=null,evidence=null,renderScale=LAB_GUIDE_RENDER_SCALE,headScale=1,hairScale=1,hairLift=.082,guideHeadMultiplier=1,hairDownOffset=0,neckRise=0,neckColourFace=face){
+export async function createFixedFemaleLabBase(outfit,face,hair=null,evidence=null,renderScale=LAB_GUIDE_RENDER_SCALE,headScale=1,hairScale=1,hairLift=.082,guideHeadMultiplier=1,hairDownOffset=0,neckRise=0,neckColourFace=face,hairFitter=fitLabHairBehindFace){
  if(![1,LAB_GUIDE_RENDER_SCALE].includes(renderScale))throw Error('Invalid guide render scale');
  const canonical=await reference();
  const adaptive=renderScale===2&&headScale===1.045&&hairLift===.162;
@@ -307,7 +310,7 @@ export async function createFixedFemaleLabBase(outfit,face,hair=null,evidence=nu
  // The native garment remains fixed; hair registration follows the translated face.
  if(adaptive)target=raiseGuideHeadForNeck(target,neckRise);
  const isCanonical=outfit.equals(canonical.outfit);
- const hairLayer=hair?await fitLabHairBehindFace(hair,target,evidence,renderScale,hairScale,hairLift-hairDownOffset):null;
+ const hairLayer=hair?await hairFitter(hair,target,evidence,renderScale,hairScale,hairLift-hairDownOffset):null;
  const layout=adaptive?layoutForGuide:isCanonical?canonical.layout:await createFemaleGarmentLayout(outfit);
  const garment=(adaptive||isCanonical)?{visible:layout.nativeForeground,left:0,top:0,collar:layout.collarTopY}:await transformGarment(layout,target,await fixedLabFacePlacement(face,canonical.layout,{legacy:true}));
  const {cx,span,chin}=target;
@@ -322,7 +325,7 @@ export async function createFixedFemaleLabBase(outfit,face,hair=null,evidence=nu
  const faceLayer={input:faceImage,left:target.left*renderScale,top:target.top*renderScale};
  // Lab only: composite neck, original face, selected hair, then garment.
  // The topmost garment occludes any overlapping hair; no layer moves.
- return sharp({create:{width:W*renderScale,height:H*renderScale,channels:4,background:'#ffffff'}}).composite([{input:neck},faceLayer,...(hairLayer?[hairLayer]:[]),garmentLayer]).png().toBuffer();
+ return sharp({create:{width:W*renderScale,height:H*renderScale,channels:4,background:'#ffffff'}}).composite([{input:neck},...(hairLayer?.sideFill?[hairLayer.sideFill]:[]),faceLayer,...(hairLayer?[{input:hairLayer.input,left:hairLayer.left,top:hairLayer.top}]:[]),garmentLayer]).png().toBuffer();
 }
 export async function fixedFemaleLabPayload({prompt,order,files,fields}){
  if(order!=='person-outfit-hair')throw Error('Invalid reference order');
