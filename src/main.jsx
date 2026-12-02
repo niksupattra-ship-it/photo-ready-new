@@ -6328,14 +6328,19 @@ const selectionScope=liveLegacyWarningScope(),sequence=++photoPickSequenceRef.cu
  const changeStudioHair=async(id,portraitMode,femaleEyeStyle,outfitReferencePath,{restoreOnly=false}={})=>{
   if(studioPhotoTransactionRef.current||busy||hairBusy)throw Error('กรุณารอการทำงานก่อนหน้าให้เสร็จ');
   femaleEyeStyle=hairResultMode(id,portraitMode)==='female'?portraitFinishChoice(femaleEyeStyle,firstUploadedPhotoRef.current?.idpromFemaleEyeStyle):'natural';
-  if(!editCache.current||!firstUploadedPhotoRef.current)throw Error('เพิ่มรูปต้นฉบับและประมวลผลใน Studio ก่อนเปลี่ยนทรงผม');
+  if(!firstUploadedPhotoRef.current)throw Error('เพิ่มรูปต้นฉบับและประมวลผลใน Studio ก่อนเปลี่ยนทรงผม');
+  const outfitTemplate=outfitReferencePath||editCache.current?.lock?.templatePath;
   // Newly generated Thai full-outfit portraits use the same immutable-source
   // Studio reprocess flow as English. Legacy Thai head-only jobs are unchanged.
-  if(englishPreviewEnabled()||isThaiOutfitPath(outfitReferencePath||editCache.current.lock.templatePath)||editCache.current.master?.idpromPortraitComposition===ENGLISH_BODY_PORTRAIT_VERSION){
-   const desiredTemplate=outfitReferencePath||editCache.current.lock.templatePath;
-   const freeOppositeFinish=Boolean(portraitMode==='female'&&id===hairId&&desiredTemplate===editCache.current.lock.templatePath&&editCache.current.master?.idpromFemaleFinishSingleVersion===FEMALE_SINGLE_FINISH_VERSION&&femaleEyeStyle!==portraitFinishChoice(firstUploadedPhotoRef.current?.idpromFemaleEyeStyle));
+  if(englishPreviewEnabled()||isThaiOutfitPath(outfitTemplate)||editCache.current?.master?.idpromPortraitComposition===ENGLISH_BODY_PORTRAIT_VERSION){
+   // Restored native portraits retain their original upload and outfit on the
+   // head layer; the legacy head-only edit cache is optional for this route.
+   const desiredTemplate=outfitTemplate;
+   if(!desiredTemplate)throw Error('เพิ่มรูปต้นฉบับและประมวลผลใน Studio ก่อนเปลี่ยนทรงผม');
+   const freeOppositeFinish=Boolean(portraitMode==='female'&&id===hairId&&desiredTemplate===editCache.current?.lock?.templatePath&&editCache.current?.master?.idpromFemaleFinishSingleVersion===FEMALE_SINGLE_FINISH_VERSION&&femaleEyeStyle!==portraitFinishChoice(firstUploadedPhotoRef.current?.idpromFemaleEyeStyle));
    return processStudioPhoto(firstUploadedPhotoRef.current,desiredTemplate,id,portraitMode,femaleEyeStyle,{creditKind:'hairstyle',sourceJobId:currentOutputJobRef.current,freeOppositeFinish,...(restoreOnly?{restoreOnly:true}:{})});
   }
+  if(!editCache.current)throw Error('เพิ่มรูปต้นฉบับและประมวลผลใน Studio ก่อนเปลี่ยนทรงผม');
   if(restoreOnly&&!cachedHairResult(id,portraitMode,femaleEyeStyle,outfitReferencePath))throw Error('ยังไม่มีภาพทรงนี้ที่สร้างสำเร็จ กรุณาเลือกสร้างรูปทรงนี้');
   const previous={jobId:currentOutputJobRef.current,isTrial:currentOutputTrialRef.current,studioTrial:studioTrialRef.current};
   // Keep the accepted head's identity until Studio has hydrated and confirmed
