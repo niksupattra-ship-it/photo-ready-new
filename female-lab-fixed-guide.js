@@ -1,4 +1,5 @@
 import sharp from 'sharp';
+import {visibleEarLayer} from './lab-visible-ear-layer.js';
 import {readFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import {createFemaleGarmentLayout,femaleLabChinPlacement,guardCollarRegistration} from './female-portrait-layout.js';
@@ -256,7 +257,7 @@ export function raiseGuideHeadForNeck(target,rise=0){
  const dy=Math.max(0,Math.min(Math.floor(target.top),Math.round(target.height*rise)));
  return {...target,top:target.top-dy,chin:target.chin-dy};
 }
-export async function createFixedFemaleLabBase(outfit,face,hair=null,evidence=null,renderScale=LAB_GUIDE_RENDER_SCALE,headScale=1,hairScale=1,hairLift=.082,guideHeadMultiplier=1,hairDownOffset=0,neckRise=0,neckColourFace=face,hairFitter=fitLabHairBehindFace,{fillNeck=true}={}){
+export async function createFixedFemaleLabBase(outfit,face,hair=null,evidence=null,renderScale=LAB_GUIDE_RENDER_SCALE,headScale=1,hairScale=1,hairLift=.082,guideHeadMultiplier=1,hairDownOffset=0,neckRise=0,neckColourFace=face,hairFitter=fitLabHairBehindFace,{fillNeck=true,earSource=null}={}){
  if(![1,LAB_GUIDE_RENDER_SCALE].includes(renderScale))throw Error('Invalid guide render scale');
  const canonical=await reference();
  const adaptive=renderScale===2&&headScale===1.045&&hairLift===.162;
@@ -323,9 +324,10 @@ export async function createFixedFemaleLabBase(outfit,face,hair=null,evidence=nu
  const garmentLayer=await renderRegisteredGarment(outfit,layout,garment,renderScale);
  const faceImage=renderScale===1?target.placed:await sharp(face).resize({width:target.width*renderScale,height:target.height*renderScale,fit:'fill'}).png().toBuffer();
  const faceLayer={input:faceImage,left:target.left*renderScale,top:target.top*renderScale};
+ const ears=earSource&&evidence?await visibleEarLayer(earSource,evidence,target,renderScale):null;
  // Lab only: composite neck, original face, selected hair, then garment.
  // The topmost garment occludes any overlapping hair; no layer moves.
- return sharp({create:{width:W*renderScale,height:H*renderScale,channels:4,background:'#ffffff'}}).composite([...(fillNeck?[{input:neck}]:[]),faceLayer,...(hairLayer?[{input:hairLayer.input,left:hairLayer.left,top:hairLayer.top}]:[]),garmentLayer]).png().toBuffer();
+ return sharp({create:{width:W*renderScale,height:H*renderScale,channels:4,background:'#ffffff'}}).composite([...(fillNeck?[{input:neck}]:[]),...(ears?[ears]:[]),faceLayer,...(hairLayer?[{input:hairLayer.input,left:hairLayer.left,top:hairLayer.top}]:[]),garmentLayer]).png().toBuffer();
 }
 export async function fixedFemaleLabPayload({prompt,order,files,fields}){
  if(order!=='person-outfit-hair')throw Error('Invalid reference order');
