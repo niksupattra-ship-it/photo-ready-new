@@ -8,7 +8,7 @@ import {isThaiOutfitPath} from './thai-outfit-ai-policy.js';
 
 
 
-export async function generateExactFemalePortrait({input,fields,root,key,chosen,currentHair,requestPortrait,onStage}){
+export async function generateExactFemalePortrait({input,fields,root,key,chosen,currentHair,requestPortrait,onStage,removeBackground}){
  if(!usesFemaleExactPrompt(fields)||!isThaiOutfitPath(fields.neckOutfitReferencePath)||chosen&&chosen.gender!=='female')throw Error('ข้อมูลคำสั่งหรือรูปอ้างอิงผู้หญิงไม่ถูกต้อง กรุณารีเฟรชหน้าเว็บ');
  // A selected catalogue style must never fall back to a donor portrait or a
  // previous generated portrait. The default also uses a separate hair-only PNG.
@@ -27,7 +27,8 @@ export async function generateExactFemalePortrait({input,fields,root,key,chosen,
  // Compose exactly the same fixed guide as the current production lab.
  const [portrait,hair,outfit]=await Promise.all([input.buffer,hairReference(),readFile(path.join(root,'public',fields.neckOutfitReferencePath.slice(1)))]);
  await onStage('preparing');
- const prompt=FEMALE_PORTRAIT_PROMPT,preparedFemalePayload=await currentFemaleCompositePayload({prompt,fields,files:{person:[{buffer:portrait}],outfit:[{buffer:outfit}],hair:[{buffer:hair}]}});
+ const earSource=removeBackground?await removeBackground(portrait).catch(()=>null):null;
+ const prompt=FEMALE_PORTRAIT_PROMPT,preparedFemalePayload=await currentFemaleCompositePayload({prompt,fields,earSource,files:{person:[{buffer:portrait}],outfit:[{buffer:outfit}],hair:[{buffer:hair}]}});
  await onStage('generation');
  const base=await requestPortrait({key,prompt,preparedFemalePayload,femalePreplacedVersion:fields.thaiWholeHeadGuideVersion,singleAttempt:true});
  await onStage('flash');
