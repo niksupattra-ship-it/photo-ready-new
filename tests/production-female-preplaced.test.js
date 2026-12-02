@@ -108,7 +108,7 @@ test('repeated hairstyle edits use the original upload and exact selected PNG in
  assert.notEqual(guides.get(79),guides.get(80));assert.equal(calls,8);
 });
 
-test('physical provider bodies and final pixels match the production lab, including its Flash pass',async t=>{
+test('physical provider bodies and final pixels match the production lab when no source ear pixels are visible',async t=>{
  const {default:express}=await import('express');
  const {registerFemaleProductionLab}=await import('../female-production-lab.js');
  const {compositeFemaleLabBackground}=await import('../female-lab-output.js');
@@ -120,7 +120,8 @@ test('physical provider bodies and final pixels match the production lab, includ
  const transport=bodies=>async(_url,options)=>{bodies.push(options.body);return Response.json({data:[{b64_json:(bodies.length===1?png:final).toString('base64')}]});};
  const audit=createMakeupRequestAudit(args=>requestReviewSeedream(args,{fetchImpl:transport(mainBodies)}),{requirePolicy:true});
  const foreground=await processProductionPortrait({input,fields,root,key:'inert-key',removeBackground:async source=>{assert.deepEqual(source,final);return mask;},requestPortrait:audit.requestPortrait});
- const app=express();registerFemaleProductionLab(app,{fetchImpl:transport(labBodies),removeBackground:async source=>{assert.deepEqual(source,final);return mask;}});
+ const emptyEarSource=await sharp({create:{width:480,height:640,channels:4,background:'#00000000'}}).png().toBuffer();
+ const app=express();registerFemaleProductionLab(app,{fetchImpl:transport(labBodies),removeBackground:async source=>{if(source.equals(png))return emptyEarSource;assert.deepEqual(source,final);return mask;}});
  const server=app.listen(0,'127.0.0.1');await new Promise(resolve=>server.once('listening',resolve));t.after(()=>{server.closeAllConnections();server.close();});
  const base='http://127.0.0.1:'+server.address().port+'/api/female-production-lab',form=new FormData();
  for(const [name,buffer]of [['person',png],['outfit',outfit],['hair',hair]])form.set(name,new Blob([buffer],{type:'image/png'}),name+'.png');form.set('femalePreplacedFace',JSON.stringify(evidence));

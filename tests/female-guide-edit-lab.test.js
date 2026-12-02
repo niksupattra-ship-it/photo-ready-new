@@ -38,7 +38,7 @@ test('trial page submits one 5.5 request without Flash, recovers the same result
  const mask=await sharp({create:{width:480,height:640,channels:4,background:'#00000000'}}).composite([{input:await sharp({create:{width:360,height:580,channels:4,background:'#fff'}}).png().toBuffer(),left:60,top:60}]).png().toBuffer();
  let calls=0,mattes=0,captured;
  const app=express();
- registerFemaleProductionLab(app,{fetchImpl:async()=>{throw Error('Baseline must not generate');}});
+ registerFemaleProductionLab(app,{removeBackground:async()=>sharp({create:{width:480,height:640,channels:4,background:'#00000000'}}).png().toBuffer(),fetchImpl:async()=>{throw Error('Baseline must not generate');}});
  registerFemaleGuideEditLab(app,{removeBackground:async()=>{mattes++;return mask;},fetchImpl:async(_url,options)=>{calls++;const p=JSON.parse(options.body);assert.notEqual(p.model,LAB_FLASH_MODEL);captured=p;return Response.json({data:[{b64_json:person.toString('base64')}]});}});
  app.use(express.static(root+'public'));
  const server=app.listen(0,'127.0.0.1');await new Promise(resolve=>server.once('listening',resolve));t.after(()=>{server.closeAllConnections();server.close();});
