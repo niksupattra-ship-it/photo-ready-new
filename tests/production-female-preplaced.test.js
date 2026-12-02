@@ -166,7 +166,9 @@ test('male composite accepts every current uploaded hairstyle and rejects retire
  const {resolveMaleCompositeHair}=await import('../male-current-composite.js');
  const {productionHair}=await import('../hairstyle-catalog.js');
  for(const i of [82,83,84,85,86,87,36]){const selected=productionHair('seedream-'+i);assert.equal(resolveMaleCompositeHair(selected).file,i+'.png');}
- assert.equal(resolveMaleCompositeHair(null).id,'seedream-82');
+ assert.equal(resolveMaleCompositeHair(null).id,'seedream-86');
+ assert.equal(resolveMaleCompositeHair(null,{interfaceLanguage:'en'}).id,'seedream-82');
+ assert.equal(resolveMaleCompositeHair(null,{interfaceLanguage:'en',thaiOutfitAiVersion:'th-full-outfit-ai-v1'}).id,'seedream-86');
  assert.throws(()=>resolveMaleCompositeHair(productionHair('seedream-28')));
  assert.throws(()=>resolveMaleCompositeHair({...productionHair('seedream-82'),file:'99.png'}));
 });
