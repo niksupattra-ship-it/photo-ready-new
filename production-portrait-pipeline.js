@@ -248,11 +248,11 @@ export async function processProductionPortrait({input,fields,root,removeBackgro
  // Exclusive early return: a failure here never invokes the legacy builders,
  // legacy paired Makeup, reference boards or automatic repair generations.
  if(usesFemaleExactPrompt(fields)){
-  const result=await generateExactFemalePortrait({input,fields,root,key,chosen:requestedHair,currentHair,requestPortrait,onStage});
+  const result=await generateExactFemalePortrait({input,fields,root,key,chosen:requestedHair,currentHair,requestPortrait,onStage,removeBackground});
   await onStage('matting');const foreground=await prepareCurrentFemaleForeground(result.png,removeBackground);await onStage('edges');return foreground;
  }
  if(usesMaleLabProcess(fields)){
-  const result=await generateExactMalePortrait({input,fields,root,key,chosen:requestedHair,requestPortrait,onStage});
+  const result=await generateExactMalePortrait({input,fields,root,key,chosen:requestedHair,requestPortrait,onStage,removeBackground});
   await onStage('matting');const foreground=await prepareCurrentFemaleForeground(result.png,removeBackground);await onStage('edges');return foreground;
  }
  const requestedMaleAuto=requestedHair?.autoHair==='english-male';

@@ -15,6 +15,6 @@ export async function currentFemaleCompositePayload(options){
  if(prompt!==undefined&&prompt!==FEMALE_55_LAB_PROMPT)throw Error('Prompt does not match current 5.5 experiment');
  if(options.files?.guide?.length)return fromGuide(options);
  if(!options.files?.hair?.[0]?.buffer?.length)throw Error('Missing selected hair');
- const guide=await createCurrentFemaleGuide(options);
+ const guide=await createCurrentFemaleGuide(options,undefined,undefined,undefined,undefined,undefined,{earSource:options.earSource});
  return fromGuide({files:{guide:[{buffer:guide}]},prompt:FEMALE_55_LAB_PROMPT});
 }

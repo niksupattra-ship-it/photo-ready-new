@@ -34,7 +34,7 @@ export async function runMaleCompositeGeneration({preparedMalePayload,key,reques
  console.info('Male lab/live generation proof:',JSON.stringify({requestSha256,model:preparedMalePayload.model,guideSha256:sha256(Buffer.from(preparedMalePayload.image[0].split(',')[1],'base64')),baseSha256:sha256(base.png),flashSha256:sha256(png)}));
  return {...base,png};
 }
-export async function generateExactMalePortrait({input,fields,root,key,chosen,requestPortrait,onStage}){
+export async function generateExactMalePortrait({input,fields,root,key,chosen,requestPortrait,onStage,removeBackground}){
  if(!usesMaleLabProcess(fields)||chosen&&chosen.gender!=='male')throw Error('Invalid male composite request');
  // Default is the first free catalogue style, never an unselected donor portrait.
  const selected=resolveMaleCompositeHair(chosen,fields);
@@ -42,6 +42,7 @@ export async function generateExactMalePortrait({input,fields,root,key,chosen,re
  const reference=(await maleTrialCatalogue()).hairs.find(h=>h.id===selected.id)?.reference;
  if(!reference)throw Error('Missing current male hairstyle reference');
  const [outfit,hair]=await Promise.all([readFile(path.join(root,'public',fields.neckOutfitReferencePath.slice(1))),readFile(path.join(root,'public',reference.slice(1)))]);
- const preparedMalePayload=await currentMaleCompositePayload({files:{person:[input],outfit:[{buffer:outfit}],hair:[{buffer:hair}]},fields});
+ const earSource=removeBackground?await removeBackground(input.buffer).catch(()=>null):null;
+ const preparedMalePayload=await currentMaleCompositePayload({earSource,files:{person:[input],outfit:[{buffer:outfit}],hair:[{buffer:hair}]},fields});
  return runMaleCompositeGeneration({preparedMalePayload,key,requestPortrait,onStage});
 }
