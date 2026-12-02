@@ -46,7 +46,7 @@ test('trial hair scales X and Y equally and remains a single native PNG layer',a
  }
 });
 
-test('only male BYOK guide fits side contacts; production, face, garment and cleanup stay at their approved settings',async t=>{
+test('only male BYOK guide preserves unfilled gaps; production, face, garment and cleanup stay at their approved settings',async t=>{
  const express=(await import('express')).default;
  const {registerFemaleProductionLab}=await import('../female-production-lab.js');
  const {createMaleTrialGuide,MALE_TRIAL_GUIDE_REVISION}=await import('../male-trial-guide.js');
@@ -69,14 +69,18 @@ test('only male BYOK guide fits side contacts; production, face, garment and cle
   const response=await fetch('http://127.0.0.1:'+server.address().port+'/api/male-production-lab/guide',{method:'POST',body:form});
   assert.equal(response.status,200);assert.equal(response.headers.get('x-idprom-hair-scale'),'uniform');assert.equal(response.headers.get('x-idprom-guide-revision'),MALE_TRIAL_GUIDE_REVISION);assert.equal(response.headers.get('x-idprom-hair-scale-x'),response.headers.get('x-idprom-hair-scale-y'));assert.deepEqual(Buffer.from(await response.arrayBuffer()),trial);
   const live=await createCurrentMaleGuide(options);assert.notDeepEqual(live,trial,'trial must not silently use the production 12% enlargement');
-  if(!cleanup){assert.deepEqual(live,await createCurrentFemaleGuide(options,MALE_LAB_GUIDE_SCALE,MALE_GUIDE_HAIR_DOWN,MALE_GUIDE_HAIR_SCALE,MALE_GUIDE_NECK_RISE));assert.deepEqual(trial,await createCurrentFemaleGuide(options,MALE_LAB_GUIDE_SCALE,.142,1,MALE_GUIDE_NECK_RISE,fitMaleTrialHair))}
+  if(!cleanup){assert.deepEqual(live,await createCurrentFemaleGuide(options,MALE_LAB_GUIDE_SCALE,MALE_GUIDE_HAIR_DOWN,MALE_GUIDE_HAIR_SCALE,MALE_GUIDE_NECK_RISE));assert.deepEqual(trial,await createCurrentFemaleGuide(options,MALE_LAB_GUIDE_SCALE,.142,1,MALE_GUIDE_NECK_RISE,fitMaleTrialHair,{fillNeck:false}))}
+  const painted=await createExperimentalMaleGuide(options,{hairScale:1,hairDownOffset:.142,hairFitter:fitMaleTrialHair,fillNeck:true});
+  const paintedPixels=await sharp(painted).ensureAlpha().raw().toBuffer(),barePixels=await sharp(trial).ensureAlpha().raw().toBuffer();let restoredWhite=0;
+  for(let i=0;i<barePixels.length;i+=4)if(barePixels[i]===255&&barePixels[i+1]===255&&barePixels[i+2]===255&&Math.min(paintedPixels[i],paintedPixels[i+1],paintedPixels[i+2])<245)restoredWhite++;
+  assert(restoredWhite>100,'the synthetic neck patch must be absent from the actual trial guide');
   const before=await sharp(live).raw().toBuffer({resolveWithObject:true}),after=await sharp(trial).raw().toBuffer();assert.equal(before.info.width,1536);assert.equal(before.info.height,2048);
   const start=Math.floor(before.info.height*.65)*before.info.width*before.info.channels;assert.deepEqual(before.data.subarray(start),after.subarray(start),'lower garment pixels must stay identical');
  }
  assert.equal(providerCalls,0);
 });
 
-test('every current male PNG closes both side seams on narrow, regular and wide face masks',async()=>{
+test('every current male PNG keeps its native layer without painting gaps on narrow, regular and wide face masks',async()=>{
  const {prepareFemaleFace}=await import('../female-preplaced-face.js');
  const {fitMaleTrialHair}=await import('../male-trial-hair-fit.js');
  const {inspectMaleSideContact}=await import('./helpers/male-side-contact.js');
@@ -84,17 +88,18 @@ test('every current male PNG closes both side seams on narrow, regular and wide 
  for(const [id,x,y]of [[33,.35,.4],[263,.65,.4],[1,.5,.55],[152,.5,.75],[234,.28,.5],[454,.72,.5]])points[id]={x,y};
  const evidence=captureFemaleFaceEvidence(points,480,640);
  const person=await sharp(Buffer.from('<svg width="480" height="640"><defs><linearGradient id="s"><stop stop-color="#b08060"/><stop offset="1" stop-color="#dfb398"/></linearGradient></defs><rect width="480" height="640" fill="url(#s)"/><path d="M0 320L480 320" stroke="#996d55" stroke-width="2"/></svg>')).png().toBuffer();
- const face=await prepareFemaleFace(person,evidence);
+ const face=await prepareFemaleFace(person,evidence);let openGapCases=0;
  for(const width of [185,213,235]){
   const target={left:Math.round(384-width/2),top:310,width,height:246,placed:await sharp(face).resize(width,246,{fit:'fill'}).png().toBuffer()};
   for(const id of [36,82,83,84,85,86,87]){
    const png=await readFile(new URL('../public/assets/seedream-hairstyles/references/'+id+'.png',import.meta.url)),saved=Buffer.from(png),layer=await fitMaleTrialHair(png,target,evidence,1);
    const contact=await inspectMaleSideContact(layer,target,evidence);
-   assert.equal(contact.gaps,0,JSON.stringify({id,width,...contact}));assert(contact.checked>0);assert(contact.preserved>10000);
+   assert.equal(layer.sideFill,undefined);assert.equal(layer.fitReport.sideFillPixels,0);if(contact.gaps>0)openGapCases++;assert(contact.checked>0);assert(contact.preserved>10000);
    assert(layer.fitReport.q>0);assert(Math.abs(layer.fitReport.hairCenter-layer.fitReport.faceCenter)<=.5,'rendered hair and face axes must coincide');assert.equal(layer.fitReport.eyeCovered,false);assert(layer.fitReport.foreheadGap>=1&&layer.fitReport.foreheadGap<=target.height*.03);
    assert.deepEqual(png,saved,'native hair pixels must remain unedited');
   }
  }
+ assert(openGapCases>0,'existing empty gaps must remain instead of receiving opaque skin pixels');
 });
 
 test('hair axis ignores transparent padding and uses the visible silhouette midpoint',async()=>{
