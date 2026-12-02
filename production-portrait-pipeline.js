@@ -1,4 +1,3 @@
-import {restoreSelectedUniformRegions} from './selected-uniform-regions.js';
 import {PORTRAIT_AI_OUTPUT_SIZE} from './seedream-pro-payload.js';
 import {preserveExactFemalePixels} from './female-exact-matting.js';
 import {prepareCurrentFemaleForeground} from './female-current-output.js';
@@ -250,11 +249,11 @@ export async function processProductionPortrait({input,fields,root,removeBackgro
  // legacy paired Makeup, reference boards or automatic repair generations.
  if(usesFemaleExactPrompt(fields)){
   const result=await generateExactFemalePortrait({input,fields,root,key,chosen:requestedHair,currentHair,requestPortrait,onStage,removeBackground});
-  await onStage('matting');const foreground=await prepareCurrentFemaleForeground(result.png,removeBackground);await onStage('edges');return restoreSelectedUniformRegions(foreground,fields.neckOutfitReferencePath,root);
+  await onStage('matting');const foreground=await prepareCurrentFemaleForeground(result.png,removeBackground);await onStage('edges');return foreground;
  }
  if(usesMaleLabProcess(fields)){
   const result=await generateExactMalePortrait({input,fields,root,key,chosen:requestedHair,requestPortrait,onStage,removeBackground});
-  await onStage('matting');const foreground=await prepareCurrentFemaleForeground(result.png,removeBackground);await onStage('edges');return restoreSelectedUniformRegions(foreground,fields.neckOutfitReferencePath,root);
+  await onStage('matting');const foreground=await prepareCurrentFemaleForeground(result.png,removeBackground);await onStage('edges');return foreground;
  }
  const requestedMaleAuto=requestedHair?.autoHair==='english-male';
  const chosen=requestedMaleAuto?null:requestedHair;
