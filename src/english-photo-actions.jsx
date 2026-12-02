@@ -1,7 +1,7 @@
 import React,{useLayoutEffect,useState} from 'react';
 
 // These are editor controls above the visible photo, never canvas/export pixels.
-export function EnglishPhotoActions({stageRef,canvasRef,drawerRef,toolbarRef,viewKey,busy,disabled,onCreate,onCancel,createLabel='Create',cancelLabel='Cancel',groupLabel='Create selected portrait'}){
+export function EnglishPhotoActions({stageRef,canvasRef,drawerRef,toolbarRef,viewKey,busy,disabled,onCreate,onCancel,createLabel='Create',cancelLabel='Cancel',groupLabel='Create selected portrait',message=''}){
  const [bounds,setBounds]=useState(null);
  useLayoutEffect(()=>{
   let frame=0;
@@ -29,7 +29,8 @@ export function EnglishPhotoActions({stageRef,canvasRef,drawerRef,toolbarRef,vie
  },[stageRef,canvasRef,drawerRef,toolbarRef,viewKey]);
  const stop=event=>event.stopPropagation();
  return bounds&&<div className="english-photo-actions" style={bounds}>
-  <div className="english-inline-ai" role="group" aria-label={groupLabel} onPointerDown={stop} onPointerMove={stop} onPointerUp={stop} onPointerCancel={stop} onWheel={stop} onClick={stop}>
+  <div className={"english-inline-ai"+(message?" english-inline-ai-message":"")} role="group" aria-label={groupLabel} onPointerDown={stop} onPointerMove={stop} onPointerUp={stop} onPointerCancel={stop} onWheel={stop} onClick={stop}>
+   {message&&<p className="english-photo-actions-message" role="status">{message}</p>}
    <button type="button" disabled={disabled||busy} onClick={onCreate}>{createLabel}</button>
    <button type="button" disabled={busy} onClick={onCancel}>{cancelLabel}</button>
   </div>

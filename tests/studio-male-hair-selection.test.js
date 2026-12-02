@@ -8,6 +8,29 @@ const start=editor.indexOf(' const chooseHair=id=>'),end=editor.indexOf(' const 
 const run=new Function('env','with(env){'+editor.slice(start,end)+';return {chooseHair,confirmThaiHair}}');
 for(const hair of ENGLISH_MALE_HAIR_CATALOG)for(const premium of [false,true])test(hair.id+' male Studio premium='+premium,()=>{
  const events=[],head={kind:'head',hairId:'old',portraitMode:'male'};
- const env={hairGender:'male',englishFlow:false,englishInlineAi:null,thaiOutfitAiDraft:null,easyMode:false,easyFaceFinish:'natural',processRequestRef:{current:false},processActive:false,assetBusy:false,ready:true,processHairPending:false,state:{current:[head]},sourceLayerRef:{current:null},layerKind:l=>l.kind,canRestoreHair:()=>false,isPremiumHair:id=>!THAI_FREE_MALE_HAIR_IDS.includes(id),premiumHairAllowed:premium,isCurrentMaleHair:id=>ENGLISH_MALE_HAIR_CATALOG.some(h=>h.id===id),isFreeFemaleHair:()=>false,paidHairAccess:false,trialHairRemaining:0,isTrialHairAllowed:()=>true,sourcePhoto:{},currentSuit:'',hairOutfitReference:()=>'actual-outfit',portraitFinishChoice:()=> 'natural',setThaiPendingHair(){},setThaiChoiceFlow(){},setThaiHairFinishChoice(){},setStatus(){},openDiamondHairOffer:id=>events.push(['offer',id]),applyHair:id=>events.push(['hair',id])};
- run(env).chooseHair(hair.id);assert.deepEqual(events,[[env.isPremiumHair(hair.id)&&!premium?'offer':'hair',hair.id]]);
+ const env={hairGender:'male',englishFlow:false,englishInlineAi:null,thaiOutfitAiDraft:null,basicFreeHairOnly:false,easyMode:false,easyFaceFinish:'natural',processRequestRef:{current:false},processActive:false,assetBusy:false,ready:true,processHairPending:false,state:{current:[head]},sourceLayerRef:{current:null},layerKind:l=>l.kind,canRestoreHair:()=>false,isPremiumHair:id=>!THAI_FREE_MALE_HAIR_IDS.includes(id),premiumHairAllowed:premium,isCurrentMaleHair:id=>ENGLISH_MALE_HAIR_CATALOG.some(h=>h.id===id),isFreeFemaleHair:()=>false,paidHairAccess:false,trialHairRemaining:0,isTrialHairAllowed:()=>true,sourcePhoto:{},currentSuit:'',hairOutfitReference:()=>'actual-outfit',portraitFinishChoice:()=> 'natural',setThaiPendingHair:v=>{env.thaiPendingHair=v},setThaiChoiceFlow:v=>{env.thaiChoiceFlow=v},setThaiHairFinishChoice(){},setStatus(){},setSelectedHair(){},setAppearanceError(){},setPortraitProcessError(){},openDiamondHairOffer:id=>events.push(['offer',id]),applyHair:id=>events.push(['hair',id])};
+ run(env).chooseHair(hair.id);
+ if(env.isPremiumHair(hair.id)&&!premium){assert.deepEqual(events,[['offer',hair.id]]);assert.equal(env.thaiPendingHair,undefined)}
+ else{assert.deepEqual(events,[],'choosing Studio hair must not run AI');assert.deepEqual(env.thaiPendingHair,{hairId:hair.id,portraitMode:'male',first:false});assert.deepEqual(env.thaiChoiceFlow,{origin:'hair',step:'ready'})}
+});
+// Exercise actual acknowledgement and outfit handlers, including policy guards.
+const flowStart=editor.indexOf(' const createThaiOutfitAi=option=>'),flowEnd=editor.indexOf(' const confirmThaiOutfitAi=',flowStart);
+const flow=new Function('env','with(env){'+editor.slice(flowStart,flowEnd)+';return {acknowledgeThaiHairFirst,createThaiOutfitAi}}');
+function fixture(mode='female',changes={}){
+ const events=[],hair={hairId:mode==='female'?'seedream-14':'seedream-36',portraitMode:mode,first:false};
+ const env={englishFlow:false,easyMode:false,basicFreeHairOnly:false,thaiPendingHair:hair,thaiChoiceFlow:{origin:'hair',step:'ready'},thaiOutfitAiDraft:null,sourcePhoto:{idpromPortraitMode:mode},onProcessPhoto:()=>events.push('AI'),processRequestRef:{current:false},processActive:false,assetBusy:false,ready:true,state:{current:[]},outputHeads:x=>x,portraitMode:mode,suitNeedsPro:()=>false,setStatus:v=>events.push(['status',v]),setThaiOutfitAiDraft:v=>{env.thaiOutfitAiDraft=v},setThaiPendingHair:v=>{env.thaiPendingHair=v},setThaiChoiceFlow:v=>{env.thaiChoiceFlow=v},setHairGender(){},setSelectedHair:v=>events.push(['hair',v]),setPicker:v=>events.push(['picker',v]),setToolRailOpen(){},setLeftPanelCollapsed(){},setSuitCategoriesOpen(){},setTouchMenu(){},setTouchMore(){},setPortraitChoiceOpen(){},openDiamondHairOffer:()=>events.push('offer'),THAI_BASIC_AI_MESSAGE:'basic',...changes};
+ return {env,events,hair,...flow(env)};
+}
+for(const mode of ['female','male'])test(mode+' hair-first OK opens outfits without AI and automatic outfit retains the hair',()=>{
+ const f=fixture(mode);f.acknowledgeThaiHairFirst();assert.equal(f.env.thaiPendingHair,f.hair);assert.deepEqual(f.env.thaiChoiceFlow,{origin:'hair',step:'outfit'});assert(f.events.some(e=>e[0]==='picker'&&e[1]==='suit'));assert(f.events.some(e=>e[0]==='status'&&e[1]==='กรุณาเลือกชุด แล้วเลือกใส่ชุดอัตโนมัติ'));
+ const outfit={template:'selected-outfit'};flow(f.env).createThaiOutfitAi(outfit);assert.equal(f.env.thaiPendingHair,f.hair);assert.equal(f.env.thaiOutfitAiDraft.outfit,outfit);assert.equal(f.env.thaiOutfitAiDraft.hair,f.hair.hairId);assert.equal(f.env.thaiChoiceFlow.step,'ready');assert(!f.events.includes('AI'));
+});
+test('outfit-first still requests a hair choice and rejects stale hair from the other gender',()=>{
+ for(const change of [{thaiPendingHair:null,thaiChoiceFlow:null},{thaiPendingHair:{hairId:'old',portraitMode:'male'}}]){const f=fixture('female',change);f.createThaiOutfitAi({template:'chosen'});assert.equal(f.env.thaiPendingHair,null);assert.equal(f.env.thaiChoiceFlow.step,'hair');assert.equal(f.env.thaiOutfitAiDraft.hair,'');assert(!f.events.includes('AI'))}
+});
+test('Studio acknowledgement respects Easy, English, Basic and in-flight boundaries',()=>{
+ for(const change of [{easyMode:true},{englishFlow:true},{basicFreeHairOnly:true},{thaiPendingHair:null},{thaiOutfitAiDraft:{outfit:{}}},{ready:false},{assetBusy:true},{processActive:true},{processRequestRef:{current:true}}]){const f=fixture('female',change);f.acknowledgeThaiHairFirst();assert.deepEqual(f.events,[])}
+});
+test('automatic outfit keeps existing Basic and Pro entitlement checks',()=>{
+ for(const change of [{basicFreeHairOnly:true},{suitNeedsPro:()=>true}]){const f=fixture('female',change);f.createThaiOutfitAi({template:'locked'});assert.equal(f.env.thaiOutfitAiDraft,null);assert.equal(f.env.thaiPendingHair,f.hair);assert(!f.events.includes('AI'));assert(!f.events.some(e=>e[0]==='picker'))}
 });

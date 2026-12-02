@@ -181,8 +181,8 @@ test('female Makeup is selected automatically in Thai and English without finish
  assert.doesNotMatch(studio,/<FemaleFaceCompare/);
  assert.doesNotMatch(studio,/id="english-inline-makeup-title"/);
  assert.doesNotMatch(studio,/id="thai-hair-finish-title"/);
- assert.match(studio,/setThaiChoiceFlow\(hairGender==='female'\?\{origin:'hair',step:'ready'\}:null\)/);
- assert.match(studio,/onCreate=\{thaiOutfitAiDraft\?\(\)=>\{void confirmThaiOutfitAi\(\)\}:confirmThaiHair\}/,'Both Thai standard hair and outfit flows require an explicit Create tap');
+ assert.match(studio,/setThaiChoiceFlow\(hairGender==='female'\|\|!easyMode\?\{origin:'hair',step:'ready'\}:null\)/);
+ assert.match(studio,/onCreate=\{thaiHairNeedsOutfit\?acknowledgeThaiHairFirst:thaiOutfitAiDraft\?\(\)=>\{void confirmThaiOutfitAi\(\)\}:confirmThaiHair\}/,'Both Thai standard hair and outfit flows require an explicit Create tap');
  assert.match(easy,/const typeReady=Boolean\(photoTypeSelected\)/);
  assert.doesNotMatch(easy,/<FemaleFaceCompare/);
  assert.doesNotMatch(easy,/setFinishChosen/);
@@ -259,8 +259,8 @@ test('server alternate generation cannot take user-supplied new photos, wardrobe
  assert.match(studio,/const confirmThaiHair=/,'Thai must offer a separate create button');
  assert.match(studio,/finishChangePending=\{easyFinishPending\}/,'Thai finish is drafted for the next confirmed generation');
  assert.match(easy,/\['type','suit','hair'\]/,'Hair is chosen before submitting AI, after outfit');
- assert.match(studio,/onCreate=\{thaiOutfitAiDraft\?\(\)=>\{void confirmThaiOutfitAi\(\)\}:confirmThaiHair\}/,'Thai Full Studio uses the same on-image Create button for both workflows');
- assert.match(studio,/createLabel=\{thaiOutfitAiDraft\?'สร้างชุดด้วย AI':'สร้างภาพ'\} cancelLabel="ยกเลิก"/,'Thai on-photo actions have localized Create and Cancel');
+ assert.match(studio,/onCreate=\{thaiHairNeedsOutfit\?acknowledgeThaiHairFirst:thaiOutfitAiDraft\?\(\)=>\{void confirmThaiOutfitAi\(\)\}:confirmThaiHair\}/,'Thai Full Studio uses the same on-image Create button for both workflows');
+ assert.match(studio,/createLabel="ตกลง" cancelLabel="ยกเลิก"/,'Thai on-photo actions have localized Create and Cancel');
  assert.doesNotMatch(studio,/studio-hair-confirm-button/,'Thai Full Studio must not use the old below-picker confirmation');
  assert.match(studio,/femaleEyeStyle:finish/,'Changing hair must preserve the most recently chosen makeup finish');
  assert.match(studio,/setThaiPendingHair\(chosen\)/);
