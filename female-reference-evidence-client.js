@@ -20,7 +20,13 @@ export function createFemaleReferenceAnalyzer({createWorker=()=>new Worker('/fem
   return cache.get(file);
  };
 }
-export const measureFemaleReference=createFemaleReferenceAnalyzer();
+const sharedAnalyzer=createFemaleReferenceAnalyzer();
+export async function measureFemaleReference(file){
+ try{return await sharedAnalyzer(file)}catch(error){
+  if(!/โหลดเครื่องมือ|เกินเวลา|wasm|fetch|network|import|module|memory|abort/i.test(String(error.message)))throw error;
+  try{return await sharedAnalyzer(file)}catch(cause){throw Object.assign(Error('เตรียมเครื่องมือตรวจใบหน้าไม่สำเร็จ กรุณาลองอีกครั้ง'),{code:'PORTRAIT_MODEL_UNAVAILABLE',stage:'prepare_model',cause});}
+ }
+}
 
 // Identical normalized eyebrow evidence for the male lab and live portrait.
 export function maleForeheadBrowEvidence(landmarks){

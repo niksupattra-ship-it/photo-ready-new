@@ -11,7 +11,7 @@ export function parseFemaleFaceEvidence(raw){
  const left=p[33],right=p[263],angle=Math.atan2(right.y-left.y,right.x-left.x),mid={x:(left.x+right.x)/2,y:(left.y+right.y)/2},c=Math.cos(-angle),s=Math.sin(-angle);
  const rotate=q=>({x:c*(q.x-mid.x)-s*(q.y-mid.y),y:s*(q.x-mid.x)+c*(q.y-mid.y)});
  const a=rotate(p[234]),b=rotate(p[454]),nose=rotate(p[1]),chin=rotate(p[152]),span=b.x-a.x;
- if(span<80||Math.abs(nose.x-(a.x+b.x)/2)>span*.18||nose.y/Math.max(1,chin.y)<.23||nose.y/Math.max(1,chin.y)>.70)throw Error('กรุณาใช้รูปหน้าตรง ไม่หัน ก้ม หรือเงยมากเกินไป');
+ if(span<48||Math.abs(nose.x-(a.x+b.x)/2)>span*.18||nose.y/Math.max(1,chin.y)<.23||nose.y/Math.max(1,chin.y)>.70)throw Error('กรุณาใช้รูปหน้าตรง ไม่หัน ก้ม หรือเงยมากเกินไป');
  return {version:v.version,width:v.width,height:v.height,points:Object.fromEntries(ids.map(id=>[id,{x:v.points[id].x,y:v.points[id].y}]))};
 }
 export function femaleFaceCropGeometry(raw){
