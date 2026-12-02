@@ -25,20 +25,34 @@ test('display lookup maps never point at a missing preview or native source',asy
  }
 });
 
-test('new uploads occupy the first two free slots and the unchanged old cuts become premium',async()=>{
+test('current Thai free hair choices preserve the uploaded references and other premium styles',async()=>{
  const {THAI_FREE_FEMALE_HAIR_IDS,firstGenerationHairFor,selectedHairDesign}=await import('../hairstyle-catalog.js');
  const {basicThaiHairRequestAllowed}=await import('../thai-basic-ai-policy.js');
  const {createHash}=await import('node:crypto');
- assert.deepEqual(THAI_FREE_FEMALE_HAIR_IDS,['seedream-80','seedream-81','seedream-79']);
+ assert.deepEqual(THAI_FREE_FEMALE_HAIR_IDS,['seedream-80','seedream-81','seedream-79','seedream-14']);
  assert.equal(firstGenerationHairFor('female'),'seedream-80');
- const hashes={80:'d247306882003237db5e9f0e54774886a5c3caa2b20ba7f633961d8db7cf6917',81:'6ce45686690e403c2b282058d45808abb779aaff1095e91b9939796d1d1e06be',14:'2afd9404fcd8a8984afab608684eda6a4c123b16bc434f1eef2ac5cb461319a4',42:'e2c387d11602ed48ca7be766782f4235a9390b4053c47d5c20dfa335ac0ac474'};
+ const hashes={80:'2f1e3c685cf04a91c920ddd30378ac0c7b77702f52eba74b7482d980966b804c',81:'6ce45686690e403c2b282058d45808abb779aaff1095e91b9939796d1d1e06be',14:'2afd9404fcd8a8984afab608684eda6a4c123b16bc434f1eef2ac5cb461319a4',42:'e2c387d11602ed48ca7be766782f4235a9390b4053c47d5c20dfa335ac0ac474'};
  for(const number of [80,81,14,42]){
   const hair=productionHair('seedream-'+number);assert(hair);
   const bytes=await readFile(new URL('public/assets/seedream-hairstyles/references/'+hair.file,root));
   assert.equal(createHash('sha256').update(bytes).digest('hex'),hashes[number]);
-  assert.equal(basicThaiHairRequestAllowed({hairId:hair.id,neckOutfitReferencePath:'/same.png'},'hairstyle',['/same.png']),number>=80);
+  assert.equal(basicThaiHairRequestAllowed({hairId:hair.id,neckOutfitReferencePath:'/same.png'},'hairstyle',['/same.png']),THAI_FREE_FEMALE_HAIR_IDS.includes(hair.id));
  }
  assert.equal(selectedHairDesign(productionHair('seedream-80')).kind,'long');
  assert.equal(selectedHairDesign(productionHair('seedream-81')).kind,'gathered');
- const lab=await buildProLabCatalogue();const visible=lab.hairs.filter(h=>h.gender==='female').map(h=>h.id);assert.deepEqual(visible.slice(0,2),THAI_FREE_FEMALE_HAIR_IDS.filter(id=>id!=='seedream-81'));assert(!visible.includes('seedream-81'));assert.equal(visible[2],'seedream-14');
+ const lab=await buildProLabCatalogue();const visible=lab.hairs.filter(h=>h.gender==='female').map(h=>h.id);const freeVisible=THAI_FREE_FEMALE_HAIR_IDS.filter(id=>id!=='seedream-81');assert.deepEqual(visible.slice(0,freeVisible.length),freeVisible);assert(!visible.includes('seedream-81'));assert.equal(visible[2],'seedream-14');
+});
+
+test('Thai male free replacement is first in live/lab menus while the English collection remains available',async()=>{
+ const {THAI_FREE_MALE_HAIR_IDS,firstGenerationHairFor}=await import('../hairstyle-catalog.js');
+ const {ENGLISH_MALE_HAIR_CATALOG}=await import('../english-male-hair-catalog.js');
+ const {orderEnglishStudioHair}=await import('../src/english-studio-hair-policy.js');
+ const {basicThaiHairRequestAllowed}=await import('../thai-basic-ai-policy.js');
+ assert.deepEqual(THAI_FREE_MALE_HAIR_IDS,['seedream-86','seedream-36']);assert.equal(firstGenerationHairFor('male',true),'seedream-86');
+ const lab=await buildProLabCatalogue(),male=lab.hairs.filter(h=>h.gender==='male');
+ assert.deepEqual(male.map(h=>h.id),[86,36,83,84,85,87].map(n=>'seedream-'+n));
+ assert.deepEqual(male.map(h=>h.premium),[false,false,true,true,true,true]);
+ assert.deepEqual(orderEnglishStudioHair(ENGLISH_MALE_HAIR_CATALOG,'male').map(h=>h.id),[82,36,83,84,85,86,87].map(n=>'seedream-'+n));
+ for(const id of ['seedream-86','seedream-36'])assert(basicThaiHairRequestAllowed({hairId:id,neckOutfitReferencePath:'/same.png'},'hairstyle',['/same.png']));
+ assert.equal(basicThaiHairRequestAllowed({hairId:'seedream-82',neckOutfitReferencePath:'/same.png'},'hairstyle',['/same.png']),false);
 });

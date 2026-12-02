@@ -47,8 +47,10 @@ test('Thai shows the shared catalogue while historical English IDs still require
  const raw=await readFile(root+'src/main.jsx','utf8'),declaration=raw.match(/const MALE_HAIR_OPTIONS=.*?;/)[0];
  const thai=Function('PRODUCTION_HAIR_CATALOG','BASIC_MALE_HAIR_IDS',declaration+'return MALE_HAIR_OPTIONS;')(PRODUCTION_HAIR_CATALOG,THAI_FREE_MALE_HAIR_IDS);
  assert(thai.length>4);assert.deepEqual(thai.slice(0,THAI_FREE_MALE_HAIR_IDS.filter(id=>productionHair(id)).length).map(h=>h.id),THAI_FREE_MALE_HAIR_IDS.filter(id=>productionHair(id)));assert(thai.every(h=>h.interfaceLanguage!=='en'));
- assert(raw.includes("maleHair={MALE_HAIR_OPTIONS}"));
- assert.deepEqual(thai.map(h=>h.id),[82,36,83,84,85,86,87].map(n=>'seedream-'+n));
+ assert(raw.includes("maleHair={englishPreviewEnabled()?orderEnglishStudioHair(ENGLISH_MALE_HAIR_CATALOG,'male'):MALE_HAIR_OPTIONS}"));
+ assert.deepEqual(thai.map(h=>h.id),[86,36,83,84,85,87].map(n=>'seedream-'+n));
+ assert.equal(productionHair('seedream-82').thaiHidden,true);
+ assert(ENGLISH_MALE_HAIR_CATALOG.some(h=>h.id==='seedream-82'));
  for(const hair of RETIRED_ENGLISH_MALE_HAIR_CATALOG){
   assert.equal(validateProductionPortrait({buffer:image,mimetype:'image/png'},{...fields,hairId:hair.id}).id,hair.id);
   for(const patch of [{interfaceLanguage:'th',portraitComposition:undefined,englishStudioFinishVersion:undefined},{hairReferenceVersion:undefined},{englishStudioFinishVersion:undefined}])assert.throws(()=>validateProductionPortrait({buffer:image,mimetype:'image/png'},{...fields,hairId:hair.id,...patch}));

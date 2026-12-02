@@ -43,7 +43,10 @@ with sync_playwright() as pw:
    p.route('**/src/studio-editor.jsx*',editor)
    try:
     p.goto(BASE,wait_until='domcontentloaded');p.wait_for_function('window.__maleApp');p.evaluate('__maleApp.seed()');p.wait_for_function('window.__maleEditor?.ready');decoration=p.evaluate('__maleEditor.layers.find(l=>l.id==="existing-decoration")')
-    for index,number in enumerate([7,2,3,4,5,6,1] if premium else [7,1]):
+    p.evaluate('__maleEditor.open()');choices=p.locator('button[aria-label^="เลือกทรงผมชาย "]');assert choices.count()==6
+    assert choices.first.get_attribute('aria-label')=='เลือกทรงผมชาย ทรงผม 5';assert p.get_by_role('button',name='เลือกทรงผมชาย ทรงผม 1',exact=True).count()==0
+    assert choices.nth(0).locator('svg[role="img"]').count()==0;assert choices.nth(1).locator('svg[role="img"]').count()==0
+    for index,number in enumerate([7,2,3,4,6,5] if premium else [7,5]):
      p.evaluate('__maleEditor.open()');button=p.get_by_role('button',name='เลือกทรงผมชาย ทรงผม '+str(number),exact=True);expect(button).to_be_enabled();button.click();p.wait_for_function('(n)=>__maleNative.calls.length===n&&__maleEditor.ready',arg=index+1)
      p.evaluate('__maleEditor.open()');expect(p.get_by_role('button',name='เลือกทรงผมชาย ทรงผม '+str(number),exact=True)).to_have_attribute('aria-pressed','true')
     calls=p.evaluate('__maleNative.calls');assert all(c['original'] and c['template']==TEMPLATE and c['mode']=='male' and c['finish']=='natural' and c['options']['creditKind']=='hairstyle' for c in calls),calls
