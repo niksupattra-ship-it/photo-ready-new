@@ -76,6 +76,7 @@ export const RETIRED_ENGLISH_MALE_HAIR_CATALOG=styles.map(([name,kind,descriptio
 export const ENGLISH_MALE_HAIR_CATALOG=[
   {
     "id": "seedream-36",
+    "hidden": true,
     "gender": "male",
     "name": "ทรงผม 36",
     "kind": "short",

@@ -3,7 +3,7 @@ import {createHash} from 'node:crypto';
 
 // The Thai male lab set immediately before the six-style replacement.
 // Keep the shared website catalogue and its free/premium policies unchanged.
-export const MALE_TRIAL_HAIR_IDS=[36,28,29,30,31,32,33,34,37];
+export const MALE_TRIAL_HAIR_IDS=[28,29,30,31,32,33,34,37];
 const root=new URL('./public/',import.meta.url);
 const digest=bytes=>createHash('sha256').update(bytes).digest('hex');
 let entriesPromise;

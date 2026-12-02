@@ -66,7 +66,10 @@ export async function fitMaleLandmarkHair(hair,target,evidence,renderScale=1,hai
  const baseFit=fitUniformLandmarks(source,destination);
  const pivot={x:head.forehead.x,y:head.forehead.y-foreheadGap};
  const initialFit={...baseFit,a:baseFit.a*hairScale,b:baseFit.b*hairScale,q:baseFit.q*hairScale,tx:pivot.x+(baseFit.tx-pivot.x)*hairScale,ty:pivot.y+(baseFit.ty-pivot.y)*hairScale};
- const fit=keepHairOffEyes(initialFit,measured.data,measured.info.width,measured.info.height,trialEyeSamples(target,evidence),Math.ceil(target.height*.15),source,destination,Math.ceil(target.width*.08),hairScale!==1);
+ const eyeSamples=trialEyeSamples(target,evidence);
+ let fit;
+ try{fit=keepHairOffEyes(initialFit,measured.data,measured.info.width,measured.info.height,eyeSamples,Math.ceil(target.height*.15),source,destination,Math.ceil(target.width*.08),hairScale!==1);}
+ catch(error){if(!String(error.message).includes('ทรงผมปิดดวงตา'))throw error;fit=keepHairOffEyes(initialFit,measured.data,measured.info.width,measured.info.height,eyeSamples,Math.ceil(target.height*.35),source,destination,Math.ceil(target.width*.08),hairScale!==1);}
  const angle=Math.atan2(fit.b,fit.a)*180/Math.PI;
  if(Math.abs(angle)>15||fit.q*measured.info.width>768*3)throw Error('รูปหน้าไม่ตรงพอสำหรับจัดไกด์ กรุณาใช้รูปหน้าตรง');
  const {a,b,tx,ty}=fit;
