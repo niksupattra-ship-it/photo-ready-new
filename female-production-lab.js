@@ -10,6 +10,7 @@ import {FEMALE_PORTRAIT_PROMPT} from './female-portrait-prompt.js';
 import {MALE_LAB_PROMPT,MALE_LAB_FLASH_PROMPT} from './male-lab-contract.js';
 import {currentMaleCompositePayload} from './male-current-composite.js';
 import {createMaleTrialGuide,MALE_TRIAL_GUIDE_REVISION} from './male-trial-guide.js';
+import {maleTrialCatalogue} from './male-trial-catalogue.js';
 export {MALE_LAB_FLASH_PROMPT} from './male-lab-contract.js';
 
 
@@ -65,6 +66,10 @@ export function registerFemaleProductionLab(app,{removeBackground, ...options}={
 // Separate male BYOK lab: one composite, followed by male-specific Flash retouch.
 const maleRoute='/api/male-production-lab';
 export function registerMaleProductionLab(app,{removeBackground,...options}={}){
+ app.get(maleRoute+'/catalogue',async(_req,res)=>{
+  try{res.set('Cache-Control','no-store').json(await maleTrialCatalogue());}
+  catch{res.status(500).json({error:'โหลดตัวเลือกไม่สำเร็จ'});}
+ });
  app.get(maleRoute+'/prompt',(_req,res)=>res.set('Cache-Control','no-store').type('text').send(MALE_LAB_PROMPT));
  const upload=multer({storage:multer.memoryStorage(),limits:{fileSize:20*1024*1024,files:3,fields:2,parts:5,fieldSize:12000}}).fields([{name:'person',maxCount:1},{name:'outfit',maxCount:1},{name:'hair',maxCount:1}]);
  app.post(maleRoute+'/guide',(req,res)=>upload(req,res,async error=>{

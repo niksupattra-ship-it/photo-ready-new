@@ -7,6 +7,30 @@ import {maleForeheadBrowEvidence} from '../female-reference-evidence-client.js';
 import {BROW_IDS} from '../male-lab-forehead-pixels.js';
 import {createExperimentalMaleGuide} from '../male-lab-forehead-guide.js';
 import {createCurrentMaleGuide,currentMaleCompositePayload} from '../male-current-composite.js';
+import {maleTrialCatalogue,maleTrialHairCalibration} from '../male-trial-catalogue.js';
+
+test('male trial restores the nine previous styles with clean PNG guides and leaves the shared catalogue unchanged',async()=>{
+ const shared=await readFile(new URL('../public/seedream-pro-lab-catalogue.json',import.meta.url));
+ const catalogue=await maleTrialCatalogue();
+ assert.deepEqual(catalogue.hairs.map(item=>item.id),[36,28,29,30,31,32,33,34,37].map(id=>'seedream-'+id));
+ assert.deepEqual(catalogue.outfits,JSON.parse(shared).outfits);
+ for(const item of catalogue.hairs){
+  const bytes=await readFile(new URL('../public'+item.reference,import.meta.url));
+  const {createHash}=await import('node:crypto');
+  assert.equal(createHash('sha256').update(bytes).digest('hex'),item.sha256);
+  assert.equal(item.preview,'/assets/seedream-hairstyles/previews/'+item.id.slice(9)+'.webp');
+  const {data,info}=await sharp(bytes).ensureAlpha().raw().toBuffer({resolveWithObject:true});
+  assert.equal(data[3],0,'reference background must be transparent');
+  if(item.id!=='seedream-36'){
+   const calibration=await maleTrialHairCalibration(bytes);assert(calibration);
+   for(const point of Object.values(calibration)){assert(point.x>0&&point.x<info.width);assert(point.y>0&&point.y<info.height);}
+  }
+ }
+ assert.deepEqual(await readFile(new URL('../public/seedream-pro-lab-catalogue.json',import.meta.url)),shared);
+ assert.equal(await maleTrialHairCalibration(Buffer.from('custom upload')),null);
+ const html=await readFile(new URL('../public/male-production-lab.html',import.meta.url),'utf8');
+ assert(html.includes('data-catalogue-url="/api/male-production-lab/catalogue"'));
+});
 test('shared brow evidence is complete and rejects incomplete coordinates',()=>{
  const landmarks=[];for(const id of BROW_IDS)landmarks[id]={x:.4,y:.3};
  assert.deepEqual(maleForeheadBrowEvidence(landmarks),BROW_IDS.map(()=>({x:.4,y:.3})));
@@ -61,6 +85,8 @@ test('only male BYOK guide preserves unfilled gaps; production, face, garment an
  const files={person:[{buffer:person}],outfit:[{buffer:outfit}],hair:[{buffer:hair}]},face=JSON.stringify(captureFemaleFaceEvidence(points,480,640));
  const app=express();let providerCalls=0;registerFemaleProductionLab(app,{fetchImpl:async()=>{providerCalls++;throw Error('guide must not call provider')}});
  const server=app.listen(0,'127.0.0.1');await new Promise(r=>server.once('listening',r));t.after(()=>{server.closeAllConnections();server.close()});
+ const restored=await fetch('http://127.0.0.1:'+server.address().port+'/api/male-production-lab/catalogue');
+ assert.equal(restored.status,200);assert.equal(restored.headers.get('cache-control'),'no-store');assert.deepEqual((await restored.json()).hairs.map(h=>h.id),(await maleTrialCatalogue()).hairs.map(h=>h.id));
  for(const cleanup of [false,true]){
   const fields={femalePreplacedFace:face,...(cleanup?{maleForeheadBrows:JSON.stringify(maleForeheadBrowEvidence(points))}:{})},options={files,fields};
   let report;const trial=await createMaleTrialGuide({...options,onForeheadCleanup:r=>{report=r}});
@@ -91,8 +117,8 @@ test('every current male PNG keeps its native layer without painting gaps on nar
  const face=await prepareFemaleFace(person,evidence);let openGapCases=0;
  for(const width of [185,213,235]){
   const target={left:Math.round(384-width/2),top:310,width,height:246,placed:await sharp(face).resize(width,246,{fit:'fill'}).png().toBuffer()};
-  for(const id of [36,82,83,84,85,86,87]){
-   const png=await readFile(new URL('../public/assets/seedream-hairstyles/references/'+id+'.png',import.meta.url)),saved=Buffer.from(png);let layer;try{layer=await fitMaleLandmarkHair(png,target,evidence,1)}catch(error){error.message+=' [style '+id+', face width '+width+']';throw error}
+  for(const item of [...[36,82,83,84,85,86,87].map(id=>({id,reference:'/assets/seedream-hairstyles/references/'+id+'.png'})),...(await maleTrialCatalogue()).hairs.filter(h=>h.id!=='seedream-36')]){
+   const id=item.id,png=await readFile(new URL('../public'+item.reference,import.meta.url)),saved=Buffer.from(png);let layer;try{layer=await fitMaleLandmarkHair(png,target,evidence,1)}catch(error){error.message+=' [style '+id+', face width '+width+']';throw error}
    const contact=await inspectMaleSideContact(layer,target,evidence);
    assert.equal(layer.sideFill,undefined);assert.equal(layer.fitReport.sideFillPixels,0);if(contact.gaps>0)openGapCases++;assert(contact.checked>0);assert(contact.preserved>10000);
    assert(layer.fitReport.q>0);assert.equal(layer.fitReport.method,'forehead-temples');assert(Number.isFinite(layer.fitReport.anchorError));assert(Math.abs(layer.fitReport.a**2+layer.fitReport.b**2-layer.fitReport.q**2)<1e-10);assert(layer.fitReport.foreheadGap>=1&&layer.fitReport.foreheadGap<=target.height*.03);
