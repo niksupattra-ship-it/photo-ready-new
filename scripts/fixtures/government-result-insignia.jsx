@@ -40,7 +40,7 @@ if(fullbody)h.drawImage(suit,frame.x,frame.y,frame.w,frame.h);
 const nativeSuit=document.createElement('canvas');nativeSuit.width=suit.naturalWidth;nativeSuit.height=suit.naturalHeight;nativeSuit.getContext('2d').drawImage(suit,0,0);
 const originalFile=(freshSuitTest||basic89)?new File([await(await fetch(head.toDataURL())).blob()],'fixture-original.png',{type:'image/png'}):null;
 const snapshotRef={current:null};
-window.insigniaFixture={gender,narrow,studio,template,frame,aiCalls:0,paymentCalls:0,exports:[],snapshot:()=>snapshotRef.current?.()};
+window.insigniaFixture={gender,narrow,studio,template,frame,aiCalls:0,paymentCalls:0,exits:0,exports:[],snapshot:()=>snapshotRef.current?.()};
 window.insigniaLayers=()=>window.insigniaFixture.snapshot()?.layers.map(layer=>Object.fromEntries([
  ...['id','kind','assetId','templatePath','sourceFrame','collarFrame','x','y','scale','rotation','visible','squeezeX','squeezeY','easyInsigniaManualPlacement','collarLeftX','collarRightX','collarLeftY','collarRightY','collarLeftScale','collarRightScale'].map(key=>[key,layer[key]]),
  ['sourceBytes',typeof layer.source==='string'?layer.source.length:0],['hasCollarParts',Boolean(layer.collarParts)]
@@ -67,7 +67,7 @@ const ribbons=[{id:'2504-2514',name:'2504-2514',src:'/assets/ribbons/2504-2514.p
 const resultBackgrounds=query.has('backgrounds')?[['default','ฟ้า','#3687df'],['light-blue','ฟ้าอ่อน','#b9e5fb'],['deep-blue','น้ำเงิน','#2877d7'],['white','ขาว','#fff'],['periwinkle','ม่วงอ่อน','#b7b8ee']].map(([id,name,color])=>{const c=document.createElement('canvas');c.width=900;c.height=1200;const x=c.getContext('2d');x.fillStyle=color;x.fillRect(0,0,900,1200);return {id,name,src:c.toDataURL()}}):[];
 const templateInfo={id:'government-fixture',name:'ชุดข้าราชการ',title:'ชุดข้าราชการ',cat:'government',gender,template,preview:template,img:template,group:'ข้าราชการ'};
 window.completedLabOriginalSource=head.toDataURL();
-createRoot(document.getElementById('root')).render(<StudioEditor initialEasy={!studio}
+function Fixture(){const [closed,setClosed]=React.useState(false);if(closed)return <p data-testid="fixture-editor-closed">ออกจากรูปแล้ว</p>;return <StudioEditor initialEasy={!studio}
  initialSourcePhoto={originalFile}
  initialLayers={[
   {name:'พื้นหลัง',kind:'background',source:blue.toDataURL()},
@@ -85,4 +85,5 @@ createRoot(document.getElementById('root')).render(<StudioEditor initialEasy={!s
  purchaseSnapshotRef={snapshotRef} onReceiveImage={async blob=>{window.insigniaFixture.exports.push({type:blob.type,size:blob.size,url:URL.createObjectURL(blob)});return {delivery:'fixture'}}}
  onBeforeProcess={basic89?async()=>true:async()=>{window.insigniaFixture.aiCalls++;throw Error('FIXTURE_NO_AI')}}
  onProcessPhoto={async()=>{window.insigniaFixture.aiCalls++;throw Error('FIXTURE_NO_AI')}}
- onRequestUnlock={context=>{window.insigniaFixture.paymentCalls++;window.insigniaFixture.offer=context;if(!suitTest&&!unpaid)throw Error('FIXTURE_NO_PAYMENT')}} onClose={()=>{}}/>);
+ onRequestUnlock={context=>{window.insigniaFixture.paymentCalls++;window.insigniaFixture.offer=context;if(!suitTest&&!unpaid)throw Error('FIXTURE_NO_PAYMENT')}} onClose={()=>{window.insigniaFixture.exits++;setClosed(true)}}/>}
+createRoot(document.getElementById('root')).render(<Fixture/>);

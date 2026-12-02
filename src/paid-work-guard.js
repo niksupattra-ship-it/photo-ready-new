@@ -14,9 +14,9 @@ export function hasPaidDownloadForJobs(ids,verifiedJobs={},paidOutputIds=[]){
  });
 }
 
-export function attachPaidBeforeUnload(enabled,target=globalThis.window){
+export function attachPaidBeforeUnload(enabled,target=globalThis.window,message=PAID_WORK_EXIT_MESSAGE){
  if(!enabled||!target?.addEventListener)return()=>{};
- const warn=event=>{event.preventDefault();event.returnValue=PAID_WORK_EXIT_MESSAGE};
+ const warn=event=>{event.preventDefault();event.returnValue=message};
  target.addEventListener('beforeunload',warn);
  return()=>target.removeEventListener('beforeunload',warn);
 }
