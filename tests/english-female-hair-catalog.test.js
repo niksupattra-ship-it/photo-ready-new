@@ -24,10 +24,10 @@ test('twenty current English styles retain picker bindings and immutable approve
  assert.equal(ENGLISH_FEMALE_HAIR_CATALOG.length,20);
  for(const [i,hair] of ENGLISH_FEMALE_HAIR_CATALOG.entries()){
   assert.equal(hair.id,'seedream-'+(44+i));assert.equal(productionHair(hair.id),hair);assert(downloadHairAllowed(hair.id));
-  const entry=manifest.entries[hair.id],source=await readFile(root+'public/assets/seedream-hairstyles/references/'+hair.file),preview=await readFile(root+'public'+hair.src),guide=await loadCatalogueHairGuide(hair.id,root);
+  const entry=manifest.entries[hair.id],preview=await readFile(root+'public'+hair.src),guide=await loadCatalogueHairGuide(hair.id,root);
   // The active English renderer uses the verified guide, not the separately edited donor/source PNG.
   assert.equal(entry.previewSha256,hash(preview));assert.equal(entry.guideSha256,hash(guide));assert.equal(entry.preview,hair.src);
-  const {data,info}=await sharp(guide).ensureAlpha().raw().toBuffer({resolveWithObject:true}),original=await sharp(source).ensureAlpha().raw().toBuffer();
+  const {data,info}=await sharp(guide).ensureAlpha().raw().toBuffer({resolveWithObject:true});
   assert.equal(info.width,1086);assert.equal(info.height,1448);let kept=0;
   for(let p=0;p<data.length;p+=4)if(data[p+3]){kept++;}
   if(Number.isInteger(entry.hairPixels))assert.equal(kept,entry.hairPixels);assert(kept>100000);

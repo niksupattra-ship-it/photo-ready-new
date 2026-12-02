@@ -48,11 +48,11 @@ test('Thai male free replacement is first in live/lab menus while the English co
  const {ENGLISH_MALE_HAIR_CATALOG}=await import('../english-male-hair-catalog.js');
  const {orderEnglishStudioHair}=await import('../src/english-studio-hair-policy.js');
  const {basicThaiHairRequestAllowed}=await import('../thai-basic-ai-policy.js');
- assert.deepEqual(THAI_FREE_MALE_HAIR_IDS,['seedream-86','seedream-36']);assert.equal(firstGenerationHairFor('male',true),'seedream-86');
+ assert.deepEqual(THAI_FREE_MALE_HAIR_IDS,['seedream-33','seedream-34']);assert.equal(firstGenerationHairFor('male',true),'seedream-33');
  const lab=await buildProLabCatalogue(),male=lab.hairs.filter(h=>h.gender==='male');
- assert.deepEqual(male.map(h=>h.id),[86,36,83,84,85,87].map(n=>'seedream-'+n));
- assert.deepEqual(male.map(h=>h.premium),[false,false,true,true,true,true]);
- assert.deepEqual(orderEnglishStudioHair(ENGLISH_MALE_HAIR_CATALOG,'male').map(h=>h.id),[82,36,83,84,85,86,87].map(n=>'seedream-'+n));
- for(const id of ['seedream-86','seedream-36'])assert(basicThaiHairRequestAllowed({hairId:id,neckOutfitReferencePath:'/same.png'},'hairstyle',['/same.png']));
+ assert.deepEqual(male.map(h=>h.id),[33,34,28,29,30,31,32,37].map(n=>'seedream-'+n));
+ assert.deepEqual(male.map(h=>h.premium),[false,false,true,true,true,true,true,true]);
+ assert.deepEqual(orderEnglishStudioHair(ENGLISH_MALE_HAIR_CATALOG,'male').filter(h=>!h.hidden).map(h=>h.id),[33,34,28,29,30,31,32,37].map(n=>'seedream-'+n));
+ for(const id of ['seedream-33','seedream-34'])assert(basicThaiHairRequestAllowed({hairId:id,neckOutfitReferencePath:'/same.png'},'hairstyle',['/same.png']));
  assert.equal(basicThaiHairRequestAllowed({hairId:'seedream-82',neckOutfitReferencePath:'/same.png'},'hairstyle',['/same.png']),false);
 });

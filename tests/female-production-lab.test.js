@@ -34,7 +34,7 @@ test('production lab guide is the only 5.5 input; Flash receives only its comple
  const app=express();registerFemaleProductionLab(app,{removeBackground:async source=>{mattes++;assert.deepEqual(source,flash);return mask;},fetchImpl:async(_url,options)=>{const body=JSON.parse(options.body);captured.push(body);calls++;return Response.json({data:[{b64_json:(calls===1?person:flash).toString('base64')}]});}});
  const server=app.listen(0,'127.0.0.1');await new Promise(resolve=>server.once('listening',resolve));t.after(()=>{server.closeAllConnections();server.close();});const base='http://127.0.0.1:'+server.address().port+'/api/female-production-lab';
  assert.equal(await (await fetch(base+'/prompt')).text(),FEMALE_PRODUCTION_EXPERIMENT_PROMPT);
- assert.notEqual(FEMALE_PRODUCTION_EXPERIMENT_PROMPT,FEMALE_55_LAB_PROMPT);
+ assert.equal(FEMALE_PRODUCTION_EXPERIMENT_PROMPT,FEMALE_55_LAB_PROMPT);
  assert.equal(await (await fetch(base+'/flash-prompt')).text(),PRODUCTION_LAB_FLASH_PROMPT);
  const f=new FormData();for(const [name,data]of [['person',person],['outfit',outfit],['hair',hair]])f.set(name,new Blob([data],{type:'image/png'}),name+'.png');f.set('femalePreplacedFace',JSON.stringify(evidence));
  const response=await fetch(base+'/guide',{method:'POST',body:f});assert.equal(response.status,200);const guide=Buffer.from(await response.arrayBuffer());assert.deepEqual(guide,await createCurrentFemaleGuide({files:{person:[{buffer:person}],outfit:[{buffer:outfit}],hair:[{buffer:hair}]},fields}));
