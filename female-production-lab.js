@@ -43,7 +43,8 @@ export async function defringeProductionLab(png){
 
 export {frameProductionLabFinal} from './female-current-output.js';
 
-// Experimental alpha-only gamma; shared by the male and female BYOK labs only.
+// Reference implementation of the approved alpha-only gamma for regression tests.
+// Runtime MODNet applies this once before returning the matte; do not reapply here.
 export async function labGammaMatte(source,removeBackground){
  const matted=await removeBackground(source);
  const {data,info}=await sharp(matted).ensureAlpha().raw().toBuffer({resolveWithObject:true});
@@ -68,7 +69,7 @@ export function registerFemaleProductionLab(app,{removeBackground, ...options}={
    res.type('png').send(await createCurrentFemaleGuide({files:req.files,fields:req.body}));
   }catch{res.status(400).json({error:'เตรียมไกด์ไม่ได้ กรุณาใช้รูปหน้าตรงและเลือกชุดใหม่'});}
  }));
- registerFemaleLabTransport(app,{...options,route,fieldLimit:5,extraFiles:['guide'],flashFinish:true,flashPrompt:PRODUCTION_LAB_FLASH_PROMPT,payloadFor:productionLabPayload,processResult:png=>completeCurrentFemaleResult(png,source=>labGammaMatte(source,removeBackground))});
+ registerFemaleLabTransport(app,{...options,route,fieldLimit:5,extraFiles:['guide'],flashFinish:true,flashPrompt:PRODUCTION_LAB_FLASH_PROMPT,payloadFor:productionLabPayload,processResult:png=>completeCurrentFemaleResult(png,removeBackground)});
 }
 
 // Separate male BYOK lab: one composite, followed by male-specific Flash retouch.
@@ -85,5 +86,5 @@ export function registerMaleProductionLab(app,{removeBackground,...options}={}){
   try{if(error)throw error;res.set({'X-IDPROM-Guide-Revision':MALE_TRIAL_GUIDE_REVISION,'X-IDPROM-Hair-Scale':'uniform'}).type('png').send(await createMaleTrialGuide({files:req.files,fields:req.body,onHairFit:fit=>res.set({'X-IDPROM-Hair-Scale-X':String(fit.q),'X-IDPROM-Hair-Scale-Y':String(fit.q),'X-IDPROM-Forehead-Gap':String(fit.foreheadGap),'X-IDPROM-Hair-Fit':fit.method||'uniform','X-IDPROM-Anchor-Error':String(fit.anchorError||0)}),onForeheadCleanup:({changed,reason})=>res.set({'X-IDPROM-Forehead-Changed':String(changed),'X-IDPROM-Forehead-Reason':reason})}));}
   catch{res.status(400).json({error:'เตรียมไกด์ไม่ได้ กรุณาใช้รูปหน้าตรงและเลือกชุดใหม่'});}
  }));
- registerFemaleLabTransport(app,{...options,route:maleRoute,fieldLimit:5,extraFiles:['guide'],flashFinish:true,flashPrompt:MALE_LAB_FLASH_PROMPT,payloadFor:async options=>{if(!options.files?.guide?.[0]?.buffer)throw Error('Missing complete guide');return currentMaleCompositePayload(options);},processResult:png=>completeCurrentFemaleResult(png,source=>labGammaMatte(source,removeBackground))});
+ registerFemaleLabTransport(app,{...options,route:maleRoute,fieldLimit:5,extraFiles:['guide'],flashFinish:true,flashPrompt:MALE_LAB_FLASH_PROMPT,payloadFor:async options=>{if(!options.files?.guide?.[0]?.buffer)throw Error('Missing complete guide');return currentMaleCompositePayload(options);},processResult:png=>completeCurrentFemaleResult(png,removeBackground)});
 }
