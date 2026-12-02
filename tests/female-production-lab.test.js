@@ -30,14 +30,16 @@ test('production lab guide is the only 5.5 input; Flash receives only its comple
  const {createCurrentFemaleGuide}=await import('../female-current-composite.js');
  const outfit=await asset('government-uniforms/female-operational.png'),flash=await sharp({create:{width:480,height:640,channels:3,background:'#c17a65'}}).png().toBuffer();
  const mask=await sharp({create:{width:460,height:610,channels:4,background:'#fff'}}).extend({left:10,right:10,top:15,bottom:15,background:'#00000000'}).png().toBuffer();
+ const earSource=await sharp({create:{width:480,height:640,channels:4,background:'#00000000'}}).png().toBuffer();let earMattes=0;
  let calls=0,mattes=0;const captured=[];
- const app=express();registerFemaleProductionLab(app,{removeBackground:async source=>{mattes++;assert.deepEqual(source,flash);return mask;},fetchImpl:async(_url,options)=>{const body=JSON.parse(options.body);captured.push(body);calls++;return Response.json({data:[{b64_json:(calls===1?person:flash).toString('base64')}]});}});
+ const app=express();registerFemaleProductionLab(app,{removeBackground:async source=>{if(source.equals(person)){earMattes++;return earSource;}mattes++;assert.deepEqual(source,flash);return mask;},fetchImpl:async(_url,options)=>{const body=JSON.parse(options.body);captured.push(body);calls++;return Response.json({data:[{b64_json:(calls===1?person:flash).toString('base64')}]});}});
  const server=app.listen(0,'127.0.0.1');await new Promise(resolve=>server.once('listening',resolve));t.after(()=>{server.closeAllConnections();server.close();});const base='http://127.0.0.1:'+server.address().port+'/api/female-production-lab';
  assert.equal(await (await fetch(base+'/prompt')).text(),FEMALE_PRODUCTION_EXPERIMENT_PROMPT);
  assert.equal(FEMALE_PRODUCTION_EXPERIMENT_PROMPT,FEMALE_55_LAB_PROMPT);
  assert.equal(await (await fetch(base+'/flash-prompt')).text(),PRODUCTION_LAB_FLASH_PROMPT);
  const f=new FormData();for(const [name,data]of [['person',person],['outfit',outfit],['hair',hair]])f.set(name,new Blob([data],{type:'image/png'}),name+'.png');f.set('femalePreplacedFace',JSON.stringify(evidence));
- const response=await fetch(base+'/guide',{method:'POST',body:f});assert.equal(response.status,200);const guide=Buffer.from(await response.arrayBuffer());assert.deepEqual(guide,await createCurrentFemaleGuide({files:{person:[{buffer:person}],outfit:[{buffer:outfit}],hair:[{buffer:hair}]},fields}));
+ const response=await fetch(base+'/guide',{method:'POST',body:f});assert.equal(response.status,200);const guide=Buffer.from(await response.arrayBuffer());assert.deepEqual(guide,await createCurrentFemaleGuide({files:{person:[{buffer:person}],outfit:[{buffer:outfit}],hair:[{buffer:hair}]},fields},undefined,undefined,undefined,undefined,undefined,{earSource}));
+ assert.equal(earMattes,1,'source ear matte is prepared once for the guide');
  const request=new FormData(),id=randomUUID();request.set('key','inert-test-key');request.set('requestId',id);request.set('guide',new Blob([guide],{type:'image/png'}),'guide.png');
  assert.equal((await fetch(base,{method:'POST',body:request})).status,202);
  let result;for(let n=0;n<150;n++){result=await fetch(base+'/'+id);if(result.status!==202)break;await new Promise(resolve=>setTimeout(resolve,20));}
