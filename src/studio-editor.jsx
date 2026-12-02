@@ -4,7 +4,7 @@ import {refineLapelCollarFit} from './lapel-pin-clearance.js';
 import {refitGovernmentInsignia} from './refit-government-insignia.js';
 import {currentGuideOutfit,femaleOutfitGuideRequest} from './portrait-guide-outfit.js';
 import {FEMALE_LAB_PROCESS_VERSION} from '../female-portrait-prompt.js';
-import {retainedGovernmentInsignia,isGovernmentAccessory} from './government-insignia-retention.js';
+import {retainedGovernmentInsignia,isGovernmentAccessory,clearSwitchedOutfitInsignia} from './government-insignia-retention.js';
 import {scanNewPortrait} from './photo-upload-scan.js';
 import {THAI_PORTRAIT_POLISH_VERSION} from '../thai-portrait-polish.js';
 import {THAI_FEMALE_HEAD_SIZE_VERSION,THAI_FEMALE_HEAD_SCALE} from '../thai-female-head-size.js';
@@ -1270,7 +1270,7 @@ export function StudioEditor({onLoadCleanOutput,onCheckoutPreview,onReceiveImage
     visible:true,assetId:option.id,templatePath:option.template,suitPreviewOnly:true,
     autoSuitFitVersion:null};
    if(manualSuit)created.manualOutfitFitVersion=ENGLISH_MANUAL_OUTFIT_VERSION;
-   const next=target?previous.map(l=>l.id===target.id?created:l):[...previous,created];
+   const next=clearSwitchedOutfitInsignia(target?previous.map(l=>l.id===target.id?created:l):[...previous,created],target?.templatePath||outputHeads(previous).find(l=>l.generatedOutfitTemplate)?.generatedOutfitTemplate,option.template);
    const canCommit=()=>suitRequestRef.current===request;
    const unchanged=new Set(previous.filter(l=>l.id!==target?.id).map(l=>l.id));
    const committed=await request.wait(hydrate(next,unchanged,canCommit));
@@ -1534,6 +1534,7 @@ export function StudioEditor({onLoadCleanOutput,onCheckoutPreview,onReceiveImage
      return {...l,source:original,realUniformDetailsVersion:null,realUniformOriginalSource:null,realUniformDetailRegions:null};
     }));
    }
+   if(kind==='suit')next=clearSwitchedOutfitInsignia(next,target?.templatePath||bodyHead?.generatedOutfitTemplate,option?.template);
    if(request&&suitRequestRef.current!==request)return;
    // Keep the provisional choice interactive until both its original PNG and
    // rights are ready. Commit once; a late response must never replace a newer
@@ -1702,6 +1703,7 @@ export function StudioEditor({onLoadCleanOutput,onCheckoutPreview,onReceiveImage
    if(englishFlow&&head.portraitComposition===ENGLISH_BODY_PORTRAIT_VERSION&&chosenPortraitMode==='female'&&!chosenHair&&!options.generationOptions?.keepCurrentHair)head.englishAutoHairVersion=ENGLISH_AUTO_HAIR_VERSION;const anchor=options.manualOutfitFallback&&oldHead?.portraitComposition===ENGLISH_BODY_PORTRAIT_VERSION?suit:oldHead||suit;if(anchor&&head.portraitComposition!==ENGLISH_BODY_PORTRAIT_VERSION)Object.assign(head,{x:anchor.x,y:anchor.y,scale:anchor.scale,rotation:anchor.rotation,opacity:oldHead?.opacity??1});head.squeezeX=1;head.squeezeY=1;
    let next=previous.filter(l=>l.id!==oldHead?.id&&l.id!==sourceLayerRef.current&&(!oldHead||l.hairHeadId!==oldHead.id)&&!(!englishFlow&&chosenPortraitMode==='female'&&(layerKind(l)==='head'||l.kind==='hair-preview'||l.hairHeadId)));
    if((chosenPortraitMode==='male'&&head.portraitFramingVersion==='seedream-lab-native-frame-v1'||!englishFlow&&chosenPortraitMode==='female')&&head.portraitComposition===ENGLISH_BODY_PORTRAIT_VERSION){Object.assign(head,{mask:null,warpSource:null,warpBaseMask:null,eraseRestoreSource:null,warpRestoreBase:null,x:0,y:0,scale:1,rotation:0,opacity:1,visible:true});}
+   next=clearSwitchedOutfitInsignia(next,oldHead?.generatedOutfitTemplate||suit?.templatePath,head.generatedOutfitTemplate||guideTemplate);
    if(head.portraitComposition===ENGLISH_BODY_PORTRAIT_VERSION){const retained=retainedGovernmentInsignia(previous,oldHead||{generatedOutfitTemplate:suit?.templatePath},head,{englishFlow});next=[...next.filter(l=>!isGovernmentAccessory(l)).map(l=>layerKind(l)==='suit'?{...l,visible:false}:l),...retained];}
    if(head.portraitComposition===ENGLISH_HEAD_PORTRAIT_VERSION){const p=result.placement,frame={x:p.uX,y:p.uY,w:p.uW,h:p.uH};next=next.filter(l=>!['collar','chest','ribbon'].includes(layerKind(l))).map(l=>layerKind(l)==='suit'?{...l,sourceFrame:frame,collarFrame:{...frame},x:0,y:0,scale:1,squeezeX:1,squeezeY:1,rotation:0,visible:true}:l);}
    const i=next.findIndex(l=>layerKind(l)==='suit'||isGovernmentAccessory(l));next.splice(i<0?next.length:i,0,head);

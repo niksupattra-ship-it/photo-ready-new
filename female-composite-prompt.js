@@ -21,4 +21,6 @@ Fill any white cutout gap beneath the hairline with adjacent forehead skin up to
 
 Complete any flat neck patch using the adjacent skin as reference. Make the existing neckline sit naturally against the neck while preserving its exact opening, shape, and layer order. Retain every visible garment detail, the original proportions, framing, and background.
 
+ABSOLUTE GARMENT SOURCE LOCK: Only the currently selected garment visible in the supplied guide is authorized. Never carry over any collar pin, badge, ribbon bar, medal, nameplate, shoulder insignia, embroidery, button or other accessory from an earlier outfit. Preserve the exact number, shape, size and position of existing garment details. Keep every undecorated collar, lapel, pocket and chest area undecorated. Never infer or complete uniform decorations based on convention.
+
 Return one finished photograph.`;

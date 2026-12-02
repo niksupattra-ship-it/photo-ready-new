@@ -8,3 +8,10 @@ export function retainedGovernmentInsignia(layers,previousHead,nextHead,{english
  if(englishFlow||!previousHead||template!==previousHead.generatedOutfitTemplate||!REAL_UNIFORM_DETAIL_TEMPLATES.has(template))return [];
  return layers.filter(isGovernmentAccessory);
 }
+
+// Switching the selected garment removes all prior manually applied accessories.
+// Same-template edits (including hair changes) retain explicit user selections.
+export function clearSwitchedOutfitInsignia(layers,previousTemplate,nextTemplate){
+ if(previousTemplate===nextTemplate)return layers;
+ return layers.filter(layer=>!isGovernmentAccessory(layer)&&layer.kind!=='uniform-detail'&&!layer.realUniformDetail);
+}
