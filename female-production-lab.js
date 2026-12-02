@@ -72,7 +72,8 @@ export function registerFemaleProductionLab(app,{removeBackground, ...options}={
   res.set('Cache-Control','no-store');
   try{
    if(error||!req.files?.outfit?.[0]||!req.files?.person?.[0])throw Error('Missing references');
-   res.type('png').send(await createCurrentFemaleGuide({files:req.files,fields:req.body}));
+   const earSource=await removeBackground(req.files.person[0].buffer);
+   res.type('png').send(await createCurrentFemaleGuide({files:req.files,fields:req.body},undefined,undefined,undefined,undefined,undefined,{earSource}));
   }catch{res.status(400).json({error:'เตรียมไกด์ไม่ได้ กรุณาใช้รูปหน้าตรงและเลือกชุดใหม่'});}
  }));
  registerFemaleLabTransport(app,{...options,route,fieldLimit:5,extraFiles:['guide'],flashFinish:true,flashPrompt:PRODUCTION_LAB_FLASH_PROMPT,payloadFor:productionLabPayload,processResult:png=>completeCurrentFemaleResult(png,removeBackground)});
@@ -89,7 +90,7 @@ export function registerMaleProductionLab(app,{removeBackground,...options}={}){
  const upload=multer({storage:multer.memoryStorage(),limits:{fileSize:20*1024*1024,files:3,fields:2,parts:5,fieldSize:12000}}).fields([{name:'person',maxCount:1},{name:'outfit',maxCount:1},{name:'hair',maxCount:1}]);
  app.post(maleRoute+'/guide',(req,res)=>upload(req,res,async error=>{
   res.set('Cache-Control','no-store');
-  try{if(error)throw error;res.set({'X-IDPROM-Guide-Revision':MALE_TRIAL_GUIDE_REVISION,'X-IDPROM-Hair-Scale':'uniform'}).type('png').send(await createMaleTrialGuide({files:req.files,fields:req.body,onHairFit:fit=>res.set({'X-IDPROM-Hair-Scale-X':String(fit.q),'X-IDPROM-Hair-Scale-Y':String(fit.q),'X-IDPROM-Forehead-Gap':String(fit.foreheadGap),'X-IDPROM-Hair-Fit':fit.method||'uniform','X-IDPROM-Anchor-Error':String(fit.anchorError||0)}),onForeheadCleanup:({changed,reason})=>res.set({'X-IDPROM-Forehead-Changed':String(changed),'X-IDPROM-Forehead-Reason':reason})}));}
+  try{if(error)throw error;res.set({'X-IDPROM-Guide-Revision':MALE_TRIAL_GUIDE_REVISION,'X-IDPROM-Hair-Scale':'uniform'}).type('png').send(await createMaleTrialGuide({files:req.files,fields:req.body,earSource:await removeBackground(req.files.person[0].buffer),onHairFit:fit=>res.set({'X-IDPROM-Hair-Scale-X':String(fit.q),'X-IDPROM-Hair-Scale-Y':String(fit.q),'X-IDPROM-Forehead-Gap':String(fit.foreheadGap),'X-IDPROM-Hair-Fit':fit.method||'uniform','X-IDPROM-Anchor-Error':String(fit.anchorError||0)}),onForeheadCleanup:({changed,reason})=>res.set({'X-IDPROM-Forehead-Changed':String(changed),'X-IDPROM-Forehead-Reason':reason})}));}
   catch{res.status(400).json({error:'เตรียมไกด์ไม่ได้ กรุณาใช้รูปหน้าตรงและเลือกชุดใหม่'});}
  }));
  registerFemaleLabTransport(app,{...options,route:maleRoute,fieldLimit:5,extraFiles:['guide'],flashFinish:true,flashPrompt:MALE_LAB_FLASH_PROMPT,payloadFor:async options=>{if(!options.files?.guide?.[0]?.buffer)throw Error('Missing complete guide');return currentMaleCompositePayload(options);},processResult:png=>completeCurrentFemaleResult(png,removeBackground)});
