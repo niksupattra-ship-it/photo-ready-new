@@ -351,7 +351,7 @@ test('English Studio shows two neat free hairs before Diamond per gender; Diamon
  const payments=await readFile(new URL('../payment-store.js',import.meta.url),'utf8');
  assert.match(payments,/usd_premium_expires_at=clock_timestamp\(\)\+interval '30 days'/,'Use existing server 30-day validity, no invented plan');
  assert.match(main,/englishPreviewEnabled\(\)\?englishStudioDiamondActive\(knownWalletData\):rights\.premiumDownloadRemaining>0/,'English uses 30-day purchase, Thai keeps own rights');
- assert.match(main,/maleHair=\{MALE_HAIR_OPTIONS\}/,'Both locales use the current shared male menu');
+ assert.match(main,/maleHair=\{englishPreviewEnabled\(\)\?orderEnglishStudioHair\(ENGLISH_MALE_HAIR_CATALOG,'male'\):MALE_HAIR_OPTIONS\}/,'English keeps its original collection while Thai uses the requested free replacement');
  assert.match(main,/englishPreviewEnabled\(\)\?orderEnglishStudioHair\(ENGLISH_FEMALE_HAIR_CATALOG,'female'\):STUDIO_FEMALE_HAIR_OPTIONS/);
  assert.match(studio,/const premiumHairAllowed=englishFlow\?premiumHairCreditAvailable===true:/,'Thai purchase rights untouched');
  assert.match(studio,/const isPremiumHair=id=>englishFlow\?isEnglishStudioDiamondHair/,'Thai free and Diamond mappings untouched');

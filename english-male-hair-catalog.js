@@ -77,6 +77,7 @@ export const ENGLISH_MALE_HAIR_CATALOG=[
   {
     "id": "seedream-82",
     "gender": "male",
+    "thaiHidden": true,
     "name": "ทรงผม 1",
     "kind": "short",
     "description": "neat centre-parted brushed-back short hair with a gently swept crown and close sides",

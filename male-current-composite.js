@@ -3,6 +3,7 @@ import {female55LabPayloadFrom,FEMALE_55_LAB_PROMPT} from './female-55-lab-promp
 import {MALE_LAB_PROMPT,MALE_LAB_FLASH_PROMPT,usesMaleLabProcess} from './male-lab-contract.js';
 import {finishFemaleLabWithFlash} from './female-lab-flash-finish.js';
 import {productionHair,THAI_FREE_MALE_HAIR_IDS} from './hairstyle-catalog.js';
+import {ENGLISH_STUDIO_FREE_HAIR_IDS} from './src/english-studio-hair-policy.js';
 import {readFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 const sha256=value=>createHash('sha256').update(value).digest('hex');
@@ -15,8 +16,9 @@ export async function currentMaleCompositePayload(options){
  const payload=await fromGuide(guide?options:{files:{guide:[{buffer:await createCurrentMaleGuide(options)}]}});
  return {...payload,prompt:MALE_LAB_PROMPT};
 }
-export function resolveMaleCompositeHair(chosen){
- const selected=chosen||productionHair(THAI_FREE_MALE_HAIR_IDS[0]);
+export function resolveMaleCompositeHair(chosen,fields={}){
+ const english=fields.interfaceLanguage==='en'&&fields.thaiOutfitAiVersion!=='th-full-outfit-ai-v1';
+ const selected=chosen||productionHair(english?ENGLISH_STUDIO_FREE_HAIR_IDS.male[0]:THAI_FREE_MALE_HAIR_IDS[0]);
  if(!selected?.sharedMale||selected.hidden||!/^seedream-[0-9]{2}$/.test(selected.id)||selected.file!==String(Number(selected.id.slice(9)))+'.png')throw Error('กรุณาเลือกทรงผมชายจากรายการล่าสุด');
  return selected;
 }
@@ -34,7 +36,7 @@ export async function runMaleCompositeGeneration({preparedMalePayload,key,reques
 export async function generateExactMalePortrait({input,fields,root,key,chosen,requestPortrait,onStage}){
  if(!usesMaleLabProcess(fields)||chosen&&chosen.gender!=='male')throw Error('Invalid male composite request');
  // Default is the first free catalogue style, never an unselected donor portrait.
- const selected=resolveMaleCompositeHair(chosen);
+ const selected=resolveMaleCompositeHair(chosen,fields);
  await onStage('preparing');
  const [outfit,hair]=await Promise.all([readFile(path.join(root,'public',fields.neckOutfitReferencePath.slice(1))),readFile(path.join(root,'public/assets/seedream-hairstyles/references',selected.file))]);
  const preparedMalePayload=await currentMaleCompositePayload({files:{person:[input],outfit:[{buffer:outfit}],hair:[{buffer:hair}]},fields});
