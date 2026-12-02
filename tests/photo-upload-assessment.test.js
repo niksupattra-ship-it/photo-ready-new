@@ -12,11 +12,11 @@ test('face truncation and multiple people still require replacement',()=>{
 test('upper-chest cutoff rejects too-tight crops but uncertain pose is advisory',()=>{
  const cropped=evidence();cropped.pose[11].x=-.15;assert.equal(assessUploadPortrait(cropped).status,'reject');
  const chest=evidence();chest.pose[11].y=chest.pose[12].y=.94;assert.match(assessUploadPortrait(chest).issues.join(),/อกบน/);
- const unknown=evidence();unknown.pose[11].visibility=.1;assert.equal(assessUploadPortrait(unknown).status,'uncertain');assert.deepEqual(assessUploadPortrait(unknown).issues,[]);
+ const unknown=evidence();unknown.pose[11].visibility=.1;assert.equal(assessUploadPortrait(unknown).status,'pass');assert.deepEqual(assessUploadPortrait(unknown).issues,[]);
 });
-test('missing or invalid measurements are uncertain rather than false failures',()=>{
+test('invalid face measurements remain uncertain but missing pose does not block a valid face',()=>{
  assert.equal(assessUploadPortrait({faces:[[ {x:NaN,y:0} ]]}).status,'uncertain');
- assert.equal(assessUploadPortrait({faces:[face]}).status,'uncertain');
+ assert.equal(assessUploadPortrait({faces:[face]}).status,'pass');
 });
 
 test('upper chest and shoulders at image sides pass without arm margins or full crown',()=>{

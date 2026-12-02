@@ -22,5 +22,5 @@ export function assessUploadPortrait({faces=[],pose=[]}={}){
   // Require a short upper-chest margin below both shoulders; arms and mid-chest are unnecessary.
   if(1-Math.max(a.y,b.y)<Math.max(.05,height*.25,span*.10))issues.push('ภาพตัดสูงเกินไป กรุณาใช้รูปที่เห็นถึงอกบน');
  }
- return {status:issues.length?'reject':uncertain.length?'uncertain':'pass',issues:[...new Set(issues)],uncertain};
+ return {status:issues.length?'reject':'pass',issues:[...new Set(issues)],uncertain};
 }

@@ -39,7 +39,7 @@ with sync_playwright() as pw:
   page.screenshot(path=str(OUT/f'rejected-{width}.png'))
   page.get_by_role('button',name='เปลี่ยนรูปใหม่',exact=True).click();page.wait_for_function('scanResult===false')
   page.evaluate("scanResult=null;void scanNewPortrait(scanBlob,{inspect:async()=>{throw Error('offline')}}).then(v=>scanResult=v)")
-  page.get_by_text('กรุณาใช้รูปที่เห็นใบหน้า คอ ไหล่ และอกบน',exact=True).wait_for();assert page.locator('.photo-upload-scan-actions button').count()==2
+  page.get_by_text('เครื่องมือตรวจรูปยังไม่พร้อม',exact=True).wait_for();assert page.locator('.photo-upload-scan-actions button').count()==3
   page.get_by_role('button',name='ปิด',exact=True).click();page.wait_for_function('scanResult===false')
   page.evaluate("scanResult=null;void scanNewPortrait(scanBlob,{inspect:async()=>({status:'pass'})}).then(v=>scanResult=v)")
   page.wait_for_function('scanResult===true')

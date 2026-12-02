@@ -11,8 +11,12 @@ export async function inspectUploadPortrait(file,{onProgress=()=>{},signal}={}){
   const scale=Math.min(1,1024/Math.max(im.naturalWidth,im.naturalHeight));
   const canvas=Object.assign(document.createElement('canvas'),{width:Math.max(1,Math.round(im.naturalWidth*scale)),height:Math.max(1,Math.round(im.naturalHeight*scale))});
   canvas.getContext('2d').drawImage(im,0,0,canvas.width,canvas.height);
-  const bitmap=await withDeadline(()=>createImageBitmap(canvas),{timeoutMs:5000,onLateResolve:b=>b.close()});
-  return assessUploadPortrait(await runPhotoScanWorker(bitmap,{onProgress,signal}));
+  for(let attempt=0;attempt<2;attempt++){
+   if(signal?.aborted)throw Object.assign(Error('scan cancelled'),{name:'AbortError'});
+   const bitmap=await withDeadline(()=>createImageBitmap(canvas),{timeoutMs:5000,onLateResolve:b=>b.close()});
+   try{return assessUploadPortrait(await runPhotoScanWorker(bitmap,{onProgress,signal,timeoutMs:attempt===0?30000:45000}));}
+   catch(error){if(signal?.aborted||error.name==='AbortError'||attempt===1)throw error;onProgress(10,'กำลังโหลดเครื่องมือตรวจรูปอีกครั้ง');}
+  }
  }finally{if(url)URL.revokeObjectURL(url)}
 }
 
@@ -29,16 +33,24 @@ export async function scanNewPortrait(file,{inspect=inspectUploadPortrait,onChan
  const title=host.querySelector('h2'),copy=host.querySelector('.photo-upload-scan-copy'),actions=host.querySelector('.photo-upload-scan-actions');
  const button=(text,click)=>{const b=document.createElement('button');b.type='button';b.textContent=text;b.onclick=click;actions.append(b)};
  const run=async()=>{
-  controller?.abort();controller=new AbortController();const id=++attempt;host.dataset.state='scanning';title.textContent='กำลังตรวจรูปก่อนเริ่ม';copy.textContent='กำลังตรวจใบหน้า คอ ไหล่ และอกบน…';actions.replaceChildren();
+  controller?.abort();controller=new AbortController();const id=++attempt;host.dataset.state='scanning';title.textContent='กำลังตรวจรูปก่อนเริ่ม';copy.hidden=false;copy.textContent='กำลังตรวจใบหน้า คอ ไหล่ และอกบน…';actions.replaceChildren();
   const progress=(value,label)=>{if(done||id!==attempt)return;const safe=Math.max(0,Math.min(99,Math.floor(value)));const bar=host.querySelector('.photo-scan-progress');bar.setAttribute('aria-valuenow',safe);bar.querySelector('strong').textContent=safe+'%';bar.querySelector('i').style.width=safe+'%';if(label)copy.textContent=label};
   progress(0,'กำลังเตรียมตรวจรูป');
-  let report;try{report=await withDeadline(()=>inspect(file,{onProgress:progress,signal:controller.signal}),{timeoutMs:40000,onTimeout:()=>controller?.abort()})}catch{report={status:'unavailable'}}
+  let report;try{report=await withDeadline(()=>inspect(file,{onProgress:progress,signal:controller.signal}),{timeoutMs:100000,onTimeout:()=>controller?.abort()})}catch{report={status:'unavailable'}}
   if(done||id!==attempt)return;
   if(!report||!['pass','reject','uncertain','unavailable'].includes(report.status))report={status:'unavailable'};
   host.dataset.state=report.status;
   if(report.status==='pass'){const bar=host.querySelector('.photo-scan-progress');bar.setAttribute('aria-valuenow','100');bar.querySelector('strong').textContent='100%';bar.querySelector('i').style.width='100%';title.textContent='รูปพร้อมใช้งาน';copy.textContent='ตรวจใบหน้า คอ ไหล่ และอกบนแล้ว กำลังไปขั้นตอนถัดไป';setTimeout(()=>finish(true),450);return}
-  title.textContent='กรุณาใช้รูปที่เห็นใบหน้า คอ ไหล่ และอกบน';
-  copy.textContent='';copy.hidden=true;
+  if(report.status==='unavailable'){
+   title.textContent='เครื่องมือตรวจรูปยังไม่พร้อม';
+   copy.textContent='ระบบตรวจรูปขัดข้องชั่วคราว ไม่ได้หมายความว่ารูปไม่ผ่าน';
+   button('ตรวจรูปเดิมอีกครั้ง',()=>void run());
+  }else{
+   title.textContent='กรุณาใช้รูปที่เห็นใบหน้า คอ ไหล่ และอกบน';
+   copy.textContent=[...(report.issues||[]),...(report.uncertain||[])].join(' · ');
+   if(report.status==='uncertain')button('ตรวจรูปเดิมอีกครั้ง',()=>void run());
+  }
+  copy.hidden=false;
   button('เปลี่ยนรูปใหม่',()=>{finish(false);if(onChangePhoto)setTimeout(onChangePhoto,0)});
   button('ปิด',()=>finish(false));
  };
