@@ -666,7 +666,7 @@ export function StudioEditor({onLoadCleanOutput,onCheckoutPreview,onReceiveImage
   const direct=typeof immediateChoice?.hairId==='string'?immediateChoice:null;
   const pending=direct||thaiPendingHair;
   if(!direct&&hairGender==='female'&&thaiChoiceFlow?.step!=='ready')return;
-  if(!currentSuit&&!(hairGender==='male'&&activeHead&&hairOutfitReference(activeHead))){setStatus('กรุณาเลือกชุดก่อนสร้างภาพ');return;}
+  if(!currentSuit&&!(activeHead&&hairOutfitReference(activeHead))){setStatus('กรุณาเลือกชุดก่อนสร้างภาพ');return;}
   const currentFinish=activeHead?portraitFinishChoice(activeHead.femaleEyeStyle,activeHead.initialFemaleEyeStyle):'natural';
   const chosenFinish=hairGender==='female'?'makeup':'natural';
   const finishChanged=Boolean(hairGender==='female'&&activeHead&&currentFinish!==chosenFinish);
