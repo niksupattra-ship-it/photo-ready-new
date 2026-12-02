@@ -22,4 +22,4 @@ No picker markup, catalogue, premium/free conditions, image positioning, prompts
 - Provider generation alone was replaced at the browser's network boundary with synthetic PNGs. No AI provider request, real charge, account or customer-data write occurred. This checks UI/routing/commit behavior, not a newly generated real photograph's visual quality.
 - 31 focused Node tests passed, including the current prompt and male guide contracts; 27 checkout-continuity scenarios passed. Local production-client build and diff checks passed. Full release/build CI is required before merge.
 
-The malformed-guide and regenerated asset files already present in the shared workspace are outside this change and were not staged.
+Pre-existing guide and regenerated asset edits in the shared workspace are outside this change and were not staged.
