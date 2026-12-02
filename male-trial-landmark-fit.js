@@ -24,7 +24,7 @@ export function trialEyeSamples(target,evidence){
  for(const cx of [l.x+span*.15,r.x-span*.15])for(let y=(l.y+r.y)/2-target.height*.012;y<=(l.y+r.y)/2+target.height*.025;y+=1)for(let x=cx-span*.12;x<=cx+span*.12;x+=1)points.push({x,y});
  return points;
 }
-export function keepHairOffEyes(fit,data,width,height,eyeSamples,maxLift,source,target,maxShift=0){
+export function keepHairOffEyes(fit,data,width,height,eyeSamples,maxLift,source,target,maxShift=0,lockScale=false){
  const covered=candidate=>eyeSamples.some(p=>{
   const q2=candidate.q**2,x=p.x-candidate.tx,y=p.y-candidate.ty,sx=(candidate.a*x+candidate.b*y)/q2,sy=(-candidate.b*x+candidate.a*y)/q2;
   const xx=Math.floor(sx),yy=Math.floor(sy);
@@ -34,7 +34,7 @@ export function keepHairOffEyes(fit,data,width,height,eyeSamples,maxLift,source,
  if(!covered(fit))return {...fit,eyeLift:0,eyeShiftX:0};
  const mean=points=>({x:points.reduce((v,p)=>v+p.x,0)/points.length,y:points.reduce((v,p)=>v+p.y,0)/points.length}),s=mean(source),t=mean(target),ratios=[];
  for(let i=0;i<source.length;i++)for(let j=i+1;j<source.length;j++)ratios.push(Math.hypot(target[i].x-target[j].x,target[i].y-target[j].y)/Math.hypot(source[i].x-source[j].x,source[i].y-source[j].y));
- const low=Math.min(...ratios,fit.q),high=Math.max(...ratios,fit.q),scales=[fit.q,...Array.from({length:11},(_,i)=>low+(high-low)*i/10)];
+ const low=Math.min(...ratios,fit.q),high=Math.max(...ratios,fit.q),scales=lockScale?[fit.q]:[fit.q,...Array.from({length:11},(_,i)=>low+(high-low)*i/10)];
  const shifts=[];for(let y=0;y<=maxLift;y++)for(let x=-maxShift;x<=maxShift;x++)shifts.push({x,y,cost:x*x+y*y});shifts.sort((a,b)=>a.cost-b.cost);
  let best=null;
  for(const q of scales){
@@ -50,21 +50,23 @@ export function keepHairOffEyes(fit,data,width,height,eyeSamples,maxLift,source,
  throw Error('ทรงผมปิดดวงตา กรุณาตรวจรูปทรงผมก่อนสร้าง');
 }
 
-export async function fitMaleLandmarkHair(hair,target,evidence,renderScale=1){
+export async function fitMaleLandmarkHair(hair,target,evidence,renderScale=1,hairScale=1){
  const measured=await measureLabHair(hair);if(!measured)throw Error('ไม่พบขอบทรงผมใน PNG');
  measured.calibration??=await maleTrialHairCalibration(hair);
  const head=labHeadAnchors(target,evidence),foreheadGap=Math.max(1,Math.round(target.height*.015));
  if(!measured.calibration){
   // Keep the proven extraction for custom uploads that lack template anchors.
-  const layer=await fitLabHairBehindFace(hair,target,evidence,renderScale,1,.015);
+  const layer=await fitLabHairBehindFace(hair,target,evidence,renderScale,hairScale,.015);
   if(!layer)throw Error('วางทรงผมไม่สำเร็จ');
   const size=await sharp(layer.input).metadata();
   return {...layer,fitReport:{q:size.width/(measured.bounds.right-measured.bounds.left+1)/renderScale,foreheadGap,method:'custom-reference',sideFillPixels:0}};
  }
  const source=[measured.calibration.forehead,measured.calibration.left,measured.calibration.right];
  const destination=[{x:head.forehead.x,y:head.forehead.y-foreheadGap},head.left,head.right];
- const initialFit=fitUniformLandmarks(source,destination);
- const fit=keepHairOffEyes(initialFit,measured.data,measured.info.width,measured.info.height,trialEyeSamples(target,evidence),Math.ceil(target.height*.15),source,destination,Math.ceil(target.width*.08));
+ const baseFit=fitUniformLandmarks(source,destination);
+ const pivot={x:head.forehead.x,y:head.forehead.y-foreheadGap};
+ const initialFit={...baseFit,a:baseFit.a*hairScale,b:baseFit.b*hairScale,q:baseFit.q*hairScale,tx:pivot.x+(baseFit.tx-pivot.x)*hairScale,ty:pivot.y+(baseFit.ty-pivot.y)*hairScale};
+ const fit=keepHairOffEyes(initialFit,measured.data,measured.info.width,measured.info.height,trialEyeSamples(target,evidence),Math.ceil(target.height*.15),source,destination,Math.ceil(target.width*.08),hairScale!==1);
  const angle=Math.atan2(fit.b,fit.a)*180/Math.PI;
  if(Math.abs(angle)>15||fit.q*measured.info.width>768*3)throw Error('รูปหน้าไม่ตรงพอสำหรับจัดไกด์ กรุณาใช้รูปหน้าตรง');
  const {a,b,tx,ty}=fit;
