@@ -2,7 +2,7 @@
 // Two understated professional hairstyles per gender, displayed first.
 export const ENGLISH_STUDIO_FREE_HAIR_IDS=Object.freeze({
  female:Object.freeze(['seedream-49','seedream-53']), // sleek low ponytail, compact low updo
- male:Object.freeze(['seedream-82','seedream-36'])     // neat side sweep, glossy formal side part
+ male:Object.freeze(['seedream-33','seedream-34'])     // neat side sweep, glossy formal side part
 });
 export const isEnglishStudioFreeHair=(id,gender)=>
  Boolean(id&&ENGLISH_STUDIO_FREE_HAIR_IDS[gender]?.includes(id));

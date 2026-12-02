@@ -75,6 +75,105 @@ export const RETIRED_ENGLISH_MALE_HAIR_CATALOG=styles.map(([name,kind,descriptio
 // Shared current Thai/English male collection, exact uploaded hair PNGs.
 export const ENGLISH_MALE_HAIR_CATALOG=[
   {
+    "id": "seedream-36",
+    "gender": "male",
+    "name": "ทรงผม 36",
+    "kind": "short",
+    "description": "the exact selected short hairstyle reference",
+    "file": "36.png",
+    "src": "/assets/seedream-hairstyles/previews/36.webp",
+    "sharedMale": true,
+    "styleNumber": 1
+  },
+  {
+    "id": "seedream-28",
+    "gender": "male",
+    "name": "ทรงผม 28",
+    "kind": "short",
+    "description": "the exact selected short hairstyle reference",
+    "file": "28.png",
+    "src": "/assets/seedream-hairstyles/previews/28.webp",
+    "sharedMale": true,
+    "styleNumber": 2
+  },
+  {
+    "id": "seedream-29",
+    "gender": "male",
+    "name": "ทรงผม 29",
+    "kind": "short",
+    "description": "the exact selected short hairstyle reference",
+    "file": "29.png",
+    "src": "/assets/seedream-hairstyles/previews/29.webp",
+    "sharedMale": true,
+    "styleNumber": 3
+  },
+  {
+    "id": "seedream-30",
+    "gender": "male",
+    "name": "ทรงผม 30",
+    "kind": "short",
+    "description": "the exact selected short hairstyle reference",
+    "file": "30.png",
+    "src": "/assets/seedream-hairstyles/previews/30.webp",
+    "sharedMale": true,
+    "styleNumber": 4
+  },
+  {
+    "id": "seedream-31",
+    "gender": "male",
+    "name": "ทรงผม 31",
+    "kind": "short",
+    "description": "the exact selected short hairstyle reference",
+    "file": "31.png",
+    "src": "/assets/seedream-hairstyles/previews/31.webp",
+    "sharedMale": true,
+    "styleNumber": 5
+  },
+  {
+    "id": "seedream-32",
+    "gender": "male",
+    "name": "ทรงผม 32",
+    "kind": "short",
+    "description": "the exact selected short hairstyle reference",
+    "file": "32.png",
+    "src": "/assets/seedream-hairstyles/previews/32.webp",
+    "sharedMale": true,
+    "styleNumber": 6
+  },
+  {
+    "id": "seedream-33",
+    "gender": "male",
+    "name": "ทรงผม 33",
+    "kind": "short",
+    "description": "the exact selected short hairstyle reference",
+    "file": "33.png",
+    "src": "/assets/seedream-hairstyles/previews/33.webp",
+    "sharedMale": true,
+    "styleNumber": 7
+  },
+  {
+    "id": "seedream-34",
+    "gender": "male",
+    "name": "ทรงผม 34",
+    "kind": "short",
+    "description": "the exact selected short hairstyle reference",
+    "file": "34.png",
+    "src": "/assets/seedream-hairstyles/previews/34.webp",
+    "sharedMale": true,
+    "styleNumber": 8
+  },
+  {
+    "id": "seedream-37",
+    "gender": "male",
+    "name": "ทรงผม 37",
+    "kind": "short",
+    "description": "the exact selected short hairstyle reference",
+    "file": "37.png",
+    "src": "/assets/seedream-hairstyles/previews/37.webp",
+    "sharedMale": true,
+    "styleNumber": 9
+  },
+  {
     "id": "seedream-82",
     "gender": "male",
     "thaiHidden": true,
@@ -84,7 +183,8 @@ export const ENGLISH_MALE_HAIR_CATALOG=[
     "file": "82.png",
     "src": "/assets/male-hairstyles/male-hair-01.webp",
     "sharedMale": true,
-    "styleNumber": 1
+    "styleNumber": 1,
+    "hidden": true
   },
   {
     "id": "seedream-83",
@@ -95,7 +195,8 @@ export const ENGLISH_MALE_HAIR_CATALOG=[
     "file": "83.png",
     "src": "/assets/male-hairstyles/male-hair-02.webp",
     "sharedMale": true,
-    "styleNumber": 2
+    "styleNumber": 2,
+    "hidden": true
   },
   {
     "id": "seedream-84",
@@ -106,7 +207,8 @@ export const ENGLISH_MALE_HAIR_CATALOG=[
     "file": "84.png",
     "src": "/assets/male-hairstyles/male-hair-03.webp",
     "sharedMale": true,
-    "styleNumber": 3
+    "styleNumber": 3,
+    "hidden": true
   },
   {
     "id": "seedream-85",
@@ -117,7 +219,8 @@ export const ENGLISH_MALE_HAIR_CATALOG=[
     "file": "85.png",
     "src": "/assets/male-hairstyles/male-hair-04.webp",
     "sharedMale": true,
-    "styleNumber": 4
+    "styleNumber": 4,
+    "hidden": true
   },
   {
     "id": "seedream-86",
@@ -128,7 +231,8 @@ export const ENGLISH_MALE_HAIR_CATALOG=[
     "file": "86.png",
     "src": "/assets/male-hairstyles/male-hair-05.webp",
     "sharedMale": true,
-    "styleNumber": 5
+    "styleNumber": 5,
+    "hidden": true
   },
   {
     "id": "seedream-87",
@@ -139,18 +243,8 @@ export const ENGLISH_MALE_HAIR_CATALOG=[
     "file": "87.png",
     "src": "/assets/male-hairstyles/male-hair-06.webp",
     "sharedMale": true,
-    "styleNumber": 6
-  },
-  {
-    "id": "seedream-36",
-    "gender": "male",
-    "name": "ทรงผม 7",
-    "kind": "short",
-    "description": "textured centre-parted male haircut with a soft M-shaped forehead opening, layered top and short tapered sides",
-    "file": "36.png",
-    "src": "/assets/seedream-hairstyles/previews/36.webp",
-    "sharedMale": true,
-    "styleNumber": 7
+    "styleNumber": 6,
+    "hidden": true
   }
 ];
 export function englishMaleHairInstruction(selected){

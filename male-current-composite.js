@@ -1,4 +1,5 @@
-import {createExperimentalMaleGuide} from './male-lab-forehead-guide.js';
+import {createMaleTrialGuide} from './male-trial-guide.js';
+import {maleTrialCatalogue} from './male-trial-catalogue.js';
 import {female55LabPayloadFrom,FEMALE_55_LAB_PROMPT} from './female-55-lab-prompt.js';
 import {MALE_LAB_PROMPT,MALE_LAB_FLASH_PROMPT,usesMaleLabProcess} from './male-lab-contract.js';
 import {finishFemaleLabWithFlash} from './female-lab-flash-finish.js';
@@ -9,7 +10,7 @@ import {createHash} from 'node:crypto';
 const sha256=value=>createHash('sha256').update(value).digest('hex');
 import path from 'node:path';
 
-export const createCurrentMaleGuide=createExperimentalMaleGuide;
+export const createCurrentMaleGuide=createMaleTrialGuide;
 const fromGuide=female55LabPayloadFrom(()=>{throw Error('Missing complete guide');},FEMALE_55_LAB_PROMPT);
 export async function currentMaleCompositePayload(options){
  const guide=options.files?.guide?.[0]?.buffer;
@@ -38,7 +39,9 @@ export async function generateExactMalePortrait({input,fields,root,key,chosen,re
  // Default is the first free catalogue style, never an unselected donor portrait.
  const selected=resolveMaleCompositeHair(chosen,fields);
  await onStage('preparing');
- const [outfit,hair]=await Promise.all([readFile(path.join(root,'public',fields.neckOutfitReferencePath.slice(1))),readFile(path.join(root,'public/assets/seedream-hairstyles/references',selected.file))]);
+ const reference=(await maleTrialCatalogue()).hairs.find(h=>h.id===selected.id)?.reference;
+ if(!reference)throw Error('Missing current male hairstyle reference');
+ const [outfit,hair]=await Promise.all([readFile(path.join(root,'public',fields.neckOutfitReferencePath.slice(1))),readFile(path.join(root,'public',reference.slice(1)))]);
  const preparedMalePayload=await currentMaleCompositePayload({files:{person:[input],outfit:[{buffer:outfit}],hair:[{buffer:hair}]},fields});
  return runMaleCompositeGeneration({preparedMalePayload,key,requestPortrait,onStage});
 }
