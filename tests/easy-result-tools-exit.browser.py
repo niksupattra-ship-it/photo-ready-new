@@ -49,6 +49,7 @@ with sync_playwright() as pw:
    assert photo.evaluate('e=>e.toDataURL()')==before
    page.evaluate('history.back()')
    prompt=page.get_by_role('dialog',name='รับรูปนี้ก่อนออกหรือไม่',exact=True);expect(prompt).to_be_visible()
+   box=prompt.locator('.easy-result-exit-prompt').bounding_box();assert abs(box['x']+box['width']/2-width/2)<2;assert box['y']>100
    expect(prompt.get_by_role('button',name='รับรูปนี้',exact=True)).to_be_enabled();expect(prompt.get_by_role('button',name='ออก',exact=True)).to_be_enabled()
    page.keyboard.press('Escape');expect(prompt).to_have_count(0);expect(photo).to_be_visible()
    page.keyboard.press('F5');expect(prompt).to_be_visible();tap(prompt.get_by_role('button',name='รับรูปนี้',exact=True))
