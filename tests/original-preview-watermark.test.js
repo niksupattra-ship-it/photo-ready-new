@@ -6,7 +6,7 @@ import {protectedImagePreview} from '../protected-image-preview.js';
 import {PREVIEW_WATERMARK_TEXT,PREVIEW_WATERMARK_STYLE as style} from '../src/preview-watermark-style.js';
 
 test('protected preview uses only the original Thai wording and font-independent outlines',async()=>{
- assert.equal(PREVIEW_WATERMARK_TEXT,'ตัวอย่าง IDพร้อม');assert.deepEqual(style,{width:900,height:1200,columns:3,rows:9,fontSize:34,angle:-27,opacity:.576*.28});
+ assert.equal(PREVIEW_WATERMARK_TEXT,'ตัวอย่าง IDพร้อม');assert.deepEqual(style,{width:900,height:1200,columns:3,rows:9,fontSize:34,angle:-27,opacity:.6048*.28});
  const svg=await readFile(new URL('../preview-watermark-text.svg',import.meta.url),'utf8'),renderer=await readFile(new URL('../protected-image-preview.js',import.meta.url),'utf8');
  assert(svg.includes('<title>'+PREVIEW_WATERMARK_TEXT+'</title>'));assert(svg.includes('<path'));assert(!/<text\b|font-family|https?:\/\/fonts|@font-face/.test(svg));assert(!/IDPROM PREVIEW|watermarkPath|glyphs=/.test(renderer));
 });
