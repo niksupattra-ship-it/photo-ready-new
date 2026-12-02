@@ -181,11 +181,11 @@ test('base and latest Flash preserve garment/framing while permitting the owner-
 });
 
 
-test('female shared guide uses 104.76% head registration while explicit male scale remains 95%',async()=>{
+test('female shared guide retains the approved 102.6648% registration and explicit scale overrides',async()=>{
  const {createCurrentFemaleGuide}=await import('../female-current-composite.js');
  const outfit=await asset('government-uniforms/female-operational.png');
  const options={files:{person:[{buffer:person}],outfit:[{buffer:outfit}],hair:[{buffer:hair}]},fields};
- const [female,baseline,male,explicit]=await Promise.all([createCurrentFemaleGuide(options),createCurrentFemaleGuide(options,1),createCurrentFemaleGuide(options,.95),createCurrentFemaleGuide(options,1.0476)]);
+ const female=await createCurrentFemaleGuide(options),baseline=await createCurrentFemaleGuide(options,1),male=await createCurrentFemaleGuide(options,.95),explicit=await createCurrentFemaleGuide(options,1.026648);
  assert.deepEqual(female,explicit);assert.notDeepEqual(female,baseline);assert.notDeepEqual(male,baseline);
  for(const png of [female,baseline,male]){const {width,height}=await sharp(png).metadata();assert.equal(width,1536);assert.equal(height,2048);}
  const bottom=png=>sharp(png).extract({left:0,top:1800,width:1536,height:248}).raw().toBuffer();
@@ -214,19 +214,19 @@ test('male lab sends only 5.5 result to male Flash with separate prompt and matt
 });
 
 
-test('male guide equals the shared female compositor at male scale for all seven current hair references',async()=>{
+test('current male guides retain the approved registration for all eight segmented references',async()=>{
  const {createCurrentMaleGuide}=await import('../male-current-composite.js');
- const {createCurrentFemaleGuide}=await import('../female-current-composite.js');
- const {MALE_LAB_GUIDE_SCALE,MALE_GUIDE_HAIR_DOWN,MALE_GUIDE_HAIR_SCALE,MALE_GUIDE_NECK_RISE}=await import('../male-lab-contract.js');
- assert.equal(MALE_LAB_GUIDE_SCALE,1.027425);
+ const {createExperimentalMaleGuide}=await import('../male-lab-forehead-guide.js');
+ const {fitMaleLandmarkHair}=await import('../male-trial-landmark-fit.js');
+ const {MALE_LAB_GUIDE_SCALE}=await import('../male-lab-contract.js');
  const outfit=await asset('government-uniforms/interior-02.png');
- for(const id of [82,83,84,85,86,87,36]){
-  const hair=await asset('seedream-hairstyles/references/'+id+'.png');
+ for(const id of [28,29,30,31,32,33,34,37]){
+  const hair=await asset('catalogue-hair-guides/v1/seedream-'+id+'.png');
   const options={files:{person:[{buffer:person}],outfit:[{buffer:outfit}],hair:[{buffer:hair}]},fields};
-  const [male,shared]=await Promise.all([createCurrentMaleGuide(options),createCurrentFemaleGuide(options,MALE_LAB_GUIDE_SCALE,MALE_GUIDE_HAIR_DOWN,MALE_GUIDE_HAIR_SCALE,MALE_GUIDE_NECK_RISE)]);
+  const male=await createCurrentMaleGuide(options);
+  const shared=await createExperimentalMaleGuide(options,{guideHeadMultiplier:MALE_LAB_GUIDE_SCALE*.97,hairScale:.95/.97,hairDownOffset:.142,fillNeck:false,hairFitter:fitMaleLandmarkHair});
   assert.deepEqual(male,shared,id);
-  const {width,height}=await sharp(male).metadata();
-  assert.equal(width,1536);assert.equal(height,2048);
+  const {width,height}=await sharp(male).metadata();assert.equal(width,1536);assert.equal(height,2048);
  }
 });
 
@@ -256,7 +256,7 @@ test('male lab and live use identical provider sequence and original Flash input
 });
 
 
-test('current male reference files use measured native source anchors in the shared registration',async()=>{
+test('historical male reference files retain measured native source anchors in the shared registration',async()=>{
  const spans=[545/1056,564/1086,577/1086,489/1086,452/1056,274/464];
  for(const id of [82,83,84,85,86,87,36]){
   const hair=await asset('seedream-hairstyles/references/'+id+'.png'),m=await measureLabHair(hair);assert(m,id);assert.equal(m.calibration.id,String(id));
@@ -303,12 +303,12 @@ test('male paid pipeline and lab submit byte-identical catalogue guides and prov
  const {seedreamReviewPayload}=await import('../seedream-review-transport.js');
  const {fileURLToPath}=await import('node:url');
  const root=fileURLToPath(new URL('..',import.meta.url));
- const outfitPath='/assets/government-uniforms/interior-02.png',outfit=await asset('government-uniforms/interior-02.png'),hair=await asset('seedream-hairstyles/references/82.png');
+ const outfitPath='/assets/government-uniforms/interior-02.png',outfit=await asset('government-uniforms/interior-02.png'),hair=await asset('catalogue-hair-guides/v1/seedream-33.png');
  const guide=await createCurrentMaleGuide({files:{person:[{buffer:person}],outfit:[{buffer:outfit}],hair:[{buffer:hair}]},fields});
  const lab=await currentMaleCompositePayload({files:{guide:[{buffer:guide}]}});
  for(const languageFields of [{thaiOutfitAiVersion:'th-full-outfit-ai-v1'},{interfaceLanguage:'en'}]){
   const requests=[];
-  const result=await generateExactMalePortrait({input:{buffer:person,mimetype:'image/png'},fields:{...fields,...languageFields,portraitMode:'male',portraitComposition:'en-outfit-body-v1',maleLabProcessVersion:MALE_LAB_PROCESS_VERSION,neckOutfitReferencePath:outfitPath},root,key:'inert',chosen:productionHair('seedream-82'),onStage:async()=>{},requestPortrait:async args=>{requests.push(seedreamReviewPayload(args));return {png:person};}});
+  const result=await generateExactMalePortrait({input:{buffer:person,mimetype:'image/png'},fields:{...fields,...languageFields,portraitMode:'male',portraitComposition:'en-outfit-body-v1',maleLabProcessVersion:MALE_LAB_PROCESS_VERSION,neckOutfitReferencePath:outfitPath},root,key:'inert',chosen:productionHair('seedream-33'),onStage:async()=>{},requestPortrait:async args=>{requests.push(seedreamReviewPayload(args));return {png:person};}});
   assert.equal(requests.length,2);assert.deepEqual(requests[0],lab);assert.equal(requests[1].image,'data:image/png;base64,'+person.toString('base64'));assert.deepEqual(result.png,person);
  }
 });
