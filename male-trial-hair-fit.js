@@ -93,40 +93,5 @@ export async function fitMaleTrialHair(hair,target,evidence,renderScale=1){
  layer={...layer,left:layer.left+Math.round(faceAxis*renderScale-layer.left-hairAxis)};
  const alignment={faceCenter:faceAxis,hairCenter:(layer.left+hairAxis)/renderScale};
  const report=fit||{q:(await sharp(layer.input).metadata()).width/(measured.bounds.right-measured.bounds.left+1)/renderScale,foreheadGap:Math.max(1,Math.round(target.height*.015)),customReference:true};
- const sideFill=await sideContactUnderlay(layer,target,evidence,renderScale);
- return {...layer,sideFill:sideFill.layer,fitReport:{...report,...alignment,sideFillPixels:sideFill.filled}};
-}
-
-// Close only the transparent corridor between the rendered hair and face.
-// Read the final raster so antialiasing/resize rounding cannot reopen a seam.
-async function sideContactUnderlay(layer,target,evidence,renderScale){
- const {data:hair,info}=await sharp(layer.input).ensureAlpha().raw().toBuffer({resolveWithObject:true});
- const fw=target.width*renderScale,fh=target.height*renderScale;
- const face=await sharp(target.placed).resize({width:fw}).ensureAlpha().raw().toBuffer();
- const head=labHeadAnchors(target,evidence),faceLeft=target.left*renderScale,faceTop=target.top*renderScale;
- const pad=Math.ceil(fw*.35)+3,width=fw+pad*2,raw=Buffer.alloc(width*fh*4),center=Math.round((head.left.x+head.right.x)/2*renderScale);
- let filled=0;
- for(const row of faceRows(face,fw,fh)){
-  const gy=faceTop+row.y;if(gy<(head.forehead.y+1)*renderScale)continue;
-  const hy=gy-layer.top;if(hy<0||hy>=info.height)continue;
-  let l=Math.min(info.width-1,center-layer.left),r=Math.max(0,center-layer.left);
-  while(l>=0&&hair[(hy*info.width+l)*4+3]<128)l--;
-  while(r<info.width&&hair[(hy*info.width+r)*4+3]<128)r++;
-  const hairLeft=layer.left+l-faceLeft,hairRight=layer.left+r-faceLeft,intervals=[];
-  if(l>=0&&hairLeft<row.left)intervals.push({from:hairLeft-2*renderScale,to:row.left+renderScale,left:true});
-  if(r<info.width&&hairRight>row.right)intervals.push({from:row.right-renderScale,to:hairRight+2*renderScale,left:false});
-  for(const interval of intervals){
-   if(interval.from<-pad||interval.to>=fw+pad)throw Error('ช่องข้างใบหน้ากว้างเกินไป กรุณาใช้รูปหน้าตรง');
-   for(let x=interval.from;x<=interval.to;x++){
-    const distance=Math.min(12*renderScale,Math.abs(x-(interval.left?row.left:row.right)));
-    let sx=interval.left?row.left+3*renderScale+distance:row.right-3*renderScale-distance;
-    sx=Math.max(row.left,Math.min(row.right,sx));
-    const sourceIndex=(row.y*fw+sx)*4,dest=(row.y*width+x+pad)*4;
-    raw[dest]=face[sourceIndex];raw[dest+1]=face[sourceIndex+1];raw[dest+2]=face[sourceIndex+2];raw[dest+3]=255;filled++;
-   }
-  }
- }
- if(!filled)return {layer:null,filled};
- const input=await sharp(raw,{raw:{width,height:fh,channels:4}}).png().toBuffer();
- return {layer:{input,left:faceLeft-pad,top:faceTop},filled};
+ return {...layer,fitReport:{...report,...alignment,sideFillPixels:0}};
 }
