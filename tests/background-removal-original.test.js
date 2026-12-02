@@ -5,7 +5,7 @@ import {readFile} from 'node:fs/promises';
 import {preserveExactFemalePixels} from '../female-exact-matting.js';
 
 function fixture(){
- const width=64,height=96,rgb=Buffer.alloc(width*height*3),alpha=Uint8Array.from({length:width*height},(_,i)=>[0,70,220,255][i%4]);
+ const width=64,height=96,rgb=Buffer.alloc(width*height*3),alpha=Uint8Array.from({length:width*height},(_,i)=>[0,64,70,128,192,220,255][i%7]);
  for(let i=0;i<width*height;i++){rgb[i*3]=i%251;rgb[i*3+1]=(i*3)%251;rgb[i*3+2]=(i*7)%251}
  return {width,height,rgb,alpha};
 }

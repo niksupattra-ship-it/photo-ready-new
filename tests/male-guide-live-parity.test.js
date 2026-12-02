@@ -9,10 +9,10 @@ import {createExperimentalMaleGuide} from '../male-lab-forehead-guide.js';
 import {createCurrentMaleGuide,currentMaleCompositePayload} from '../male-current-composite.js';
 import {maleTrialCatalogue,maleTrialHairCalibration} from '../male-trial-catalogue.js';
 
-test('male trial restores the nine previous styles with clean PNG guides and leaves the shared catalogue unchanged',async()=>{
+test('male production and trial share the eight approved styles with clean PNG guides and leaves the shared catalogue unchanged',async()=>{
  const shared=await readFile(new URL('../public/seedream-pro-lab-catalogue.json',import.meta.url));
  const catalogue=await maleTrialCatalogue();
- assert.deepEqual(catalogue.hairs.map(item=>item.id),[36,28,29,30,31,32,33,34,37].map(id=>'seedream-'+id));
+ assert.deepEqual(catalogue.hairs.map(item=>item.id),[28,29,30,31,32,33,34,37].map(id=>'seedream-'+id));
  assert.deepEqual(catalogue.outfits,JSON.parse(shared).outfits);
  for(const item of catalogue.hairs){
   const bytes=await readFile(new URL('../public'+item.reference,import.meta.url));
@@ -37,7 +37,7 @@ test('shared brow evidence is complete and rejects incomplete coordinates',()=>{
  assert.equal(maleForeheadBrowEvidence([]),null);
  landmarks[BROW_IDS[0]].x=2;assert.equal(maleForeheadBrowEvidence(landmarks),null);
 });
-test('production retains the approved male guide bytes and provider payload',async()=>{
+test('production shares the current male guide bytes and provider payload',async()=>{
  const landmarks=[];for(const [i,id] of FEMALE_FACE_OUTLINE.entries()){const a=2*Math.PI*i/FEMALE_FACE_OUTLINE.length;landmarks[id]={x:.5+.22*Math.sin(a),y:.475-.275*Math.cos(a)};}
  for(const [id,x,y] of [[33,.35,.4],[263,.65,.4],[1,.5,.55],[152,.5,.75],[234,.28,.5],[454,.72,.5]])landmarks[id]={x,y};
  BROW_IDS.forEach((id,i)=>{landmarks[id]={x:i<10?.37:.63,y:.35};});
@@ -45,10 +45,11 @@ test('production retains the approved male guide bytes and provider payload',asy
  const outfit=await readFile(new URL('../public/assets/government-uniforms/female-operational.png',import.meta.url));
  const hair=await readFile(new URL('../public/assets/seedream-hairstyles/references/82.png',import.meta.url));
  const options={files:{person:[{buffer:person}],outfit:[{buffer:outfit}],hair:[{buffer:hair}]},fields:{femalePreplacedFace:JSON.stringify(captureFemaleFaceEvidence(landmarks,480,640)),maleForeheadBrows:JSON.stringify(maleForeheadBrowEvidence(landmarks))}};
- assert.equal(createCurrentMaleGuide,createExperimentalMaleGuide);
+ const {createMaleTrialGuide}=await import('../male-trial-guide.js');
+ assert.equal(createCurrentMaleGuide,createMaleTrialGuide);
  const guide=await createCurrentMaleGuide(options),payload=await currentMaleCompositePayload(options);
  assert.deepEqual(payload.image,['data:image/png;base64,'+guide.toString('base64')]);
- assert.deepEqual(await createExperimentalMaleGuide(options),guide);
+ assert.deepEqual(await createMaleTrialGuide(options),guide);
 });
 test('production and lab send the shared eyebrow field from original landmark analysis',async()=>{
  const main=await readFile(new URL('../src/main.jsx',import.meta.url),'utf8'),lab=await readFile(new URL('../public/male-experimental-lab-guide.js',import.meta.url),'utf8');
@@ -70,7 +71,7 @@ test('trial hair scales X and Y equally and remains a single native PNG layer',a
  }
 });
 
-test('only male BYOK guide preserves unfilled gaps; production, face, garment and cleanup stay at their approved settings',async t=>{
+test('male production and BYOK share unfilled guide pixels with both cleanup states',async t=>{
  const express=(await import('express')).default;
  const {registerFemaleProductionLab}=await import('../female-production-lab.js');
  const {createMaleTrialGuide,MALE_TRIAL_GUIDE_REVISION}=await import('../male-trial-guide.js');
@@ -83,7 +84,8 @@ test('only male BYOK guide preserves unfilled gaps; production, face, garment an
  const person=await sharp({create:{width:480,height:640,channels:3,background:'#ae806a'}}).composite([{input:await sharp({create:{width:100,height:70,channels:3,background:'#282322'}}).png().toBuffer(),left:190,top:110}]).png().toBuffer();
  const outfit=await readFile(new URL('../public/assets/government-uniforms/interior-02.png',import.meta.url)),hair=await readFile(new URL('../public/assets/seedream-hairstyles/references/86.png',import.meta.url));
  const files={person:[{buffer:person}],outfit:[{buffer:outfit}],hair:[{buffer:hair}]},face=JSON.stringify(captureFemaleFaceEvidence(points,480,640));
- const app=express();let providerCalls=0;registerFemaleProductionLab(app,{fetchImpl:async()=>{providerCalls++;throw Error('guide must not call provider')}});
+ const earSource=await sharp({create:{width:480,height:640,channels:4,background:'#00000000'}}).png().toBuffer();
+ const app=express();let providerCalls=0;registerFemaleProductionLab(app,{removeBackground:async()=>earSource,fetchImpl:async()=>{providerCalls++;throw Error('guide must not call provider')}});
  const server=app.listen(0,'127.0.0.1');await new Promise(r=>server.once('listening',r));t.after(()=>{server.closeAllConnections();server.close()});
  const restored=await fetch('http://127.0.0.1:'+server.address().port+'/api/male-production-lab/catalogue');
  assert.equal(restored.status,200);assert.equal(restored.headers.get('cache-control'),'no-store');assert.deepEqual((await restored.json()).hairs.map(h=>h.id),(await maleTrialCatalogue()).hairs.map(h=>h.id));
@@ -93,9 +95,8 @@ test('only male BYOK guide preserves unfilled gaps; production, face, garment an
   assert.equal(cleanup?report.changed>0:report.changed===0,true,'both edited and fallback branches must be exercised');
   const form=new FormData();for(const [name,[file]]of Object.entries(files))form.set(name,new Blob([file.buffer],{type:'image/png'}),name+'.png');for(const [name,value]of Object.entries(fields))form.set(name,value);
   const response=await fetch('http://127.0.0.1:'+server.address().port+'/api/male-production-lab/guide',{method:'POST',body:form});
-  assert.equal(response.status,200);assert.equal(response.headers.get('x-idprom-hair-scale'),'uniform');assert.equal(response.headers.get('x-idprom-guide-revision'),MALE_TRIAL_GUIDE_REVISION);assert.equal(response.headers.get('x-idprom-hair-scale-x'),response.headers.get('x-idprom-hair-scale-y'));assert.deepEqual(Buffer.from(await response.arrayBuffer()),trial);
-  const live=await createCurrentMaleGuide(options);assert.notDeepEqual(live,trial,'trial must not silently use the production 12% enlargement');
-  if(!cleanup){assert.deepEqual(live,await createCurrentFemaleGuide(options,MALE_LAB_GUIDE_SCALE,MALE_GUIDE_HAIR_DOWN,MALE_GUIDE_HAIR_SCALE,MALE_GUIDE_NECK_RISE));assert.deepEqual(trial,await createCurrentFemaleGuide(options,MALE_LAB_GUIDE_SCALE,.142,1,MALE_GUIDE_NECK_RISE,fitMaleLandmarkHair,{fillNeck:false}))}
+  assert.equal(response.status,200);assert.equal(response.headers.get('x-idprom-hair-scale'),'uniform');assert.equal(response.headers.get('x-idprom-guide-revision'),MALE_TRIAL_GUIDE_REVISION);assert.equal(response.headers.get('x-idprom-hair-scale-x'),response.headers.get('x-idprom-hair-scale-y'));assert.deepEqual(Buffer.from(await response.arrayBuffer()),await createMaleTrialGuide({...options,earSource}));
+  const live=await createCurrentMaleGuide(options);assert.deepEqual(live,trial,'production must share the approved lab guide');
   const painted=await createExperimentalMaleGuide(options,{hairScale:1,hairDownOffset:.142,hairFitter:fitMaleLandmarkHair,fillNeck:true});
   const paintedPixels=await sharp(painted).ensureAlpha().raw().toBuffer(),barePixels=await sharp(trial).ensureAlpha().raw().toBuffer();let restoredWhite=0;
   for(let i=0;i<barePixels.length;i+=4)if(barePixels[i]===255&&barePixels[i+1]===255&&barePixels[i+2]===255&&Math.min(paintedPixels[i],paintedPixels[i+1],paintedPixels[i+2])<245)restoredWhite++;

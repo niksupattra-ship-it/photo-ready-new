@@ -5,7 +5,7 @@ import {FEMALE_55_LAB_PROMPT} from '../female-55-lab-prompt.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import {randomUUID} from 'node:crypto';
+import {randomUUID,createHash} from 'node:crypto';
 import express from 'express';
 import sharp from 'sharp';
 import {registerFemaleProductionLab,productionLabPayload,productionLabPrompt,FEMALE_PRODUCTION_EXPERIMENT_PROMPT} from '../female-production-lab.js';
@@ -30,14 +30,16 @@ test('production lab guide is the only 5.5 input; Flash receives only its comple
  const {createCurrentFemaleGuide}=await import('../female-current-composite.js');
  const outfit=await asset('government-uniforms/female-operational.png'),flash=await sharp({create:{width:480,height:640,channels:3,background:'#c17a65'}}).png().toBuffer();
  const mask=await sharp({create:{width:460,height:610,channels:4,background:'#fff'}}).extend({left:10,right:10,top:15,bottom:15,background:'#00000000'}).png().toBuffer();
+ const earSource=await sharp({create:{width:480,height:640,channels:4,background:'#00000000'}}).png().toBuffer();let earMattes=0;
  let calls=0,mattes=0;const captured=[];
- const app=express();registerFemaleProductionLab(app,{removeBackground:async source=>{mattes++;assert.deepEqual(source,flash);return mask;},fetchImpl:async(_url,options)=>{const body=JSON.parse(options.body);captured.push(body);calls++;return Response.json({data:[{b64_json:(calls===1?person:flash).toString('base64')}]});}});
+ const app=express();registerFemaleProductionLab(app,{removeBackground:async source=>{if(source.equals(person)){earMattes++;return earSource;}mattes++;assert.deepEqual(source,flash);return mask;},fetchImpl:async(_url,options)=>{const body=JSON.parse(options.body);captured.push(body);calls++;return Response.json({data:[{b64_json:(calls===1?person:flash).toString('base64')}]});}});
  const server=app.listen(0,'127.0.0.1');await new Promise(resolve=>server.once('listening',resolve));t.after(()=>{server.closeAllConnections();server.close();});const base='http://127.0.0.1:'+server.address().port+'/api/female-production-lab';
  assert.equal(await (await fetch(base+'/prompt')).text(),FEMALE_PRODUCTION_EXPERIMENT_PROMPT);
- assert.notEqual(FEMALE_PRODUCTION_EXPERIMENT_PROMPT,FEMALE_55_LAB_PROMPT);
+ assert.equal(FEMALE_PRODUCTION_EXPERIMENT_PROMPT,FEMALE_55_LAB_PROMPT);
  assert.equal(await (await fetch(base+'/flash-prompt')).text(),PRODUCTION_LAB_FLASH_PROMPT);
  const f=new FormData();for(const [name,data]of [['person',person],['outfit',outfit],['hair',hair]])f.set(name,new Blob([data],{type:'image/png'}),name+'.png');f.set('femalePreplacedFace',JSON.stringify(evidence));
- const response=await fetch(base+'/guide',{method:'POST',body:f});assert.equal(response.status,200);const guide=Buffer.from(await response.arrayBuffer());assert.deepEqual(guide,await createCurrentFemaleGuide({files:{person:[{buffer:person}],outfit:[{buffer:outfit}],hair:[{buffer:hair}]},fields}));
+ const response=await fetch(base+'/guide',{method:'POST',body:f});assert.equal(response.status,200);const guide=Buffer.from(await response.arrayBuffer());assert.deepEqual(guide,await createCurrentFemaleGuide({files:{person:[{buffer:person}],outfit:[{buffer:outfit}],hair:[{buffer:hair}]},fields},undefined,undefined,undefined,undefined,undefined,{earSource}));
+ assert.equal(earMattes,1,'source ear matte is prepared once for the guide');
  const request=new FormData(),id=randomUUID();request.set('key','inert-test-key');request.set('requestId',id);request.set('guide',new Blob([guide],{type:'image/png'}),'guide.png');
  assert.equal((await fetch(base,{method:'POST',body:request})).status,202);
  let result;for(let n=0;n<150;n++){result=await fetch(base+'/'+id);if(result.status!==202)break;await new Promise(resolve=>setTimeout(resolve,20));}
@@ -181,12 +183,12 @@ test('base and latest Flash preserve garment/framing while permitting the owner-
 });
 
 
-test('female shared guide uses 104.76% head registration while explicit male scale remains 95%',async()=>{
+test('female shared guide retains the approved 100.611504% registration and explicit scale overrides',async()=>{
  const {createCurrentFemaleGuide}=await import('../female-current-composite.js');
  const outfit=await asset('government-uniforms/female-operational.png');
  const options={files:{person:[{buffer:person}],outfit:[{buffer:outfit}],hair:[{buffer:hair}]},fields};
- const [female,baseline,male,explicit]=await Promise.all([createCurrentFemaleGuide(options),createCurrentFemaleGuide(options,1),createCurrentFemaleGuide(options,.95),createCurrentFemaleGuide(options,1.0476)]);
- assert.deepEqual(female,explicit);assert.notDeepEqual(female,baseline);assert.notDeepEqual(male,baseline);
+ const female=await createCurrentFemaleGuide(options),baseline=await createCurrentFemaleGuide(options,1),male=await createCurrentFemaleGuide(options,.95),explicit=await createCurrentFemaleGuide(options,1.00611504);
+ assert.equal(createHash('sha256').update(female).digest('hex'),createHash('sha256').update(explicit).digest('hex'));assert.notDeepEqual(female,baseline);assert.notDeepEqual(male,baseline);
  for(const png of [female,baseline,male]){const {width,height}=await sharp(png).metadata();assert.equal(width,1536);assert.equal(height,2048);}
  const bottom=png=>sharp(png).extract({left:0,top:1800,width:1536,height:248}).raw().toBuffer();
  assert.deepEqual(await bottom(female),await bottom(baseline));assert.deepEqual(await bottom(male),await bottom(baseline));
@@ -214,19 +216,19 @@ test('male lab sends only 5.5 result to male Flash with separate prompt and matt
 });
 
 
-test('male guide equals the shared female compositor at male scale for all seven current hair references',async()=>{
+test('current male guides retain the approved registration for all eight segmented references',async()=>{
  const {createCurrentMaleGuide}=await import('../male-current-composite.js');
- const {createCurrentFemaleGuide}=await import('../female-current-composite.js');
- const {MALE_LAB_GUIDE_SCALE,MALE_GUIDE_HAIR_DOWN,MALE_GUIDE_HAIR_SCALE,MALE_GUIDE_NECK_RISE}=await import('../male-lab-contract.js');
- assert.equal(MALE_LAB_GUIDE_SCALE,1.027425);
+ const {createExperimentalMaleGuide}=await import('../male-lab-forehead-guide.js');
+ const {fitMaleLandmarkHair}=await import('../male-trial-landmark-fit.js');
+ const {MALE_LAB_GUIDE_SCALE}=await import('../male-lab-contract.js');
  const outfit=await asset('government-uniforms/interior-02.png');
- for(const id of [82,83,84,85,86,87,36]){
-  const hair=await asset('seedream-hairstyles/references/'+id+'.png');
+ for(const id of [28,29,30,31,32,33,34,37]){
+  const hair=await asset('catalogue-hair-guides/v1/seedream-'+id+'.png');
   const options={files:{person:[{buffer:person}],outfit:[{buffer:outfit}],hair:[{buffer:hair}]},fields};
-  const [male,shared]=await Promise.all([createCurrentMaleGuide(options),createCurrentFemaleGuide(options,MALE_LAB_GUIDE_SCALE,MALE_GUIDE_HAIR_DOWN,MALE_GUIDE_HAIR_SCALE,MALE_GUIDE_NECK_RISE)]);
+  const male=await createCurrentMaleGuide(options);
+  const shared=await createExperimentalMaleGuide(options,{guideHeadMultiplier:MALE_LAB_GUIDE_SCALE*.97,hairScale:.95/.97,hairDownOffset:.142,fillNeck:false,hairFitter:fitMaleLandmarkHair});
   assert.deepEqual(male,shared,id);
-  const {width,height}=await sharp(male).metadata();
-  assert.equal(width,1536);assert.equal(height,2048);
+  const {width,height}=await sharp(male).metadata();assert.equal(width,1536);assert.equal(height,2048);
  }
 });
 
@@ -256,7 +258,7 @@ test('male lab and live use identical provider sequence and original Flash input
 });
 
 
-test('current male reference files use measured native source anchors in the shared registration',async()=>{
+test('historical male reference files retain measured native source anchors in the shared registration',async()=>{
  const spans=[545/1056,564/1086,577/1086,489/1086,452/1056,274/464];
  for(const id of [82,83,84,85,86,87,36]){
   const hair=await asset('seedream-hairstyles/references/'+id+'.png'),m=await measureLabHair(hair);assert(m,id);assert.equal(m.calibration.id,String(id));
@@ -303,12 +305,12 @@ test('male paid pipeline and lab submit byte-identical catalogue guides and prov
  const {seedreamReviewPayload}=await import('../seedream-review-transport.js');
  const {fileURLToPath}=await import('node:url');
  const root=fileURLToPath(new URL('..',import.meta.url));
- const outfitPath='/assets/government-uniforms/interior-02.png',outfit=await asset('government-uniforms/interior-02.png'),hair=await asset('seedream-hairstyles/references/82.png');
+ const outfitPath='/assets/government-uniforms/interior-02.png',outfit=await asset('government-uniforms/interior-02.png'),hair=await asset('catalogue-hair-guides/v1/seedream-33.png');
  const guide=await createCurrentMaleGuide({files:{person:[{buffer:person}],outfit:[{buffer:outfit}],hair:[{buffer:hair}]},fields});
  const lab=await currentMaleCompositePayload({files:{guide:[{buffer:guide}]}});
  for(const languageFields of [{thaiOutfitAiVersion:'th-full-outfit-ai-v1'},{interfaceLanguage:'en'}]){
   const requests=[];
-  const result=await generateExactMalePortrait({input:{buffer:person,mimetype:'image/png'},fields:{...fields,...languageFields,portraitMode:'male',portraitComposition:'en-outfit-body-v1',maleLabProcessVersion:MALE_LAB_PROCESS_VERSION,neckOutfitReferencePath:outfitPath},root,key:'inert',chosen:productionHair('seedream-82'),onStage:async()=>{},requestPortrait:async args=>{requests.push(seedreamReviewPayload(args));return {png:person};}});
+  const result=await generateExactMalePortrait({input:{buffer:person,mimetype:'image/png'},fields:{...fields,...languageFields,portraitMode:'male',portraitComposition:'en-outfit-body-v1',maleLabProcessVersion:MALE_LAB_PROCESS_VERSION,neckOutfitReferencePath:outfitPath},root,key:'inert',chosen:productionHair('seedream-33'),onStage:async()=>{},requestPortrait:async args=>{requests.push(seedreamReviewPayload(args));return {png:person};}});
   assert.equal(requests.length,2);assert.deepEqual(requests[0],lab);assert.equal(requests[1].image,'data:image/png;base64,'+person.toString('base64'));assert.deepEqual(result.png,person);
  }
 });
