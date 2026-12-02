@@ -4304,8 +4304,8 @@ function App(){
   }
   singlePhotoCheckoutScopeRef.current=null;
   if(qrPaymentRef.current&&(qrPaymentRef.current.walletId!==currentWalletId()||qrPaymentRef.current.jobId!==currentOutputJobRef.current))setQrPayment(null);
-  setPayMsg(context?.reason==='diamond-suit'?'ใช้ AI 10 ครั้ง สำหรับรูปนี้':context?.reason==='diamond-hair'
-   ?(englishPreviewEnabled()?'Choose Premium to unlock this Diamond hairstyle.':'ใช้ AI 10 ครั้ง สำหรับรูปนี้')
+  setPayMsg(context?.reason==='diamond-suit'?'ตัดต่ออัตโนมัติ 10 ครั้ง สำหรับรูปนี้':context?.reason==='diamond-hair'
+   ?(englishPreviewEnabled()?'Choose Premium to unlock this Diamond hairstyle.':'ตัดต่ออัตโนมัติ 10 ครั้ง สำหรับรูปนี้')
    :(englishPreviewEnabled()?'Choose a 30-day plan to unlock Diamond hairstyles and premium editing.':'สร้างและปรับแต่งฟรี ปลดล็อกงานนี้เพื่อดาวน์โหลดไม่มีลายน้ำ'));
   setBuyOpen(true);
  };

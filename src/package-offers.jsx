@@ -7,7 +7,7 @@ function OfferDiamond(){return <svg className="offer-diamond" viewBox="0 0 40 34
 
 const OFFERS=[
  {price:'99',name:'รับรูปนี้',features:'ดาวน์โหลดรูปไม่มีลายน้ำ'},
- {price:'159',name:'ใช้ AI 10 ครั้ง สำหรับรูปนี้',features:''}
+ {price:'159',name:'ตัดต่ออัตโนมัติ 10 ครั้ง สำหรับรูปนี้',features:''}
 ];
 function EnglishOffers({preview,payBusy,payMsg,hasTrial,startCheckout,onBackToPhoto,premiumState={},diamondHairOffer=false}){
  const ready=Boolean(hasTrial)&&!payBusy;

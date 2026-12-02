@@ -1,7 +1,7 @@
 // Versioned IDs preserve the rights of payments created before these offers.
 export const PACKAGES=Object.freeze({
- 'download_159_work_ai10_v3':{price:159,g:0,h:0,name:'ใช้ AI 10 ครั้ง สำหรับรูปนี้',requiresImage:true,fullEdit:true,workAi10:true},
- 'download_159_ai10_v2':{price:159,g:10,h:0,name:'รับรูปนี้ + แก้ไขด้วย AI 10 ครั้ง (ชุดและทรงผมรวมกัน)',requiresImage:true,fullEdit:true},
+ 'download_159_work_ai10_v3':{price:159,g:0,h:0,name:'ตัดต่ออัตโนมัติ 10 ครั้ง สำหรับรูปนี้',requiresImage:true,fullEdit:true,workAi10:true},
+ 'download_159_ai10_v2':{price:159,g:10,h:0,name:'รับรูปนี้ + ตัดต่ออัตโนมัติ 10 ครั้ง (ชุดและทรงผมรวมกัน)',requiresImage:true,fullEdit:true},
  'download_159_hair_v1':{price:159,g:0,h:0,name:'รับรูปนี้ + ทรงผม',requiresImage:true,fullEdit:true},
  // Current English offers use new IDs; past Stripe receipts still resolve their original package IDs.
  'usd_single_690_v2':{price:6.90,priceCents:690,currency:'usd',g:0,h:0,name:'Single Image',requiresImage:true,fullEdit:true},

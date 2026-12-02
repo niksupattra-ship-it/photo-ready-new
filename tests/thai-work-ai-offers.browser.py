@@ -7,7 +7,7 @@ with sync_playwright() as pw:
   p.goto('http://127.0.0.1:5199/scripts/fixtures/thai-work-ai-offers.html')
   expect(p.get_by_role('radio',name='โปร 89 บาท',exact=True)).to_be_visible();expect(p.get_by_role('radio',name='โปร 159 บาท',exact=True)).to_have_count(0)
   p.get_by_role('button',name='ปลดล็อกใช้งานมากขึ้น ไปที่สตูดิโอ →',exact=True).click()
-  expect(p.get_by_role('radio',name='โปร 159 บาท',exact=True)).to_be_visible();expect(p.get_by_text('ใช้ AI 10 ครั้ง สำหรับรูปนี้',exact=True).first).to_be_visible()
+  expect(p.get_by_role('radio',name='โปร 159 บาท',exact=True)).to_be_visible();expect(p.get_by_text('ตัดต่ออัตโนมัติ 10 ครั้ง สำหรับรูปนี้',exact=True).first).to_be_visible()
   card=p.locator('.offer-card.premium');assert card.locator('.offer-features').inner_text().strip()==''
   p.get_by_role('radio',name='โปร 159 บาท',exact=True).check();p.get_by_role('button',name='ดำเนินการต่อ · ฿159',exact=True).click();assert p.evaluate('offerActions.checkout[0]==="159"&&offerActions.studio===1')
   assert not errors,errors;p.close()

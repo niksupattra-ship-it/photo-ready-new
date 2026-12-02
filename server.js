@@ -294,7 +294,7 @@ async function requireCredit(req,res,kind){
    const englishWallet=englishRequest?await getWallet(wid):null;
    if(req.body?.downloadWorkId){
     const bundle=await reserveThaiWorkAi(wid,req.body.downloadWorkId,'',req.accountUser?.wallet_id===wid);
-    if(bundle.owned){if(bundle.credit)return bundle.credit;res.status(bundle.error==='auth_required'?401:402).json({error:bundle.error,message:bundle.error==='auth_required'?'กรุณาเข้าสู่ระบบเพื่อใช้สิทธิ์ AI ของรูปนี้':bundle.error==='thai_work_ai_expired'?'สิทธิ์ AI สำหรับรูปนี้หมดอายุแล้ว':'ใช้ AI สำหรับรูปนี้ครบแล้ว'});return null}
+    if(bundle.owned){if(bundle.credit)return bundle.credit;res.status(bundle.error==='auth_required'?401:402).json({error:bundle.error,message:bundle.error==='auth_required'?'กรุณาเข้าสู่ระบบเพื่อใช้สิทธิ์ตัดต่ออัตโนมัติของรูปนี้':bundle.error==='thai_work_ai_expired'?'สิทธิ์ตัดต่ออัตโนมัติสำหรับรูปนี้หมดอายุแล้ว':'ใช้สิทธิ์ตัดต่ออัตโนมัติสำหรับรูปนี้ครบแล้ว'});return null}
     const basic=await downloadPolicy.basicThaiAiWork(wid,req.body.downloadWorkId);
     if(basic){
      if(!basicThaiHairRequestAllowed(req.body,kind,basic.templates)){res.status(403).json({error:'thai_basic_free_hair_only',message:THAI_BASIC_AI_MESSAGE});return null}
