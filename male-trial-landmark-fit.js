@@ -1,6 +1,7 @@
 import sharp from 'sharp';
 import {measureLabHair,labHeadAnchors,fitLabHairBehindFace} from './female-lab-fixed-guide.js';
 import {femaleFaceCropGeometry} from './female-preplaced-face-contract.js';
+import {maleTrialHairCalibration} from './male-trial-catalogue.js';
 
 // A least-squares similarity transform: one scale, one rotation, one translation.
 // Every point contributes; no independent X/Y stretch or blanket enlargement.
@@ -51,6 +52,7 @@ export function keepHairOffEyes(fit,data,width,height,eyeSamples,maxLift,source,
 
 export async function fitMaleLandmarkHair(hair,target,evidence,renderScale=1){
  const measured=await measureLabHair(hair);if(!measured)throw Error('ไม่พบขอบทรงผมใน PNG');
+ measured.calibration??=await maleTrialHairCalibration(hair);
  const head=labHeadAnchors(target,evidence),foreheadGap=Math.max(1,Math.round(target.height*.015));
  if(!measured.calibration){
   // Keep the proven extraction for custom uploads that lack template anchors.

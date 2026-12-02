@@ -31,7 +31,7 @@ async function selectCatalogueItem(item){
 }
 async function openCatalogue(kind){
  if(busy||referenceLoading)return;pickerKind=kind;$('catalogue-title').textContent=kind==='outfit'?'เลือกชุดจากเว็บหลัก':'เลือกทรงผมจากเว็บหลัก';$('catalogue-category-wrap').hidden=kind==='hair';$('catalogue-search').value='';grid.replaceChildren();pickerStatus.textContent='กำลังโหลดตัวเลือก…';picker.showModal();
- try{cataloguePromise??=fetch('/seedream-pro-lab-catalogue.json',{cache:'no-store'}).then(response=>{if(!response.ok)throw Error('โหลดตัวเลือกไม่สำเร็จ');return response.json();});const catalogue=await cataloguePromise;if(picker.open)renderCatalogue(catalogue);}catch{cataloguePromise=null;pickerStatus.textContent='โหลดตัวเลือกไม่สำเร็จ ปิดแล้วลองใหม่ได้ค่ะ';}
+ try{cataloguePromise??=fetch(labConfig.catalogueUrl||'/seedream-pro-lab-catalogue.json',{cache:'no-store'}).then(response=>{if(!response.ok)throw Error('โหลดตัวเลือกไม่สำเร็จ');return response.json();});const catalogue=await cataloguePromise;if(picker.open)renderCatalogue(catalogue);}catch{cataloguePromise=null;pickerStatus.textContent='โหลดตัวเลือกไม่สำเร็จ ปิดแล้วลองใหม่ได้ค่ะ';}
 }
 for(const button of form.querySelectorAll('[data-catalogue]'))button.onclick=()=>openCatalogue(button.dataset.catalogue);
 $('catalogue-close').onclick=()=>picker.close();picker.addEventListener('close',()=>{selectionSequence++;selectionAbort?.abort();});
