@@ -780,7 +780,7 @@
 
 /* Completed Thai Easy photo: a single mobile action row; choices open on demand. */
 .thai-mobile-result-icon-row{display:none}
-@media(max-width:720px){
+@media(max-width:1100px), (pointer:coarse) and (max-width:1366px){
  .thai-mobile-result-ready-page .thai-mobile-result-layout-ready{display:flex;flex-direction:column;gap:12px}
  .thai-mobile-result-ready-page .thai-mobile-result-preview-column{display:contents}
  .thai-mobile-result-ready-page .thai-mobile-result-photo-card{order:0}
@@ -800,14 +800,14 @@
  .thai-mobile-result-ready-page .thai-mobile-result-insignia-inline{margin:0}
 }
 
-@media(max-width:720px){
+@media(max-width:1100px), (pointer:coarse) and (max-width:1366px){
  .thai-mobile-result-icon-row svg,.thai-mobile-result-icon-row .studio-png-icon{width:28px;height:28px;object-fit:contain}
  .idstudio .thai-mobile-flow-ready .thai-mobile-result-hair-choices > button.mobile-hair-create{grid-column:1/-1;display:block;min-height:44px;padding:10px;border:0;border-radius:10px;background:#7634ce;color:white;font-weight:750}
 }
 
 /* The mobile result tools share one anchored slot; pickers replace its icons. */
 .thai-mobile-result-tool-slot{display:none}
-@media(max-width:720px){
+@media(max-width:1100px), (pointer:coarse) and (max-width:1366px){
  .thai-mobile-result-ready-page .thai-mobile-result-controls{position:sticky;bottom:max(8px,env(safe-area-inset-bottom));z-index:20}
  .thai-mobile-result-tool-slot{display:block;background:#fff;border-radius:14px;box-shadow:0 3px 18px #44206a18}
  .thai-mobile-result-tool-panel{padding:8px;border:1px solid #e9def8;border-radius:14px;background:#fff;max-height:45dvh;overflow-y:auto;overscroll-behavior:contain;min-width:0}
@@ -820,7 +820,7 @@
  .thai-mobile-result-tool-slot .idprom-government-option-images{height:45px}
  .thai-mobile-result-tool-slot .idprom-government-option-images img{height:44px;max-height:44px}
 }
-@media(max-width:720px){
+@media(max-width:1100px), (pointer:coarse) and (max-width:1366px){
  .idstudio .thai-mobile-flow-ready .thai-mobile-result-tool-slot .thai-mobile-result-hair-choices > button{width:100%}
 }
 
@@ -836,3 +836,8 @@
 .thai-mobile-result-tool-panel .thai-mobile-result-background-panel{border:0;border-radius:0;padding:8px 0}
 
 .thai-mobile-result-hair-choices:has(>button:nth-child(4)){flex-wrap:wrap}
+
+.thai-mobile-result-tool-panel{position:relative}
+.thai-mobile-result-tool-grip{display:flex;align-items:center;justify-content:center;height:40px;margin:-3px 44px 5px;touch-action:none}
+.thai-mobile-result-tool-grip i{display:block;width:38px;height:4px;border-radius:3px;background:#d0bfdf}
+.idstudio .thai-mobile-flow .thai-mobile-result-tool-close{position:absolute;right:4px;top:3px;display:grid;place-items:center;width:44px;min-height:44px;padding:0;border:0;border-radius:50%;background:#f5effb;color:#64359a;font-size:23px;box-shadow:none}

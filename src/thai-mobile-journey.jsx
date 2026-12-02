@@ -22,8 +22,9 @@ export function ThaiMobileJourney({
  onDownload,onStudio,onUpload,onSourceFile,onCancelProcess,memberMenu
 }){
  const canvas=useRef(null);
- const [compactResult,setCompactResult]=useState(()=>typeof window!=='undefined'&&window.matchMedia('(max-width:720px)').matches);
- useEffect(()=>{const mq=window.matchMedia('(max-width:720px)'),change=()=>setCompactResult(mq.matches);change();mq.addEventListener('change',change);return()=>mq.removeEventListener('change',change)},[]);
+ const compactQuery='(max-width:1100px), (pointer:coarse) and (max-width:1366px)';
+ const [compactResult,setCompactResult]=useState(()=>typeof window!=='undefined'&&window.matchMedia(compactQuery).matches);
+ useEffect(()=>{const mq=window.matchMedia(compactQuery),change=()=>setCompactResult(mq.matches);change();mq.addEventListener('change',change);return()=>mq.removeEventListener('change',change)},[]);
  const [resultHairOpen,setResultHairOpen]=useState(false);
  const [resultBackgroundOpen,setResultBackgroundOpen]=useState(!compactResult);
  const [section,setSection]=useState(()=>hasResult?'result':'choose');
@@ -37,6 +38,48 @@ export function ThaiMobileJourney({
  const [changedHair,setChangedHair]=useState(false);
  const [resultInsigniaOpen,setResultInsigniaOpen]=useState(false);
  const mobileResultPanelOpen=compactResult&&hasResult&&section==='result'&&(resultHairOpen||resultInsigniaOpen||resultBackgroundOpen);
+ const toolPanelRef=useRef(null),toolSwipeRef=useRef(null);
+ const closeResultTools=()=>{setResultHairOpen(false);setResultInsigniaOpen(false);setResultBackgroundOpen(false)};
+ useEffect(()=>{if(compactResult)closeResultTools()},[compactResult]);
+ useEffect(()=>{
+  if(!mobileResultPanelOpen)return;
+  const outside=event=>{
+   if(toolPanelRef.current?.contains(event.target)||event.target.closest?.('.thai-result-insignia-interaction,dialog'))return;
+   closeResultTools();
+  };
+  document.addEventListener('pointerdown',outside,true);
+  return()=>document.removeEventListener('pointerdown',outside,true);
+ },[mobileResultPanelOpen]);
+ const startToolSwipe=(point,target)=>{
+  toolSwipeRef.current=point&&!target.closest?.('input,select,textarea,[role="slider"]')?{x:point.clientX,y:point.clientY,at:Date.now(),scroll:toolPanelRef.current?.scrollTop||0}:null;
+ };
+ const finishToolSwipe=point=>{
+  const start=toolSwipeRef.current;toolSwipeRef.current=null;if(!start||!point)return;
+  const dy=point.clientY-start.y,dx=Math.abs(point.clientX-start.x);
+  if(start.scroll<=0&&dy>=65&&dy>dx*1.3&&Date.now()-start.at<1000){
+   closeResultTools();
+  }
+ };
+ useEffect(()=>{
+  if(!mobileResultPanelOpen)return;
+  const panel=toolPanelRef.current;
+  const start=event=>startToolSwipe(event.touches.length===1?event.touches[0]:null,event.target);
+  const move=event=>{
+   const origin=toolSwipeRef.current,point=event.touches.length===1?event.touches[0]:null;
+   if(!point){toolSwipeRef.current=null;return}if(!origin)return;
+   const dy=point.clientY-origin.y,dx=Math.abs(point.clientX-origin.x);
+   // Keep horizontal galleries and scrolled content native. At the top, a
+   // downward drag belongs to the sheet rather than page pull-to-refresh.
+   if(origin.scroll<=0&&dy>12&&dy>dx*1.3&&event.cancelable)event.preventDefault();
+  };
+  const end=event=>finishToolSwipe(event.changedTouches[0]);
+  const cancel=()=>{toolSwipeRef.current=null};
+  panel.addEventListener('touchstart',start,{passive:true});
+  panel.addEventListener('touchmove',move,{passive:false});
+  panel.addEventListener('touchend',end);
+  panel.addEventListener('touchcancel',cancel);
+  return()=>{panel.removeEventListener('touchstart',start);panel.removeEventListener('touchmove',move);panel.removeEventListener('touchend',end);panel.removeEventListener('touchcancel',cancel);toolSwipeRef.current=null};
+ },[mobileResultPanelOpen]);
  useEffect(()=>{
   if(!mobileResultPanelOpen)return;
   const token=crypto.randomUUID();
@@ -86,7 +129,7 @@ export function ThaiMobileJourney({
   draw();
   const frame=requestAnimationFrame(draw);
   return()=>{src.removeEventListener('studio-paint',draw);cancelAnimationFrame(frame)};
- },[canvasRef,hasResult,renderVersion,section]);
+ },[canvasRef,hasResult,renderVersion,section,ready]);
  const getCategory=t=>{
   const g=t?.group||'';
   if(/ข้าราชการ|ราชการ/.test(g)||/government-uniforms/.test(t?.template||''))return 'ข้าราชการ';
@@ -275,7 +318,10 @@ export function ThaiMobileJourney({
     <div className="thai-mobile-result-controls">
     {section==='result'?<>
      {compactResult&&<div className="thai-mobile-result-tool-slot">
-      {resultHairOpen||resultInsigniaOpen||resultBackgroundOpen?<section className="thai-mobile-result-tool-panel" aria-label={resultHairOpen?'เลือกทรงผม':resultBackgroundOpen?'เลือกพื้นหลัง':'เลือกเครื่องหมาย'}>
+      {resultHairOpen||resultInsigniaOpen||resultBackgroundOpen?<section ref={toolPanelRef} className="thai-mobile-result-tool-panel" aria-label={resultHairOpen?'เลือกทรงผม':resultBackgroundOpen?'เลือกพื้นหลัง':'เลือกเครื่องหมาย'}
+       onPointerDownCapture={event=>{if(event.pointerType!=='touch')startToolSwipe(event,event.target)}} onPointerUpCapture={event=>{if(event.pointerType!=='touch')finishToolSwipe(event)}}>
+       <div className="thai-mobile-result-tool-grip" aria-hidden="true"><i/></div>
+       <button type="button" className="thai-mobile-result-tool-close" aria-label="ปิดเครื่องมือ" onClick={closeResultTools}>×</button>
        {resultHairOpen?resultHairChoices:resultBackgroundOpen?resultBackgroundChoices:<div className="thai-mobile-result-insignia-panel" aria-label="เลือกและวางเครื่องหมายบนรูป">{resultInsignia}</div>}
       </section>:<>
      <nav className="thai-mobile-result-icon-row" aria-label="เครื่องมือรูปที่เสร็จแล้ว" style={{'--result-action-count':governmentResult&&resultInsignia?5:4}}>

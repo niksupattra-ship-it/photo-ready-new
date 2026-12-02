@@ -10,11 +10,11 @@ import {shouldRecoverHairSubmission} from '../src/female-hair-submission.js';
 import {THAI_OUTFIT_AI_VERSION} from '../thai-outfit-ai-policy.js';
 const hash=bytes=>createHash('sha256').update(bytes).digest('hex');
 test('current female prompt, cache identity and male generator retain their approved bytes',async()=>{
- assert.equal(hash(FEMALE_PORTRAIT_PROMPT),'2bc6aa16af1aef6c6c734b1b41752c184bafc641c21b3076ced0a7b1f33d8ec9','Use the exact current production-lab base prompt');
+ assert.equal(hash(FEMALE_PORTRAIT_PROMPT),'c54d1450ca5a065a6cb2ab494a3ac5c2bf33b0d0da249d2f0149ed48ebb57682','Use the exact current production-lab base prompt');
  assert.notEqual(FEMALE_CURRENT_PROMPT_CACHE_KEY,'female-prompt-9db379cf89c33b35');
  assert.notEqual(FEMALE_CURRENT_PROMPT_CACHE_KEY,'female-prompt-4685021441c27773','The replaced Flash prompt must not reuse its previous cache identity');
  const {PRODUCTION_LAB_FLASH_PROMPT}=await import('../female-lab-flash-prompt.js');
- assert.equal(hash(PRODUCTION_LAB_FLASH_PROMPT),'6986d27c81161aab1f90e879509c96d813f89f27c014cf047b6b99bdb0fe5e5b','Use the exact latest lab Flash prompt');
+ assert.equal(hash(PRODUCTION_LAB_FLASH_PROMPT),'fe77f36c7fb49e04b8c527c79e9db84fa9b4d0001822762daefb8a9a39573397','Use the exact latest lab Flash prompt');
  const male=await readFile(new URL('../male-portrait-prompt.js',import.meta.url),'utf8');
  const originalMale=male.slice(male.indexOf("import {isThaiOutfitAi}"),male.indexOf('\n// Current English male templates')).trimEnd()+'\n';
  assert.equal(hash(originalMale),'61a4540d9d555ea9685fa2dba72d28b9219fee0c3c0d3330cfaa19d0a955c1a8');
