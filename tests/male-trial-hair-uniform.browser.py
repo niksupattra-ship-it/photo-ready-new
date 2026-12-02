@@ -17,7 +17,7 @@ with sync_playwright() as pw:
   p.on('request',record)
   p.on('response',lambda response:reports.append(response.headers) if response.url==BASE+'/api/male-production-lab/guide' else None)
   p.goto(BASE+'/male-production-lab.html');p.wait_for_function("document.querySelector('#prompt').value.length>100")
-  expect(p.locator('#guide-panel h2')).to_have_text('ภาพไกด์ · ผมทับใบหน้า · X/Y สเกลเดียวกัน · แนบข้างใบหน้า · ชุดอยู่บนสุด')
+  expect(p.locator('#guide-panel h2')).to_have_text('ภาพไกด์ · ผมทับใบหน้า · X/Y สเกลเดียวกัน · แนวกลางผมตรงกับหน้า · ชุดอยู่บนสุด')
   p.locator('input[name=person]').set_input_files(str(ROOT/'public/assets/male-hairstyles/male-hair-05.webp'))
   def choose(kind,id):
    p.locator('[data-catalogue='+kind+']').click();p.locator('[data-catalogue-id="'+id+'"]').click();p.locator('#catalogue-dialog').wait_for(state='hidden')
@@ -28,7 +28,7 @@ with sync_playwright() as pw:
    choose('hair',hair_id)
    p.wait_for_function('(old)=>{const im=document.querySelector("#guide-image");return !im.hidden&&im.src!==old}',arg=initial,timeout=90000)
    initial=p.locator('#guide-image').get_attribute('src');report=reports[-1]
-   assert report['x-idprom-hair-scale']=='uniform';assert report['x-idprom-hair-scale-x']==report['x-idprom-hair-scale-y'];assert float(report['x-idprom-hair-scale-x'])>0
+   assert report['x-idprom-hair-scale']=='uniform';assert report['x-idprom-hair-scale-x']==report['x-idprom-hair-scale-y'];assert float(report['x-idprom-hair-scale-x'])>0;assert abs(float(report['x-idprom-hair-center'])-float(report['x-idprom-face-center']))<=.5
   for checked in [False,True]:
    p.locator('#forehead-cleanup').set_checked(checked)
    p.wait_for_function('(old)=>{const im=document.querySelector("#guide-image");return !im.hidden&&im.src!==old}',arg=initial,timeout=90000)

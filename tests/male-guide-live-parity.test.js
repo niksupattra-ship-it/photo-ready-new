@@ -91,8 +91,19 @@ test('every current male PNG closes both side seams on narrow, regular and wide 
    const png=await readFile(new URL('../public/assets/seedream-hairstyles/references/'+id+'.png',import.meta.url)),saved=Buffer.from(png),layer=await fitMaleTrialHair(png,target,evidence,1);
    const contact=await inspectMaleSideContact(layer,target,evidence);
    assert.equal(contact.gaps,0,JSON.stringify({id,width,...contact}));assert(contact.checked>0);assert(contact.preserved>10000);
-   assert(layer.fitReport.q>0);assert.equal(layer.fitReport.eyeCovered,false);assert(layer.fitReport.foreheadGap>=1&&layer.fitReport.foreheadGap<=target.height*.03);
+   assert(layer.fitReport.q>0);assert(Math.abs(layer.fitReport.hairCenter-layer.fitReport.faceCenter)<=.5,'rendered hair and face axes must coincide');assert.equal(layer.fitReport.eyeCovered,false);assert(layer.fitReport.foreheadGap>=1&&layer.fitReport.foreheadGap<=target.height*.03);
    assert.deepEqual(png,saved,'native hair pixels must remain unedited');
   }
  }
+});
+
+test('hair axis ignores transparent padding and uses the visible silhouette midpoint',async()=>{
+ const {visibleHorizontalBounds}=await import('../male-trial-hair-fit.js');
+ const width=120,data=Buffer.alloc(width*40*4,255);for(let i=3;i<data.length;i+=4)data[i]=0;
+ for(let y=5;y<30;y++)for(let x=17;x<=61;x++){const i=(y*width+x)*4;data[i]=20;data[i+1]=25;data[i+2]=30;data[i+3]=255}
+ // Faint isolated remnants must not shift the hairstyle's measured axis.
+ data[(7*width+115)*4+3]=12;
+ assert.deepEqual(visibleHorizontalBounds(data,width),{left:17,right:61,center:39});
+ const padded=await sharp(data,{raw:{width,height:40,channels:4}}).extend({left:23,right:41,top:0,bottom:0,background:'#00000000'}).raw().toBuffer();
+ assert.deepEqual(visibleHorizontalBounds(padded,width+64),{left:40,right:84,center:62});
 });
