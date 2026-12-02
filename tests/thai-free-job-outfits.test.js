@@ -4,8 +4,8 @@ import crypto from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import {THAI_FREE_FEMALE_SUIT_IDS,THAI_FREE_FEMALE_SUIT_PATHS,THAI_FREE_MALE_SUIT_PATHS,isThaiPremiumJobSuit,orderThaiFemaleSuits} from '../thai-female-suit-policy.js';
 const female=['/assets/job-uniforms/female-job-navy-notch-white-shirt.png','/assets/job-uniforms/female-job-navy-white-collar.png'];
-const male=['/assets/job-uniforms/male-job-charcoal-patterned-tie.webp','/assets/job-uniforms/male-job-charcoal-burgundy-tie.png'];
-const retiredFree=['female-job-navy-double-breasted-cream-blouse.png','female-job-ivory-bow-blouse.png','male-job-blue-navy-tie.png','male-job-navy-three-piece-burgundy-tie.png','male-open-collar-suit.png','male-job-navy-burgundy-shirt.webp'].map(n=>'/assets/job-uniforms/'+n);
+const male=['/assets/job-uniforms/male-job-charcoal-patterned-tie.webp','/assets/job-uniforms/male-job-navy-solid-tie.webp'];
+const retiredFree=['male-job-charcoal-burgundy-tie.png','female-job-navy-double-breasted-cream-blouse.png','female-job-ivory-bow-blouse.png','male-job-blue-navy-tie.png','male-job-navy-three-piece-burgundy-tie.png','male-open-collar-suit.png','male-job-navy-burgundy-shirt.webp'].map(n=>'/assets/job-uniforms/'+n);
 const main=await readFile(new URL('../src/main.jsx',import.meta.url),'utf8');
 const jobs=Function(main.match(/const JOB_UNIFORMS=\[[\s\S]*?\n\];/)[0]+';return JOB_UNIFORMS')();
 test('exactly the two requested female and two screenshot male outfits are free in the current catalogue',()=>{

@@ -6,6 +6,6 @@ export function orderThaiFemaleSuits(options){
  const rank=o=>{const i=[...THAI_FREE_FEMALE_SUIT_PATHS,...THAI_FREE_MALE_SUIT_PATHS].indexOf(o.template);return i<0?8:i};
  return [...options].sort((a,b)=>rank(a)-rank(b));
 }
-export const THAI_FREE_MALE_SUIT_PATHS=Object.freeze(['/assets/job-uniforms/male-job-charcoal-patterned-tie.webp','/assets/job-uniforms/male-job-charcoal-burgundy-tie.png']);
+export const THAI_FREE_MALE_SUIT_PATHS=Object.freeze(['/assets/job-uniforms/male-job-charcoal-patterned-tie.webp','/assets/job-uniforms/male-job-navy-solid-tie.webp']);
 export const isThaiPremiumMaleSuit=template=>typeof template==='string'&&/^\/assets\/job-uniforms\/(?:male[^/]*|female-navy-suit-[67])\.(png|webp)$/.test(template)&&!THAI_FREE_MALE_SUIT_PATHS.includes(template);
 export const isThaiPremiumJobSuit=template=>isThaiPremiumFemaleSuit(template)||isThaiPremiumMaleSuit(template);
