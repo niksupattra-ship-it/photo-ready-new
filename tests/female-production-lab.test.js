@@ -8,7 +8,7 @@ import {readFile} from 'node:fs/promises';
 import {randomUUID} from 'node:crypto';
 import express from 'express';
 import sharp from 'sharp';
-import {registerFemaleProductionLab,productionLabPayload,productionLabPrompt} from '../female-production-lab.js';
+import {registerFemaleProductionLab,productionLabPayload,productionLabPrompt,FEMALE_PRODUCTION_EXPERIMENT_PROMPT} from '../female-production-lab.js';
 import {FEMALE_FACE_OUTLINE,captureFemaleFaceEvidence} from '../female-preplaced-face-contract.js';
 import {prepareFemaleFace} from '../female-preplaced-face.js';
 import {FEMALE_PORTRAIT_MODEL as PRO_LAB_MODEL} from '../seedream-pro-payload.js';
@@ -33,6 +33,8 @@ test('production lab guide is the only 5.5 input; Flash receives only its comple
  let calls=0,mattes=0;const captured=[];
  const app=express();registerFemaleProductionLab(app,{removeBackground:async source=>{mattes++;assert.deepEqual(source,flash);return mask;},fetchImpl:async(_url,options)=>{const body=JSON.parse(options.body);captured.push(body);calls++;return Response.json({data:[{b64_json:(calls===1?person:flash).toString('base64')}]});}});
  const server=app.listen(0,'127.0.0.1');await new Promise(resolve=>server.once('listening',resolve));t.after(()=>{server.closeAllConnections();server.close();});const base='http://127.0.0.1:'+server.address().port+'/api/female-production-lab';
+ assert.equal(await (await fetch(base+'/prompt')).text(),FEMALE_PRODUCTION_EXPERIMENT_PROMPT);
+ assert.notEqual(FEMALE_PRODUCTION_EXPERIMENT_PROMPT,FEMALE_55_LAB_PROMPT);
  assert.equal(await (await fetch(base+'/flash-prompt')).text(),PRODUCTION_LAB_FLASH_PROMPT);
  const f=new FormData();for(const [name,data]of [['person',person],['outfit',outfit],['hair',hair]])f.set(name,new Blob([data],{type:'image/png'}),name+'.png');f.set('femalePreplacedFace',JSON.stringify(evidence));
  const response=await fetch(base+'/guide',{method:'POST',body:f});assert.equal(response.status,200);const guide=Buffer.from(await response.arrayBuffer());assert.deepEqual(guide,await createCurrentFemaleGuide({files:{person:[{buffer:person}],outfit:[{buffer:outfit}],hair:[{buffer:hair}]},fields}));
@@ -40,7 +42,7 @@ test('production lab guide is the only 5.5 input; Flash receives only its comple
  assert.equal((await fetch(base,{method:'POST',body:request})).status,202);
  let result;for(let n=0;n<150;n++){result=await fetch(base+'/'+id);if(result.status!==202)break;await new Promise(resolve=>setTimeout(resolve,20));}
  assert.equal(result.status,200);assert.equal(result.headers.get('x-lab-flash-status'),'success');assert.equal(calls,2);assert.equal(mattes,1);
- assert.equal(captured[0].model,'dola-seedream-5-5-261028');assert.equal(captured[0].size,'1344x1792');assert.deepEqual(captured[0].image,['data:image/png;base64,'+guide.toString('base64')]);
+ assert.equal(captured[0].prompt,FEMALE_PRODUCTION_EXPERIMENT_PROMPT);assert.equal(captured[0].model,'dola-seedream-5-5-261028');assert.equal(captured[0].size,'1344x1792');assert.deepEqual(captured[0].image,['data:image/png;base64,'+guide.toString('base64')]);
  assert.equal(captured[1].model,'dola-seedream-5-0-flash-260915');assert.equal(captured[1].prompt,PRODUCTION_LAB_FLASH_PROMPT);assert.equal(captured[1].size,'1728x2304');assert.equal(captured[1].image,'data:image/png;base64,'+person.toString('base64'));
  const {productionLabResult}=await import('../female-production-lab.js');assert.deepEqual(Buffer.from(await result.arrayBuffer()),await productionLabResult(flash,async()=>mask));assert.equal((await fetch(base,{method:'POST',body:request})).status,202);assert.equal(calls,2);
 });
