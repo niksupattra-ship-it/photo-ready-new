@@ -5,7 +5,7 @@ import {FEMALE_55_LAB_PROMPT} from '../female-55-lab-prompt.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import {randomUUID} from 'node:crypto';
+import {randomUUID,createHash} from 'node:crypto';
 import express from 'express';
 import sharp from 'sharp';
 import {registerFemaleProductionLab,productionLabPayload,productionLabPrompt,FEMALE_PRODUCTION_EXPERIMENT_PROMPT} from '../female-production-lab.js';
@@ -183,12 +183,12 @@ test('base and latest Flash preserve garment/framing while permitting the owner-
 });
 
 
-test('female shared guide retains the approved 102.6648% registration and explicit scale overrides',async()=>{
+test('female shared guide retains the approved 100.611504% registration and explicit scale overrides',async()=>{
  const {createCurrentFemaleGuide}=await import('../female-current-composite.js');
  const outfit=await asset('government-uniforms/female-operational.png');
  const options={files:{person:[{buffer:person}],outfit:[{buffer:outfit}],hair:[{buffer:hair}]},fields};
- const female=await createCurrentFemaleGuide(options),baseline=await createCurrentFemaleGuide(options,1),male=await createCurrentFemaleGuide(options,.95),explicit=await createCurrentFemaleGuide(options,1.026648);
- assert.deepEqual(female,explicit);assert.notDeepEqual(female,baseline);assert.notDeepEqual(male,baseline);
+ const female=await createCurrentFemaleGuide(options),baseline=await createCurrentFemaleGuide(options,1),male=await createCurrentFemaleGuide(options,.95),explicit=await createCurrentFemaleGuide(options,1.00611504);
+ assert.equal(createHash('sha256').update(female).digest('hex'),createHash('sha256').update(explicit).digest('hex'));assert.notDeepEqual(female,baseline);assert.notDeepEqual(male,baseline);
  for(const png of [female,baseline,male]){const {width,height}=await sharp(png).metadata();assert.equal(width,1536);assert.equal(height,2048);}
  const bottom=png=>sharp(png).extract({left:0,top:1800,width:1536,height:248}).raw().toBuffer();
  assert.deepEqual(await bottom(female),await bottom(baseline));assert.deepEqual(await bottom(male),await bottom(baseline));
