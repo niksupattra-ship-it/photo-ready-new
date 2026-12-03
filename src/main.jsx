@@ -4547,6 +4547,14 @@ function App(){
   return()=>{cancelled=true;clearTimeout(timer)};
  },[accountEmail]);
  const PurchaseDeliveryUI=()=> <>{receivePhoto&&receivePhoto.scope===walletScope(authToken(),currentWalletId())&&<PurchaseReceipt key={receivePhoto.receiptKey} receipt={receivePhoto} onPrepareSize={prepareReceivedPhoto} onAutomaticDownload={requestPaidPhotoDownload} onClose={closeReceivePhoto} onNewPhoto={()=>{const entry=receivePhotoRef.current;if(!entry?.archive?.id||entry.archiving||entry.preparing)return;closeReceivePhoto();setRestoredSourcePhoto(null);setStudioData(null);setScreen('home')}} onRetry={()=>{const entry=receivePhotoRef.current;if(entry){const next={...entry,archiving:true,error:''};receivePhotoRef.current=next;setReceivePhoto(next);void archiveReceivedPhoto(next)}}} onHistory={()=>{closeReceivePhoto();openPurchasedPhotos()}}/>}{purchasedPhotosOpen&&<PurchasedPhotos key={walletScope(authToken(),currentWalletId())} request={portraitFetch} headers={walletHeaders} onClose={()=>setPurchasedPhotosOpen(false)} onPreload={preloadPurchasedHistory} onPreloadItem={item=>{void startPurchasedEditorPrefetch(item).catch(()=>{})}} onEdit={(item,previewBlob)=>{
+    const photoJobs=Array.isArray(item.jobIds)?item.jobIds:[];
+    const currentJob=currentOutputJobRef.current,known=verifiedJobs[currentJob];
+    if(studioData&&photoJobs.includes(currentJob)&&known?.checked!==false&&known?.unlocked!==false){
+     // Keep the mounted editor and its in-memory edits when reopening this exact work.
+     activePurchasedPhotoRef.current={id:item.id,scope:walletScope(authToken(),currentWalletId()),expiresAt:item.expiresAt};
+     closeReceivePhoto();setPurchasedPhotosOpen(false);openPurchasedFullStudio();setScreen('studio');
+     return;
+    }
     // Navigate on the same click. The underlying editor loads asynchronously
     // while the purchased thumbnail is already visible in the Studio shell.
     const ticket=++purchasedOpeningRequestRef.current,scope=walletScope(authToken(),currentWalletId()),previousScreen=screen;
@@ -4567,20 +4575,9 @@ function App(){
     }
     const run=async()=>{
 
-    const photoJobs=Array.isArray(item.jobIds)?item.jobIds:[];
     if(!photoJobs.length)throw Error('ไม่พบรหัสงานของรูปที่ซื้อ');
     const ownerScope=walletScope(authToken(),currentWalletId());
     const ensureSame=()=>{if(ticket!==purchasedOpeningRequestRef.current)throw Error('ยกเลิกการเปิดรูปแล้ว');if(ownerScope!==walletScope(authToken(),currentWalletId()))throw Error('บัญชีเปลี่ยนแล้ว กรุณาเปิดรูปอีกครั้ง')};
-    // An already open editor is the most accurate original, not a reconstructed
-    // preview of the purchased PNG.
-    if(screen==='studio'&&studioData&&photoJobs.includes(currentOutputJobRef.current)){
-     ensureSame();
-     // The purchased-photo listing is already wallet-owned and paid-access checked.
-     // Reuse the editor in memory without an extra network round trip.
-     const known=verifiedJobs[currentOutputJobRef.current];
-     if(known?.checked===false||known?.unlocked===false)throw Error('ยังยืนยันสิทธิ์ที่ชำระแล้วไม่ได้ ไม่ต้องชำระซ้ำ');
-     activePurchasedPhotoRef.current={id:item.id,scope:ownerScope,expiresAt:item.expiresAt};openPurchasedFullStudio();setPurchasedPhotosOpen(false);return;
-    }
     if(item.id&&item.updatedAt){
      try{
       const prepared=await startPurchasedEditorPrefetch(item);
