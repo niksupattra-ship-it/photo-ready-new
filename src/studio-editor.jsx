@@ -1038,7 +1038,7 @@ export function StudioEditor({onLoadCleanOutput,onCheckoutPreview,onReceiveImage
   }catch(e){lastSaveErrorRef.current=e;const message=options.auto?'สร้างรูปสำเร็จแล้ว แต่ยังบันทึกงานไม่ได้: '+(e.message||'กรุณาลองใหม่')+' กรุณาดาวน์โหลดเก็บไว้ก่อนออกจากเว็บ':options.background?'ดาวน์โหลดรูปแล้ว แต่บันทึกงานไม่สำเร็จ กรุณากดบันทึกอีกครั้ง':e.message||'บันทึกงานไม่สำเร็จ กรุณาลองใหม่';setStatus(message);if(showPopup)setSavePopup({state:'error',message});return false}
   finally{savingRef.current=false;finishSaving?.()}
  };
- const reportProcessedResult=layer=>{setStatus(layer?.qualityReviewNeeded?'สร้างรูปสำเร็จแล้ว แต่ระบบตรวจรายละเอียดอัตโนมัติไม่ครบ กรุณาตรวจภาพก่อนดาวน์โหลด':'สร้างรูปสำเร็จแล้ว')};
+ const reportProcessedResult=layer=>{setStatus(layer?.qualityReviewNeeded?'สร้างรูปสำเร็จแล้ว กรุณาตรวจทรงผม ใบหน้า และชุดก่อนดาวน์โหลด':'สร้างรูปสำเร็จแล้ว')};
  const retryReceiptSave=async()=>{
   if(!processReceipt?.canSave||savingRef.current)return;
   const request=processReceipt.request;setProcessReceipt(current=>({...current,saveState:'saving'}));
