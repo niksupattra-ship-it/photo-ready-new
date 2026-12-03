@@ -78,3 +78,16 @@
 /* Step 08: offer a new job only after the purchased image was archived. */
 .en-download .idprom-download-new-photo{display:block;width:100%;min-height:43px;margin-top:9px;border:1.5px solid #9877d5;background:#fff;color:#6539a6;border-radius:11px;font:inherit;font-size:14px;font-weight:750;cursor:pointer}
 .en-download .idprom-download-new-photo:disabled{opacity:.55;cursor:default}
+
+.en-download button.download-package-code,
+.photo-size-dialog button.download-package-code {
+ width: 100%;
+ min-height: 44px;
+ margin-top: 8px;
+ padding: 10px 14px;
+ border: 1px solid #dcd0f7;
+ border-radius: 10px;
+ background: #f7f3ff;
+ color: #6330b5;
+ font-weight: 650;
+}
