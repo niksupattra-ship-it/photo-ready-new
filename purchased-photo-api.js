@@ -44,7 +44,7 @@ export function registerPurchasedPhotoApi(app,{store,policy,getJobContext=async(
   }
   const metadata=['femaleFinishSingleVersion','alternateFinish','alternateFinishStatus','source_only','hairId','portraitMode','portraitComposition','thaiOutfitAiVersion','thaiRealFaceVersion','englishStudioFinishVersion','femaleEyeStyle','studioSkinVersion','naturalFinishVersion','neckOutfitReferencePath','outfitReferencePath','keepCurrentHair','hairReferenceVersion'];
   for(const id of jobIds){
-   const context=await getJobContext(id,wallet);
+   const context=knownOriginal?.jobId===id?knownOriginal.jobContext:await getJobContext(id,wallet);
    if(context?.status!=='completed'||!context.result?.length)continue;
    response.jobId=id;response.job={id,status:'completed'};
    for(const name of metadata){const value=context.fields?.[name];if(typeof value==='string'||typeof value==='boolean')response.job[name]=value}
@@ -70,6 +70,18 @@ export function registerPurchasedPhotoApi(app,{store,policy,getJobContext=async(
   const packageId=await policy.premiumHair(walletId,jobIds[0])?'159':'89';
   const row=await store.put({walletId,scope,jobIds,lineage:[...new Set([...lineage,...jobIds])],packageId,image,preview,width:meta.width,height:meta.height});
   res.json({...shape(row),serverNow:new Date().toISOString()});
+ }));
+ // Recovery uses only an existing, wallet-owned, paid result. It never creates
+ // an AI job or writes a payment. Local draft/Studio failures cannot hide it.
+ app.get('/api/purchased-photos/recover-work/:jobId',member,handle(async(req,res)=>{
+  const wallet=req.accountUser.wallet_id,id=req.params.jobId;
+  if(!/^[A-Za-z0-9_-]{1,160}$/.test(id))return res.status(400).json({message:'รหัสงานไม่ถูกต้อง'});
+  const context=await getJobContext(id,wallet);
+  if(!context?.result?.length||context.status!=='completed')return res.status(404).json({message:'ยังไม่พบรูปเดิมในบัญชีนี้ กรุณาเปิดด้วยบัญชีที่ชำระเงินไว้ ไม่ต้องชำระซ้ำ'});
+  if(!await policy.allowedJobs(wallet,[id]))return res.status(403).json({message:'ยังยืนยันสิทธิ์รูปนี้ไม่ได้ กรุณาตรวจสอบการชำระเงิน ไม่ต้องจ่ายซ้ำ'});
+  const nativeContext=await nativeEditPayload(wallet,{id:'',job_ids:[id],package_id:null},{jobId:id,jobContext:context});
+  if(!nativeContext.resultSource)return res.status(409).json({message:'ยังอ่านรูปเดิมไม่สำเร็จ กรุณาลองอีกครั้ง ไม่ต้องชำระซ้ำ'});
+  res.json({id:'',unlocked:true,legacyDownload:false,reconstructed:true,nativeContext});
  }));
  app.get('/api/purchased-photos',member,handle(async(req,res)=>{const photos=await store.list(req.accountUser.wallet_id);res.json({items:photos.map(row=>({...shape(row),editableWorkId:null,editorStored:row.editor_project_stored===true})),days:7,serverNow:new Date().toISOString()})}));
  // The purchased photo is its own 7-day editable archive, independent of the

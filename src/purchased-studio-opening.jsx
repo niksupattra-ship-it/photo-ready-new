@@ -4,7 +4,7 @@ import './purchased-studio-opening.css';
 
 // Visual opening state; image is a purchased preview, not an editable layer.
 // Editing controls unlock only after the original Studio layers have loaded.
-export function PurchasedStudioOpening({opening,onBack,overlay=false}){
+export function PurchasedStudioOpening({opening,onBack,onDownload,overlay=false}){
  const english=englishPreviewEnabled(),failed=opening.phase==='error';
  const title=failed?(english?'Could not open this photo':'เปิดรูปเพื่อแก้ไขไม่สำเร็จ'):(english?'IDPROM Studio':'IDพร้อม Studio');
  return <section className={'purchased-opening-screen'+(overlay?' purchased-opening-overlay':'')} role="status" aria-live="polite" aria-busy={!failed}>
@@ -22,6 +22,7 @@ export function PurchasedStudioOpening({opening,onBack,overlay=false}){
      <small>{english?'Hair, outfit and other editing tools will be available when the layers finish loading.':'เมื่อเลเยอร์พร้อม จะใช้เครื่องมือเปลี่ยนทรงผม ชุด และปรับรูปได้ตามปกติ'}</small>
      <div className="purchased-opening-disabled-tools" aria-hidden="true"><span>{english?'Hair':'ทรงผม'}</span><span>{english?'Outfit':'ชุด'}</span><span>{english?'Background':'พื้นหลัง'}</span></div>
     </>}
+    {failed&&onDownload&&<button className="purchased-opening-back" type="button" disabled={opening.downloading} onClick={onDownload}>{opening.downloading?(english?'Preparing photo…':'กำลังรับรูป…'):(english?'Download purchased photo':'รับรูปที่ซื้อแล้ว ไม่ต้องเปิดตัวแก้ไข')}</button>}
     <button className="purchased-opening-back" type="button" onClick={onBack}>{failed?(english?'Back to purchased photos':'กลับไปที่รูปที่ซื้อแล้ว'):(english?'Cancel opening':'ยกเลิกการเปิด')}</button>
    </div>
   </div>

@@ -1634,5 +1634,11 @@ export const ENGLISH_ADDITIONAL_COPY={
  "ทรงผมหญิง 3": "Women’s hairstyle — Style 3",
  "ทรงผมหญิง 4": "Women’s hairstyle — Style 4",
  "Seedream ประมวลผลไม่สำเร็จ (": "Seedream processing was unsuccessful (",
- "ประมวลผลไม่สำเร็จ:": "Processing was unsuccessful:"
+ "ประมวลผลไม่สำเร็จ:": "Processing was unsuccessful:",
+ "ยังเรียกรูปที่ชำระแล้วไม่ได้ กรุณาลองอีกครั้ง ไม่ต้องชำระซ้ำ": "Your paid photo could not be restored yet. Please retry; do not pay again.",
+ "บัญชีหรืองานเปลี่ยนแล้ว กรุณาเปิดรูปเดิมอีกครั้ง ไม่ต้องชำระซ้ำ": "Your account or photo changed. Reopen your paid photo; do not pay again.",
+ "ชำระเงินแล้ว แต่ยังเรียกรูปเดิมไม่ได้ กรุณาลองอีกครั้ง ไม่ต้องชำระซ้ำ": "Payment is confirmed. Your photo could not be restored yet. Please retry; do not pay again.",
+ "ยังรับรูปที่ซื้อไม่ได้ กรุณาลองอีกครั้ง ไม่ต้องชำระซ้ำ": "Your purchased photo is temporarily unavailable. Please retry; do not pay again.",
+ "ยังไม่พบรูปเดิมในบัญชีนี้ กรุณาเปิดด้วยบัญชีที่ชำระเงินไว้ ไม่ต้องชำระซ้ำ": "The original photo was not found in this account. Sign in with the account used for payment; do not pay again.",
+ "ยังอ่านรูปเดิมไม่สำเร็จ กรุณาลองอีกครั้ง ไม่ต้องชำระซ้ำ": "The original photo could not be loaded. Please retry; do not pay again.",
 };
