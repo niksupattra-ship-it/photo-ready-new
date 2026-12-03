@@ -96,21 +96,13 @@ test('Edit Photo from Home opens the selected archive in Studio before wallet ri
  assert.equal(result.historyOpen,false);
 });
 
-test('Edit Photo keeps mounted edits only for the same confirmed paid work',async()=>{
- const reused=await editFromPurchaseHistory({screen:'studio',currentJob:'job_owned',unlocked:true}).click();
- assert.deepEqual(reused.screens,['studio']);
- assert.equal(reused.usedMountedEditor,true);
- assert.equal(reused.readArchive,0);
- assert.deepEqual(reused.phases,[]);
- for(const context of [
-  {currentJob:'other-job',unlocked:true},
-  {currentJob:'job_owned',unlocked:null},
-  {currentJob:'job_owned',unlocked:false},
-  {currentJob:'job_owned',unlocked:true,expired:true}
- ]){
-  const restored=await editFromPurchaseHistory({screen:'studio',...context}).click();
+test('Edit Photo always opens the purchased snapshot even when Studio holds newer edits',async()=>{
+ for(const currentJob of ['job_owned','later-credit-job']){
+  const restored=await editFromPurchaseHistory({screen:'studio',currentJob,unlocked:true}).click();
+  assert.deepEqual(restored.screens,['studio']);
   assert.equal(restored.usedMountedEditor,false);
   assert.equal(restored.readArchive,1);
   assert.equal(restored.opened[0].options.purchasedPhoto,true);
+  assert.equal(restored.opened[0].record.project.layers[0].source,'archived-edit');
  }
 });

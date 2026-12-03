@@ -26,6 +26,15 @@ export function registerPurchasedPhotoApi(app,{store,policy,getJobContext=async(
  const accessRow=(row,wallet)=>row?{...row,image:row.has_image??row.image,wallet_id:wallet}:null;
  const ownedAccess=(wallet,id)=>store.ownedAccess?store.ownedAccess(wallet,id):store.owned(wallet,id);
  const ownedAsset=(wallet,id,kind)=>store.ownedAsset?store.ownedAsset(wallet,id,kind):store.owned(wallet,id);
+ // A work may have many paid descendants, but the delivery is pinned to
+ // the output jobs recorded when this particular archive was created.
+ const matchesArchive=(project,row)=>{
+  try{
+   const jobs=new Set(validateProject(project)), archived=new Set(row.job_ids);
+   return jobs.size>0&&jobs.size===archived.size&&[...jobs].every(id=>archived.has(id))&&
+    (!project.downloadWorkId||project.downloadWorkId===row.work_scope);
+  }catch{return false}
+ };
  const nativeEditPayload=async(wallet,row,knownOriginal=null)=>{
   // Derive all identity links on the server. An archive's displayed PNG and
   // client-supplied job/work IDs can never become proof of an original upload.
@@ -91,20 +100,18 @@ export function registerPurchasedPhotoApi(app,{store,policy,getJobContext=async(
   if(!await check(accessRow(row,wallet),res))return;
   if(!req.file)throw Object.assign(Error('ไม่พบข้อมูลงานแก้ไข'),{status:400});
   let project;try{project=unpackSavedProjectTransfer(JSON.parse(req.file.buffer.toString('utf8')))}catch{throw Object.assign(Error('ข้อมูลเลเยอร์ไม่ถูกต้อง'),{status:400})}
-  const jobs=validateProject(project),lineage=await policy.jobIds(wallet,row.job_ids[0]);
-  // Generated hairstyle variants remain part of the same paid work. A photo
-  // from another upload will not be in this ownership-checked lineage.
-  if(!jobs.length||jobs.some(id=>!lineage.includes(id))||(project.downloadWorkId&&project.downloadWorkId!==row.work_scope))throw Object.assign(Error('ข้อมูลแก้ไขไม่ตรงกับรูปที่ชำระแล้ว'),{status:403});
+  if(!matchesArchive(project,row))throw Object.assign(Error('ข้อมูลแก้ไขไม่ตรงกับรูปที่ชำระแล้ว'),{status:403});
   assertSavedProjectResources(project);
   const ok=await store.storeEditor(wallet,row.id,project);
   if(!ok)throw Object.assign(Error('รูปนี้หมดระยะเก็บ 7 วันแล้ว'),{status:410});
-  res.json({ok:true,id:row.id,updatedAt:ok.updated_at});
+  res.json({ok:true,id:row.id,updatedAt:ok.updated_at,stored:ok.stored===true});
  }));
  app.get('/api/purchased-photos/:id/editor',member,handle(async(req,res)=>{
   const wallet=req.accountUser.wallet_id,row=await store.ownedEditor(wallet,req.params.id);
   if(!await check(row?{...row,image:row.has_image,wallet_id:wallet}:null,res))return;
-  let project=row.editor_project,reconstructed=false;
-  if(!project){
+  const staleEditor=Boolean(row.editor_project)&&!matchesArchive(row.editor_project,row);
+  let project=staleEditor?null:row.editor_project,reconstructed=false;
+  if(!project&&!staleEditor){
    // One-time compatibility for previously paid accounts. A historical editor
    // snapshot is imported INTO the purchased photo, not opened as a separate
    // saved-work screen or required for future purchases.
@@ -113,8 +120,7 @@ export function registerPurchasedPhotoApi(app,{store,policy,getJobContext=async(
     try{
      const old=await loadSavedWork(wallet,linked[row.id]);
      if(old?.project){
-      const ids=validateProject(old.project),lineage=await policy.jobIds(wallet,row.job_ids[0]);
-      if(ids.length&&ids.every(id=>lineage.includes(id))){
+      if(matchesArchive(old.project,row)){
        assertSavedProjectResources(old.project);
        project=old.project;
        await store.storeEditor(wallet,row.id,project);
@@ -134,7 +140,9 @@ export function registerPurchasedPhotoApi(app,{store,policy,getJobContext=async(
    if(!input){
     return res.status(409).json({error:'original_unavailable',message:'รูปที่ซื้อใบนี้ยังมีไฟล์รับรูป แต่ไม่มีต้นฉบับที่ยืนยันได้สำหรับเปลี่ยนทรงผมโดยไม่ใช้สิทธิ์รูปใหม่'});
    }
-   if(req.get('X-IDPROM-Native-Recovery')==='1'){
+   // If an older client replaced the original layers with another job,
+   // reopen the first delivered image itself with its verified source.
+   if(!staleEditor&&req.get('X-IDPROM-Native-Recovery')==='1'){
     const nativeContext=await nativeEditPayload(wallet,row,{workId:downloadWorkId,input});
     return sendEditor(req,res,{id:'',unlocked:true,legacyDownload:false,reconstructed:true,updatedAt:row.updated_at,nativeContext});
    }
