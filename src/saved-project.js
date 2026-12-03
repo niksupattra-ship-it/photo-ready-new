@@ -89,7 +89,7 @@ export async function prepareSavedProject(project,{decode,fetchImage=fetch,makeF
   timer=setTimeout(()=>finish(reject,Object.assign(Error('เปิดไฟล์งานใช้เวลานาน กรุณาลองอีกครั้ง งานปัจจุบันยังอยู่'),{code:'PROJECT_READ_TIMEOUT'})),15000);
   Promise.resolve().then(async()=>{abort(signal);const value=await operation();abort(signal);return value}).then(value=>finish(resolve,value),error=>finish(reject,error));
  });
- const read=async(src,collar=false)=>{abort(signal);if(!decoded.has(src)){const im=await bounded(()=>decode(src)),w=im.naturalWidth||im.width,h=im.naturalHeight||im.height;resources.checkDecoded(src,w,h);if(w<1||h<1||w>(collar?16384:8192)||h>8192)throw Error('ขนาดภาพเลเยอร์ไม่ถูกต้อง');decoded.set(src,im)}return decoded.get(src)};
+ const read=async(src,collar=false)=>{abort(signal);if(!decoded.has(src)){const im=await bounded(()=>decode(src)),w=im.naturalWidth||im.width,h=im.naturalHeight||im.height;resources.checkDecoded(src,w,h);if(w<1||h<1)throw Error('ขนาดภาพเลเยอร์ไม่ถูกต้อง');decoded.set(src,im)}return decoded.get(src)};
  // A work commonly stores the same bytes as both downloadSource and canonical
  // input. Convert each exact data URL once per preparation; at most the source,
  // canonical input and head are retained, without a global customer-image cache.

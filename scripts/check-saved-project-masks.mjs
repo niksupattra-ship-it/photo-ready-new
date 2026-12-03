@@ -31,12 +31,12 @@ await check('repeated masks are inspected once and partially transparent masks r
  const result=await normalizeSavedProjectMasks(original,{inspectMask:async src=>{reads++;return inspectMask(src)}});
  assert.equal(result,original);assert.equal(reads,1);
 });
-await check('save preflight rejects projects over existing native limits',async()=>{
+await check('save preflight preserves large native images without aggregate caps',async()=>{
  const large=await image('#123456',4000,2100);let reads=0;
- await assert.rejects(makeSavedProject({layers:[head({source:large,mask:large})]},{inspectMask:async()=>{reads++;return true}}),{code:'PROJECT_RESOURCE_LIMIT'});
+ const saved=await makeSavedProject({layers:[head({source:large,mask:large})]},{inspectMask:async()=>{reads++;return true}});assert.equal(saved.layers[0].source,large);assert.equal(saved.layers[0].mask,large);
  assert.equal(reads,0,'oversized masks must not be decoded for normalization');
  const sources=await Promise.all(Array.from({length:6},(_,i)=>image({r:i*20,g:70,b:100,alpha:1},3000,2500)));
- await assert.rejects(makeSavedProject({layers:sources.map((s,i)=>head({id:String(i),source:s}))},{inspectMask}),{code:'PROJECT_RESOURCE_LIMIT'});
+ const restored=await makeSavedProject({layers:sources.map((s,i)=>head({id:String(i),source:s}))},{inspectMask});assert.deepEqual(restored.layers.map(l=>l.source),sources);
 });
 await check('canonical input survives save, wire transfer and reopen without entering the decoded image set',async()=>{
  globalThis.FileReader=class{readAsDataURL(blob){blob.arrayBuffer().then(value=>{this.result='data:'+blob.type+';base64,'+Buffer.from(value).toString('base64');this.onload()})}};
@@ -53,4 +53,4 @@ await check('aborted normalization never changes the active project',async()=>{
  const controller=new AbortController(),original=project([head({mask:opaque})]);controller.abort();
  await assert.rejects(prepareSavedProject(original,{...deps,signal:controller.signal}),{name:'AbortError'});assert.equal(original.layers[0].mask,opaque);
 });
-console.log(JSON.stringify({passed:cases.length,cases,scope:'Pixel-exact mask equivalence, edited/native metadata, save resource rejection and canonical-input codec; no API or database calls'}));
+console.log(JSON.stringify({passed:cases.length,cases,scope:'Pixel-exact mask equivalence, edited/native metadata, uncapped native project saves and canonical-input codec; no API or database calls'}));

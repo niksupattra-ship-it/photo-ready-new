@@ -1,10 +1,11 @@
-// Import safety only. Never resize saved pixels, masks or their placement.
+// Validate image integrity and report resource estimates. Estimates never block
+// opening/saving an existing project or alter its pixels and placement.
+// Working-buffer limit for optional mask inspection and new warp surfaces only;
+// it is never a limit on saved image dimensions or the project total.
 export const PROJECT_IMAGE_MAX_PIXELS=8_000_000;
-export const PROJECT_UNIQUE_MAX_PIXELS=40_000_000;
-export const PROJECT_RESIDENT_MAX_BYTES=320*1024*1024;
 const MAX_HEADER_BYTES=1024*1024;
 const fields=['source','processedOriginalSource','realUniformOriginalSource','hairOriginalSource','makeupBaseSource','makeupFullSource','studioSkinBaseSource','aiMakeupSource','englishNeckClipMask','mask','warpSource','warpBaseMask','eraseRestoreSource','warpRestoreBase'];
-const unsafe=()=>Object.assign(Error('ไฟล์งานนี้มีภาพหรือเลเยอร์ใหญ่เกินขีดจำกัดที่เปิดได้อย่างปลอดภัย งานปัจจุบันยังอยู่ กรุณาเก็บไฟล์งานเดิมไว้และติดต่อผู้ดูแลเพื่อลดขนาดงาน'),{code:'PROJECT_RESOURCE_LIMIT'});
+const unsafe=()=>Object.assign(Error('ขนาดภาพในไฟล์งานไม่ถูกต้อง'),{code:'PROJECT_IMAGE_INVALID'});
 const be16=(b,o)=>(b[o]<<8)|b[o+1];
 const be32=(b,o)=>b[o]*16777216+b[o+1]*65536+b[o+2]*256+b[o+3];
 const le32=(b,o)=>(b[o]+b[o+1]*256+b[o+2]*65536+b[o+3]*16777216)>>>0;
@@ -56,7 +57,7 @@ export function encodedImageSize(src){
 
 function imageArea(size,collar=false){
  if(!size)return 0;const {width:w,height:h}=size;
- if(!Number.isFinite(w)||!Number.isFinite(h)||w<1||h<1||w>(collar?16384:8192)||h>8192||w*h>PROJECT_IMAGE_MAX_PIXELS)throw unsafe();
+ if(!Number.isFinite(w)||!Number.isFinite(h)||w<1||h<1||!Number.isSafeInteger(w)||!Number.isSafeInteger(h)||!Number.isSafeInteger(w*h))throw unsafe();
  return w*h;
 }
 function surfaceSize(layer,size){
@@ -93,7 +94,8 @@ export function createProjectResourceGuard(project){
    for(const key of ['warpSource','eraseRestoreSource','warpRestoreBase'])if(layer[key])mutablePixels+=imageArea(entries.get(layer[key])?.size,Boolean(layer.collarParts));
   }
   const residentBytes=(uniquePixels+mutablePixels)*4+encodedChars*2;
-  if(uniquePixels>PROJECT_UNIQUE_MAX_PIXELS||residentBytes>PROJECT_RESIDENT_MAX_BYTES)throw unsafe();
+  // Advisory only: AI/native references and repeated backup fields are not
+  // the fixed export canvas. An estimate must not strand a paid project.
   return {uniquePixels,residentBytes,uniqueImages:entries.size};
  };
  budget();
