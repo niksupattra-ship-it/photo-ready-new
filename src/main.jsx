@@ -4548,8 +4548,8 @@ function App(){
  },[accountEmail]);
  const PurchaseDeliveryUI=()=> <>{receivePhoto&&receivePhoto.scope===walletScope(authToken(),currentWalletId())&&<PurchaseReceipt key={receivePhoto.receiptKey} receipt={receivePhoto} onPrepareSize={prepareReceivedPhoto} onAutomaticDownload={requestPaidPhotoDownload} onClose={closeReceivePhoto} onNewPhoto={()=>{const entry=receivePhotoRef.current;if(!entry?.archive?.id||entry.archiving||entry.preparing)return;closeReceivePhoto();setRestoredSourcePhoto(null);setStudioData(null);setScreen('home')}} onRetry={()=>{const entry=receivePhotoRef.current;if(entry){const next={...entry,archiving:true,error:''};receivePhotoRef.current=next;setReceivePhoto(next);void archiveReceivedPhoto(next)}}} onHistory={()=>{closeReceivePhoto();openPurchasedPhotos()}}/>}{purchasedPhotosOpen&&<PurchasedPhotos key={walletScope(authToken(),currentWalletId())} request={portraitFetch} headers={walletHeaders} onClose={()=>setPurchasedPhotosOpen(false)} onPreload={preloadPurchasedHistory} onPreloadItem={item=>{void startPurchasedEditorPrefetch(item).catch(()=>{})}} onEdit={(item,previewBlob)=>{
     const photoJobs=Array.isArray(item.jobIds)?item.jobIds:[];
-    const currentJob=currentOutputJobRef.current,known=verifiedJobs[currentJob];
-    if(studioData&&photoJobs.includes(currentJob)&&known?.checked!==false&&known?.unlocked!==false){
+    const currentJob=currentOutputJobRef.current;
+    if(studioData&&photoJobs.includes(currentJob)&&knownWalletData?.unlockedJobIds?.includes(currentJob)&&Date.parse(item.expiresAt)>Date.now()){
      // Keep the mounted editor and its in-memory edits when reopening this exact work.
      activePurchasedPhotoRef.current={id:item.id,scope:walletScope(authToken(),currentWalletId()),expiresAt:item.expiresAt};
      closeReceivePhoto();setPurchasedPhotosOpen(false);openPurchasedFullStudio();setScreen('studio');
