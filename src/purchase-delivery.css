@@ -105,33 +105,3 @@
  .purchased-photo-page .purchased-photo-actions>.purchase-secondary{width:100%;min-height:46px;font-size:13px}
  .purchased-photo-page .purchase-hint{margin-top:12px}
 }
-
-.en-download .purchase-work-ai-notice {
- grid-column: 1 / -1;
- padding: 14px;
- border: 1px solid #e6dcf8;
- border-radius: 12px;
- background: #f7f3ff;
- color: #452775;
-}
-.en-download .purchase-work-ai-notice strong {
- display: block;
- margin-bottom: 6px;
- color: #6330b5;
- font-size: 15px;
-}
-.en-download .purchase-work-ai-notice p {
- margin: 4px 0 0;
- color: #4e3e65;
- font-size: 13px;
- line-height: 1.55;
-}
-.en-download .purchase-work-ai-notice button {
- width: 100%;
- min-height: 44px;
- margin-top: 12px;
- border-color: #7044ed;
- background: #7044ed;
- color: #fff;
- font-weight: 650;
-}

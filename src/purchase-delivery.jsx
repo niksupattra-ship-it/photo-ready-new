@@ -4,6 +4,7 @@ import {interfaceLocale,localizedLink} from './english-preview.js';
 import React,{useEffect,useRef,useState} from 'react';
 import {AccountFlowDialog} from './account-flow-dialog.jsx';
 import {PhotoSizeEditor,DEFAULT_PHOTO_CROP} from './photo-size.jsx';
+import {WorkAi10Notice} from './work-ai10-notice.jsx';
 import './purchase-delivery.css';
 export function PurchaseSummary({preview,price}){return <div className="purchase-summary">{preview&&<img src={preview} alt="รูปที่เลือกซื้อ"/>}<div><strong>{price==='159'?'รับรูปนี้ + ทรงผม':'รับรูปนี้'}{price&&<> · {price} บาท</>}</strong><small>สำหรับรูปที่แสดงนี้</small></div></div>}
 const cropKey=crop=>JSON.stringify([crop?.sizeId||'original',crop?.x??.5,crop?.y??.5,crop?.zoom??1,crop?.freePosition===true]);
@@ -46,17 +47,10 @@ export function PurchaseReceipt(props){return <EnglishPurchaseReceipt {...props}
 function EnglishPurchaseReceipt({receipt,onClose,onPrepareSize,onAutomaticDownload,onNewPhoto}){
  const surface=useRef(null);
  const [noticeDismissed,setNoticeDismissed]=useState(false);
- const notice=receipt.showWorkAi10Notice&&!noticeDismissed&&(
-  <aside className="purchase-work-ai-notice" aria-label="สิทธิ์ตัดต่ออัตโนมัติ">
-   <strong>ได้สิทธิ์ตัดต่ออัตโนมัติ 10 ครั้ง</strong>
-   <p>กรุณาดาวน์โหลดรูปทุกครั้งที่สร้างรูปสำเร็จ</p>
-   <p>สำหรับงานนี้ สามารถเรียกคืนรูปที่แสดงผลครั้งล่าสุดเท่านั้น</p>
-   <button type="button" onClick={()=>{
-    setNoticeDismissed(true);
-    surface.current?.querySelector('.en-download-primary')?.focus();
-   }}>ตกลง</button>
-  </aside>
- );
+ const notice=receipt.showWorkAi10Notice&&!noticeDismissed&&<WorkAi10Notice onAcknowledge={()=>{
+  setNoticeDismissed(true);
+  surface.current?.querySelector('.en-download-primary')?.focus();
+ }}/>;
  useEffect(()=>{if(receipt.autoDownloadKey)onAutomaticDownload?.(receipt,surface.current)},[receipt.receiptKey,receipt.autoDownloadKey]);
  return <EnglishDownload paidSuccess={true} readyNotice={notice} onNewPhoto={receipt.archive?.id&&!receipt.archiving&&!receipt.preparing?onNewPhoto:null} blob={receipt.sourceBlob||receipt.blob} value={receipt.crop||DEFAULT_PHOTO_CROP} pixelScale={receipt.pixelScale||2} surfaceRef={surface} onClose={onClose} onDownload={async(file,choice)=>{
   if(!surface.current?.isConnected)throw Error('Reopen Download to save this photo.');
