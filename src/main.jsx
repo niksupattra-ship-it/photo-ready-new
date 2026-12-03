@@ -4422,7 +4422,7 @@ function App(){
    const right=await verifyOutputRights(jobId);ensureCurrent();
    if(right.checked===false||right.unlocked!==true||right.fullEdit!==true||(data.packageId==='159'&&right.premiumHair!==true))throw Error('รับโค้ดแล้ว แต่ยังยืนยันสิทธิ์รูปนี้ไม่สำเร็จ กรุณาลองอีกครั้ง ไม่ต้องชำระเงินซ้ำ');
    await refreshWallet({throwOnError:true});ensureCurrent();
-   setTrialPreview(false);setAccountSaveNotice(null);setBuyOpen(false);setPackageCodeResult({packageId:data.packageId});
+   setTrialPreview(false);setAccountSaveNotice(null);setBuyOpen(false);setPackageCodeResult({packageId:data.packageId,workAi10:data.workAi10===true});
   }catch(error){if(scope===walletScope(authToken(),currentWalletId()))setPackageCodeMessage(error.message||'ใช้โค้ดไม่สำเร็จ กรุณาลองอีกครั้ง')}
   finally{packageCodeBusyRef.current=false;checkoutBusyRef.current=false;setPackageCodeBusy(false)}
  };
