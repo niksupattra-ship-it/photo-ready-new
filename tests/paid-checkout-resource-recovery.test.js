@@ -37,11 +37,15 @@ test('a resource failure during real draft preparation leaves the active work id
 });
 
 test('settled PromptPay can resume without any readable browser draft, after server verification',async()=>{
- const a=source.indexOf(' const resumeStoredCheckout=async'),b=source.indexOf(' const continueLegacyCheckout=',a),events=[];
+ const a=source.indexOf(' const resumeStoredCheckout=async'),b=source.indexOf(' const continueLegacyCheckout=',a);
+ const predicate=source.match(/^ const isWorkAi10Payment=.*$/m)[0];
+ for(const [packageKey,notice] of [['download_99_v1',false],['download_159_hair_v1',false],['download_159_work_ai10_v3',true]]){
+ const events=[];
  const record={walletId:'owner',jobId:'paid-job',paymentIntentId:'pi_paid'},qr={current:null};
- const noop=()=>{};const env={checkoutRecoveryBusyRef:{current:false},checkoutBusyRef:{current:false},checkoutRecovery:record,walletScope:(a,b)=>a+':'+b,authToken:()=> 'token',currentWalletId:()=> 'owner',savedWorkOpenRequestRef:{current:0},currentOutputJobRef:{current:''},studioData:null,studioDraftRef:{current:null},firstUploadedPhotoRef:{current:null},setCheckoutRecoveryBusy:noop,setCheckoutRecoveryMessage:noop,setPayBusy:noop,setBuyOpen:noop,setPayMsg:noop,setQrPayment:value=>{qr.current=value},qrPaymentRef:qr,appStorage:{getItem:()=>JSON.stringify(record)},walletHeaders:()=>({}),authHeaders:()=>({}),requestPromptpay:async()=>{events.push('status');return {response:{ok:true},data:{ok:true,status:'succeeded',paymentIntentId:'pi_paid'}}},loadPurchaseDraft:()=>assert.fail('Paid confirmation cannot depend on browser storage'),restorePaidCheckoutWork:async jobId=>{events.push('restore-paid');return {jobId,delivered:true}},finishQrPayment:async(data,payment)=>{assert.equal(payment.recoveryDelivered,true);events.push('finish')}};
- const resume=Function('env','with(env){'+source.slice(a,b)+';return resumeStoredCheckout}')(env);
+ const noop=()=>{};const env={checkoutRecoveryBusyRef:{current:false},checkoutBusyRef:{current:false},checkoutRecovery:record,walletScope:(a,b)=>a+':'+b,authToken:()=> 'token',currentWalletId:()=> 'owner',savedWorkOpenRequestRef:{current:0},currentOutputJobRef:{current:''},studioData:null,studioDraftRef:{current:null},firstUploadedPhotoRef:{current:null},setCheckoutRecoveryBusy:noop,setCheckoutRecoveryMessage:noop,setPayBusy:noop,setBuyOpen:noop,setPayMsg:noop,setQrPayment:value=>{qr.current=value},qrPaymentRef:qr,appStorage:{getItem:()=>JSON.stringify(record)},walletHeaders:()=>({}),authHeaders:()=>({}),requestPromptpay:async()=>{events.push('status');return {response:{ok:true},data:{ok:true,status:'succeeded',paymentIntentId:'pi_paid',packageKey}}},loadPurchaseDraft:()=>assert.fail('Paid confirmation cannot depend on browser storage'),restorePaidCheckoutWork:async (jobId,options)=>{assert.equal(options.showWorkAi10Notice,notice);events.push('restore-paid');return {jobId,delivered:true}},finishQrPayment:async(data,payment)=>{assert.equal(payment.recoveryDelivered,true);events.push('finish')}};
+ const resume=Function('env','with(env){'+predicate+';'+source.slice(a,b)+';return resumeStoredCheckout}')(env);
  await resume();assert.deepEqual(events,['status','restore-paid','finish']);assert.equal(env.checkoutBusyRef.current,false);
+ }
 });
 
 test('card checkout return confirms payment before using the same paid recovery path',async()=>{
