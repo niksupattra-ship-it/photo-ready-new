@@ -1641,4 +1641,9 @@ export const ENGLISH_ADDITIONAL_COPY={
  "ยังรับรูปที่ซื้อไม่ได้ กรุณาลองอีกครั้ง ไม่ต้องชำระซ้ำ": "Your purchased photo is temporarily unavailable. Please retry; do not pay again.",
  "ยังไม่พบรูปเดิมในบัญชีนี้ กรุณาเปิดด้วยบัญชีที่ชำระเงินไว้ ไม่ต้องชำระซ้ำ": "The original photo was not found in this account. Sign in with the account used for payment; do not pay again.",
  "ยังอ่านรูปเดิมไม่สำเร็จ กรุณาลองอีกครั้ง ไม่ต้องชำระซ้ำ": "The original photo could not be loaded. Please retry; do not pay again.",
+ "ยังเก็บรูปที่ซื้อแล้วในประวัติไม่สำเร็จ": "Your purchased photo has not been saved to history yet",
+ "รูปเดิมยังอยู่ในหน้านี้ ลองเก็บประวัติอีกครั้งได้โดยไม่ต้องชำระเงินซ้ำ": "Your photo is still in this page. Retry saving it to history without paying again.",
+ "ลองเก็บประวัติอีกครั้ง": "Retry saving to history",
+ "กำลังเก็บรูปที่ซื้อแล้ว": "Saving your purchased photo",
+ "กำลังบันทึกไฟล์เดิมเข้าประวัติ ไม่สร้างรูปหรือชำระเงินใหม่": "Saving the same photo to history without generating an image or creating a new payment.",
 };

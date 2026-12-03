@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import {protectedPreviewMetadata} from '../src/protected-output-contract.js';
+import {validateSavedProject} from '../src/saved-project.js';
 import {mkdir,readFile,writeFile} from 'node:fs/promises';
 import {walletScope} from '../src/wallet-refresh.js';
 
@@ -22,10 +24,11 @@ function fixture({status='requires_action',job='',draftKind='studio'}={}){
  const payment={walletId:'wallet_original',jobId:'job_original',paymentIntentId:'pi_original',packageId:'119',amount:119,qrImage:'data:image/png;base64,fixture',status:'requires_action'};
  storage.set('idprom_pending_qr_v1',JSON.stringify(payment));
  const head={kind:'head',name:'หัว · คอ · ผม',jobId:'job_original',source:'data:image/png;base64,fixture',restrictedTrial:true,portraitMode:'male'};
- let draft={walletId:payment.walletId,jobId:payment.jobId,isTrial:true,workId:'',originalFile:new Blob(['original'],{type:'image/png'}),downloadWorkId:'dwork_original',studio:{layers:[head],placement:{W:900,H:1200}}};
- if(draftKind==='classic')draft={...draft,studio:null,classicMaster:new Blob(['master']),classicLock:{W:900,H:1200}};
+ let draft={walletId:payment.walletId,jobId:payment.jobId,isTrial:true,workId:'',originalFile:new Blob(['original'],{type:'image/png'}),downloadWorkId:'dwork_original',studio:{layers:[head],placement:{W:900,H:1200,uX:0,uY:600,uW:900,uH:600}}};
+ if(draftKind==='classic')draft={...draft,studio:null,classicMaster:new Blob(['master']),classicLock:{W:900,H:1200,uX:0,uY:600,uW:900,uH:600}};
  const e={
-  outputChangePending:()=>false,outputJobId:job,singlePhotoCheckoutScopeRef:{current:null},
+  protectedPreviewMetadata,femaleHairContractMetadata:()=>({}),
+  englishPreviewEnabled:()=>false,outputChangePending:()=>false,outputJobId:job,singlePhotoCheckoutScopeRef:{current:null},
   walletScope,authToken:()=>storage.get('token')||'',currentWalletId:()=>storage.get('wallet')||'',
   appStorage:{getItem:key=>storage.get(key)||null,setItem:(key,value)=>storage.set(key,value),removeItem:key=>storage.delete(key)},
   AUTH_TOKEN_KEY:'token',WALLET_KEY:'wallet',checkoutRecovery:{...payment},checkoutRecoveryBusyRef:{current:false},checkoutBusyRef:{current:false},checkoutReturnRef:{current:null},
@@ -35,7 +38,7 @@ function fixture({status='requires_action',job='',draftKind='studio'}={}){
   walletHeaders:()=>({Authorization:'Bearer '+e.authToken(),'X-Wallet-Id':e.currentWalletId()}),authHeaders:()=>({Authorization:'Bearer '+e.authToken()}),
   loadPurchaseDraft:async()=>{events.push(['loadDraft']);return draft},
   savePurchaseDraft:async value=>{draft=value;events.push(['persistDraft',value]);return{storage:'indexeddb',persistent:true}},
-  makeSavedProject:async value=>value,
+  makeSavedProject:async value=>validateSavedProject({format:'idprom-studio',version:1,width:900,height:1200,...value}),
   renderAdjustedFinal:async(...args)=>{args.at(-1).push({...head});events.push(['renderClassic'])},femaleFinishHeadMetadata:()=>({}),femaleFinishMetadata:()=>null,portraitFinishChoice:()=> 'natural',
   // Cache seeding is independently exercised by check-makeup-choice-cache; here
   // verify recovery invokes it only after the matching source/job are restored.
@@ -57,7 +60,7 @@ function fixture({status='requires_action',job='',draftKind='studio'}={}){
  e.setQrPayment=value=>{e.qrPaymentRef.current=value;events.push(['qr',value])};
  e.isSinglePhotoOffer=compile('isSinglePhotoOffer',e,{singleLine:true});e.pinSinglePhotoCheckout=compile('pinSinglePhotoCheckout',e);
  e.clearQrPayment=compile('clearQrPayment',e,{singleLine:true});
- for(const name of ['restorePurchaseDraft','savePaidCheckout','finishQrPayment','resumeStoredCheckout','continueLegacyCheckout','startCheckout'])e[name]=compile(name,e);
+ for(const name of ['restorePurchaseDraft','restorePaidCheckoutWork','savePaidCheckout','finishQrPayment','resumeStoredCheckout','continueLegacyCheckout','startCheckout'])e[name]=compile(name,e);
  return {e,events,requests,storage,payment,head,get draft(){return draft},set draft(value){draft=value},switchAccount(){storage.set('token','token_replacement');storage.set('wallet','wallet_replacement')}};
 }
 const results=[];let failures=0;
@@ -88,9 +91,9 @@ await test('classic draft recovery rebuilds original layers before settling its 
 await test('wrong account cannot load a draft, query payment, or replace work',async()=>{
  const f=fixture();f.switchAccount();await f.e.resumeStoredCheckout();assert.equal(eventsOf(f,'loadDraft').length,0);assert.equal(f.requests.length,0);assert.equal(eventsOf(f,'studio').length,0);assert.equal(eventsOf(f,'qr').length,0);
 });
-for(const bad of ['missing','wrong-wallet','wrong-job','empty-project'])await test(bad+' draft cannot query payment or replace work',async()=>{
+for(const bad of ['missing','wrong-wallet','wrong-job','empty-project'])await test(bad+' pending draft can check status but cannot replace work',async()=>{
  const f=fixture();if(bad==='missing')f.draft=null;else if(bad==='wrong-wallet')f.draft={...f.draft,walletId:'wallet_other'};else if(bad==='wrong-job')f.draft={...f.draft,jobId:'job_other'};else f.draft={...f.draft,studio:{layers:[]}};
- await f.e.resumeStoredCheckout();assert.equal(f.requests.length,0);assert.equal(eventsOf(f,'studio').length,0);assert.equal(eventsOf(f,'unlock').length,0);assert.equal(f.e.currentOutputJobRef.current,'');assert(f.e.checkoutRecoveryMessage);assert(f.storage.has('idprom_pending_qr_v1'));
+ await f.e.resumeStoredCheckout();assert.equal(f.requests.length,1);assert.equal(eventsOf(f,'studio').length,0);assert.equal(eventsOf(f,'unlock').length,0);assert.equal(f.e.currentOutputJobRef.current,'');assert(f.e.checkoutRecoveryMessage);assert(f.storage.has('idprom_pending_qr_v1'));
 });
 await test('declining replacement preserves unsaved other work without payment or draft reads',async()=>{
  const f=fixture({job:'job_unsaved'}),current=[{kind:'head',jobId:'job_unsaved',x:77}];f.e.studioDraftRef.current={layers:current};f.e.firstUploadedPhotoRef.current=new Blob(['unsaved']);f.e.window.confirm=()=>{f.events.push(['confirm']);return false};
@@ -98,7 +101,7 @@ await test('declining replacement preserves unsaved other work without payment o
 });
 for(const where of ['studioData','studioDraft'])await test('same-job '+where+' recovery preserves the latest edit layers',async()=>{
  const f=fixture({job:'job_original',status:'succeeded'}),latest=[{...f.head,x:227,name:'latest edit'}];if(where==='studioData')f.e.studioData=latest;else f.e.studioDraftRef.current={layers:latest};f.e.firstUploadedPhotoRef.current=f.draft.originalFile;
- await f.e.resumeStoredCheckout();assert.equal(f.e.studioData,latest);assert.equal(f.e.currentOutputJobRef.current,'job_original');assert.equal(eventsOf(f,'confirm').length,0);assert.equal(eventsOf(f,'loadDraft').length,1,'must not restore the older saved snapshot');assert.equal(eventsOf(f,'unlock').length,1);
+ await f.e.resumeStoredCheckout();assert.equal(f.e.studioData,latest);assert.equal(f.e.currentOutputJobRef.current,'job_original');assert.equal(eventsOf(f,'confirm').length,0);assert.equal(eventsOf(f,'loadDraft').length,0,'must not restore the older saved snapshot');assert.equal(eventsOf(f,'unlock').length,1);
 });
 for(const waitAt of ['draft','status'])await test('switching account during '+waitAt+' wait rejects delayed recovery',async()=>{
  const f=fixture({status:'succeeded'}),gate=deferred();if(waitAt==='draft')f.e.loadPurchaseDraft=()=>gate.promise;else f.e.requestPromptpay=async(url)=>{f.requests.push({url,method:'GET'});return gate.promise};
