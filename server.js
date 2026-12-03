@@ -857,8 +857,9 @@ app.use((err,req,res,next)=>{
   next(err);
 });
 
+let packageCodesReady=false;void prepareThaiWorkAi().then(()=>packageUnlockCodeStore.ready()).then(()=>{packageCodesReady=true}).catch(error=>console.error('Package unlock code schema unavailable',error.code||error.message));
 let thaiWorkAiReady=false;void prepareThaiWorkAi().then(()=>{thaiWorkAiReady=true}).catch(error=>console.error('Thai work AI schema unavailable',error.code||error.message));
-app.get("/api/health",(req,res)=>res.status(modnetReady?200:503).json({ok:modnetReady,provider:"MODNet-local",configured:true,mattingReady:modnetReady,thaiWorkAiReady,mattingModelSha256:MODNET_MODEL_SHA256,removeBgCreditRequired:false}));
+app.get("/api/health",(req,res)=>res.status(modnetReady?200:503).json({ok:modnetReady,provider:"MODNet-local",configured:true,mattingReady:modnetReady,thaiWorkAiReady,packageCodesReady,mattingModelSha256:MODNET_MODEL_SHA256,removeBgCreditRequired:false}));
 // Serve an indexable English landing at /en/ with the same built app and APIs.
 // All Thai pages and Stripe endpoints continue to use their existing routes.
 // Keep the original Thai photo-information/catalogue page indexable at its own URL.

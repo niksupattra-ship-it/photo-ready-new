@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import {createThaiWorkAiCredits} from './thai-work-ai-credits.js';
 
 const failure=(code,status,message)=>Object.assign(Error(message),{code,status});
 const invalidCode=()=>failure('package_code_invalid',400,'โค้ดไม่ถูกต้อง กรุณาตรวจสอบแล้วลองอีกครั้ง');
@@ -19,16 +20,17 @@ export function hashPackageUnlockCode(value){
 // Codes unlock a current work through the same paid-image grants as checkout.
 // The finite code ledger stays separate from balances and payment receipts.
 export function createPackageUnlockCodeStore(pool,{prepare=async()=>{},codes=[],allowed=async()=>false,premiumHair=async()=>false}={}){
- const catalog=new Map();
+ const catalog=new Map(),ai10Hashes=new Set();
  for(const entry of codes){
-  if(typeof entry?.codeHash!=='string'||!/^[a-f0-9]{64}$/.test(entry.codeHash)||!['89','159'].includes(entry.packageId))throw Error('invalid_package_unlock_code_config');
+  if(typeof entry?.codeHash!=='string'||!/^[a-f0-9]{64}$/.test(entry.codeHash)||!['89','99','159'].includes(entry.packageId)||(entry.workAi10!==undefined&&(entry.workAi10!==true||entry.packageId!=='159')))throw Error('invalid_package_unlock_code_config');
   const prior=catalog.get(entry.codeHash);
-  if(prior&&prior!==entry.packageId)throw Error('conflicting_package_unlock_code_config');
-  catalog.set(entry.codeHash,entry.packageId);
+  if(prior&&(prior!==entry.packageId||ai10Hashes.has(entry.codeHash)!==Boolean(entry.workAi10)))throw Error('conflicting_package_unlock_code_config');
+  catalog.set(entry.codeHash,entry.packageId);if(entry.workAi10)ai10Hashes.add(entry.codeHash);
  }
+ const workAi=ai10Hashes.size?createThaiWorkAiCredits(pool,{prepare}):null;
  let initialized;
  const ready=()=>initialized||(initialized=(async()=>{
-  await prepare();
+  await prepare();if(workAi)await workAi.ready();
   const c=await pool.connect();
   try{
    await c.query('BEGIN');
@@ -37,10 +39,11 @@ export function createPackageUnlockCodeStore(pool,{prepare=async()=>{},codes=[],
    await c.query('SELECT pg_advisory_xact_lock(714269049)');
    await c.query(`CREATE TABLE IF NOT EXISTS package_unlock_code_redemptions(
     code_hash text PRIMARY KEY CHECK(code_hash ~ '^[a-f0-9]{64}$'),
-    package_id text NOT NULL CHECK(package_id IN ('89','159')),
+    package_id text NOT NULL CHECK(package_id IN ('89','99','159')),
     user_id text NOT NULL,wallet_id text NOT NULL REFERENCES wallets(id),
     work_scope text NOT NULL,job_id text NOT NULL,
     created_at timestamptz NOT NULL DEFAULT now())`);
+   await c.query("ALTER TABLE package_unlock_code_redemptions DROP CONSTRAINT IF EXISTS package_unlock_code_redemptions_package_id_check, ADD CONSTRAINT package_unlock_code_redemptions_package_id_check CHECK(package_id IN ('89','99','159'))");
    await c.query('CREATE INDEX IF NOT EXISTS package_unlock_code_redemptions_work_idx ON package_unlock_code_redemptions(wallet_id,work_scope)');
    await c.query('COMMIT');
   }catch(error){await c.query('ROLLBACK');throw error}finally{c.release()}
@@ -50,7 +53,7 @@ export function createPackageUnlockCodeStore(pool,{prepare=async()=>{},codes=[],
    const userId=verifiedUser?.id,wallet=verifiedUser?.wallet_id;
    if(typeof userId!=='string'||!userId||typeof wallet!=='string'||!wallet)throw accountMismatch();
    if(typeof jobId!=='string'||!jobId||jobId.length>200)throw missingJob();
-   const codeHash=hashPackageUnlockCode(value),packageId=catalog.get(codeHash);
+   const codeHash=hashPackageUnlockCode(value),packageId=catalog.get(codeHash),workAi10=ai10Hashes.has(codeHash);
    if(!packageId)throw invalidCode();
    await ready();const c=await pool.connect();
    try{
@@ -72,12 +75,13 @@ export function createPackageUnlockCodeStore(pool,{prepare=async()=>{},codes=[],
     const workScope=mapping.rows[0]?.work_id||'job:'+jobId;
     const existing=await c.query('SELECT user_id,wallet_id,work_scope,package_id FROM package_unlock_code_redemptions WHERE code_hash=$1',[codeHash]);
     const sameRedemption=row=>row?.user_id===userId&&row.wallet_id===wallet&&row.work_scope===workScope&&row.package_id===packageId;
-    const result=reused=>({ok:true,packageId,jobId,workScope,reused});
+    const result=reused=>({ok:true,packageId,jobId,workScope,reused,...(workAi10?{workAi10:true}:{})});
     if(existing.rowCount){
      if(!sameRedemption(existing.rows[0]))throw usedCode();
      await c.query('COMMIT');return result(true);
     }
-    const equivalent=packageId==='159'?await premiumHair(wallet,jobId,{db:c}):await allowed(wallet,jobId,{db:c});
+    if(workAi10&&(!mapping.rows[0]?.owned_work_id||!await workAi.eligible(wallet,workScope)))throw failure('package_code_work_expired',409,'งานนี้หมดระยะใช้งานแล้ว โค้ดยังไม่ถูกใช้ กรุณาใช้กับรูปใหม่');
+    const equivalent=workAi10?(await c.query('SELECT 1 FROM thai_work_ai_grants WHERE wallet_id=$1 AND work_id=$2 AND expires_at>clock_timestamp() LIMIT 1',[wallet,workScope])).rowCount>0:packageId==='159'?await premiumHair(wallet,jobId,{db:c}):await allowed(wallet,jobId,{db:c});
     if(equivalent)throw failure('image_already_unlocked',409,'งานนี้ปลดล็อกโปรนี้แล้ว โค้ดยังไม่ถูกใช้ เก็บไว้ใช้กับงานใหม่ได้');
     const inserted=await c.query(`INSERT INTO package_unlock_code_redemptions(code_hash,package_id,user_id,wallet_id,work_scope,job_id)
      VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT(code_hash) DO NOTHING RETURNING code_hash`,[codeHash,packageId,userId,wallet,workScope,jobId]);
@@ -89,6 +93,7 @@ export function createPackageUnlockCodeStore(pool,{prepare=async()=>{},codes=[],
     await c.query(`INSERT INTO paid_image_unlocks(wallet_id,job_id,full_edit) VALUES($1,$2,true)
      ON CONFLICT(wallet_id,job_id) DO UPDATE SET full_edit=paid_image_unlocks.full_edit OR EXCLUDED.full_edit`,[wallet,jobId]);
     if(packageId==='159')await c.query('INSERT INTO premium_hair_unlocks(wallet_id,job_id) VALUES($1,$2) ON CONFLICT DO NOTHING',[wallet,jobId]);
+    if(workAi10)await workAi.grant(c,wallet,jobId,'code:'+codeHash);
     await c.query('COMMIT');return result(false);
    }catch(error){await c.query('ROLLBACK');throw error}finally{c.release()}
   }
