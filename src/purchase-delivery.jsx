@@ -45,8 +45,20 @@ function LegacyPurchaseReceipt({receipt,onClose,onRetry,onPrepareSize,onHistory,
 export function PurchaseReceipt(props){return <EnglishPurchaseReceipt {...props}/>}
 function EnglishPurchaseReceipt({receipt,onClose,onPrepareSize,onAutomaticDownload,onNewPhoto}){
  const surface=useRef(null);
+ const [noticeDismissed,setNoticeDismissed]=useState(false);
+ const notice=receipt.showWorkAi10Notice&&!noticeDismissed&&(
+  <aside className="purchase-work-ai-notice" aria-label="สิทธิ์ตัดต่ออัตโนมัติ">
+   <strong>ได้สิทธิ์ตัดต่ออัตโนมัติ 10 ครั้ง</strong>
+   <p>กรุณาดาวน์โหลดรูปทุกครั้งที่สร้างรูปสำเร็จ</p>
+   <p>สำหรับงานนี้ สามารถเรียกคืนรูปที่แสดงผลครั้งล่าสุดเท่านั้น</p>
+   <button type="button" onClick={()=>{
+    setNoticeDismissed(true);
+    surface.current?.querySelector('.en-download-primary')?.focus();
+   }}>ตกลง</button>
+  </aside>
+ );
  useEffect(()=>{if(receipt.autoDownloadKey)onAutomaticDownload?.(receipt,surface.current)},[receipt.receiptKey,receipt.autoDownloadKey]);
- return <EnglishDownload paidSuccess={true} onNewPhoto={receipt.archive?.id&&!receipt.archiving&&!receipt.preparing?onNewPhoto:null} blob={receipt.sourceBlob||receipt.blob} value={receipt.crop||DEFAULT_PHOTO_CROP} pixelScale={receipt.pixelScale||2} surfaceRef={surface} onClose={onClose} onDownload={async(file,choice)=>{
+ return <EnglishDownload paidSuccess={true} readyNotice={notice} onNewPhoto={receipt.archive?.id&&!receipt.archiving&&!receipt.preparing?onNewPhoto:null} blob={receipt.sourceBlob||receipt.blob} value={receipt.crop||DEFAULT_PHOTO_CROP} pixelScale={receipt.pixelScale||2} surfaceRef={surface} onClose={onClose} onDownload={async(file,choice)=>{
   if(!surface.current?.isConnected)throw Error('Reopen Download to save this photo.');
   const extension=file.type==='application/pdf'?'pdf':file.type==='image/jpeg'?'jpg':'png';
   const name='IDPROM-'+choice.sizeId+(extension==='pdf'?(interfaceLocale()==='th-TH'?'-A4':'-Letter'):'')+'.'+extension;
