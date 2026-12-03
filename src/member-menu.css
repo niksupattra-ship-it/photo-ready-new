@@ -89,7 +89,7 @@
   display: block !important;
   width: auto !important;
   max-width: 100%;
-  min-height: 44px;
+  min-height: 44px !important;
   height: auto !important;
   margin: 0 !important;
   padding: 10px 12px !important;
@@ -99,17 +99,19 @@
   color: #6330b5 !important;
   font: 600 14px/1.4 Arial, sans-serif !important;
   text-align: left !important;
-  white-space: normal;
+  white-space: normal !important;
   overflow-wrap: anywhere;
   cursor: pointer;
 }
 
 .idprom-member-popover .idprom-member-links button { justify-self: stretch; }
-.studio-design-header .idprom-member-menu .idprom-member-popover,
-.studio-touch-header .idprom-member-menu .idprom-member-popover { right: -46px; }
-
-@media (max-width: 360px) {
-  .studio-touch-header .idprom-member-menu .idprom-member-popover {
-    width: calc(100vw - 32px);
-  }
+/* Align Studio menus to the header edge, including the narrow touch toolbar. */
+.idstudio .studio-design-header,
+.idstudio .studio-touch-header { position: relative; z-index: 30; overflow: visible; }
+.idstudio .studio-design-header .idprom-member-menu,
+.idstudio .studio-touch-header .idprom-member-menu { position: static; }
+.idstudio .studio-design-header .idprom-member-menu .idprom-member-popover,
+.idstudio .studio-touch-header .idprom-member-menu .idprom-member-popover {
+  right: 12px;
+  top: calc(100% + 6px);
 }
