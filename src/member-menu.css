@@ -1,0 +1,117 @@
+.idprom-member-menu {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+}
+
+.idprom-member-menu > button.idprom-member-trigger {
+  display: grid !important;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  flex: none;
+  padding: 0 !important;
+  border: 1px solid #e6dcf8 !important;
+  border-radius: 50% !important;
+  background: #7438d1 !important;
+  color: #fff !important;
+  font-size: 17px; font-weight: 900; line-height: 1;
+  cursor: pointer;
+}
+
+.idprom-member-menu > .idprom-member-trigger::before,
+.idprom-member-menu > .idprom-member-trigger::after,
+.idprom-member-popover button::before,
+.idprom-member-popover button::after {
+  content: none !important;
+}
+
+.idprom-member-menu .idprom-member-popover {
+  position: absolute;
+  z-index: 1000;
+  top: calc(100% + 9px);
+  right: 0;
+  width: min(320px, calc(100vw - 24px));
+  max-height: min(550px, calc(100dvh - 105px));
+  overflow: auto;
+  overscroll-behavior: contain;
+  background: #fff;
+  color: #514263;
+  color-scheme: light;
+  border: 1px solid #e8dff5;
+  border-radius: 16px;
+  padding: 16px;
+  text-align: left;
+  overflow-wrap: anywhere;
+  box-shadow: 0 12px 36px #30204b26;
+}
+
+.idprom-member-popover .idprom-member-profile {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 14px;
+}
+
+.idprom-member-profile strong { display: block; font-size: 16px; }
+.idprom-member-profile .idprom-member-avatar {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  background: #7438d1;
+  color: #fff;
+  font-size: 22px;
+  font-weight: 900;
+}
+
+.idprom-member-popover .idprom-member-credit {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  margin-top: 16px;
+  padding: 14px 0;
+  color: #6b5c80;
+  font-size: 13px;
+  border-block: 1px solid #eee7f7;
+}
+
+.idprom-member-popover .idprom-member-links {
+  display: grid;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.idprom-member-menu .idprom-member-popover button {
+  display: block !important;
+  width: auto !important;
+  max-width: 100%;
+  min-height: 44px !important;
+  height: auto !important;
+  margin: 0 !important;
+  padding: 10px 12px !important;
+  border: 1px solid #e6dcf8 !important;
+  border-radius: 10px !important;
+  background: #f7f3ff !important;
+  color: #6330b5 !important;
+  font: 600 14px/1.4 Arial, sans-serif !important;
+  text-align: left !important;
+  white-space: normal !important;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.idprom-member-popover .idprom-member-links button { justify-self: stretch; }
+/* Align Studio menus to the header edge, including the narrow touch toolbar. */
+.idstudio .studio-design-header,
+.idstudio .studio-touch-header { position: relative; z-index: 30; overflow: visible; }
+.idstudio .studio-design-header .idprom-member-menu,
+.idstudio .studio-touch-header .idprom-member-menu { position: static; }
+.idstudio .studio-design-header .idprom-member-menu .idprom-member-popover,
+.idstudio .studio-touch-header .idprom-member-menu .idprom-member-popover {
+  right: 12px;
+  top: calc(100% + 6px);
+}
