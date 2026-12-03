@@ -2749,7 +2749,7 @@ async function checkPortraitCompletion(originalFile,result,hairId){
     console.warn('Thai completed portrait face detection inconclusive; preserving image for review');
     return;
    }
-   throw Error('No clear face was found in the generated portrait.');
+   throw Object.assign(Error('No clear face was found in the generated portrait.'),{code:'portrait_face_evidence_missing'});
   }
   if(result.idpromThaiRealFaceVersion===THAI_REAL_FACE_VERSION&&['short','gathered'].includes(selectedHairDesign(PRODUCTION_HAIR_CATALOG.find(h=>h.id===hairId))?.kind)){
    try{
@@ -2772,8 +2772,7 @@ async function checkPortraitCompletion(originalFile,result,hairId){
  try{output=await portraitCompletionEvidence(result,true,{includeHair:compareSelected||compareUnchanged||gathered})}
  catch(error){
   // Failure to load the segmentation model is not proof of a bad AI photo.
-  // Only an independently detected face can allow an inconclusive quality
-  // review; definite garment/hairstyle mismatches remain rejected.
+  // Check for independent face evidence when the quality model is inconclusive.
   const modelUnavailable=/model|segment|mediapipe|wasm|timeout|timed out|โหลดเครื่องมือ|เครื่องมือ.*ไม่พร้อม/i.test(String(error?.message||''))||
    ['PORTRAIT_MODEL_TIMEOUT','PORTRAIT_MODEL_UNAVAILABLE'].includes(error?.code);
   const missingEvidence=error?.code==='portrait_finish_incomplete'&&String(error.message).includes('ตรวจความครบถ้วน');
@@ -3065,9 +3064,8 @@ async function aiFinishPortrait(originalFile,hairId,options={}){
   return finished;
  };
  const cached=freshThaiFemale?{value:await generatePortrait(),reused:false}:await portraitResultCache.get(key,generatePortrait);
- // New Thai full-outfit images must preserve the original cheek/jaw width and
- // face aspect. Reject definitive measurable distortions; do not re-call AI.
- // When landmark measurement fails, keep the existing review-only fallback.
+ // Check that new Thai full-outfit images preserve the original cheek/jaw
+ // width and face aspect. Surface quality findings for the user to review.
  try{
   if(thaiWholeOutfit&&gender!=='female'&&cached.value.idpromPortraitComposition===ENGLISH_BODY_PORTRAIT_VERSION){
    try{
@@ -3108,16 +3106,15 @@ async function aiFinishPortrait(originalFile,hairId,options={}){
   if(!(thaiWholeOutfit&&gender==='female')&&cached.value.idpromMaleLabProcessVersion!==MALE_LAB_PROCESS_VERSION)await checkPortraitCompletion(originalFile,cached.value,hairId);
   assertCurrentOperation();
  }catch(error){
-  if(!error.idpromProcessStage)error.idpromProcessStage='quality_check';
-  console.warn('Portrait quality check stopped delivery:',error?.code||'unknown',String(error?.message||''));
-  // Only definite image-quality failures may cancel and refund this job.
-  // Model initialization, missing segmentation evidence, timeouts and decoder
-  // errors are LOCAL failures and must never delete a server-completed photo.
-  const definiteQualityReject=['portrait_finish_incomplete','selected_hairstyle_mismatch','face_proportion_changed'].includes(error?.code)||
-   /No clear face was found|ไม่พบใบหน้าในผลลัพธ์|ตรวจ.*ใบหน้า.*ไม่พบ/i.test(String(error?.message||''));
-  if(operation&&definiteQualityReject)operation.qualityRejected=true;
-  else if(operation?.serverCompleted)error.idpromRecoverableJob=true;
-  portraitResultCache.delete(key);throw error;
+  const reviewNeeded=['portrait_finish_incomplete','selected_hairstyle_mismatch','face_proportion_changed','portrait_face_evidence_missing'].includes(error?.code);
+  if(!reviewNeeded){
+   if(!error.idpromProcessStage)error.idpromProcessStage='quality_check';
+   if(operation?.serverCompleted)error.idpromRecoverableJob=true;
+   portraitResultCache.delete(key);throw error;
+  }
+  assertCurrentOperation();
+  cached.value.idpromQualityReviewNeeded=true;
+  console.warn('Generated portrait needs quality review:',error.code);
  }
  if(gender==='female'&&options.femaleEyeStyle==='natural')cached.value.idpromNaturalStudioSkinVersion=NATURAL_STUDIO_SKIN_VERSION;
  if(firstPortrait)cached.value.idpromPortraitCacheKey=key;
@@ -5131,7 +5128,7 @@ function App(){
     if(operation?.jobId&&!operation.cancelled)for(const entry of hairResultCacheRef.current.values())if(entry.jobId===operation.jobId)entry.confirmed=true;
    }
    else if(operation?.jobId&&!operation.settled){
-    if(operation.serverCompleted&&!operation.cancelled&&!operation.qualityRejected){
+    if(operation.serverCompleted&&!operation.cancelled){
      // Never destroy a completed AI image on a client-side render, mask,
      // hydration or network-read error. The user can retry the SAME wallet-
      // scoped submission with no new AI generation or credit reservation.
@@ -5142,9 +5139,6 @@ function App(){
      setMsg('ตัดต่อภาพเสร็จแล้ว แต่ Studio ยังเปิดผลไม่ได้ · กดประมวลผลอีกครั้งเพื่อรับงานเดิม ไม่หักเครดิตซ้ำ');
     }else{
      operation.cancelled=true;portraitResultCache.clear();
-     // A rejected result cannot be retried via its old idempotency nonce.
-     // Refund first, then allow the next click to create a fresh request.
-     if(operation.qualityRejected)pendingPortraitSubmission=null;
      await settleProcessOperation(operation,'cancel');
      for(const [key,entry] of hairResultCacheRef.current)if(entry.jobId===operation.jobId)hairResultCacheRef.current.delete(key);
     }
@@ -6274,7 +6268,7 @@ const selectionScope=liveLegacyWarningScope(),sequence=++photoPickSequenceRef.cu
     try{aiHead=await generate()}
     catch(error){
      // Recover the same server job only when AI finished successfully.
-     const transient=Boolean(operation?.serverCompleted&&!operation.qualityRejected&&!operation.cancelled);
+     const transient=Boolean(operation?.serverCompleted&&!operation.cancelled);
      if(!transient)throw error;
      console.warn('AI output was already generated; automatically recovering the same job',operation.jobId);
      portraitResultCache.clear();
@@ -6332,7 +6326,7 @@ const selectionScope=liveLegacyWarningScope(),sequence=++photoPickSequenceRef.cu
    return {layer:head,placement:composed.lock,reused:Boolean(cached||aiHead.idpromReused),commit,rollback};
   }catch(error){if(error.code!=='USER_CANCELLED'){
    error.idpromProcessStage=error.idpromProcessStage||error.stage||(operation?.serverCompleted&&failureStage==='generation'?'local_finish':failureStage);
-   if(operation?.serverCompleted&&!operation.settled&&!operation.qualityRejected)error.idpromRecoverableJob=true;
+   if(operation?.serverCompleted&&!operation.settled)error.idpromRecoverableJob=true;
    console.error('Studio portrait failed',{jobId:activeProcessOperation?.jobId||null,stage:error.idpromProcessStage,code:error.code||error.name,message:error.message});analyticsProcessFailure(error,error.idpromProcessStage,{usage_mode:'studio',duration_ms:Date.now()-processingStarted})}rollback();throw error}finally{setBusy(false)}
  };
  const applyStudioMakeup=async(source,styles,options={})=>{
