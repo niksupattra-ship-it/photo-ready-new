@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {protectedPreviewMetadata} from '../src/protected-output-contract.js';
 import {readFile} from 'node:fs/promises';
 import {walletScope} from '../src/wallet-refresh.js';
 
@@ -13,6 +14,7 @@ const deferred=()=>{let resolve;const promise=new Promise(done=>resolve=done);re
 function fixture(packageId='89'){
  const events=[],storage=new Map([['token','fixture-token'],['wallet','fixture-wallet']]);let checks=0;
  const e={
+  outputChangePending:()=>false,englishPreviewEnabled:()=>false,pinSinglePhotoCheckout:()=>{},protectedPreviewMetadata,
   walletScope,authToken:()=>storage.get('token')||'',currentWalletId:()=>storage.get('wallet')||'',
   appStorage:{getItem:key=>storage.get(key)||null,setItem:(key,value)=>storage.set(key,value),removeItem:key=>storage.delete(key)},
   AUTH_TOKEN_KEY:'token',checkoutReturnRef:{current:null},checkoutBusyRef:{current:false},qrPaymentRef:{current:null},
