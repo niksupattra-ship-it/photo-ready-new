@@ -88,9 +88,9 @@ await test('corrupt and mismatched base pixels fail before replacing the active 
  await assert.rejects(prepareSavedProject(original,{decode:async source=>source===base?{width:256,height:384}:decode(source)}),/ขนาดภาพ/);
  assert.equal(original.layers[0].studioSkinBaseSource,base);
 });
-await test('oversized shared base is included in the existing native-pixel import limit',()=>{
+await test('large shared base is counted without blocking project import',()=>{
  const oversized=Buffer.alloc(24);Buffer.from([137,80,78,71,13,10,26,10]).copy(oversized);oversized.write('IHDR',12);oversized.writeUInt32BE(3000,16);oversized.writeUInt32BE(3000,20);
- assert.throws(()=>assertSavedProjectResources(project(head({studioSkinBaseSource:data(oversized)}))),error=>error.code==='PROJECT_RESOURCE_LIMIT');
+ assert(assertSavedProjectResources(project(head({studioSkinBaseSource:data(oversized)}))).summary().uniquePixels>=9_000_000);
 });
 await test('older projects remain optional and compact previews omit the full common skin base',async()=>{
  const legacy=head();delete legacy.studioSkinBaseSource;delete legacy.studioSkinVersion;delete legacy.studioCosmeticsVersion;

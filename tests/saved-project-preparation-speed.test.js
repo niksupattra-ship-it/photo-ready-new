@@ -55,15 +55,15 @@ test('a failed parallel read cannot produce a partial editable work after anothe
  f.respond(original);await tick();assert.equal(f.files,0);assert.equal(JSON.stringify(p),snapshot);
 });
 
-test('invalid projects and over-budget resources never invoke the warm callback or image readers',async()=>{
- for(const p of [project({width:899}),project({layers:[layer(image(9,4000,2100))]})]){
+test('invalid projects never invoke the warm callback or image readers',async()=>{
+ for(const p of [project({width:899}),project({layers:[layer(image(9,0,2100))]})]){
   const f=fixture();await assert.rejects(prepareSavedProject(p,f.options));assert.deepEqual(f.events,[]);assert.deepEqual(f.requests,[]);assert.equal(f.files,0);
  }
 });
 
-test('resource fallback still normalizes opaque masks and invokes warming only after the normalized project is safe',async()=>{
- const layers=[0,1,2].map(i=>layer(image(10+i,3000,2500),{mask:image(20+i,3000,2500)})),p=project({layers,downloadSource:undefined,canonicalInput:undefined,compareSource:undefined});
+test('large existing projects open without an aggregate resource cap or rewriting masks',async()=>{
+ const layers=[0,1,2,3,4,5].map(i=>layer(image(10+i,4000,3000),{mask:image(20+i,4000,3000)})),p=project({layers,downloadSource:undefined,canonicalInput:undefined,compareSource:undefined});
  let callbacks=0,inspections=0;
- const restored=await prepareSavedProject(p,{fastOpen:true,inspectMask:async()=>{inspections++;return true},decode:async()=>({width:3000,height:2500}),onValidated:validated=>{callbacks++;assert(validated.layers.every(l=>l.mask===null))}});
- assert.equal(callbacks,1);assert.equal(inspections,3);assert(restored.project.layers.every(l=>l.mask===null));assert(p.layers.every(l=>l.mask),'The original imported project is not mutated');
+ const restored=await prepareSavedProject(p,{fastOpen:true,inspectMask:async()=>{inspections++;return true},decode:async()=>({width:4000,height:3000}),onValidated:()=>callbacks++});
+ assert.equal(callbacks,1);assert.equal(inspections,0);assert.equal(restored.project,p);assert.deepEqual(restored.project.layers,layers);
 });

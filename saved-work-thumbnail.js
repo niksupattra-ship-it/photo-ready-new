@@ -1,10 +1,13 @@
 import sharp from 'sharp';
 import {validateSavedProject} from './src/saved-project.js';
-import {encodedImageSize,PROJECT_IMAGE_MAX_PIXELS,PROJECT_UNIQUE_MAX_PIXELS} from './src/project-resource-guard.js';
+import {encodedImageSize,PROJECT_IMAGE_MAX_PIXELS} from './src/project-resource-guard.js';
 
 export const SAVED_WORK_PREVIEW_MAX_BYTES=1024*1024;
 export const SAVED_WORK_PREVIEW_MAX_EDGE=320;
 export const SAVED_WORK_PREVIEW_MAX_PIXELS=2500000;
+// Thumbnail rendering has its own small worker budget; it never governs
+// whether the full saved project can be stored or reopened.
+const PREVIEW_UNIQUE_MAX_PIXELS=40_000_000;
 const imagePattern=/^data:image\/(png|jpeg|webp);base64,/;
 const strings=['id','name','kind','templatePath','hairHeadId'];
 const numbers=['x','y','scale','rotation','opacity','squeezeX','squeezeY','neckWidth','neckHeight','collarLeftX','collarLeftY','collarRightX','collarRightY'];
@@ -49,7 +52,7 @@ export async function compactSavedWorkPreview(project,{signal}={}){
   check();if(!['png','jpeg','webp'].includes(info.format)||!info.width||!info.height||(info.pages||1)>1)throw unavailable();
   if(info.width>16384||info.height>8192||info.width*info.height>PROJECT_IMAGE_MAX_PIXELS)throw resourceLimit();
   uniquePixels+=info.width*info.height;encodedChars+=src.length;
-  if(uniquePixels>PROJECT_UNIQUE_MAX_PIXELS||encodedChars>64*1024*1024)throw resourceLimit();
+  if(uniquePixels>PREVIEW_UNIQUE_MAX_PIXELS||encodedChars>64*1024*1024)throw resourceLimit();
   const value={width:info.width,height:info.height};metadata.set(src,value);return value;
  };
  for(const edge of [SAVED_WORK_PREVIEW_MAX_EDGE,160,80,40,20]){

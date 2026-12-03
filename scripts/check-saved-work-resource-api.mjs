@@ -12,7 +12,7 @@ const layers=await Promise.all([layer('head',1984,2256,'#315d7b'),layer('backgro
 layers[3].collarParts={left:await picture(2312,2912,'#627384'),right:await picture(2312,2912,'#738495')};
 const legacy={format:'idprom-studio',version:1,width:900,height:1200,layers};
 const inspectMask=async source=>{const rgba=await sharp(Buffer.from(source.split(',')[1],'base64')).ensureAlpha().raw().toBuffer();for(let i=3;i<rgba.length;i+=4)if(rgba[i]!==255)return false;return true};
-assert.throws(()=>assertSavedProjectResources(legacy),{code:'PROJECT_RESOURCE_LIMIT'});
+assertSavedProjectResources(legacy);
 const normalized=await normalizeSavedProjectMasks(legacy,{inspectMask});assertSavedProjectResources(normalized);
 let canSave=true,saves=0,rightsCalls=0,limit=false;
 const app=express();app.use(express.json({limit:'64mb'}));app.use((req,res,next)=>{req.accountUser={wallet_id:'wallet_fixture'};next()});
@@ -20,10 +20,10 @@ registerSavedWorkApi(app,{downloadPolicy:{summary:async()=>({canSave}),isLegacyS
 const server=http.createServer(app);server.listen(0,'127.0.0.1');await once(server,'listening');const base='http://127.0.0.1:'+server.address().port;
 const post=async project=>{const r=await fetch(base+'/api/saved-work',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({project})});return{status:r.status,data:await r.json()}};
 try{
- for(const input of [legacy,packSavedProjectTransfer(legacy)]){const before=saves,result=await post(input);assert.equal(result.status,413);assert.equal(result.data.error,'PROJECT_RESOURCE_LIMIT');assert.equal(saves,before)}
- console.log('PASS oversized legacy and packed saves fail before storage; no false success');
- assert.equal((await post(normalized)).status,200);assert.equal(saves,1);console.log('PASS normalized native collar project saves successfully');
+ for(const input of [legacy,packSavedProjectTransfer(legacy)]){const before=saves,result=await post(input);assert.equal(result.status,200);assert.equal(saves,before+1)}
+ console.log('PASS native legacy and packed saves retain all layers without aggregate caps');
+ assert.equal((await post(normalized)).status,200);assert.equal(saves,3);console.log('PASS normalized native collar project saves successfully');
  const get=await fetch(base+'/api/saved-work/work_fixture');assert.equal(get.status,200);assert.deepEqual((await get.json()).project,JSON.parse(JSON.stringify(legacy)));console.log('PASS old affected GET stays readable for client normalization');
- canSave=false;const rightsBefore=rightsCalls;assert.equal((await post(normalized)).status,403);assert.equal(saves,1);assert.equal(rightsCalls,rightsBefore);console.log('PASS accounts without saving stay denied before rights/storage');
+ canSave=false;const rightsBefore=rightsCalls;assert.equal((await post(normalized)).status,403);assert.equal(saves,3);assert.equal(rightsCalls,rightsBefore);console.log('PASS accounts without saving stay denied before rights/storage');
  canSave=true;limit=true;const result=await post(normalized);assert.equal(result.status,409);assert.equal(result.data.limit,3);console.log('PASS enabled accounts keep the existing three-work limit');
 }finally{server.close();server.closeAllConnections();await once(server,'close')}
