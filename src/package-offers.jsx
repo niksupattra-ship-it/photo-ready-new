@@ -3,6 +3,7 @@ import React,{useEffect,useState} from 'react';
 import './package-offers.css';
 import {ServiceTermsLink} from './service-terms.jsx';
 import {THAI_ACCOUNT_AUTO5_PACKAGE} from '../package-rules.js';
+import {THAI_DAILY_TRIAL_MESSAGE} from '../thai-daily-trial-copy.js';
 
 function OfferDiamond(){return <svg className="offer-diamond" viewBox="0 0 40 34" aria-hidden="true" focusable="false"><path d="M2 11 10 2h20l8 9-18 21Z" fill="#58bdf1" stroke="#329bd3" strokeWidth="1.2" strokeLinejoin="round"/><path d="M2 11h36L20 32Z" fill="#299ddd"/><path d="m10 2 5 9h10l5-9Z" fill="#c3f2ff"/><path d="m15 11 5 21 5-21Z" fill="#87dbfa"/><path d="M2 11 10 2l5 9Zm23 0 5-9 8 9Z" fill="#6ed0f5"/><path d="m6 9 5-5h4" fill="none" stroke="white" strokeWidth="1.5" strokeLinecap="round"/></svg>}
 
@@ -59,7 +60,7 @@ function EnglishOffers({preview,payBusy,payMsg,hasTrial,startCheckout,onBackToPh
  </div>;
 }
 
-export function PackageOffers({preview,payBusy,payMsg,hasTrial,diamondHairOffer=false,showSinglePhoto=false,creditBalance=0,premiumCreditBalance=0,onUseCredit,startCheckout,onOpenCode,onBackToPhoto,isAuthenticated=true,premiumState={}}){
+export function PackageOffers({preview,payBusy,payMsg,hasTrial,diamondHairOffer=false,showSinglePhoto=false,trialLimit=false,creditBalance=0,premiumCreditBalance=0,onUseCredit,startCheckout,onOpenCode,onBackToPhoto,onReceiveTrialPhoto,isAuthenticated=true,premiumState={}}){
  const english=englishPreviewEnabled();
  const hasPhoto=Boolean(hasTrial&&preview),photoOnly=hasPhoto&&showSinglePhoto;
  const [selection,setSelected]=useState(photoOnly?'99':'159');
@@ -71,8 +72,9 @@ export function PackageOffers({preview,payBusy,payMsg,hasTrial,diamondHairOffer=
  const usePremium=isAuthenticated&&premiumCredits>0;
  const showMessage=payMsg&&!['สร้างและปรับแต่งฟรี','เลือกแพ็กเกจเพื่อ'].some(p=>payMsg.startsWith(p));
  const choose=price=>{setSelected(price);startCheckout(price==='159'&&!hasPhoto?THAI_ACCOUNT_AUTO5_PACKAGE:price)};
+ const heading=hasPhoto?'เลือกรูปแบบรับภาพ':'เติมเครดิตตัดต่ออัตโนมัติ';
  return <div className="idprom-ready-offer paired-offers">
-  <header className="offer-step"><h2>{hasPhoto?'เลือกรูปแบบรับภาพ':'เติมเครดิตตัดต่ออัตโนมัติ'}</h2></header>
+  <header className={'offer-step'+(trialLimit?' offer-trial-limit':'')}><h2>{trialLimit?THAI_DAILY_TRIAL_MESSAGE:heading}</h2></header>
   <div className={'offer-choice-layout'+(hasPhoto?'':' offer-without-photo')}>
    {hasPhoto&&<figure className="offer-preview"><img src={preview} alt="รูปที่จะซื้อ"/>{onOpenCode&&<figcaption><button type="button" className="offer-code-entry" disabled={payBusy} onClick={onOpenCode}>ใส่โค้ด</button></figcaption>}</figure>}
    <div className="offer-selection">
@@ -85,6 +87,7 @@ export function PackageOffers({preview,payBusy,payMsg,hasTrial,diamondHairOffer=
    </div>
     <div className="idprom-thai-package-cta">
      <button type="button" className="idprom-thai-checkout-next" disabled={disabled} onClick={()=>choose(selected)}>{payBusy?'กำลังเตรียม…':`ดำเนินการต่อ · ฿${selected}`}</button>
+     {trialLimit&&hasPhoto&&onReceiveTrialPhoto&&<button type="button" className="single-photo-back" disabled={disabled} onClick={onReceiveTrialPhoto}>รับรูปนี้</button>}
      {!hasPhoto&&onOpenCode&&<button type="button" className="offer-code-entry" disabled={payBusy} onClick={onOpenCode}>ใส่โค้ด</button>}
     </div>
    </div>

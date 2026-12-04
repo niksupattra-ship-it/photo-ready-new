@@ -211,3 +211,4 @@
 @media(max-width:640px){
  .package-choice-modal:has(.paired-offers) .idprom-thai-package-cta{margin-top:14px}
 }
+.package-choice-modal .offer-step.offer-trial-limit h2{font-size:clamp(16px,3.8vw,20px);text-align:center}

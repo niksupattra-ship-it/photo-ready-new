@@ -32,10 +32,12 @@ class NoResultCase(Case):
   return super().api(r)
  def run_no_result(self):
   p=self.p;p.goto(BASE,wait_until='domcontentloaded');p.wait_for_function('window.__deliveryAudit');p.evaluate(SEED);p.evaluate('__deliveryAudit.seed()');p.wait_for_function('window.__noResult?.ready');p.evaluate('__noResult.seed()')
-  notice=p.get_by_role('alertdialog',name='ทดลองใช้ฟรี 2 ครั้ง ต่อวันครบแล้ว กรุณาลองใหม่พรุ่งนี้',exact=True);notice.wait_for()
-  assert notice.get_by_role('button',name='รับรูปนี้',exact=True).count()==0
-  notice.get_by_role('button',name='โปร 159 บาท',exact=True).click()
-  offers=p.locator('.paired-offers');offers.wait_for()
+  offers=p.get_by_role('dialog',name='แพ็กเกจ IDพร้อม',exact=True)
+  heading='ทดลองใช้ฟรี 2 ครั้ง ต่อวันครบแล้ว กรุณาลองใหม่พรุ่งนี้'
+  offers.get_by_role('heading',name=heading,exact=True).wait_for()
+  assert not p.get_by_role('alertdialog',name=heading,exact=True).count()
+  assert not offers.get_by_role('button',name='รับรูปนี้',exact=True).count()
+  assert not self.top_ups,'Showing the offer must wait for Continue before starting payment'
   assert not offers.locator('img[alt="รูปที่จะซื้อ"]').count()
   assert offers.get_by_role('radio',name='โปร 99 บาท',exact=True).count()==0
   assert offers.get_by_role('radio',name='โปร 159 บาท',exact=True).is_checked()

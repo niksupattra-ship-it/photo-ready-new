@@ -66,9 +66,9 @@ class Case:
   if os.environ.get('PURCHASE_TRIAL_LIMIT')=='1':
    p.wait_for_function('window.__trialLimitAudit')
    p.evaluate('window.__trialLimitAudit.limit(true)')
-   notice=p.get_by_role('alertdialog',name='ทดลองใช้ฟรี 2 ครั้ง ต่อวันครบแล้ว กรุณาลองใหม่พรุ่งนี้',exact=True)
-   notice.wait_for();assert 'กรุณาลองใหม่พรุ่งนี้' in notice.inner_text()
-   notice.get_by_role('button',name='รับรูปนี้',exact=True).click()
+   quota_offer=p.get_by_role('dialog',name='แพ็กเกจ IDพร้อม',exact=True)
+   quota_offer.get_by_role('heading',name='ทดลองใช้ฟรี 2 ครั้ง ต่อวันครบแล้ว กรุณาลองใหม่พรุ่งนี้',exact=True).wait_for()
+   quota_offer.get_by_role('button',name='รับรูปนี้',exact=True).click()
   else:
    result_tools=p.get_by_role('navigation',name='เครื่องมือรูปที่เสร็จแล้ว')
    if result_tools.count():result_tools.get_by_role('button',name='ดาวน์โหลด',exact=True).click()
