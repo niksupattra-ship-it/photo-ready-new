@@ -3,19 +3,23 @@ import {deliverImage} from './image-download.js';
 import {requestPromptpay} from './promptpay-request.js';
 import './promptpay-panel.css';
 export default function PromptpayPanel({payment,headers,onPaid,onExpired}){
- const [message,setMessage]=useState('รอการชำระเงิน'),[checking,setChecking]=useState(false),[expired,setExpired]=useState(false),[covered,setCovered]=useState(false),[imageError,setImageError]=useState(false),[downloading,setDownloading]=useState(false);
+ const [qrImage,setQrImage]=useState(payment.qrImage);
+ const [processing,setProcessing]=useState(payment.status==='processing'||payment.paymentProcessing===true);
+ const [message,setMessage]=useState(processing?'กำลังยืนยันการชำระเงิน…':'รอการชำระเงิน'),[checking,setChecking]=useState(false),[expired,setExpired]=useState(false),[covered,setCovered]=useState(false),[imageError,setImageError]=useState(false),[downloading,setDownloading]=useState(false);
  const callbacks=useRef({headers,onPaid,onExpired});callbacks.current={headers,onPaid,onExpired};const checkRef=useRef(null),lifecycleRef=useRef(null),downloadRef=useRef(null),actionRef=useRef(null),coveredRef=useRef(false);
  useEffect(()=>{
   let stopped=false,activeCheck=null,finished=false,settling=false,automaticStopped=false,timer,resume;const lifecycle=new AbortController();lifecycleRef.current=lifecycle;downloadRef.current=null;actionRef.current=null;
   const stopAutomaticPolling=()=>{automaticStopped=true;clearInterval(timer);window.removeEventListener('focus',resume);document.removeEventListener('visibilitychange',resume)};
-  coveredRef.current=false;setCovered(false);setExpired(false);setImageError(false);setDownloading(false);setMessage('รอการชำระเงิน');
+  coveredRef.current=false;setCovered(false);setExpired(false);setImageError(false);setDownloading(false);setProcessing(payment.status==='processing'||payment.paymentProcessing===true);setQrImage(payment.qrImage);
   const check=async(replace=false)=>{if(stopped||finished||settling||actionRef.current||(!replace&&activeCheck))return;activeCheck?.abort();const request=new AbortController();activeCheck=request;setChecking(true);
    try{const {response:r,data}=await requestPromptpay('/api/payments/promptpay/'+encodeURIComponent(payment.paymentIntentId),{headers:callbacks.current.headers(),signal:request.signal});if(!r.ok)throw Error(r.status===401?'กรุณาปิดหน้าต่างแล้วเข้าสู่ระบบใหม่ เพื่อตรวจรายการเดิม':data?.message||'ตรวจสอบไม่สำเร็จ');
     if(stopped||request.signal.aborted||activeCheck!==request)return;
     if(!data||typeof data!=='object')throw Error('ตรวจสอบรายการไม่สำเร็จ กรุณาลองอีกครั้ง ไม่ต้องชำระเงินซ้ำ');
     if(data.ok===true&&['succeeded','work_unlocked'].includes(data.status)){coveredRef.current=true;setCovered(true);settling=true;setMessage('งานนี้ปลดล็อกแล้ว กำลังตรวจสอบสิทธิ์ดาวน์โหลด…');try{await callbacks.current.onPaid(data,payment);if(!stopped&&!request.signal.aborted&&activeCheck===request)finished=true}finally{settling=false}return}
     if(data.status==='canceled'||data.status==='expired'||(data.expiresAt&&Date.now()>=data.expiresAt*1000&&data.status!=='processing')){if(data.status==='canceled'||data.status==='expired')stopAutomaticPolling();setExpired(true);setMessage('QR หมดอายุแล้ว กรุณาตรวจสอบยอดก่อนสร้างรายการใหม่');return}
-    setMessage(data.status==='processing'?'กำลังยืนยันการชำระเงิน…':'รอการชำระเงิน');
+    const pending=data.status==='processing'||data.paymentProcessing===true;
+    setProcessing(pending);setQrImage(pending?null:data.qrImage||null);
+    setMessage(pending?'กำลังยืนยันการชำระเงิน…':'รอการชำระเงิน');
    }catch(e){if(!stopped&&!request.signal.aborted&&activeCheck===request)setMessage(e.message||'ตรวจสอบไม่สำเร็จ กดตรวจสอบอีกครั้ง')}finally{if(activeCheck===request){activeCheck=null;if(!stopped)setChecking(false)}}
   };
   checkRef.current=()=>check(true);void check();timer=setInterval(()=>{if(!automaticStopped&&document.visibilityState==='visible')void check()},5000);
@@ -33,7 +37,7 @@ export default function PromptpayPanel({payment,headers,onPaid,onExpired}){
   catch(e){if(!lifecycle.signal.aborted&&lifecycleRef.current===lifecycle)setMessage(e.message||'ยังเปลี่ยนแพ็กเกจไม่ได้ กรุณาตรวจรายการเดิมอีกครั้ง')}
   finally{if(actionRef.current===task){actionRef.current=null;if(!lifecycle.signal.aborted&&lifecycleRef.current===lifecycle)setChecking(false)}}
  };
- return <div className="idprom-qr-panel"><h2>สแกนจ่าย PromptPay</h2><strong className="idprom-qr-amount">{payment.amount} บาท</strong>{!expired&&!covered&&<>{imageError?<p role="alert">โหลดภาพ QR ไม่สำเร็จ <button onClick={()=>{setImageError(false)}}>โหลดอีกครั้ง</button></p>:<img className="idprom-qr-image" src={payment.qrImage} alt={`QR ชำระเงิน ${payment.amount} บาท`} onError={()=>setImageError(true)}/>}<div className="idprom-qr-help"><strong>วิธีจ่ายบนมือถือเครื่องนี้</strong><ol><li>กดบันทึก QR</li><li>เปิดแอปธนาคาร แล้วเลือกรูป QR ที่บันทึก</li><li>ยืนยันจ่าย แล้วกลับเว็บเพื่อรับรูป</li></ol></div><button className="idprom-qr-save" disabled={downloading} onClick={download}>{downloading?'กำลังเตรียม QR…':'บันทึก QR'}</button></>}<p className="idprom-qr-status" role="status">{message}</p><div className="idprom-qr-actions"><button className="idprom-qr-check" disabled={checking} onClick={()=>checkRef.current?.()}>{checking?'กำลังตรวจสอบ…':'ตรวจสอบการชำระเงิน'}</button><button className="idprom-qr-check" disabled={checking} onClick={changePackage}>{covered?'กลับไปยังรูป':expired?'กลับไปเลือกแพ็กเกจ':'เปลี่ยนแพ็กเกจ'}</button></div><small>จ่ายแล้วไม่ต้องสแกนซ้ำ · สิทธิ์อัปเดตเมื่อยืนยันยอดสำเร็จ</small><p className="idprom-qr-stay-notice"><span aria-hidden="true">!</span><strong>จ่ายแล้วกลับมาหน้านี้ ระบบตรวจสอบยอดให้อัตโนมัติ</strong></p></div>;
+ return <div className="idprom-qr-panel"><h2>สแกนจ่าย PromptPay</h2><strong className="idprom-qr-amount">{payment.amount} บาท</strong>{!expired&&!covered&&!processing&&qrImage&&<>{imageError?<p role="alert">โหลดภาพ QR ไม่สำเร็จ <button onClick={()=>{setImageError(false)}}>โหลดอีกครั้ง</button></p>:<img className="idprom-qr-image" src={qrImage} alt={`QR ชำระเงิน ${payment.amount} บาท`} onError={()=>setImageError(true)}/>}<div className="idprom-qr-help"><strong>วิธีจ่ายบนมือถือเครื่องนี้</strong><ol><li>กดบันทึก QR</li><li>เปิดแอปธนาคาร แล้วเลือกรูป QR ที่บันทึก</li><li>ยืนยันจ่าย แล้วกลับเว็บเพื่อรับรูป</li></ol></div><button className="idprom-qr-save" disabled={downloading} onClick={download}>{downloading?'กำลังเตรียม QR…':'บันทึก QR'}</button></>}<p className="idprom-qr-status" role="status">{message}</p><div className="idprom-qr-actions"><button className="idprom-qr-check" disabled={checking} onClick={()=>checkRef.current?.()}>{checking?'กำลังตรวจสอบ…':'ตรวจสอบการชำระเงิน'}</button><button className="idprom-qr-check" disabled={checking||processing&&!expired&&!covered} onClick={changePackage}>{covered?'กลับไปยังรูป':expired?'กลับไปเลือกแพ็กเกจ':'เปลี่ยนแพ็กเกจ'}</button></div><small>จ่ายแล้วไม่ต้องสแกนซ้ำ · สิทธิ์อัปเดตเมื่อยืนยันยอดสำเร็จ</small><p className="idprom-qr-stay-notice"><span aria-hidden="true">!</span><strong>จ่ายแล้วกลับมาหน้านี้ ระบบตรวจสอบยอดให้อัตโนมัติ</strong></p></div>;
 }
 
 

@@ -2,9 +2,10 @@ import crypto from 'node:crypto';
 import {provenOriginalInput} from './portrait-upload.js';
 import pg from 'pg';
 import {getSavedWorkRetentionPolicy} from './saved-work-store.js';
+import {prepareThaiWorkAi} from './payment-store.js';
 // Credits stay in their original columns and ledger. Their new use is one
 // download unlock per work; no balance rewrite or destructive migration.
-export function createDownloadPolicy(pool,{prepareSavedWorks=async()=>{}}={}){
+export function createDownloadPolicy(pool,{prepareSavedWorks=async()=>{},prepareWorkEdits=async()=>{}}={}){
  let initialized;
  const ready=()=>initialized||(initialized=(async()=>{
   await prepareSavedWorks();
@@ -69,7 +70,8 @@ export function createDownloadPolicy(pool,{prepareSavedWorks=async()=>{}}={}){
   await ready();const j=await ownedJob(wallet,job,db);
   if(String(j.usage_id).startsWith('use_')||await legacyAllows(wallet,savedWorkId,[job])||await legacyGroup(wallet,job,db))return true;
   const ids=await jobIds(wallet,job,db);
-  const r=await db.query('SELECT job_id FROM paid_image_unlocks WHERE wallet_id=$1 AND job_id=ANY($2::text[]) LIMIT 1',[wallet,ids]);
+  const r=await db.query(`SELECT p.job_id FROM paid_image_unlocks p WHERE p.wallet_id=$1 AND p.job_id=ANY($2::text[])
+   AND (p.job_id=$3 OR p.full_edit OR NOT COALESCE((to_jsonb(p)->>'photo_only')::boolean,false)) LIMIT 1`,[wallet,ids,job]);
   // Historical paid renders also cover later renders of the same owned work.
   return Boolean(r.rowCount||await oldPaid(wallet,ids,db));
  };
@@ -106,7 +108,7 @@ export function createDownloadPolicy(pool,{prepareSavedWorks=async()=>{}}={}){
       ELSE w.source_hash=$2 OR w.original_source_hash=$2 OR ($3::text IS NOT NULL AND w.source_hash=$3) END
      AND EXISTS(SELECT 1 FROM download_work_jobs m JOIN ai_jobs j ON j.id=m.job_id AND j.wallet_id=m.wallet_id
       WHERE m.work_id=w.id AND m.wallet_id=w.wallet_id AND j.status='completed'
-       AND (left(j.usage_id,4)='use_' OR EXISTS(SELECT 1 FROM paid_image_unlocks p WHERE p.wallet_id=j.wallet_id AND p.job_id=j.id)))
+       AND (left(j.usage_id,4)='use_' OR EXISTS(SELECT 1 FROM paid_image_unlocks p WHERE p.wallet_id=j.wallet_id AND p.job_id=j.id AND (p.full_edit OR NOT COALESCE((to_jsonb(p)->>'photo_only')::boolean,false)))))
      ORDER BY EXISTS(SELECT 1 FROM download_work_jobs m JOIN premium_hair_unlocks p ON p.wallet_id=m.wallet_id AND p.job_id=m.job_id WHERE m.work_id=w.id AND m.wallet_id=w.wallet_id) DESC,w.created_at,w.id LIMIT 1`,[wallet,hash,originalHash]);
   return known.rows[0]||null;
  };
@@ -117,7 +119,7 @@ export function createDownloadPolicy(pool,{prepareSavedWorks=async()=>{}}={}){
   // Saved projects can contain many heads. Read ownership and grouped rights in
   // one metadata query, without loading results or issuing one query per layer.
   const r=await pool.query(`SELECT j.id,j.status,(left(j.usage_id,4)='use_' OR l.work_id IS NOT NULL OR
-   EXISTS(SELECT 1 FROM paid_image_unlocks p WHERE p.wallet_id=$1 AND (p.job_id=j.id OR p.job_id IN (SELECT peer.job_id FROM download_work_jobs peer WHERE peer.work_id=w.id AND peer.wallet_id=$1))) OR
+   EXISTS(SELECT 1 FROM paid_image_unlocks p WHERE p.wallet_id=$1 AND (p.job_id=j.id OR ((p.full_edit OR NOT COALESCE((to_jsonb(p)->>'photo_only')::boolean,false)) AND p.job_id IN (SELECT peer.job_id FROM download_work_jobs peer WHERE peer.work_id=w.id AND peer.wallet_id=$1)))) OR
    EXISTS(SELECT 1 FROM ai_jobs old WHERE old.wallet_id=$1 AND old.status='completed' AND left(old.usage_id,4)='use_' AND old.id IN (SELECT peer.job_id FROM download_work_jobs peer WHERE peer.work_id=w.id AND peer.wallet_id=$1))) AS unlocked
    FROM ai_jobs j LEFT JOIN download_work_jobs m ON m.job_id=j.id AND m.wallet_id=j.wallet_id
    LEFT JOIN download_works w ON w.id=m.work_id AND w.wallet_id=j.wallet_id
@@ -126,6 +128,12 @@ export function createDownloadPolicy(pool,{prepareSavedWorks=async()=>{}}={}){
   return r.rows.length===ids.length&&r.rows.every(row=>row.status==='completed'&&row.unlocked);
  };
  return {ready,ownedJob,jobIds,legacyAllows,allowed,allowedJobs,premiumHair,premiumWork,
+  async photoOnly(wallet,job){
+   await ready();const ids=await jobIds(wallet,job);
+   const r=await pool.query(`SELECT p.job_id,COALESCE((to_jsonb(p)->>'photo_only')::boolean,false) AND NOT p.full_edit AS exact
+    FROM paid_image_unlocks p WHERE wallet_id=$1 AND job_id=ANY($2::text[])`,[wallet,ids]);
+   return r.rows.some(row=>row.job_id===job&&row.exact)&&r.rows.every(row=>row.exact);
+  },
   async basicThaiAiWork(wallet,work){
    if(!wallet||!work)return null;await ready();
    const receipt=await pool.query(`SELECT 1 FROM download_payment_receipts r WHERE r.wallet_id=$1 AND r.work_scope=$2
@@ -142,7 +150,10 @@ export function createDownloadPolicy(pool,{prepareSavedWorks=async()=>{}}={}){
   async scopeForJob(wallet,job){await ready();await ownedJob(wallet,job);const q=await pool.query('SELECT work_id FROM download_work_jobs WHERE wallet_id=$1 AND job_id=$2',[wallet,job]);return q.rows[0]?.work_id||'job:'+job},
   async suits(wallet,job,templates=[],savedWorkId='',currentTemplate=''){
    if(currentTemplate&&(typeof currentTemplate!=='string'||currentTemplate.length>500||!currentTemplate.startsWith('/')))throw Object.assign(Error('ชุดไม่ถูกต้อง'),{status:400});
-   await ready();await ownedJob(wallet,job);
+   await ready();await ownedJob(wallet,job);await prepareWorkEdits();
+   const work=await pool.query(`SELECT 1 FROM thai_work_ai_grants g JOIN download_work_jobs m ON m.work_id=g.work_id AND m.wallet_id=g.wallet_id
+    WHERE m.job_id=$1 AND m.wallet_id=$2 AND g.quantity=5 LIMIT 1`,[job,wallet]);
+   if(work.rowCount)return {limited:false,choices:[]};
    if(!await allowed(wallet,job,{savedWorkId})||await legacyAllows(wallet,savedWorkId,[job])||await legacyGroup(wallet,job)||await oldPaid(wallet,await jobIds(wallet,job)))return {limited:false,choices:[]};
    const w=await pool.query('SELECT work_id FROM download_work_jobs WHERE job_id=$1 AND wallet_id=$2',[job,wallet]),scope=w.rows[0]?.work_id||job,c=await pool.connect();
    try{await c.query('BEGIN');await c.query('SELECT pg_advisory_xact_lock(hashtext($1))',[wallet+':suits:'+scope]);
@@ -244,6 +255,6 @@ export function createDownloadPolicy(pool,{prepareSavedWorks=async()=>{}}={}){
  };
 }
 const pool=new pg.Pool({connectionString:process.env.DATABASE_URL,connectionTimeoutMillis:5000,ssl:process.env.DATABASE_URL?.includes('localhost')?false:{rejectUnauthorized:false}});
-export const downloadPolicy=createDownloadPolicy(pool,{prepareSavedWorks:getSavedWorkRetentionPolicy});
+export const downloadPolicy=createDownloadPolicy(pool,{prepareSavedWorks:getSavedWorkRetentionPolicy,prepareWorkEdits:prepareThaiWorkAi});
 
 

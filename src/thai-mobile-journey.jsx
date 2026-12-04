@@ -191,10 +191,10 @@ export function ThaiMobileJourney({
  const optionImg=t=>outfitChoicePreview(t,t?.preview||t?.src||t?.template);
  const selectedHairOptions=hairs.filter(h=>!h.disabled||h.locked);
  const displayHairOptions=selectedHairOptions.slice(0,moreHair?selectedHairOptions.length:6);
- const displayOutfitOptions=outfits.slice(0,moreSuits?24:4);
+ const displayOutfitOptions=outfits.slice(0,moreSuits?outfits.length:4);
  const resultHairChoices=(
      <div className={"thai-mobile-hair-gallery thai-mobile-result-hair-choices"+(resultHairOpen?" is-open":"")} aria-label="ลองเปลี่ยนทรงผม">
-      {hairs.filter(h=>!h.disabled||h.locked).slice(0,gender==='male'?hairs.length:3).map(h=><button key={h.id} type="button" className={(selectedHair||draftHair)===h.id?'selected':''} aria-label={h.name||'ทรงผม'} aria-pressed={(selectedHair||draftHair)===h.id} onClick={()=>{chooseHair(h);if(!compactResult&&!h.cached)setSection('hair')}}><EasyPreviewImage source={h.src} preview={hairPickerPreview(h.src)} style={h.sharedMale?{objectFit:'contain',objectPosition:'center',transform:'none'}:undefined}/>{(selectedHair||draftHair)===h.id&&<b className="thai-mobile-tile-check" aria-hidden="true">✓</b>}</button>)}
+      {selectedHairOptions.map(h=><button key={h.id} type="button" className={(selectedHair||draftHair)===h.id?'selected':''} aria-label={h.name||'ทรงผม'} aria-pressed={(selectedHair||draftHair)===h.id} onClick={()=>{chooseHair(h);if(!compactResult&&!h.cached)setSection('hair')}}><EasyPreviewImage source={h.src} preview={hairPickerPreview(h.src)} style={h.sharedMale?{objectFit:'contain',objectPosition:'center',transform:'none'}:undefined}/>{(selectedHair||draftHair)===h.id&&<b className="thai-mobile-tile-check" aria-hidden="true">✓</b>}</button>)}
       {compactResult&&changedHair&&<button type="button" className="mobile-hair-create" disabled={!ready||busy||!choicesReady} onClick={()=>{setNotice('');actionAwaitingRef.current='hair';onConfirmHair?.()}}>สร้างรูปทรงนี้</button>}
      </div>
  );
@@ -358,7 +358,7 @@ export function ThaiMobileJourney({
     </>:section==='hair'?<>
      <h2>ลองทรงผมอื่นได้ โดยไม่ต้องเพิ่มรูปใหม่</h2>
      <div className="thai-mobile-tile-row thai-mobile-hair-row">
-      {hairs.filter(h=>!h.disabled||h.locked).slice(0,compactResult&&gender!=='male'?3:undefined).map(h=><button type="button" key={h.id} className={draftHair===h.id?'selected':''} disabled={busy} aria-label={h.name||'ทรงผม'} onClick={()=>chooseHair(h)}>
+      {selectedHairOptions.map(h=><button type="button" key={h.id} className={draftHair===h.id?'selected':''} disabled={busy} aria-label={h.name||'ทรงผม'} onClick={()=>chooseHair(h)}>
        <EasyPreviewImage source={h.src} preview={hairPickerPreview(h.src)} style={h.sharedMale?{objectFit:'contain',objectPosition:'center',transform:'none'}:undefined}/>{draftHair===h.id&&<b className="thai-mobile-tile-check">✓</b>}
       </button>)}
      </div>

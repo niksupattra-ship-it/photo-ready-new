@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
-import {createThaiWorkAiCredits,THAI_WORK_AI_PACKAGE} from '../thai-work-ai-credits.js';
+import {createThaiWorkAiCredits,grantThaiPhotoOffer,THAI_WORK_AI_PACKAGE} from '../thai-work-ai-credits.js';
 import {readFile,writeFile,mkdir} from 'node:fs/promises';
 import {dirname} from 'node:path';
-import {packageFor,remaining} from '../package-rules.js';
+import {packageFor,remaining,THAI_CHECKOUT_IDS,THAI_PHOTO_ONLY_PACKAGE,THAI_WORK_AUTO5_PACKAGE,thaiWorkEditQuantity} from '../package-rules.js';
+import {createPackageUnlockCodeStore,hashPackageUnlockCode} from '../package-unlock-code-store.js';
 import {registerPromptpayApi} from '../promptpay-api.js';
+import {verifyPaymentAmount,settleCheckout} from '../stripe-payment-validation.js';
 import {createPromptpayIntentStore} from '../promptpay-intent-store.js';
 
 // Actual route bodies and SQL, isolated in PostgreSQL WASM. The gateway below
@@ -20,8 +22,8 @@ const pool={
  async connect(){const release=await acquire();return {query:rawQuery,release}}
 };
 const pg={Pool:class{constructor(){return pool}}};
-const load=(source,names)=>new Function('crypto','pg','packageFor','remaining','process','createThaiWorkAiCredits','THAI_WORK_AI_PACKAGE',source.replace(/^import .*;\n/gm,'').replace(/export /g,'')+'\nreturn {'+names.join(',')+'};')(crypto,pg,packageFor,remaining,{env:{DATABASE_URL:'postgres://localhost/isolated-grouped-test'}},createThaiWorkAiCredits,THAI_WORK_AI_PACKAGE);
-const payment=load(await readFile(new URL('../payment-store.js',import.meta.url),'utf8'),['ready','creditPaid','getWallet','ensureWallet','recordDownloadRefund','pendingDownloadRefunds']);
+const load=(source,names)=>new Function('crypto','pg','packageFor','remaining','process','createThaiWorkAiCredits','grantThaiPhotoOffer','THAI_WORK_AI_PACKAGE','THAI_WORK_AUTO5_PACKAGE','thaiWorkEditQuantity',source.replace(/^import .*;\n/gm,'').replace(/export /g,'')+'\nreturn {'+names.join(',')+'};')(crypto,pg,packageFor,remaining,{env:{DATABASE_URL:'postgres://localhost/isolated-grouped-test'}},createThaiWorkAiCredits,grantThaiPhotoOffer,THAI_WORK_AI_PACKAGE,THAI_WORK_AUTO5_PACKAGE,thaiWorkEditQuantity);
+const payment=load(await readFile(new URL('../payment-store.js',import.meta.url),'utf8'),['ready','creditPaid','getWallet','ensureWallet','recordDownloadRefund','pendingDownloadRefunds','prepareThaiWorkAi','reserveThaiWorkAi','thaiWorkAiAccess']);
 const policySource=await readFile(new URL('../download-policy-store.js',import.meta.url),'utf8');
 const {createDownloadPolicy}=load(policySource.slice(0,policySource.indexOf('\nconst pool=')),['createDownloadPolicy']);
 const policy=createDownloadPolicy(pool),intentStore=createPromptpayIntentStore(pool,{prepare:payment.ready});
@@ -66,7 +68,15 @@ const stripePost=async(endpoint,params={},key)=>{
 const stripeGet=async endpoint=>{gatewayReads.push(endpoint);const [kind,id]=endpoint.split('/');const value=kind==='payment_intents'?intents.get(id):kind==='refunds'?refunds.get(id):kind==='checkout'?sessions.get(endpoint.split('/')[2]):null;assert(value,'gateway object exists: '+endpoint);return clone(value)};
 const routes=new Map(),app={post:(path,handler)=>routes.set('POST '+path,handler),get:(path,handler)=>routes.set('GET '+path,handler)};
 const apiOptions={stripePost,stripeGet,ensureWallet:payment.ensureWallet,getAiJobResult:async(id,wallet)=>(await pool.query('SELECT * FROM ai_jobs WHERE id=$1 AND wallet_id=$2',[id,wallet])).rows[0],creditPaid:payment.creditPaid,recordDownloadRefund:payment.recordDownloadRefund,pendingDownloadRefunds:payment.pendingDownloadRefunds,isUnlocked:(wallet,id)=>policy.allowed(wallet,id),isPremium:(wallet,id)=>policy.premiumHair(wallet,id),intentStore,scopeForJob:(wallet,id)=>policy.scopeForJob(wallet,id),walletRights:payment.getWallet,appUrl:'https://fixture.invalid'};
-const paymentApi=registerPromptpayApi(app,apiOptions);
+// The historical scenarios exercise the original work-wide 99 entry point
+// with today's reconciliation code. Current offers use the unmodified routes.
+const promptpaySource=await readFile(new URL('../promptpay-api.js',import.meta.url),'utf8');
+const legacyPackage=id=>{
+ const key=id==='download_159_hair_v1'?id:'download_99_v1';
+ return {id:key,...packageFor(key)};
+};
+const legacyApi=new Function('crypto','packageFor','checkoutPackage','THAI_CHECKOUT_IDS','THAI_PHOTO_ONLY_PACKAGE','THAI_WORK_AUTO5_PACKAGE','thaiWorkEditQuantity','verifyPaymentAmount','settleCheckout',promptpaySource.replace(/^import .*;\n/gm,'').replace(/export /g,'')+'\nreturn registerPromptpayApi;')(crypto,packageFor,legacyPackage,THAI_CHECKOUT_IDS,THAI_PHOTO_ONLY_PACKAGE,THAI_WORK_AUTO5_PACKAGE,thaiWorkEditQuantity,verifyPaymentAmount,settleCheckout);
+const paymentApi=legacyApi(app,apiOptions);
 routes.set('POST /api/payments/checkout',paymentApi.checkout);
 const route=async(method,path,{wallet='walletA',body={},attempt='attempt_grouped_0001',id=''}={})=>{
  const req={accountUser:wallet?{wallet_id:wallet,email:wallet+'@fixture.invalid'}:null,body,params:{id},get:name=>name==='X-Checkout-Attempt'?attempt:''};let status=200,data;
@@ -88,7 +98,8 @@ const group=async(label,wallet='walletA')=>{
 const unlocked=out=>{assert.equal(out.status,200);assert.equal(out.data.ok,true);assert.equal(out.data.status,'work_unlocked');assert.equal(out.data.qrImage,null)};
 const originalConsole=console.error;console.error=()=>{};
 try{
- await payment.ready();await pool.query('CREATE TABLE ai_jobs(id text PRIMARY KEY,wallet_id text,status text,usage_id text)');await pool.query('CREATE TABLE saved_studio_work(id text PRIMARY KEY,wallet_id text,project jsonb)');await policy.ready();await intentStore.ready();
+ await payment.prepareThaiWorkAi();await pool.query('CREATE TABLE ai_jobs(id text PRIMARY KEY,wallet_id text,status text,usage_id text)');await pool.query('CREATE TABLE saved_studio_work(id text PRIMARY KEY,wallet_id text,project jsonb)');await policy.ready();await intentStore.ready();
+ await pool.query('CREATE TABLE users(id text PRIMARY KEY,wallet_id text NOT NULL)');
  await check('independent coordinator instances share one durable reservation and bind attempts to owned scope',async()=>{
   const g=await group('replicas'),replica=createPromptpayIntentStore(pool,{prepare:payment.ready});await replica.ready();
   const first={walletId:g.wallet,scope:g.scope,packageId:'download_119_v1',jobId:g.jobs[0],email:'first@fixture.invalid',attempt:'attempt_replica_first_01'};
@@ -406,13 +417,82 @@ try{
   await Promise.all([worker.retryReconciliations(),worker.retryReconciliations()]);assert.equal(reads.length,10);assert.equal(await policy.allowed(paid.g.wallet,paid.g.jobs[0]),false);
   const posts=gatewayCalls.length;await worker.retryReconciliations();assert.equal(reads.length,20);assert.equal(await policy.allowed(paid.g.wallet,paid.g.jobs[1]),true);assert.equal(gatewayCalls.length,posts);assert.equal(new Set(reads).size,13);
  });
- await check('current159 grants ten AI uses on the original work without wallet credits',async()=>{
-  const g=await group('restored159','old-offer-buyer');
-  const first=await route('POST','/api/payments/promptpay',{wallet:g.wallet,body:{jobId:g.jobs[0],packageId:'159'},attempt:'restored_offer_attempt_001'});assert.equal(first.status,200);
-  const intent=intents.get(first.data.paymentIntentId);assert.equal(intent.metadata.package_id,'download_159_work_ai10_v3');assert.equal(intent.amount,15900);
+ const currentApi=registerPromptpayApi(app,{...apiOptions,hasWorkAiPurchase:async(wallet,work)=>(await payment.thaiWorkAiAccess(wallet,work)).owned});
+ routes.set('POST /api/payments/checkout',currentApi.checkout);
+ await check('current 99 purchase unlocks only the chosen sibling, in QR and hosted checkout',async()=>{
+  for(const channel of ['qr','checkout']){
+   const g=await group('photoonly'+channel,'new-photo-only-'+channel);
+   const start=channel==='qr'?create:checkout;
+   const opts={wallet:g.wallet,packageId:'99'};
+   const first=await start(g.jobs[1],opts);assert.equal(first.status,200);assert.equal(first.data.packageKey,THAI_PHOTO_ONLY_PACKAGE);
+   assert.equal((await start(g.jobs[0],opts)).data.error,'checkout_photo_mismatch');
+   const row=await intentStore.findActive(g.wallet,g.scope);
+   if(channel==='qr'){pay(row.intent_id);assert.equal((await poll(row.intent_id,g.wallet)).data.ok,true)}
+   else assert.equal((await currentApi.settleSession(paySession(row.intent_id),g.wallet)).overlap,false);
+   assert.equal(await policy.allowed(g.wallet,g.jobs[1]),true);
+   assert.equal(await policy.allowedJobs(g.wallet,[g.jobs[1]]),true);
+   assert.equal(await policy.allowed(g.wallet,g.jobs[0]),false);
+   assert.equal(await policy.allowedJobs(g.wallet,[g.jobs[0]]),false);
+   assert.equal(await policy.photoOnly(g.wallet,g.jobs[1]),true);
+   assert.equal(await policy.paidWorkForSource(g.wallet,Buffer.from('original-photoonly'+channel)),'');
+   assert.equal((await payment.thaiWorkAiAccess(g.wallet,g.scope)).owned,false);
+   const duplicate=makeIntent({walletId:g.wallet,jobId:g.jobs[1],packageId:THAI_PHOTO_ONLY_PACKAGE,status:'succeeded'});
+   intents.set(duplicate.id,duplicate);failNextRefund=true;
+   assert.equal((await currentApi.settleIntent(duplicate)).refundStatus,'failed');
+   await currentApi.retryReconciliations();
+   assert.equal((await pool.query('SELECT refund_status FROM download_payment_receipts WHERE session_id=$1',[duplicate.id])).rows[0].refund_status,'succeeded');
+   const sibling=await start(g.jobs[0],opts);assert.equal(sibling.status,200);
+   const second=await intentStore.findActive(g.wallet,g.scope);
+   if(channel==='qr'){pay(second.intent_id);await poll(second.intent_id,g.wallet)}
+   else await currentApi.settleSession(paySession(second.intent_id),g.wallet);
+   assert.equal(await policy.allowed(g.wallet,g.jobs[0]),true);
+  }
+ });
+ await check('current 159 grants five automatic edits while keeping manual outfit placement after the fifth',async()=>{
+  const g=await group('current159','new-offer-buyer');
+  const first=await route('POST','/api/payments/promptpay',{wallet:g.wallet,body:{jobId:g.jobs[0],packageId:'159'},attempt:'current_offer_attempt_001'});assert.equal(first.status,200);
+  const intent=intents.get(first.data.paymentIntentId);assert.equal(intent.metadata.package_id,THAI_WORK_AUTO5_PACKAGE);assert.equal(intent.amount,15900);
   pay(intent.id);assert.equal((await poll(intent.id,g.wallet)).data.ok,true);await poll(intent.id,g.wallet);
-  const grant=(await pool.query('SELECT quantity,work_id FROM thai_work_ai_grants WHERE payment_id=$1',[intent.id])).rows;assert.deepEqual(grant,[{quantity:10,work_id:g.scope}]);
-  assert.equal((await payment.getWallet(g.wallet)).processRemaining,0);assert.equal(await policy.allowed(g.wallet,g.jobs[0]),true);assert.equal(await policy.premiumHair(g.wallet,g.jobs[0]),true);
+  assert.deepEqual(await payment.thaiWorkAiAccess(g.wallet,g.scope),{owned:true,remaining:5,automaticEdits:5});
+  for(let i=0;i<5;i++)assert((await payment.reserveThaiWorkAi(g.wallet,g.scope)).credit?.usageId);
+  assert.equal((await payment.reserveThaiWorkAi(g.wallet,g.scope)).error,'thai_work_ai_exhausted');
+  assert.deepEqual(await payment.thaiWorkAiAccess(g.wallet,g.scope),{owned:true,remaining:0,automaticEdits:5});
+  assert.equal((await payment.getWallet(g.wallet)).processRemaining,0);
+  assert.equal(await policy.allowed(g.wallet,g.jobs[0]),true);
+  assert.equal(await policy.premiumHair(g.wallet,g.jobs[1]),true);
+  assert.equal((await policy.suits(g.wallet,g.jobs[0],Array.from({length:7},(_,i)=>'/suit/'+i))).limited,false);
+  assert.equal((await route('POST','/api/payments/promptpay',{wallet:g.wallet,body:{jobId:g.jobs[1],packageId:'159'}})).data.error,'already_unlocked');
+ });
+ await check('equivalent codes and Stripe overlap never issue a second grant or consume an unused code',async()=>{
+  for(const [price,packageKey] of [['99',THAI_PHOTO_ONLY_PACKAGE],['159',THAI_WORK_AUTO5_PACKAGE]]){
+   const g=await group('cross-over-'+price,'cross-over-wallet-'+price);
+   const member={id:'user-'+price,wallet_id:g.wallet};
+   await pool.query('INSERT INTO users(id,wallet_id) VALUES($1,$2)',[member.id,member.wallet_id]);
+   const code='TEST-CROSSOVER-CODE-'+price,unused='TEST-PRESERVE-THIS-CODE-'+price;
+   const promo=createPackageUnlockCodeStore(pool,{prepare:policy.ready,allowed:policy.allowed,premiumHair:policy.premiumHair,codes:
+    [code,unused].map(value=>({codeHash:hashPackageUnlockCode(value),packageId:price,packageKey}))});
+   const qr=await route('POST','/api/payments/promptpay',{wallet:g.wallet,body:{jobId:g.jobs[0],packageId:price},attempt:'attempt_code_crossover_'+price});
+   const intent=intents.get(qr.data.paymentIntentId);assert(intent);
+   assert.equal((await promo.redeem(member,code,g.jobs[0])).packageKey,packageKey);
+   pay(intent.id);
+   const receipt=(await poll(intent.id,g.wallet)).data;
+   assert.equal(receipt.overlap,true);assert.equal(receipt.refundStatus,'succeeded');
+   const count=(await pool.query('SELECT count(*)::int AS n FROM thai_work_ai_grants WHERE work_id=$1',[g.scope])).rows[0].n;
+   assert.equal(count,price==='159'?1:0);
+   await assert.rejects(promo.redeem(member,unused,g.jobs[0]),{code:'image_already_unlocked'});
+   const paidGroup=await group('stripe-first-'+price,g.wallet);
+   const paid=makeIntent({walletId:g.wallet,jobId:paidGroup.jobs[0],packageId:packageKey,status:'succeeded'});
+   intents.set(paid.id,paid);await currentApi.settleIntent(paid);
+   await assert.rejects(promo.redeem(member,unused,paidGroup.jobs[0]),{code:'image_already_unlocked'});
+   const fresh=await group('reuse-preserved-code-'+price,g.wallet);
+   assert.equal((await promo.redeem(member,unused,fresh.jobs[0])).packageKey,packageKey);
+  }
+ });
+ await check('pending historical per-photo 159 still grants ten edits at settlement',async()=>{
+  const g=await group('restored159','old-offer-buyer');
+  const intent=makeIntent({walletId:g.wallet,jobId:g.jobs[0],packageId:THAI_WORK_AI_PACKAGE,status:'succeeded'});
+  intents.set(intent.id,intent);assert.equal((await poll(intent.id,g.wallet)).data.ok,true);await poll(intent.id,g.wallet);
+  assert.deepEqual(await payment.thaiWorkAiAccess(g.wallet,g.scope),{owned:true,remaining:10,automaticEdits:10});
   assert.equal((await policy.suits(g.wallet,g.jobs[0],['/suit/1'])).limit,5);
  });
  await check('frozen AI10 payment intents still grant their purchased credits exactly once after rollback',async()=>{

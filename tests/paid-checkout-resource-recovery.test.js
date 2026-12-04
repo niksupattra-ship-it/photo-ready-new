@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
+import {thaiWorkEditQuantity,THAI_PHOTO_ONLY_PACKAGE,THAI_WORK_AUTO5_PACKAGE} from '../package-rules.js';
 const source=await readFile(new URL('../src/main.jsx',import.meta.url),'utf8');
 const start=source.indexOf(' const restorePaidCheckoutWork=async'),end=source.indexOf(' const recoverCheckoutReturn=async',start);
 assert(start>0&&end>start);
@@ -38,11 +39,11 @@ test('a resource failure during real draft preparation leaves the active work id
 
 test('settled PromptPay can resume without any readable browser draft, after server verification',async()=>{
  const a=source.indexOf(' const resumeStoredCheckout=async'),b=source.indexOf(' const continueLegacyCheckout=',a);
- const predicate=source.match(/^ const isWorkAi10Payment=.*$/m)[0];
- for(const [packageKey,notice] of [['download_99_v1',false],['download_159_hair_v1',false],['download_159_work_ai10_v3',true]]){
+ const predicate=source.match(/^ const paidWorkEditCount=.*$/m)[0];
+ for(const [packageKey,quantity] of [[THAI_PHOTO_ONLY_PACKAGE,0],['download_159_hair_v1',0],['download_159_work_ai10_v3',10],[THAI_WORK_AUTO5_PACKAGE,5]]){
  const events=[];
  const record={walletId:'owner',jobId:'paid-job',paymentIntentId:'pi_paid'},qr={current:null};
- const noop=()=>{};const env={checkoutRecoveryBusyRef:{current:false},checkoutBusyRef:{current:false},checkoutRecovery:record,walletScope:(a,b)=>a+':'+b,authToken:()=> 'token',currentWalletId:()=> 'owner',savedWorkOpenRequestRef:{current:0},currentOutputJobRef:{current:''},studioData:null,studioDraftRef:{current:null},firstUploadedPhotoRef:{current:null},setCheckoutRecoveryBusy:noop,setCheckoutRecoveryMessage:noop,setPayBusy:noop,setBuyOpen:noop,setPayMsg:noop,setQrPayment:value=>{qr.current=value},qrPaymentRef:qr,appStorage:{getItem:()=>JSON.stringify(record)},walletHeaders:()=>({}),authHeaders:()=>({}),requestPromptpay:async()=>{events.push('status');return {response:{ok:true},data:{ok:true,status:'succeeded',paymentIntentId:'pi_paid',packageKey}}},loadPurchaseDraft:()=>assert.fail('Paid confirmation cannot depend on browser storage'),restorePaidCheckoutWork:async (jobId,options)=>{assert.equal(options.showWorkAi10Notice,notice);events.push('restore-paid');return {jobId,delivered:true}},finishQrPayment:async(data,payment)=>{assert.equal(payment.recoveryDelivered,true);events.push('finish')}};
+ const noop=()=>{};const env={thaiWorkEditQuantity,checkoutRecoveryBusyRef:{current:false},checkoutBusyRef:{current:false},checkoutRecovery:record,walletScope:(a,b)=>a+':'+b,authToken:()=> 'token',currentWalletId:()=> 'owner',savedWorkOpenRequestRef:{current:0},currentOutputJobRef:{current:''},studioData:null,studioDraftRef:{current:null},firstUploadedPhotoRef:{current:null},setCheckoutRecoveryBusy:noop,setCheckoutRecoveryMessage:noop,setPayBusy:noop,setBuyOpen:noop,setPayMsg:noop,setQrPayment:value=>{qr.current=value},qrPaymentRef:qr,appStorage:{getItem:()=>JSON.stringify(record)},walletHeaders:()=>({}),authHeaders:()=>({}),requestPromptpay:async()=>{events.push('status');return {response:{ok:true},data:{ok:true,status:'succeeded',paymentIntentId:'pi_paid',packageKey}}},loadPurchaseDraft:()=>assert.fail('Paid confirmation cannot depend on browser storage'),restorePaidCheckoutWork:async (jobId,options)=>{assert.equal(options.workEditCount,quantity);events.push('restore-paid');return {jobId,delivered:true}},finishQrPayment:async(data,payment)=>{assert.equal(payment.recoveryDelivered,true);events.push('finish')}};
  const resume=Function('env','with(env){'+predicate+';'+source.slice(a,b)+';return resumeStoredCheckout}')(env);
  await resume();assert.deepEqual(events,['status','restore-paid','finish']);assert.equal(env.checkoutBusyRef.current,false);
  }
@@ -50,7 +51,7 @@ test('settled PromptPay can resume without any readable browser draft, after ser
 
 test('card checkout return confirms payment before using the same paid recovery path',async()=>{
  const a=source.indexOf(' const recoverCheckoutReturn=async'),b=source.indexOf(' useEffect(()=>{',a),events=[];
- const env={walletScope:(a,b)=>a+':'+b,authToken:()=> 'token',currentWalletId:()=> 'owner',walletHeaders:()=>({}),currentOutputJobRef:{current:''},requestPromptpay:async(url)=>{assert.equal(url,'/api/payments/confirm');events.push('confirm');return {response:{ok:true},data:{ok:true,jobId:'paid-job'}}},acceptWalletRights:()=>events.push('rights'),restorePaidCheckoutWork:async jobId=>{events.push('restore-paid');return {jobId,delivered:true}},savePaidCheckout:async()=>true,setPurchaseEditing:()=>{},analyticsPurchase:()=>{},appStorage:{removeItem:()=>{}},setPayMsg:()=>{},setBuyOpen:()=>{},history:{replaceState:()=>events.push('done')},location:{pathname:'/'},englishPreviewEnabled:()=>true};
+ const env={thaiWorkEditQuantity,walletScope:(a,b)=>a+':'+b,authToken:()=> 'token',currentWalletId:()=> 'owner',walletHeaders:()=>({}),currentOutputJobRef:{current:''},requestPromptpay:async(url)=>{assert.equal(url,'/api/payments/confirm');events.push('confirm');return {response:{ok:true},data:{ok:true,jobId:'paid-job'}}},acceptWalletRights:()=>events.push('rights'),restorePaidCheckoutWork:async jobId=>{events.push('restore-paid');return {jobId,delivered:true}},savePaidCheckout:async()=>true,setPurchaseEditing:()=>{},analyticsPurchase:()=>{},appStorage:{removeItem:()=>{}},setPayMsg:()=>{},setBuyOpen:()=>{},history:{replaceState:()=>events.push('done')},location:{pathname:'/'},englishPreviewEnabled:()=>true};
  const recover=Function('env','with(env){'+source.slice(a,b)+';return recoverCheckoutReturn}')(env);
  assert.equal(await recover('cs_paid'),true);assert.deepEqual(events,['confirm','rights','restore-paid','done']);
 });

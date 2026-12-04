@@ -1,9 +1,11 @@
-// Delivery only. Callers must verify the payment and image rights first.
+// Delivery only. Callers must verify payment or code redemption and image rights first.
 const STORAGE_KEY='idprom_paid_photo_downloads_v1';
 const MAX_REMEMBERED=50;
 
 export function paidPhotoDownloadKey(signal,{automatic=false,walletId,jobIds=[]}={}){
- if(!automatic||!walletId||!Array.isArray(jobIds)||!jobIds.includes(signal?.jobId)||!/^(?:pi|cs)_[A-Za-z0-9_]+$/.test(signal?.id||''))return null;
+ if(!automatic||!walletId||!Array.isArray(jobIds)||!jobIds.includes(signal?.jobId))return null;
+ const code=signal?.codeReceipt===true&&/^promo_(?:99|159)_[A-Za-z0-9_-]+$/.test(signal?.id||'');
+ if(!code&&!/^(?:pi|cs)_[A-Za-z0-9_]+$/.test(signal?.id||''))return null;
  return JSON.stringify([walletId,signal.id,signal.jobId]);
 }
 

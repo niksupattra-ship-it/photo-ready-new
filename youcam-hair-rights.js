@@ -4,17 +4,17 @@ import {packageFor} from './package-rules.js';
 const pool=new pg.Pool({max:2,connectionString:process.env.DATABASE_URL,ssl:process.env.PGSSLMODE==='disable'||process.env.DATABASE_URL?.includes('localhost')?false:{rejectUnauthorized:false}});
 let initialized;
 const ready=()=>initialized||(initialized=pool.query(`CREATE TABLE IF NOT EXISTS youcam_hair_usage (id text PRIMARY KEY,wallet_id text NOT NULL,source_job_id text NOT NULL,bucket text NOT NULL,status text NOT NULL DEFAULT 'reserved',expires_at timestamptz NOT NULL DEFAULT now()+interval '30 minutes',created_at timestamptz NOT NULL DEFAULT now())`).catch(e=>{initialized=null;throw e}));
-export function hairPurchaseAllowance(rows){return rows.reduce((total,row)=>{try{const p=packageFor(row.package_id);return total+(Number.isFinite(p.aiHair)?p.aiHair:p.price===89?1:p.price===159?10:p.g+p.h)}catch{return total}},0)}
+export function hairPurchaseAllowance(rows){return rows.reduce((total,row)=>{try{const p=packageFor(row.package_id);return total+(p.workEdits||p.photoOnly?0:Number.isFinite(p.aiHair)?p.aiHair:p.price===89?1:p.price===159?10:p.g+p.h)}catch{return total}},0)}
 async function access(c,owner,sourceJobId,reserving=false){
  const source=await c.query("SELECT usage_id FROM ai_jobs WHERE id=$1 AND wallet_id=$2 AND status='completed' AND (COALESCE(fields->>'delivery_confirmed','false')='true' OR (NOT (fields ? 'delivery_pending') AND (EXISTS(SELECT 1 FROM credit_usage u WHERE u.id=ai_jobs.usage_id AND u.status='completed') OR EXISTS(SELECT 1 FROM trial_previews t WHERE t.id=ai_jobs.usage_id AND t.status='completed'))))",[sourceJobId,owner]);
  if(!source.rowCount)throw Error('ไม่พบรูปที่ประมวลผลสำเร็จของคุณ กรุณาเปิดรูปเดิมอีกครั้ง');
  const purchases=await c.query('SELECT package_id FROM payments WHERE wallet_id=$1 UNION ALL SELECT package_id FROM promo_redemptions WHERE wallet_id=$1',[owner]);
- const paid=purchases.rowCount>0,bucket=paid?'paid':'trial';
+ const paid=purchases.rows.some(row=>{try{const p=packageFor(row.package_id);return !p.workEdits&&!p.photoOnly}catch{return true}}),bucket=paid?'paid':'trial';
  const limit=paid?hairPurchaseAllowance(purchases.rows):String(source.rows[0].usage_id).startsWith('trial_')?1:0;
  let used;
  if(bucket==='trial'){
   const trial=await c.query('SELECT fingerprint FROM trial_previews WHERE id=$1',[source.rows[0].usage_id]);
-  if(!trial.rowCount)throw Error('ไม่พบเครดิตทดลองของรูปนี้');
+  if(!trial.rowCount)return {remaining:0,bucket};
   const fingerprint=trial.rows[0].fingerprint;
   // Same device/day is shared by both trial portraits, including linked wallets.
   if(reserving){

@@ -1,7 +1,7 @@
-import {createThaiWorkAiCredits,THAI_WORK_AI_PACKAGE} from './thai-work-ai-credits.js';
+import {createThaiWorkAiCredits,grantThaiPhotoOffer,THAI_WORK_AI_PACKAGE} from './thai-work-ai-credits.js';
 import crypto from 'crypto';
 import pg from 'pg';
-import {packageFor,remaining} from './package-rules.js';
+import {packageFor,remaining,thaiWorkEditQuantity} from './package-rules.js';
 const {Pool}=pg;
 if(!process.env.DATABASE_URL) throw new Error('DATABASE_URL is required for payment storage');
 const pool=new Pool({connectionTimeoutMillis:5000,connectionString:process.env.DATABASE_URL,ssl:process.env.DATABASE_URL.includes('localhost')?false:{rejectUnauthorized:false}});
@@ -9,6 +9,7 @@ const thaiWorkAi=createThaiWorkAiCredits(pool,{prepare:()=>ready()});
 export const thaiWorkAiPurchaseAllowed=(wallet,work)=>thaiWorkAi.eligible(wallet,work);
 export const prepareThaiWorkAi=()=>thaiWorkAi.ready();
 export const reserveThaiWorkAi=(wallet,work,key,authenticated)=>thaiWorkAi.reserve(wallet,work,key,authenticated);
+export const thaiWorkAiAccess=(wallet,work)=>thaiWorkAi.access(wallet,work);
 // Balance display must not queue behind schema migration or entitlement repair.
 let balancePool;
 function balanceReader(){return balancePool||(balancePool=new Pool({connectionString:process.env.DATABASE_URL,ssl:process.env.DATABASE_URL.includes('localhost')?false:{rejectUnauthorized:false},max:2,connectionTimeoutMillis:2000,statement_timeout:5000,query_timeout:5500,idleTimeoutMillis:10000,options:'-c default_transaction_read_only=on'}))}
@@ -40,7 +41,7 @@ async function currentPaymentSchema(){
    ('wallets',ARRAY['id','credits','created_at','generation_remaining','hair_remaining','full_edit_remaining','usd_premium_remaining','usd_premium_expires_at','usd_premium_cycle']),
    ('payments',ARRAY['session_id','wallet_id','credits','created_at','package_id','generation_qty','hair_qty','full_edit_reconciled']),
    ('credit_usage',ARRAY['id','wallet_id','kind','status','created_at','completed_at','refunded_at','credit_column','full_edit_output','usd_premium_cycle']),
-   ('paid_image_unlocks',ARRAY['wallet_id','job_id','full_edit','created_at']),
+   ('paid_image_unlocks',ARRAY['wallet_id','job_id','full_edit','created_at','photo_only']),
    ('premium_hair_unlocks',ARRAY['wallet_id','job_id']),
    ('download_payment_receipts',ARRAY['session_id','wallet_id','work_scope','package_id','overlap','refund_status','refund_id','error_code','updated_at']),
    ('trial_previews',ARRAY['id','wallet_id','fingerprint','status','created_at','completed_at','trial_slot']),
@@ -85,6 +86,7 @@ async function ready(){if(!initPromise)initPromise=(async()=>{
   await migrationQuery(`ALTER TABLE credit_usage ADD COLUMN IF NOT EXISTS usd_premium_cycle text`);
   await migrationQuery('CREATE TABLE IF NOT EXISTS premium_hair_unlocks(wallet_id text NOT NULL,job_id text NOT NULL,PRIMARY KEY(wallet_id,job_id))');
   await migrationQuery(`CREATE TABLE IF NOT EXISTS paid_image_unlocks (wallet_id text NOT NULL REFERENCES wallets(id),job_id text NOT NULL,full_edit boolean NOT NULL DEFAULT false,created_at timestamptz NOT NULL DEFAULT now(),PRIMARY KEY(wallet_id,job_id))`);
+  await migrationQuery(`ALTER TABLE paid_image_unlocks ADD COLUMN IF NOT EXISTS photo_only boolean NOT NULL DEFAULT false`);
   await migrationQuery(`CREATE TABLE IF NOT EXISTS download_payment_receipts(session_id text PRIMARY KEY REFERENCES payments(session_id),wallet_id text NOT NULL,work_scope text NOT NULL,package_id text NOT NULL,overlap boolean NOT NULL,refund_status text NOT NULL,refund_id text,error_code text,created_at timestamptz NOT NULL DEFAULT now())`);
   await migrationQuery(`ALTER TABLE download_payment_receipts ADD COLUMN IF NOT EXISTS updated_at timestamptz NOT NULL DEFAULT now()`);
   await migrationQuery(`CREATE TABLE IF NOT EXISTS trial_previews (id text PRIMARY KEY,wallet_id text NOT NULL REFERENCES wallets(id),fingerprint text NOT NULL UNIQUE,status text NOT NULL CHECK(status IN ('reserved','completed')),created_at timestamptz NOT NULL DEFAULT now(),completed_at timestamptz)`);
@@ -155,14 +157,14 @@ export async function newWallet(){await ready();const id='wal_'+crypto.randomByt
 export async function getWallet(id){if(!id)return null;await ready();const {rows}=await pool.query('SELECT generation_remaining,hair_remaining,usd_premium_remaining,usd_premium_expires_at,usd_premium_cycle FROM wallets WHERE id=$1',[id]);return rows[0]?{...shape(id,rows[0]),...await imageEntitlements(id)}:null}
 export async function ensureWallet(id){await ready();await pool.query('INSERT INTO wallets(id,credits,generation_remaining,hair_remaining) VALUES($1,0,0,0) ON CONFLICT(id) DO NOTHING',[id]);return getWallet(id)}
 export async function creditPaid(walletId,sessionId,packageId='149',jobId=''){
- await ready();if(packageId===THAI_WORK_AI_PACKAGE)await thaiWorkAi.ready();const p=packageFor(packageId);if(p.requiresImage&&!jobId)throw Error('image_required');
+ await ready();const p=packageFor(packageId),workEdits=thaiWorkEditQuantity(packageId);if(workEdits)await thaiWorkAi.ready();if(p.requiresImage&&!jobId)throw Error('image_required');
  let result;const c=await pool.connect();try{
   await c.query('BEGIN');
   await c.query('INSERT INTO wallets(id,credits,generation_remaining,hair_remaining) VALUES($1,0,0,0) ON CONFLICT(id) DO NOTHING',[walletId]);
   await c.query('SELECT id FROM wallets WHERE id=$1 FOR UPDATE',[walletId]);
   const ins=await c.query('INSERT INTO payments(session_id,wallet_id,credits,package_id,generation_qty,hair_qty,full_edit_reconciled) VALUES($1,$2,0,$3,$4,$5,$6) ON CONFLICT(session_id) DO NOTHING RETURNING session_id',[sessionId,walletId,String(packageId),p.g,p.h,packageId==='159_v6']);
   let overlap=false;
-  if(ins.rowCount&&['download_99_v1','download_89_v1','download_119_v1','download_159_hair_v1'].includes(packageId)){
+  if(ins.rowCount&&(p.photoOnly||p.workEdits||['download_99_v1','download_89_v1','download_119_v1','download_159_hair_v1'].includes(packageId))){
    // Download offers with an owned completed job can enter automatic
    // reconciliation. Historical credit packages and unknown old jobs keep their grant.
    const tables=await c.query("SELECT to_regclass('ai_jobs') IS NOT NULL AS jobs,to_regclass('download_work_jobs') IS NOT NULL AS groups");
@@ -172,20 +174,25 @@ export async function creditPaid(walletId,sessionId,packageId='149',jobId=''){
     const scope=group.rows[0]?.work_id||'job:'+jobId;
     const peers=group.rows[0]?await c.query('SELECT job_id FROM download_work_jobs WHERE wallet_id=$1 AND work_id=$2',[walletId,scope]):{rows:[{job_id:jobId}]};
     const ids=peers.rows.map(row=>row.job_id);
-    const prior=await c.query(packageId==='download_159_hair_v1'?'SELECT 1 FROM premium_hair_unlocks WHERE wallet_id=$1 AND job_id=ANY($2::text[]) LIMIT 1':'SELECT 1 FROM paid_image_unlocks WHERE wallet_id=$1 AND job_id=ANY($2::text[]) LIMIT 1',[walletId,ids]);
+    const prior=p.workEdits?await c.query('SELECT 1 FROM thai_work_ai_grants WHERE wallet_id=$1 AND work_id=$2 LIMIT 1',[walletId,scope])
+     :packageId==='download_159_hair_v1'
+     ?await c.query('SELECT 1 FROM premium_hair_unlocks WHERE wallet_id=$1 AND job_id=ANY($2::text[]) LIMIT 1',[walletId,ids])
+     :await c.query('SELECT 1 FROM paid_image_unlocks WHERE wallet_id=$1 AND job_id=ANY($2::text[]) AND (job_id=$3 OR full_edit OR NOT photo_only) LIMIT 1',[walletId,ids,jobId]);
     overlap=prior.rowCount>0;
-    await c.query('INSERT INTO download_payment_receipts(session_id,wallet_id,work_scope,package_id,overlap,refund_status) VALUES($1,$2,$3,$4,$5,$6)',[sessionId,walletId,scope,packageId,overlap,overlap?(/^pi_[A-Za-z0-9]+$/.test(sessionId)?'pending':'manual_review'):'not_required']);
+    await c.query('INSERT INTO download_payment_receipts(session_id,wallet_id,work_scope,package_id,overlap,refund_status) VALUES($1,$2,$3,$4,$5,$6)',[sessionId,walletId,p.photoOnly?'job:'+jobId:scope,packageId,overlap,overlap?(/^pi_[A-Za-z0-9]+$/.test(sessionId)?'pending':'manual_review'):'not_required']);
    }
   }
   if(ins.rowCount){
-   if(packageId===THAI_WORK_AI_PACKAGE)await thaiWorkAi.grant(c,walletId,jobId,sessionId);
+   const currentThaiPhotoOffer=p.photoOnly||p.workEdits;
+   if(!overlap&&currentThaiPhotoOffer)await grantThaiPhotoOffer(c,{walletId,jobId,offer:p,grantId:sessionId,workAi:thaiWorkAi});
+   else if(!overlap&&workEdits)await thaiWorkAi.grant(c,walletId,jobId,sessionId,workEdits);
    if(p.usdPremium)await c.query("UPDATE wallets SET usd_premium_remaining=20,usd_premium_expires_at=clock_timestamp()+interval '30 days',usd_premium_cycle=$2 WHERE id=$1",[walletId,sessionId]);
    if(p.fullEdit&&(p.g+p.h)>0)await c.query('UPDATE wallets SET full_edit_remaining=full_edit_remaining+$2 WHERE id=$1',[walletId,p.g+p.h]);
    await c.query('UPDATE wallets SET generation_remaining=generation_remaining+$2,hair_remaining=hair_remaining+$3 WHERE id=$1',[walletId,p.g,p.h]);
-   if(!overlap&&jobId&&(['download_159_hair_v1','download_159_ai10_v2',THAI_WORK_AI_PACKAGE].includes(packageId)||p.usdPremium))await c.query('INSERT INTO premium_hair_unlocks(wallet_id,job_id) VALUES($1,$2) ON CONFLICT DO NOTHING',[walletId,jobId]);
-   if(!overlap&&jobId)await c.query(p.currency==='usd'?
-    "INSERT INTO paid_image_unlocks(wallet_id,job_id,full_edit,created_at) SELECT $1,j.id,$3,j.created_at FROM ai_jobs j WHERE j.id=$2 AND j.wallet_id=$1 AND j.status='completed' ON CONFLICT(wallet_id,job_id) DO UPDATE SET full_edit=paid_image_unlocks.full_edit OR EXCLUDED.full_edit":
-    'INSERT INTO paid_image_unlocks(wallet_id,job_id,full_edit) VALUES($1,$2,$3) ON CONFLICT(wallet_id,job_id) DO UPDATE SET full_edit=paid_image_unlocks.full_edit OR EXCLUDED.full_edit',[walletId,jobId,Boolean(p.fullEdit)]);
+   if(!currentThaiPhotoOffer&&!overlap&&jobId&&(['download_159_hair_v1','download_159_ai10_v2',THAI_WORK_AI_PACKAGE].includes(packageId)||p.usdPremium))await c.query('INSERT INTO premium_hair_unlocks(wallet_id,job_id) VALUES($1,$2) ON CONFLICT DO NOTHING',[walletId,jobId]);
+   if(!currentThaiPhotoOffer&&!overlap&&jobId)await c.query(p.currency==='usd'?
+    "INSERT INTO paid_image_unlocks(wallet_id,job_id,full_edit,created_at,photo_only) SELECT $1,j.id,$3,j.created_at,$4 FROM ai_jobs j WHERE j.id=$2 AND j.wallet_id=$1 AND j.status='completed' ON CONFLICT(wallet_id,job_id) DO UPDATE SET full_edit=paid_image_unlocks.full_edit OR EXCLUDED.full_edit,photo_only=false":
+    'INSERT INTO paid_image_unlocks(wallet_id,job_id,full_edit,photo_only) VALUES($1,$2,$3,$4) ON CONFLICT(wallet_id,job_id) DO UPDATE SET full_edit=paid_image_unlocks.full_edit OR EXCLUDED.full_edit,photo_only=paid_image_unlocks.photo_only AND EXCLUDED.photo_only,created_at=CASE WHEN paid_image_unlocks.photo_only AND NOT paid_image_unlocks.full_edit AND NOT EXCLUDED.photo_only THEN EXCLUDED.created_at ELSE paid_image_unlocks.created_at END',[walletId,jobId,Boolean(p.fullEdit),Boolean(p.photoOnly)]);
   }
   const receipt=await c.query('SELECT overlap,refund_status,refund_id FROM download_payment_receipts WHERE session_id=$1 AND wallet_id=$2',[sessionId,walletId]);
   const w=await c.query('SELECT generation_remaining,hair_remaining,usd_premium_remaining,usd_premium_expires_at,usd_premium_cycle FROM wallets WHERE id=$1',[walletId]);await c.query('COMMIT');

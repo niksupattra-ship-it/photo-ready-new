@@ -23,7 +23,7 @@ test('English free hairstyle ids match server credit gate for both genders, Thai
  const policy=await read('src/english-studio-hair-policy.js');
  assert.match(server,/import \{isEnglishStudioFreeHair\} from '\.\/src\/english-studio-hair-policy\.js'/);
  assert.match(server,/englishRequest&&chosen&&!isEnglishStudioFreeHair\(chosen.id,chosen.gender\)/);
- assert.match(server,/!englishRequest&&chosen&&/);
+ assert.match(server,/if\(!englishRequest&&req.body\?\.downloadWorkId&&uploaded\?\.buffer\)/);
  for(const id of ['seedream-49','seedream-53','seedream-33','seedream-34'])assert.ok(policy.includes(id),id);
  const {PRODUCTION_HAIR_CATALOG,downloadHairAllowed}=await import('../hairstyle-catalog.js');
  const {isEnglishStudioFreeHair}=await import('../src/english-studio-hair-policy.js');
@@ -72,14 +72,14 @@ test('actual credit handler shares free attempts across languages while retainin
  assert.equal(calls.thai,0,'English free hair never passes Thai policy');
  assert.equal((await check('seedream-42')).body?.error,'premium_hair_required','Diamond still needs a plan');
  assert.equal(calls.free,3,'Diamond denial never reserves a daily slot');
- assert.equal((await check('seedream-49','th')).status,403,'Other Thai premium cuts stay locked');
+ assert.equal((await check('seedream-49','th')).status,402,'Thai premium styles share the same exhausted trial');
  const thaiAtLimit=await check(THAI_FREE_FEMALE_HAIR_IDS[0],'th');
  assert.equal(thaiAtLimit.status,402);assert.equal(thaiAtLimit.body.error,'daily_trial_limit');
  const beforeThai=calls.thai;
- remaining=THAI_FREE_FEMALE_HAIR_IDS.length;
+ remaining=THAI_FREE_FEMALE_HAIR_IDS.length+3;
  for(const id of THAI_FREE_FEMALE_HAIR_IDS)assert.equal((await check(id,'th')).status,200,id+' retains Thai basic access without premium');
  assert.equal(calls.thai,beforeThai,'Thai basic hair never requires Diamond entitlement');
- for(const id of ['seedream-16','seedream-40','seedream-43'])assert.equal((await check(id,'th')).body?.error,'premium_hair_required',id+' is Thai Diamond');
+ for(const id of ['seedream-16','seedream-40','seedream-43'])assert.equal((await check(id,'th')).status,200,id+' is available during the Thai trial');
  premium=true;
  assert.equal((await check('seedream-42')).status,200,'active USD Premium can use English Diamond');
  assert.equal(calls.paid,1);
