@@ -198,7 +198,10 @@ export function ThaiMobileJourney({
       {compactResult&&changedHair&&<button type="button" className="mobile-hair-create" disabled={!ready||busy||!choicesReady} onClick={()=>{setNotice('');actionAwaitingRef.current='hair';onConfirmHair?.()}}>สร้างรูปทรงนี้</button>}
      </div>
  );
- return <div className={'thai-mobile-flow'+(resultReadyPage?' thai-mobile-flow-ready':'')+(choicePage?' thai-mobile-flow-choice':'')+(processingPage?' thai-mobile-flow-processing':'')}>
+ const compactReadyResult=compactResult&&resultReadyPage&&!processing;
+ const statusAlert=status&&/ไม่สำเร็จ|กรุณา|ไม่ถูกต้อง|error|failed/i.test(status)
+  ?<p className="thai-mobile-alert" role="alert">{status}</p>:null;
+ return <div className={'thai-mobile-flow'+(resultReadyPage?' thai-mobile-flow-ready':'')+(compactReadyResult?' thai-mobile-flow-fit-result':'')+(choicePage?' thai-mobile-flow-choice':'')+(processingPage?' thai-mobile-flow-processing':'')}>
   <header className="thai-mobile-header">
    <div className="thai-mobile-brand"><span className="thai-mobile-camera" aria-hidden="true"><svg viewBox="0 0 32 32" width="30" height="30" fill="none" stroke="currentColor" strokeWidth="2.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 10h5l2-3h7l2 3h4a3 3 0 0 1 3 3v12a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V13a3 3 0 0 1 3-3Z"/><circle cx="16" cy="19" r="6"/><path d="M24 14h.01"/></svg></span><span>{resultReadyPage||choicePage||processingPage?<><strong>IDพร้อม</strong><small>ID PHOTO STUDIO</small></>:'ID PROM TH'}</span></div>
    <div className="thai-mobile-member">
@@ -306,17 +309,23 @@ export function ThaiMobileJourney({
     {!resultReadyPage&&<h1>{section==='hair'?'เปลี่ยนทรงผม':'รูปของคุณ'}</h1>}
     <div className={'thai-mobile-result-grid'+(resultReadyPage?' thai-mobile-result-layout-ready':'')}>
     {resultReadyPage?<div className="thai-mobile-result-preview-column">
-     <div className="trial-photo-stage"><div className="thai-mobile-result-photo-card">
-      <div className="thai-mobile-result-photo-wrap">
-       {preview}
-       <span className="thai-mobile-result-preview-label">ภาพตัวอย่าง</span>
+     <div className="trial-photo-stage">
+      <div className="thai-mobile-result-photo-viewport">
+       <div className="thai-mobile-result-photo-card">
+        <div className="thai-mobile-result-photo-wrap">
+         {preview}
+         <span className="thai-mobile-result-preview-label">ภาพตัวอย่าง</span>
+        </div>
+        <div className="thai-mobile-result-photo-summary"><button type="button" className="thai-mobile-result-replace-photo" aria-label="เปลี่ยนรูปใหม่" title="เปลี่ยนรูปใหม่" disabled={!ready||busy} onClick={onUpload}><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="5" width="15" height="16" rx="2"/><circle cx="8" cy="10" r="1.5"/><path d="m4 18 5-5 4 4 3-3M19 2v6m-3-3h6"/></svg></button></div>
+       </div>
       </div>
-      <div className="thai-mobile-result-photo-summary"><button type="button" className="thai-mobile-result-replace-photo" aria-label="เปลี่ยนรูปใหม่" title="เปลี่ยนรูปใหม่" disabled={!ready||busy} onClick={onUpload}><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="5" width="15" height="16" rx="2"/><circle cx="8" cy="10" r="1.5"/><path d="m4 18 5-5 4 4 3-3M19 2v6m-3-3h6"/></svg></button></div>
-     </div>{trialCardStrip}</div>
+      {trialCardStrip}
+     </div>
      {!compactResult&&resultHairChoices}
     </div>:preview}
     <div className="thai-mobile-result-controls">
     {section==='result'?<>
+     {compactReadyResult&&statusAlert}
      {compactResult&&<div className="thai-mobile-result-tool-slot">
       {resultHairOpen||resultInsigniaOpen||resultBackgroundOpen?<section ref={toolPanelRef} className="thai-mobile-result-tool-panel" aria-label={resultHairOpen?'เลือกทรงผม':resultBackgroundOpen?'เลือกพื้นหลัง':'เลือกเครื่องหมาย'}
        onPointerDownCapture={event=>{if(event.pointerType!=='touch')startToolSwipe(event,event.target)}} onPointerUpCapture={event=>{if(event.pointerType!=='touch')finishToolSwipe(event)}}>
@@ -358,7 +367,7 @@ export function ThaiMobileJourney({
     </>:null}
     </div></div>
    </section>}
-   {status&&/ไม่สำเร็จ|กรุณา|ไม่ถูกต้อง|error|failed/i.test(status)&&<p className="thai-mobile-alert" role="alert">{status}</p>}
+   {!compactReadyResult&&statusAlert}
   </main>
  </div>;
 }
