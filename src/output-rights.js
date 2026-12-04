@@ -1,26 +1,44 @@
-export function unavailableOutputRights(message='ยังตรวจสอบเครดิตไม่ได้ กรุณาตรวจอินเทอร์เน็ตแล้วลองอีกครั้ง ไม่จำเป็นต้องชำระเงินซ้ำ',code='rights_unavailable'){
+export function unavailableOutputRights(message='ยังตรวจสอบสิทธิ์ดาวน์โหลดไม่ได้ กรุณาลองอีกครั้ง ไม่ต้องชำระเงินซ้ำ',code='rights_unavailable'){
  return {unlocked:null,fullEdit:false,checked:false,message,code};
 }
-export async function fetchOutputRights(jobId,request,headers){
- if(!jobId)return unavailableOutputRights('ไม่พบรูปที่ต้องการ กรุณาเปิดงานหรือประมวลผลรูปก่อน','missing_output');
- try{
-  const r=await request('/api/images/'+encodeURIComponent(jobId)+'/rights',{headers,cache:'no-store'});
-  if(r.status===401||r.status===403)return unavailableOutputRights('กรุณาเข้าสู่ระบบด้วยบัญชีที่รับเครดิตไว้ แล้วลองอีกครั้ง ไม่จำเป็นต้องชำระเงินซ้ำ','auth_required');
-  if(r.status===404)return unavailableOutputRights('ไม่พบงานของบัญชีนี้ กรุณาเปิดงานด้วยบัญชีเดิมแล้วลองอีกครั้ง','output_not_found');
-  if(!r.ok)return unavailableOutputRights();
-  const data=await r.json();
-  if(typeof data?.unlocked!=='boolean')return unavailableOutputRights();
-  return {...data,unlocked:data.unlocked,fullEdit:data.unlocked&&data.fullEdit===true,checked:true};
- }catch{return unavailableOutputRights()}
+export function downloadRightsFailure(status,serverCode){
+ if(status===401||serverCode==='auth_required')return unavailableOutputRights('เข้าสู่ระบบด้วยบัญชีที่ใช้ชำระเงินหรือใช้โค้ด แล้วลองดาวน์โหลดรูปเดิมอีกครั้ง','auth_required');
+ if(serverCode==='photo_not_unlocked')return unavailableOutputRights('ยังยืนยันสิทธิ์ของรูปนี้ไม่ได้ ลองตรวจสอบรายการเดิมอีกครั้งก่อนดาวน์โหลด','paid_output_pending');
+ if(status===403||status===404)return unavailableOutputRights('เปิดรูปจากเมนูรูปที่ซื้อแล้วในบัญชีที่ใช้ชำระเงินหรือใช้โค้ด','output_not_found');
+ if(status===410)return unavailableOutputRights('รูปนี้หมดระยะจัดเก็บ 7 วันแล้ว','photo_expired');
+ return unavailableOutputRights();
 }
-// Payment UI is reserved for an explicit successful verification of an unpaid image.
-export function outputAccessResult(results){
+export function downloadReadCanRetry(status){
+ return !status||[202,408,425,429,500,502,503,504].includes(status);
+}
+export async function fetchOutputRights(jobId,request,headers,{retries=0}={}){
+ if(!jobId)return unavailableOutputRights('ไม่พบรูปที่ต้องการ กรุณาเปิดงานหรือประมวลผลรูปก่อน','missing_output');
+ for(let attempt=0;attempt<=retries;attempt++){
+  let status=0;
+  try{
+   const r=await request('/api/images/'+encodeURIComponent(jobId)+'/rights',{headers,cache:'no-store'},7500);
+   status=r.status;
+   if(!r.ok){
+    const data=await r.json?.().catch(()=>null);
+    if(!downloadReadCanRetry(status))return downloadRightsFailure(status,data?.error);
+   }else{
+    const data=await r.json();
+    if(typeof data?.unlocked==='boolean')return {...data,unlocked:data.unlocked,fullEdit:data.unlocked&&data.fullEdit===true,checked:true};
+   }
+  }catch(error){if(error?.name==='AbortError')return unavailableOutputRights()}
+  if(attempt<retries)await new Promise(resolve=>setTimeout(resolve,250*(attempt+1)));
+ }
+ return unavailableOutputRights();
+}
+// Open checkout only after an explicit successful verification of an unpaid image.
+export function outputAccessResult(results,{purchaseAllowed=true}={}){
  if(!results.length)return {allowed:false,purchase:false,message:'กรุณาเพิ่มรูปและประมวลผล หรือเปิดงานที่บันทึกไว้ก่อน'};
- const unknown=results.find(r=>typeof r?.unlocked!=='boolean'||r.checked===false);
- if(unknown||results.some(r=>!r))return {allowed:false,purchase:false,message:unknown?.message||unavailableOutputRights().message};
- return results.every(r=>r.unlocked===true)?{allowed:true,purchase:false}:{allowed:false,purchase:true,message:'รูปนี้ยังไม่ได้รับเครดิตดาวน์โหลด กรุณาเลือกแพ็กเกจ'};
+ const unknown=results.findIndex(r=>typeof r?.unlocked!=='boolean'||r.checked===false);
+ if(unknown>=0){const failure=results[unknown]||unavailableOutputRights();return {allowed:false,purchase:false,message:failure.message||unavailableOutputRights().message,code:failure.code}}
+ if(results.every(r=>r.unlocked===true))return {allowed:true,purchase:false};
+ if(!purchaseAllowed){const failure=downloadRightsFailure(403,'photo_not_unlocked');return {allowed:false,purchase:false,message:failure.message,code:failure.code}}
+ return {allowed:false,purchase:true,message:'รูปนี้ยังไม่ได้รับเครดิตดาวน์โหลด กรุณาเลือกแพ็กเกจ'};
 }
 export function mergeOutputRights(previous,results){
  return Object.fromEntries(results.map(([id,right])=>[id,right?.checked===false&&right.code==='rights_unavailable'&&previous[id]?.unlocked===true?previous[id]:right]));
 }
-

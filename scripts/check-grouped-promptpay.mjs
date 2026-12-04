@@ -434,6 +434,10 @@ try{
    assert.equal(await policy.allowed(g.wallet,g.jobs[0]),false);
    assert.equal(await policy.allowedJobs(g.wallet,[g.jobs[0]]),false);
    assert.equal(await policy.photoOnly(g.wallet,g.jobs[1]),true);
+   await pool.query('INSERT INTO download_suit_choices(wallet_id,scope,choices) VALUES($1,$2,$3)',[g.wallet,g.scope,['/first','/second','/third']]);
+   assert.equal((await policy.suits(g.wallet,g.jobs[1],['/selected-photo-outfit'])).limited,false);
+   assert.deepEqual((await pool.query('SELECT choices FROM download_suit_choices WHERE wallet_id=$1 AND scope=$2',[g.wallet,g.scope])).rows[0].choices,['/first','/second','/third']);
+
    assert.equal(await policy.paidWorkForSource(g.wallet,Buffer.from('original-photoonly'+channel)),'');
    assert.equal((await payment.thaiWorkAiAccess(g.wallet,g.scope)).owned,false);
    const duplicate=makeIntent({walletId:g.wallet,jobId:g.jobs[1],packageId:THAI_PHOTO_ONLY_PACKAGE,status:'succeeded'});

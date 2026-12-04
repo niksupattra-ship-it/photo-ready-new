@@ -821,7 +821,7 @@ app.get('/api/ai-jobs/:id/result',async(req,res)=>{res.set('Cache-Control','priv
   chosen=j.result_makeup;
  }
  const trial=!await accountPolicy(req).allowed(wid,req.params.id,{savedWorkId:req.get('X-IDPROM-Saved-Work')||''});
- if(req.query.clean==='1'&&trial)return res.status(403).set('Cache-Control','no-store').send('รูปนี้ยังไม่ปลดล็อกดาวน์โหลด');
+ if(req.query.clean==='1'&&trial)return res.status(403).set('Cache-Control','no-store').json({error:'photo_not_unlocked',message:'รูปนี้ยังไม่ปลดล็อกดาวน์โหลด'});
  const delivered=trial?await protectedImagePreview(chosen):chosen;
  res.type('png').set('Cache-Control','private, no-store').set('Vary','Authorization, X-Wallet-Id').set('X-IDPROM-Trial',trial?'1':'0').set('X-IDPROM-Protected-Preview',trial?PROTECTED_PREVIEW_VERSION:'').send(delivered);
 }catch(e){res.status(500).send('โหลดผลลัพธ์ไม่สำเร็จ')}});
@@ -835,7 +835,9 @@ app.post('/api/images/:id/claim',async(req,res)=>{try{
  res.json({ok:true});
 }catch(e){res.status(500).json({error:'image_claim_failed'})}});
 app.get('/api/images/:id/rights',async(req,res)=>{res.set('Cache-Control','no-store');try{
- const wid=walletId(req),policy=accountPolicy(req),options={savedWorkId:req.get('X-IDPROM-Saved-Work')||''},unlocked=await policy.allowed(wid,req.params.id,options);
+ const wid=walletId(req),policy=accountPolicy(req),options={savedWorkId:req.get('X-IDPROM-Saved-Work')||''};
+ if(await walletHasAccount(wid)&&req.accountUser?.wallet_id!==wid)return res.status(401).json({error:'auth_required'});
+ const unlocked=await policy.allowed(wid,req.params.id,options);
  // Account-wide owner/private access is not a paid grant for this work.
  const paidDownload=await downloadPolicy.allowed(wid,req.params.id,options);
  const work=await downloadPolicy.scopeForJob(wid,req.params.id);
