@@ -4424,7 +4424,7 @@ function App(){
    setPackageCodeInput('');setBuyOpen(false);
    if(currentPackage){
     setPackageCodeOpen(false);setPurchaseEditing(right.fullEdit===true);
-    await savePaidCheckout('code:'+jobId+':'+data.packageKey,{jobId,verifiedRight:right,workEditCount:thaiWorkEditQuantity(data.packageKey),codeReceipt:true});
+    await savePaidCheckout('promo_'+data.packageId+'_'+jobId,{jobId,verifiedRight:right,workEditCount:thaiWorkEditQuantity(data.packageKey),codeReceipt:true});
    }else{
     setTrialPreview(false);setAccountSaveNotice(null);
     setPackageCodeResult({packageId:data.packageId,workAi10:data.workAi10===true});
