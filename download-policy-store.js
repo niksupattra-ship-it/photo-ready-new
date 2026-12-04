@@ -170,7 +170,7 @@ export function createDownloadPolicy(pool,{prepareSavedWorks=async()=>{}}={}){
    }catch(e){await c.query('ROLLBACK');throw e}finally{c.release()}
   },
   async isLegacySaved(wallet,id){await ready();const q=await pool.query('SELECT 1 FROM download_legacy_works WHERE wallet_id=$1 AND work_id=$2',[wallet,id]);return q.rowCount>0},
-  async summary(wallet){await ready();const r=await pool.query('SELECT 1 FROM download_legacy_wallets WHERE wallet_id=$1',[wallet]);return {downloadPolicy:'download-v1',freeGeneration:true,canSave:r.rowCount>0}},
+  async summary(wallet){await ready();const r=await pool.query('SELECT 1 FROM download_legacy_wallets WHERE wallet_id=$1',[wallet]);return {downloadPolicy:'download-v1',canSave:r.rowCount>0}},
   async registerSource(wallet,job,image,imageType){
    await ready();const c=await pool.connect();
    try{

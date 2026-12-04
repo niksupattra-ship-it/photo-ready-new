@@ -25,6 +25,9 @@ export function describePortraitFailure(error,english=false){
  if(status===429||code==='ACTIVE_AI_JOB'){
   return make('active_ai_job','A photo is already processing','Finish or cancel the previous AI job before starting another.','มีงาน AI กำลังประมวลผล','รอให้งานเดิมเสร็จหรือยกเลิกก่อน แล้วจึงสร้างภาพใหม่');
  }
+ if(code==='daily_trial_limit'||code==='english_ai_daily_limit'){
+  return make('daily_trial_limit','Daily free trials used','Both free trials have been used today. The allowance resets at midnight in Thailand.','ทดลองฟรีครบ 2 ครั้งแล้ว','สิทธิ์ทดลองใช้ฟรีจะเริ่มใหม่ตอนเที่ยงคืนตามเวลาไทย');
+ }
  if(status===402||code==='credit_required'||code==='private_trial_inactive'){
   return make('credit_required','Photo credit required','Check your available photo credits before trying again.','ต้องมีสิทธิ์สร้างภาพ','ตรวจสอบสิทธิ์หรือเครดิตที่เหลือก่อนดำเนินการ');
  }

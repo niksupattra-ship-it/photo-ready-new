@@ -256,8 +256,8 @@ export async function reserveCredit(walletId,kind){
  }catch(e){await c.query('ROLLBACK');throw e}finally{c.release()}
 }
 
-const ENGLISH_DAILY_AI_OUTFIT_LIMIT=2;
-export async function englishDailyAiOutfitAccess(walletId){
+const DAILY_TRIAL_LIMIT=2;
+export async function englishDailyAiOutfitAccess(walletId,fingerprint){
  if(!walletId)return {allowed:false,remaining:0};
  await ready();
  const {rows:wallets}=await pool.query('SELECT usd_premium_cycle,usd_premium_remaining,usd_premium_expires_at FROM wallets WHERE id=$1',[walletId]);
@@ -268,42 +268,14 @@ export async function englishDailyAiOutfitAccess(walletId){
   const remaining=active?Math.max(0,Number(w.usd_premium_remaining||0)):0;
   return {allowed:remaining>0,remaining,paid:true};
  }
- const {rows}=await pool.query(`SELECT COUNT(*)::int AS used FROM credit_usage
-  WHERE wallet_id=$1 AND kind='english-daily-ai-outfit' AND status IN ('reserved','completed')
-  AND (created_at AT TIME ZONE 'Asia/Bangkok')::date=(clock_timestamp() AT TIME ZONE 'Asia/Bangkok')::date`,[walletId]);
- const remaining=Math.max(0,ENGLISH_DAILY_AI_OUTFIT_LIMIT-Number(rows[0]?.used||0));
- return {allowed:remaining>0,remaining,paid:false};
-}
-export async function reserveEnglishDailyAiOutfit(walletId){
- if(!walletId)return null;
- await ready();
- const c=await pool.connect();
- try{
-  await c.query('BEGIN');
-  // Serialize reservations across browser tabs and Railway instances.
-  const wallet=await c.query('SELECT id FROM wallets WHERE id=$1 FOR UPDATE',[walletId]);
-  if(!wallet.rowCount){await c.query('ROLLBACK');return null}
-  const {rows}=await c.query(`SELECT COUNT(*)::int AS used FROM credit_usage
-   WHERE wallet_id=$1 AND kind='english-daily-ai-outfit' AND status IN ('reserved','completed')
-   AND (created_at AT TIME ZONE 'Asia/Bangkok')::date=(clock_timestamp() AT TIME ZONE 'Asia/Bangkok')::date`,[walletId]);
-  const used=Number(rows[0]?.used||0);
-  if(used>=ENGLISH_DAILY_AI_OUTFIT_LIMIT){await c.query('ROLLBACK');return null}
-  const id='free_'+crypto.randomBytes(18).toString('hex');
-  await c.query(`INSERT INTO credit_usage(id,wallet_id,kind,status,credit_column,full_edit_output,created_at)
-   VALUES($1,$2,'english-daily-ai-outfit','reserved','english-daily-ai-outfit',false,clock_timestamp())`,[id,walletId]);
-  await c.query('COMMIT');
-  return {usageId:id,trialPreview:true,freeGeneration:true,remaining:ENGLISH_DAILY_AI_OUTFIT_LIMIT-used-1,generationRemaining:0,hairRemaining:0};
- }catch(error){await c.query('ROLLBACK');throw error}finally{c.release()}
+ return {...await thaiDailyOutfitAiAccess(walletId,fingerprint),paid:false};
 }
 
-// Compatibility names retained for clients; Thai watermarked previews are unlimited.
-export async function thaiDailyOutfitAiAccess(walletId){
- if(!walletId||!await getWallet(walletId))return {allowed:false,remaining:0,unlimited:false};
- return {allowed:true,remaining:null,unlimited:true};
-}
-export async function reserveThaiDailyOutfitAi(walletId){
- if(!walletId||!await getWallet(walletId))return null;
- return {...await reserveTrialPreview(walletId),unlimited:true,remaining:null};
+export async function thaiDailyOutfitAiAccess(walletId,fingerprint){
+ if(!walletId||!fingerprint)return {allowed:false,remaining:0};
+ await ready();
+ const trial=await readDailyTrial(pool,walletId,fingerprint);
+ return {allowed:trial.remaining>0,remaining:trial.remaining,dailyTrialLimitReached:trial.remaining===0};
 }
 
 const THAI_DAILY_AI_LIMIT=2;
@@ -338,10 +310,42 @@ export async function reserveThaiAiEdit(walletId,kind){
  }catch(error){await c.query('ROLLBACK');throw error}finally{c.release()}
 }
 
-// Compatibility entry point: free processing has no daily/device/network quota.
-export async function reserveTrialPreview(walletId,fingerprint,networkFingerprint=null){
- if(!walletId)return null;
- return {usageId:'free_'+crypto.randomBytes(18).toString('hex'),trialPreview:true,freeGeneration:true,unlimitedGeneration:true,trialRemaining:0,generationRemaining:0,hairRemaining:0};
+async function readDailyTrial(db,walletId,fingerprint){
+ const {rows:[row]}=await db.query(`WITH local_day AS (
+  SELECT (statement_timestamp() AT TIME ZONE 'Asia/Bangkok')::date AS today
+ ) SELECT statement_timestamp()::text AS reserved_at,
+  (SELECT count(*) FROM trial_previews,local_day WHERE (wallet_id=$1 OR fingerprint=$2)
+    AND (created_at AT TIME ZONE 'Asia/Bangkok')::date=today)
+  +(SELECT count(*) FROM credit_usage,local_day WHERE wallet_id=$1
+    AND kind IN ('english-daily-ai-outfit','thai-daily-outfit-ai','thai-daily-ai-edit')
+    AND status IN ('reserved','completed') AND (created_at AT TIME ZONE 'Asia/Bangkok')::date=today) AS used,
+  EXISTS(SELECT 1 FROM trial_previews,local_day WHERE fingerprint=$2 AND trial_slot=1
+    AND (created_at AT TIME ZONE 'Asia/Bangkok')::date=today) AS first_slot_used`,[walletId,fingerprint]);
+ return {remaining:Math.max(0,DAILY_TRIAL_LIMIT-Number(row.used)),slot:row.first_slot_used?2:1,reservedAt:row.reserved_at};
+}
+
+// The wallet row and signed-device lock serialize requests sharing either ID.
+// A caller providing a DB client already holds the wallet lock in its transaction.
+async function reserveDailyTrial(db,walletId,fingerprint){
+ await db.query('SELECT pg_advisory_xact_lock(hashtext($1))',['trial-device:'+fingerprint]);
+ const trial=await readDailyTrial(db,walletId,fingerprint);
+ if(trial.remaining<1)return null;
+ const usageId='trial_'+crypto.randomBytes(18).toString('hex');
+ await db.query("INSERT INTO trial_previews(id,wallet_id,fingerprint,status,trial_slot,created_at) VALUES($1,$2,$3,'reserved',$4,$5)",[usageId,walletId,fingerprint,trial.slot,trial.reservedAt]);
+ return {usageId,trialPreview:true,trialRemaining:trial.remaining-1,generationRemaining:0,hairRemaining:0};
+}
+export async function reserveTrialPreview(walletId,fingerprint,db=null){
+ if(!walletId||!fingerprint)return null;
+ if(db)return reserveDailyTrial(db,walletId,fingerprint);
+ await ready();
+ const client=await pool.connect();
+ try{
+  await client.query('BEGIN');
+  const wallet=await client.query('SELECT id FROM wallets WHERE id=$1 FOR UPDATE',[walletId]);
+  const credit=wallet.rowCount?await reserveDailyTrial(client,walletId,fingerprint):null;
+  await client.query('COMMIT');
+  return credit;
+ }catch(error){await client.query('ROLLBACK');throw error}finally{client.release()}
 }
 export async function commitCredit(usageId){await ready();if(String(usageId||'').startsWith('trial_')){const r=await pool.query("UPDATE trial_previews SET status='completed',completed_at=now() WHERE id=$1 AND status='reserved' RETURNING id",[usageId]);return !!r.rowCount}const r=await pool.query("UPDATE credit_usage SET status='completed',completed_at=now() WHERE id=$1 AND status='reserved' RETURNING id",[usageId]);return !!r.rowCount}
 export async function refundCredit(usageId){
@@ -411,27 +415,27 @@ export async function redeemPromoPackage(walletId,code,jobId=''){
  return {...result,...await imageEntitlements(walletId)};
 }
 
-export async function trialOptionAccess(walletId,fingerprint,networkFingerprint){
- await ready();return readTrialOptionAccess(pool,walletId,fingerprint,networkFingerprint);
+export async function trialOptionAccess(walletId,fingerprint){
+ await ready();return readTrialOptionAccess(pool,walletId,fingerprint);
 }
-async function readTrialOptionAccess(reader,walletId,fingerprint,networkFingerprint){
- // Purchase history remains separate from free access. Old daily trial records
- // are retained for history and never used to limit generation.
- const {rows}=await reader.query(`SELECT
+async function readTrialOptionAccess(reader,walletId,fingerprint){
+ const [{rows},trial]=await Promise.all([reader.query(`SELECT
   EXISTS(SELECT 1 FROM payments WHERE wallet_id=$1)
-   OR EXISTS(SELECT 1 FROM promo_redemptions WHERE wallet_id=$1) AS purchased`,[walletId]);
- return {hasPurchased:Boolean(rows[0]?.purchased),freeGeneration:true,unlimitedGeneration:true,trialAvailable:true,trialRemaining:0};
+   OR EXISTS(SELECT 1 FROM promo_redemptions WHERE wallet_id=$1) AS purchased`,[walletId]),
+  fingerprint?readDailyTrial(reader,walletId,fingerprint):null]);
+ const trialRemaining=trial?.remaining??0;
+ return {hasPurchased:Boolean(rows[0]?.purchased),freeGeneration:trialRemaining>0,unlimitedGeneration:false,trialAvailable:trialRemaining>0,trialRemaining};
 }
 
 // Display-only snapshot. It neither migrates tables nor repairs/grants rights.
-export async function getWalletBalance(id,fingerprint,networkFingerprint){
+export async function getWalletBalance(id,fingerprint){
  if(!id)return null;
  const reader=balanceReader();let wallet;
  try{wallet=await reader.query('SELECT generation_remaining,hair_remaining,usd_premium_remaining,usd_premium_expires_at,usd_premium_cycle FROM wallets WHERE id=$1',[id])}
  catch(error){error.balanceStage='wallet_counter';throw error}
  if(!wallet.rows[0])return null;
  let trial;
- try{trial=await readTrialOptionAccess(reader,id,fingerprint,networkFingerprint)}
+ try{trial=await readTrialOptionAccess(reader,id,fingerprint)}
  catch(error){error.balanceStage='trial_policy';throw error}
  return {...shape(id,wallet.rows[0]),...trial};
 }

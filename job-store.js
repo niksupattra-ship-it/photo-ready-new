@@ -38,7 +38,7 @@ export async function createAiJob({walletId,usageId,fields,image,mask}){
    if(duplicate.rowCount)throw Object.assign(Error('This upload already created a job'),{status:409,code:'duplicate_ai_submission',activeJobId:duplicate.rows[0].id});
   }
   const active=await c.query("SELECT id FROM ai_jobs WHERE wallet_id=$1 AND status IN ('queued','processing') LIMIT 1",[walletId]);
-  if(active.rowCount)throw Object.assign(Error('กรุณารอภาพก่อนหน้าสร้างเสร็จก่อน ไม่จำกัดจำนวนครั้งต่อวัน'),{status:429,code:'active_ai_job',activeJobId:active.rows[0].id});
+  if(active.rowCount)throw Object.assign(Error('กรุณารอให้ภาพก่อนหน้าสร้างเสร็จก่อน'),{status:429,code:'active_ai_job',activeJobId:active.rows[0].id});
   await c.query(`INSERT INTO ai_jobs(id,wallet_id,usage_id,status,fields,image,image_name,image_type,mask,mask_name,mask_type) VALUES($1,$2,$3,'queued',$4,$5,$6,$7,$8,$9,$10)`,[id,walletId,usageId,fields||{},image.buffer,image.originalname||'image.png',image.mimetype||'image/png',mask?.buffer||null,mask?.originalname||null,mask?.mimetype||null]);
   await c.query('COMMIT');return id;
  }catch(e){await c.query('ROLLBACK');throw e}finally{c.release()}
@@ -65,7 +65,7 @@ export async function touchAiJob(id,stage=null){await ready();await pool.query(`
 export async function completeAiJob(id,result,makeup=null,makeupPolicyVersion=null){await ready();await pool.query(`UPDATE ai_jobs SET status='completed',result=$2,result_makeup=$3,error=NULL,image='\\x'::bytea,mask=NULL,fields=(CASE WHEN fields->>'femaleFinishSingleVersion'='female-single-finish-v1' THEN fields-'femaleMakeupReference'-'studioSkinEvidence' ELSE fields-'femaleMakeupReference'-'studioSkinEvidence'-'englishHairFit' END)||CASE WHEN $4::text IS NULL THEN '{}'::jsonb ELSE jsonb_build_object('makeupPolicyVersion',$4::text) END,updated_at=now() WHERE id=$1 AND status='processing'`,[id,result,makeup,makeupPolicyVersion??null])}
 export async function failAiJob(id,error){await ready();await pool.query(`UPDATE ai_jobs SET status='failed',error=$2,image='\\x'::bytea,mask=NULL,fields=fields-'femaleMakeupReference'-'studioSkinEvidence'-'englishHairFit',updated_at=now() WHERE id=$1 AND status IN ('queued','processing')`,[id,sanitizeAiError(error)])}
 
-export async function queueFemaleAlternateFinish(id,walletId,finish,expectedHair,expectedOutfit){
+export async function queueFemaleAlternateFinish(id,walletId,finish,expectedHair,expectedOutfit,reserveTrial=null){
  if(!/^job_[a-f0-9]{36}$/.test(id)||!['natural','makeup'].includes(finish)||!walletId)return {status:400,error:'invalid_finish_request'};
  await ready();const c=await pool.connect();
  try{
@@ -85,7 +85,9 @@ export async function queueFemaleAlternateFinish(id,walletId,finish,expectedHair
   if(['queued','processing'].includes(f.alternateFinishStatus)){await c.query('ROLLBACK');return {status:202,ready:false,finish}};
   const attempts=Number(f.alternateFinishAttempts||0);
   if(attempts>=3){await c.query('ROLLBACK');return {status:409,error:'finish_retry_limit'}};
-  await c.query("UPDATE ai_jobs SET fields=fields||jsonb_build_object('alternateFinish',$3::text,'alternateFinishStatus','queued','alternateFinishAttempts',$4::integer),updated_at=now() WHERE id=$1 AND wallet_id=$2",[id,walletId,finish,attempts+1]);
+  const trial=reserveTrial?await reserveTrial(c):null;
+  if(reserveTrial&&!trial){await c.query('ROLLBACK');return {status:402,error:'daily_trial_limit'}}
+  await c.query("UPDATE ai_jobs SET fields=fields||jsonb_build_object('alternateFinish',$3::text,'alternateFinishStatus','queued','alternateFinishAttempts',$4::integer,'alternateTrialUsageId',$5::text),updated_at=now() WHERE id=$1 AND wallet_id=$2",[id,walletId,finish,attempts+1,trial?.usageId??null]);
   await c.query('COMMIT');return {status:202,ready:false,finish};
  }catch(e){await c.query('ROLLBACK');throw e}finally{c.release()}
 }
@@ -98,11 +100,21 @@ export async function touchFemaleAlternateFinish(id){
  await ready();await pool.query("UPDATE ai_jobs SET updated_at=now() WHERE id=$1 AND status='completed' AND fields->>'alternateFinishStatus'='processing'",[id]);
 }
 export async function completeFemaleAlternateFinish(id,walletId,finish,result,makeupVersion=null,makeupPolicyVersion=null){
- await ready();const {rowCount}=await pool.query("UPDATE ai_jobs SET result_makeup=$4,fields=fields||jsonb_build_object('alternateFinishStatus','completed')||CASE WHEN $5::text IS NULL THEN '{}'::jsonb ELSE jsonb_build_object('alternateMakeupVersion',$5::text) END||CASE WHEN $6::text IS NULL THEN '{}'::jsonb ELSE jsonb_build_object('alternateMakeupPolicyVersion',$6::text) END,updated_at=now() WHERE id=$1 AND wallet_id=$2 AND status='completed' AND fields->>'alternateFinish'=$3 AND fields->>'alternateFinishStatus'='processing' AND result_makeup IS NULL",[id,walletId,finish,result,makeupVersion,makeupPolicyVersion]);
+ await ready();const {rowCount}=await pool.query(`WITH completed AS (
+  UPDATE ai_jobs SET result_makeup=$4,fields=fields||jsonb_build_object('alternateFinishStatus','completed')||CASE WHEN $5::text IS NULL THEN '{}'::jsonb ELSE jsonb_build_object('alternateMakeupVersion',$5::text) END||CASE WHEN $6::text IS NULL THEN '{}'::jsonb ELSE jsonb_build_object('alternateMakeupPolicyVersion',$6::text) END,updated_at=now()
+  WHERE id=$1 AND wallet_id=$2 AND status='completed' AND fields->>'alternateFinish'=$3 AND fields->>'alternateFinishStatus'='processing' AND result_makeup IS NULL
+  RETURNING fields->>'alternateTrialUsageId' AS trial_id
+ ), settled AS (
+  UPDATE trial_previews SET status='completed',completed_at=now() WHERE status='reserved' AND id IN (SELECT trial_id FROM completed)
+ ) SELECT 1 FROM completed`,[id,walletId,finish,result,makeupVersion,makeupPolicyVersion]);
  return rowCount>0;
 }
 export async function failFemaleAlternateFinish(id,finish){
- await ready();await pool.query("UPDATE ai_jobs SET fields=fields||'{\"alternateFinishStatus\":\"failed\"}'::jsonb,updated_at=now() WHERE id=$1 AND status='completed' AND fields->>'alternateFinish'=$2 AND fields->>'alternateFinishStatus'='processing'",[id,finish]);
+ await ready();await pool.query(`WITH failed AS (
+  UPDATE ai_jobs SET fields=fields||'{"alternateFinishStatus":"failed"}'::jsonb,updated_at=now()
+  WHERE id=$1 AND status='completed' AND fields->>'alternateFinish'=$2 AND fields->>'alternateFinishStatus'='processing'
+  RETURNING fields->>'alternateTrialUsageId' AS trial_id
+ ) DELETE FROM trial_previews WHERE status='reserved' AND id IN (SELECT trial_id FROM failed)`,[id,finish]);
 }
 export async function queuedFemaleAlternateFinishes(){
  await ready();
@@ -152,7 +164,11 @@ export async function settleAiJobDelivery(id,walletId,action){
      await c.query('INSERT INTO premium_hair_unlocks(wallet_id,job_id) VALUES($1,$2) ON CONFLICT DO NOTHING',[walletId,id]);
     }
    }
-   else if(trial)await c.query('DELETE FROM trial_previews WHERE id=$1',[j.usage_id]);
+   else if(trial){
+    // Cancelling a job that already started does not start another free attempt.
+    if(j.status==='processing'||j.status==='completed')await c.query("UPDATE trial_previews SET status='completed',completed_at=now() WHERE id=$1",[j.usage_id]);
+    else await c.query('DELETE FROM trial_previews WHERE id=$1',[j.usage_id]);
+   }
    else if(['english-daily-ai-outfit','thai-daily-outfit-ai','thai-work-ai10'].includes(u.kind)){
     // Daily free slots have no paid balance to restore. Match refundCredit:
     // release this reservation without minting a legacy generation credit.

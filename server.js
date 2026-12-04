@@ -51,7 +51,7 @@ import crypto from "crypto";
 import sharp from "sharp";
 import {editHairstyle,providerStatus} from "./hairstyle-engine/index.js";
 import { fileURLToPath } from "url";
-import {newWallet,getWallet,getWalletBalance,ensureWallet,creditPaid,recordDownloadRefund,pendingDownloadRefunds,redeemPromo199,redeemPromoPackage,reserveCredit,reserveUsdPremiumCredit,reserveTrialPreview,englishDailyAiOutfitAccess,reserveEnglishDailyAiOutfit,thaiWorkAiPurchaseAllowed,prepareThaiWorkAi,reserveThaiWorkAi,reserveThaiDailyOutfitAi,thaiDailyOutfitAiAccess,commitCredit,refundCredit,walletHistory,imageEntitlements,creditOutputFullEdit,trialOptionAccess} from "./payment-store.js";
+import {newWallet,getWallet,getWalletBalance,ensureWallet,creditPaid,recordDownloadRefund,pendingDownloadRefunds,redeemPromo199,redeemPromoPackage,reserveCredit,reserveUsdPremiumCredit,reserveTrialPreview,englishDailyAiOutfitAccess,thaiWorkAiPurchaseAllowed,prepareThaiWorkAi,reserveThaiWorkAi,thaiDailyOutfitAiAccess,commitCredit,refundCredit,walletHistory,imageEntitlements,creditOutputFullEdit,trialOptionAccess} from "./payment-store.js";
 import {createAiJob,getAiJobBySubmission,createSourceDownloadJob,claimAiJob,touchAiJob,completeAiJob,failAiJob,getAiJob,getAiJobResult,getAiJobEditContext,getAiJobsAccess,queuedAiJobs,claimTrialImage,settleAiJobDelivery,claimEnglishProportionCorrection,finishEnglishProportionCorrection,failEnglishProportionCorrection,queueFemaleAlternateFinish,claimFemaleAlternateFinish,touchFemaleAlternateFinish,completeFemaleAlternateFinish,failFemaleAlternateFinish,queuedFemaleAlternateFinishes} from "./job-store.js";
 import {checkoutPackage,packageFor} from './package-rules.js';
 import {registerUser,loginUser,authUser,walletHasAccount,createPasswordReset,resetPassword} from "./auth-store.js";
@@ -154,7 +154,7 @@ app.use(async(req,res,next)=>{try{if(req.get('authorization')){const user=await 
 
 app.post("/api/auth/register",async(req,res)=>{res.set('Cache-Control','no-store');try{const wid=walletId(req);if(!wid)return res.status(400).json({error:"wallet_required"});await ensureWallet(wid);const out=await registerUser(req.body?.email,req.body?.password,wid);if(!out.ok){const messages={invalid_email:"กรุณากรอกอีเมลให้ถูกต้อง",weak_password:"รหัสผ่านต้องมี 8–128 ตัวอักษร",email_exists:"อีเมลนี้สมัครสมาชิกแล้ว กรุณาเข้าสู่ระบบ",wallet_in_use:"บัญชีนี้ถูกผูกกับสมาชิกแล้ว"};return res.status(409).json({error:out.error,message:messages[out.error]||"สมัครสมาชิกไม่สำเร็จ"})}res.json(out)}catch(e){console.error("Register:",e);res.status(500).json({error:"register_failed",message:"สมัครสมาชิกไม่สำเร็จ"})}});
 // New clients request authentication alone; legacy clients still receive bundled credits.
-app.post("/api/auth/login",async(req,res)=>{try{const out=await loginUser(req.body?.email,req.body?.password);if(!out.ok)return res.status(401).json({error:out.error,message:"อีเมลหรือรหัสผ่านไม่ถูกต้อง"});res.set('Cache-Control','no-store');if(req.body?.sessionOnly===true)return res.json(out);const [wallet,trial]=await Promise.all([getWallet(out.walletId),trialOptionAccess(out.walletId,trialDeviceFingerprint(req,res,out.walletId),trialNetworkFingerprint(req))]);if(!wallet)throw Error('wallet_not_found');res.json({...out,...wallet,...trial})}catch(e){console.error("Login:",e);res.status(500).json({error:"login_failed",message:"เข้าสู่ระบบไม่สำเร็จ"})}});
+app.post("/api/auth/login",async(req,res)=>{try{const out=await loginUser(req.body?.email,req.body?.password);if(!out.ok)return res.status(401).json({error:out.error,message:"อีเมลหรือรหัสผ่านไม่ถูกต้อง"});res.set('Cache-Control','no-store');if(req.body?.sessionOnly===true)return res.json(out);const [wallet,trial]=await Promise.all([getWallet(out.walletId),trialOptionAccess(out.walletId,trialDeviceFingerprint(req,res,out.walletId))]);if(!wallet)throw Error('wallet_not_found');res.json({...out,...wallet,...trial})}catch(e){console.error("Login:",e);res.status(500).json({error:"login_failed",message:"เข้าสู่ระบบไม่สำเร็จ"})}});
 app.get("/api/auth/me",async(req,res)=>{res.set("Cache-Control","no-store");try{const u=req.accountUser||await authUser(req);if(!u)return res.status(401).json({error:"auth_required"});res.json({email:u.email,walletId:u.wallet_id})}catch(e){res.status(500).json({error:"auth_failed"})}});
 // Payment return fallback: verify the Checkout Session directly with Stripe and
 // credit the SAME wallet. This makes paid credits work even if the webhook is delayed.
@@ -168,11 +168,11 @@ app.post("/api/payments/confirm",async(req,res)=>{
     res.json({ok:true,...out,jobId:String(session.metadata?.job_id||'')});
   }catch(e){console.error("Stripe confirm:",e);const status=e.status||500;res.status(status).json({error:status<500?e.message:"payment_confirm_failed",message:e.message||"ตรวจสอบการชำระเงินไม่สำเร็จ"})}
 });
-app.post("/api/wallet",async(req,res)=>{const current=walletId(req);const w=current&&await getWallet(current)||await newWallet();res.json({...w,...await trialOptionAccess(w.walletId,trialDeviceFingerprint(req,res,w.walletId),trialNetworkFingerprint(req)),...await accountPolicy(req).summary(w.walletId)})});
+app.post("/api/wallet",async(req,res)=>{const current=walletId(req);const w=current&&await getWallet(current)||await newWallet();res.json({...w,...await trialOptionAccess(w.walletId,trialDeviceFingerprint(req,res,w.walletId)),...await accountPolicy(req).summary(w.walletId)})});
 // A credit display reads current counters without migrations or image-right repair.
 app.get('/api/wallet/balance',async(req,res)=>{const started=Date.now();res.set('Cache-Control','no-store');try{
  const id=walletId(req);if(!id)return res.status(404).json({error:'wallet_not_found'});
- const data=await getWalletBalance(id,trialDeviceFingerprint(req,res,id),trialNetworkFingerprint(req));
+ const data=await getWalletBalance(id,trialDeviceFingerprint(req,res,id));
  if(!data)return res.status(404).json({error:'wallet_not_found'});
  res.json({...data,...await accountPolicy(req).summary(id)});
 }catch(error){const stage=['wallet_counter','trial_policy'].includes(error.balanceStage)?error.balanceStage:'credit_read',code=/^[A-Z0-9_]{1,32}$/.test(String(error.code||''))?String(error.code):'READ_UNAVAILABLE';console.error('Wallet balance:',JSON.stringify({stage,code,elapsedMs:Date.now()-started}));res.status(503).json({error:'wallet_balance_unavailable',stage,code,message:'ยังอ่านเครดิตไม่ได้ กรุณาลองอีกครั้ง'})}});
@@ -181,7 +181,7 @@ app.get('/api/wallet/balance',async(req,res)=>{const started=Date.now();res.set(
 app.get("/api/wallet",async(req,res)=>{res.set("Cache-Control","no-store");try{
  const id=walletId(req);if(!id)return res.status(404).json({error:"wallet_not_found"});
  const summary=req.query?.summary==='1';
- const [w,trial,history]=await Promise.all([getWallet(id),trialOptionAccess(id,trialDeviceFingerprint(req,res,id),trialNetworkFingerprint(req)),summary?undefined:walletHistory(id)]);
+ const [w,trial,history]=await Promise.all([getWallet(id),trialOptionAccess(id,trialDeviceFingerprint(req,res,id)),summary?undefined:walletHistory(id)]);
  if(!w)return res.status(404).json({error:"wallet_not_found"});
  res.json({...w,...trial,...await accountPolicy(req).summary(id),...(summary?{}:{history})});
 }catch(e){console.error("Wallet:",e);res.status(500).json({error:"wallet_storage_failed"})}});
@@ -263,13 +263,7 @@ function trialDeviceFingerprint(req,res,wid){
   });
   return 'device_v1_'+crypto.createHash('sha256').update(deviceId).digest('hex');
 }
-function trialNetworkFingerprint(req){
- const secret=process.env.TRIAL_DEVICE_SECRET||process.env.STRIPE_WEBHOOK_SECRET||process.env.STRIPE_SECRET_KEY;
- if(!secret)return null;
- const traits=String(req.get('X-IDPROM-Device')||'').slice(0,1024);
- const ua=String(req.get('user-agent')||'').replace(/\d+(?:\.\d+)*/g,'#');
- return 'network_v1_'+crypto.createHmac('sha256',secret).update(JSON.stringify([req.ip,ua,traits])).digest('hex');
-}
+const THAI_DAILY_TRIAL_MESSAGE='ทดลองฟรีครบ 2 ครั้งวันนี้แล้ว สิทธิ์จะเริ่มใหม่ตอนเที่ยงคืนตามเวลาไทย';
 async function requireCredit(req,res,kind){
   const wid=walletId(req);
   if(!wid){res.status(402).json({error:'credit_required',message:'กรุณารีเฟรชหน้าแล้วลองใหม่'});return null}
@@ -309,11 +303,10 @@ async function requireCredit(req,res,kind){
     res.status(403).json({error:'premium_hair_required',message:'Choose a 30-day package to unlock Diamond hairstyles.'});return null;
    }
    if(!englishRequest&&chosen&&((chosen.gender==='female'&&!THAI_FREE_FEMALE_HAIR_IDS.includes(chosen.id))||(chosen.gender==='male'&&!THAI_FREE_MALE_HAIR_IDS.includes(chosen.id)))&&!await accountPolicy(req).canGeneratePremiumHair(wid,String(req.body?.downloadWorkId||''))){res.status(403).json({error:'premium_hair_required',message:'ทรงเพชรปลดล็อกด้วยโปร 159 บาท หรือใช้ได้ขณะที่ยังมีสิทธิ์ดาวน์โหลดโปร 159 เหลืออยู่'});return null}
-   // Thai complete-outfit previews are unlimited and remain watermarked.
-   if(req.body?.thaiOutfitAiVersion==='th-full-outfit-ai-v1'&&!englishRequest){
-    const daily=await reserveThaiDailyOutfitAi(wid);
-    if(!daily){res.status(402).json({error:'wallet_required',message:'กรุณารีเฟรชหน้าแล้วลองใหม่'});return null}
-    return daily;
+   // Keep the previous paid-source editing policy for historical Thai packages.
+   if(!englishRequest&&req.body?.downloadWorkId&&uploaded?.buffer){
+    const paidWork=await downloadPolicy.paidWorkForSource(wid,uploaded.buffer,req.files?.originalSource?.[0]?.buffer||null);
+    if(paidWork===req.body.downloadWorkId)return {usageId:'free_'+crypto.randomBytes(18).toString('hex'),trialPreview:true,generationRemaining:0,hairRemaining:0};
    }
    // Purchased English Premium continues using its existing 20-credit cycle.
    const premiumWallet=englishWallet||await getWallet(wid);
@@ -324,12 +317,13 @@ async function requireCredit(req,res,kind){
     res.status(402).json({error:'usd_premium_credits_exhausted',message:'All 20 AI generations have been used, or your 30-day Premium access has ended. You can still download saved photos.'});
     return null;
    }
-   if(req.body?.interfaceLanguage==='en'){
-    const daily=await reserveEnglishDailyAiOutfit(wid);
-    if(!daily){res.status(402).json({error:'english_ai_daily_limit'});return null}
-    return daily;
+   const fingerprint=trialDeviceFingerprint(req,res,wid);
+   if(!fingerprint){res.status(503).json({error:'trial_unavailable'});return null}
+   const daily=await reserveTrialPreview(wid,fingerprint);
+   if(!daily){
+    res.status(402).json({error:englishRequest?'english_ai_daily_limit':'daily_trial_limit',message:englishRequest?'Both free trials have been used today. The allowance resets at midnight in Thailand.':THAI_DAILY_TRIAL_MESSAGE});
    }
-   return {usageId:'free_'+crypto.randomBytes(18).toString('hex'),trialPreview:true,generationRemaining:0,hairRemaining:0};
+   return daily;
   }
   res.status(403).json({error:'unsupported_generation'});return null;
 }
@@ -338,7 +332,12 @@ const upload=multer({
   storage:multer.memoryStorage(),
   limits:PORTRAIT_UPLOAD_LIMITS
 });
-registerYoucamHairApi(app,{upload,dir,walletId,getWallet,hasPrivateTrial,getAiJobResult,reserveUsdPremiumCredit,commitCredit,refundCredit});
+registerYoucamHairApi(app,{
+ upload,dir,walletId,getWallet,hasPrivateTrial,getAiJobResult,reserveUsdPremiumCredit,commitCredit,refundCredit,
+ readFreeTrial:(req,res,wid)=>thaiDailyOutfitAiAccess(wid,trialDeviceFingerprint(req,res,wid)),
+ reserveFreeTrial:(req,res,wid)=>reserveTrialPreview(wid,trialDeviceFingerprint(req,res,wid)),
+ freeTrialMessage:THAI_DAILY_TRIAL_MESSAGE
+});
 registerSourceDownloadApi(app,{upload,walletId,ensureWallet,metadata:buffer=>sharp(buffer).metadata(),createSourceDownloadJob,downloadPolicy});
 
 // V77: zero-per-image-cost portrait matting after AI using MODNet + ONNX Runtime WebAssembly.
@@ -490,12 +489,15 @@ app.post("/api/hairstyle/edit",upload.single("image"),async(req,res)=>{
  }
 });
 
-// Read-only eligibility for unlimited Thai watermarked AI outfit previews.
+// Paid photo editing and private testing take precedence over the free quota.
 app.get('/api/thai-outfit-ai/access',async(req,res)=>{
  try{
   const wid=walletId(req);
   if(!wid)return res.status(403).set('Cache-Control','no-store').json({allowed:false,remaining:0});
-  return res.set('Cache-Control','private, no-store').json(await thaiDailyOutfitAiAccess(wid));
+  const jobId=String(req.query.jobId||'');
+  const paid=/^job_[a-f0-9]{36}$/.test(jobId)&&(await downloadPolicy.allowedJobs(wid,[jobId]));
+  if(paid||hasPrivateTrial(req,wid))return res.set('Cache-Control','private, no-store').json({allowed:true,remaining:null});
+  return res.set('Cache-Control','private, no-store').json(await thaiDailyOutfitAiAccess(wid,trialDeviceFingerprint(req,res,wid)));
  }catch(error){console.warn('Thai outfit quota unavailable',error.code||'unavailable');return res.status(503).set('Cache-Control','no-store').json({allowed:false,remaining:0})}
 });
 // English AI outfit eligibility is read-only. The PNG path never calls this.
@@ -503,7 +505,7 @@ app.get('/api/english-ai-outfit/access',async(req,res)=>{
  try{
   const wid=walletId(req);
   if(!wid)return res.status(403).set('Cache-Control','no-store').json({allowed:false,remaining:0});
-  return res.set('Cache-Control','private, no-store').json(await englishDailyAiOutfitAccess(wid));
+  return res.set('Cache-Control','private, no-store').json(await englishDailyAiOutfitAccess(wid,trialDeviceFingerprint(req,res,wid)));
  }catch(error){console.warn('English outfit eligibility unavailable',error.code||'unavailable');return res.status(503).set('Cache-Control','no-store').json({allowed:false})}
 });
 const aiFinishHandler=async(req,res)=>{
@@ -688,9 +690,8 @@ app.post('/api/ai-jobs',(req,res,next)=>{
   if(creditUse)await refundCredit(creditUse.usageId);console.error('Create AI job:',e);if(!res.headersSent)res.status(e.status||500).json({error:e.code==='active_ai_job'?'active_ai_job':e.code==='original_upload_required'?'original_upload_required':'job_create_failed',message:e.message,...(e.code==='active_ai_job'&&e.activeJobId?{activeJobId:e.activeJobId}:{})});
  }
 });
-// A second cosmetic finish uses the SAME purchased/trial job and the SAME
-// wallet-owned immutable source, outfit and hair. No new credit is reserved.
-// Its async worker survives a tab close and is resumable after server restart.
+// A new alternate uses the owned source, outfit and hair. Only a fresh
+// provider request uses a slot. The worker reuses the reservation on restart.
 const activeFemaleAlternateFinishes=new Set();
 async function runFemaleAlternateFinish(id){
  if(activeFemaleAlternateFinishes.has(id))return;
@@ -749,11 +750,21 @@ app.post('/api/ai-jobs/:id/finish',async(req,res)=>{
  try{
   const finish=String(req.body?.finish||''),hair=String(req.body?.hairId||'original'),outfit=String(req.body?.templatePath||'');
   if(!['natural','makeup'].includes(finish)||hair.length>160||outfit.length>512)return res.status(400).json({error:'invalid_finish_request'});
-  if(!req.accountUser){const job=await getAiJobResult(req.params.id,walletId(req));if(job?.fields?.downloadWorkId){const access=await reserveThaiWorkAi(walletId(req),job.fields.downloadWorkId,'',false);if(access.owned)return res.status(401).json({error:'auth_required'})}}
-  const result=await queueFemaleAlternateFinish(req.params.id,walletId(req),finish,hair,outfit);
+  const wid=walletId(req),id=req.params.id;
+  if(!wid||!/^job_[a-f0-9]{36}$/.test(id))return res.status(400).json({error:'invalid_finish_request'});
+  const [paid,wallet]=await Promise.all([downloadPolicy.allowedJobs(wid,[id]),getWallet(wid)]);
+  if(paid&&!req.accountUser){
+   const work=await downloadPolicy.scopeForJob(wid,id);
+   const access=await reserveThaiWorkAi(wid,work,'',false);
+   if(access.owned)return res.status(401).json({error:'auth_required'});
+  }
+  const free=!paid&&!wallet?.usdPremiumPurchased&&!hasPrivateTrial(req,wid);
+  const fingerprint=free?trialDeviceFingerprint(req,res,wid):null;
+  const reserve=free?db=>reserveTrialPreview(wid,fingerprint,db):null;
+  const result=await queueFemaleAlternateFinish(id,wid,finish,hair,outfit,reserve);
   if(result.status===202)setImmediate(()=>runFemaleAlternateFinish(req.params.id));
   else if(result.status===200&&finish==='makeup')console.info('Makeup generation audit',req.params.id,{route:'stored-result',providerCalls:0,makeupPolicyVersion:result.makeupPolicyVersion||null});
-  return res.status(result.status).json(result);
+  return res.status(result.status).json(result.error==='daily_trial_limit'?{...result,message:THAI_DAILY_TRIAL_MESSAGE}:result);
  }catch(error){console.error('Alternate finish request:',error.code||'error');return res.status(503).json({error:'alternate_finish_unavailable'})}
 });
 app.post('/api/ai-jobs/:id/:action',async(req,res,next)=>{

@@ -22,7 +22,7 @@ test('exactly the two requested female and two screenshot male outfits are free 
 test('server allows the four free choices and rejects former free choices before trial/credit reservation',async()=>{
  const server=await readFile(new URL('../server.js',import.meta.url),'utf8'),start=server.indexOf('async function requireCredit(req,res,kind){'),end=server.indexOf('\nconst upload=multer(',start);
  let pro=false,reservations=0;
- const deps={crypto,walletId:()=> 'wallet-fixture',isPrivateOwner:()=>false,downloadHairAllowed:()=>true,PRODUCTION_HAIR_CATALOG:[],getWallet:async()=>({}),isThaiPremiumJobSuit,accountPolicy:()=>({canGeneratePremiumHair:async()=>pro}),reserveThaiDailyOutfitAi:async()=>{reservations++;return {usageId:'fixture',trialPreview:true}},reserveEnglishDailyAiOutfit:async()=>({usageId:'english-fixture',trialPreview:true})};
+ const deps={crypto,walletId:()=> 'wallet-fixture',isPrivateOwner:()=>false,downloadHairAllowed:()=>true,PRODUCTION_HAIR_CATALOG:[],getWallet:async()=>({}),isThaiPremiumJobSuit,accountPolicy:()=>({canGeneratePremiumHair:async()=>pro}),trialDeviceFingerprint:()=> 'fixture-device',reserveTrialPreview:async()=>{reservations++;return {usageId:'fixture',trialPreview:true}}};
  const authorize=Function('deps','with(deps){'+server.slice(start,end)+';return requireCredit}')(deps);
  const check=async(template,language='th')=>{const res={statusCode:200,status(n){this.statusCode=n;return this},json(v){this.body=v;return this}};const result=await authorize({body:{interfaceLanguage:language,thaiOutfitAiVersion:'th-full-outfit-ai-v1',neckOutfitReferencePath:template},get:()=>''},res,'ai-finish');return {res,result}};
  for(const p of [...female,...male])assert.equal((await check(p)).result.trialPreview,true);
