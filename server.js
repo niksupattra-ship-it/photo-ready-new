@@ -301,6 +301,16 @@ async function requireCredit(req,res,kind){
    if(englishRequest&&chosen&&!isEnglishStudioFreeHair(chosen.id,chosen.gender)&&!englishWallet?.usdPremiumActive){
     res.status(403).json({error:'premium_hair_required',message:'Choose a 30-day package to unlock Diamond hairstyles.'});return null;
    }
+   // Frozen wallet packages predate work-scoped offers. Spend their remaining
+   // purchased credits before the free daily bucket; require the owning account.
+   if(!englishRequest){
+    const legacy=await getWallet(wid);
+    if(Number(legacy?.generationRemaining||0)+Number(legacy?.hairRemaining||0)>0){
+     if(req.accountUser?.wallet_id!==wid){res.status(401).json({error:'auth_required',message:'กรุณาเข้าสู่ระบบด้วยบัญชีที่ซื้อสิทธิ์เดิม'});return null}
+     const credit=await reserveCredit(wid,kind);
+     if(credit?.usageId)return {...credit,trialPreview:false};
+    }
+   }
    // Keep the previous paid-source editing policy for historical Thai packages.
    if(!englishRequest&&req.body?.downloadWorkId&&uploaded?.buffer){
     const paidWork=await downloadPolicy.paidWorkForSource(wid,uploaded.buffer,req.files?.originalSource?.[0]?.buffer||null);
@@ -344,7 +354,7 @@ registerYoucamHairApi(app,{
  photoEditAccess:async(req,wid,jobId,reserve)=>{
   const scope=await downloadPolicy.scopeForJob(wid,jobId);
   const work=await thaiWorkAiAccess(wid,scope);
-  if(work.automaticEdits===5){
+  if(work.owned){
    if(!reserve)return {remaining:work.remaining,bucket:'paid'};
    return reserveThaiWorkAi(wid,scope,'',req.accountUser?.wallet_id===wid);
   }
@@ -514,6 +524,10 @@ app.get('/api/thai-outfit-ai/access',async(req,res)=>{
    const work=await thaiWorkAiAccess(wid,await downloadPolicy.scopeForJob(wid,jobId));
    if(work.owned)return res.set('Cache-Control','private, no-store').json({allowed:work.remaining>0,paid:true,remaining:work.remaining,automaticEdits:work.automaticEdits});
    if(!await downloadPolicy.photoOnly(wid,jobId))return res.set('Cache-Control','private, no-store').json({allowed:true,remaining:null});
+  }
+  if(req.accountUser?.wallet_id===wid){
+   const legacy=await getWallet(wid),remaining=Number(legacy?.generationRemaining||0)+Number(legacy?.hairRemaining||0);
+   if(remaining>0)return res.set('Cache-Control','private, no-store').json({allowed:true,paid:true,remaining,legacyCredits:true});
   }
   return res.set('Cache-Control','private, no-store').json(await thaiDailyOutfitAiAccess(wid,trialDeviceFingerprint(req,res,wid)));
  }catch(error){console.warn('Thai outfit quota unavailable',error.code||'unavailable');return res.status(503).set('Cache-Control','no-store').json({allowed:false,remaining:0})}
