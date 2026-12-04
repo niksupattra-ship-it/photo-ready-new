@@ -250,8 +250,9 @@ test('server alternate generation cannot take user-supplied new photos, wardrobe
  assert.match(studio,/setThaiPendingHair\(null\);setThaiHairFinishChoice\(null\);setThaiChoiceFlow\(null\);setSelectedHair\(''\);setAppearanceError\(null\)/,'New source image clears all prior choices and flow state');
  assert.match(server,/downloadPolicy\.inputForWork\(wid,fields\.downloadWorkId\)/,'Only pinned owned original inputs are processed');
  assert.match(server,/const nextFields=\{\.\.\.fields,femaleEyeStyle:finish\}/,'Cosmetics are the sole allowed change');
- assert.match(server,/queueFemaleAlternateFinish\(id,wid,finish,hair,outfit,reserve\)/);
+ assert.match(server,/queueFemaleAlternateFinish\(id,wid,finish,hair,outfit,reserve,reserveAccount,work\?\.owned&&work\.remaining===0\)/);
  assert.match(store,/reserveTrial\?await reserveTrial\(c\):null/,'A new free alternate uses the same trial quota');
+ assert.match(store,/reserveAccount\?await reserveAccount\(c\):null/,'A new paid alternate shares the same account credit balance');
  assert.match(server,/queuedFemaleAlternateFinishes\(\)/,'Pending requests resume after server restart');
  assert.match(main,/fd\.append\('femaleFinishSingleVersion',FEMALE_SINGLE_FINISH_VERSION\)/);
  assert.match(main,/fd\.append\('singlePassPortraitVersion',SINGLE_PASS_PORTRAIT_VERSION\)/);

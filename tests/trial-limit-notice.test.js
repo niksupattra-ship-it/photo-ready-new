@@ -8,7 +8,7 @@ test('daily limits offer tomorrow while paid exhaustion and unavailable checks s
   assert.equal(notice.message,'');
   assert.equal(notice.code,'daily_trial_limit');
  }
- for(const code of ['thai_work_ai_exhausted','thai_work_ai_expired','trial_unavailable','credit_required']){
+ for(const code of ['thai_work_ai_exhausted','thai_work_ai_expired','thai_account_ai_exhausted','trial_unavailable','credit_required']){
   const notice=describePortraitFailure({code,status:402});
   assert.notEqual(notice.code,'daily_trial_limit');
   assert.notEqual(notice.message,'กรุณาลองใหม่พรุ่งนี้');

@@ -273,9 +273,13 @@ async function requireCredit(req,res,kind){
    if(englishRequest&&chosen&&!isEnglishStudioFreeHair(chosen.id,chosen.gender)&&!englishWallet?.usdPremiumActive){
     res.status(403).json({error:'premium_hair_required',message:'Choose a 30-day package to unlock Diamond hairstyles.'});return null;
    }
-   // Frozen wallet packages predate work-scoped offers. Spend their remaining
-   // purchased credits before the free daily bucket; require the owning account.
    const thaiWallet=englishRequest?null:await getWallet(wid);
+   if(!englishRequest&&thaiWallet?.thaiAutoRemaining>0){
+    if(req.accountUser?.wallet_id!==wid){res.status(401).json({error:'auth_required',message:'กรุณาเข้าสู่ระบบด้วยบัญชีที่ซื้อเครดิต'});return null}
+    const credit=await reserveThaiAccountCredit(wid,kind);
+    if(credit)return credit;
+   }
+   // Older paid balances remain available after the current account credits.
    if(!englishRequest){
     const legacy=thaiWallet;
     if(Number(legacy?.generationRemaining||0)+Number(legacy?.hairRemaining||0)>0){
@@ -284,9 +288,12 @@ async function requireCredit(req,res,kind){
      if(credit?.usageId)return {...credit,trialPreview:false};
     }
    }
-   if(!englishRequest&&req.accountUser?.wallet_id===wid&&thaiWallet?.thaiAutoRemaining>0){
-    const credit=await reserveThaiAccountCredit(wid,kind);
-    if(credit)return credit;
+   if(!englishRequest&&(thaiWallet?.hasThaiAutoCredits||thaiWallet?.thaiAutoRemaining>0)){
+    const authenticated=req.accountUser?.wallet_id===wid;
+    res.status(authenticated?402:401).json(authenticated
+     ?{error:'thai_account_ai_exhausted',message:'เครดิตตัดต่ออัตโนมัติหมดแล้ว ยังวางชุดและปรับรูปด้วยมือในสตูดิโอได้'}
+     :{error:'auth_required',message:'กรุณาเข้าสู่ระบบด้วยบัญชีที่ซื้อเครดิต'});
+    return null;
    }
    // Keep the previous paid-source editing policy for historical Thai packages.
    if(!englishRequest&&req.body?.downloadWorkId&&uploaded?.buffer){
@@ -324,8 +331,9 @@ const upload=multer({
   storage:multer.memoryStorage(),
   limits:PORTRAIT_UPLOAD_LIMITS
 });
+const privateGenerationAccess=(req,wid)=>(isPrivateOwner(req,wid)||req.get('X-IDPROM-Private-Trial')==='1')&&hasPrivateTrial(req,wid);
 registerYoucamHairApi(app,{
- upload,dir,walletId,getWallet,hasPrivateTrial,getAiJobResult,reserveUsdPremiumCredit,commitCredit,refundCredit,
+ upload,dir,walletId,getWallet,hasPrivateTrial:privateGenerationAccess,getAiJobResult,reserveUsdPremiumCredit,commitCredit,refundCredit,
  readFreeTrial:(req,res,wid)=>thaiDailyOutfitAiAccess(wid,trialDeviceFingerprint(req,res,wid)),
  reserveFreeTrial:(req,res,wid)=>reserveTrialPreview(wid,trialDeviceFingerprint(req,res,wid)),
  photoEditAccess:async(req,wid,jobId,reserve)=>{
@@ -334,6 +342,13 @@ registerYoucamHairApi(app,{
   if(work.owned){
    if(!reserve)return {remaining:work.remaining,bucket:'paid'};
    return reserveThaiWorkAi(wid,scope,'',req.accountUser?.wallet_id===wid);
+  }
+  const account=await getWallet(wid);
+  if(account?.thaiAutoRemaining>0||account?.hasThaiAutoCredits&&!account.generationRemaining&&!account.hairRemaining){
+   if(!reserve)return {remaining:account.thaiAutoRemaining,bucket:'paid'};
+   if(req.accountUser?.wallet_id!==wid)return {owned:true,error:'auth_required'};
+   const credit=await reserveThaiAccountCredit(wid,'hairstyle');
+   return credit?{owned:true,credit}:{owned:true,error:'thai_account_ai_exhausted'};
   }
   return await downloadPolicy.photoOnly(wid,jobId)?{trial:true}:null;
  },
@@ -496,16 +511,19 @@ app.get('/api/thai-outfit-ai/access',async(req,res)=>{
   const wid=walletId(req);
   if(!wid)return res.status(403).set('Cache-Control','no-store').json({allowed:false,remaining:0});
   const jobId=String(req.query.jobId||'');
-  if(hasPrivateTrial(req,wid))return res.set('Cache-Control','private, no-store').json({allowed:true,remaining:null});
-  if(/^job_[a-f0-9]{36}$/.test(jobId)&&await downloadPolicy.allowedJobs(wid,[jobId])){
-   const work=await thaiWorkAiAccess(wid,await downloadPolicy.scopeForJob(wid,jobId));
-   if(work.owned)return res.set('Cache-Control','private, no-store').json({allowed:work.remaining>0,paid:true,remaining:work.remaining,automaticEdits:work.automaticEdits});
-   if(!await downloadPolicy.photoOnly(wid,jobId))return res.set('Cache-Control','private, no-store').json({allowed:true,remaining:null});
+  if(privateGenerationAccess(req,wid))return res.set('Cache-Control','private, no-store').json({allowed:true,remaining:null});
+  const ownsPaidPhoto=/^job_[a-f0-9]{36}$/.test(jobId)&&await downloadPolicy.allowedJobs(wid,[jobId]);
+  if(ownsPaidPhoto){
+   const workId=await downloadPolicy.scopeForJob(wid,jobId);
+   const work=await thaiWorkAiAccess(wid,workId);
+   if(work.owned)return res.set('Cache-Control','private, no-store').json({allowed:work.remaining>0,paid:true,remaining:work.remaining,automaticEdits:work.automaticEdits,workId});
   }
   if(req.accountUser?.wallet_id===wid){
    const legacy=await getWallet(wid),remaining=Number(legacy?.generationRemaining||0)+Number(legacy?.hairRemaining||0);
+   if(legacy?.thaiAutoRemaining>0||legacy?.hasThaiAutoCredits&&!remaining)return res.set('Cache-Control','private, no-store').json({allowed:legacy.thaiAutoRemaining>0,paid:true,remaining:legacy.thaiAutoRemaining,accountCredits:true});
    if(remaining>0)return res.set('Cache-Control','private, no-store').json({allowed:true,paid:true,remaining,legacyCredits:true});
   }
+  if(ownsPaidPhoto&&!await downloadPolicy.photoOnly(wid,jobId))return res.set('Cache-Control','private, no-store').json({allowed:true,remaining:null});
   return res.set('Cache-Control','private, no-store').json(await thaiDailyOutfitAiAccess(wid,trialDeviceFingerprint(req,res,wid)));
  }catch(error){console.warn('Thai outfit quota unavailable',error.code||'unavailable');return res.status(503).set('Cache-Control','no-store').json({allowed:false,remaining:0})}
 });
@@ -711,7 +729,7 @@ async function runFemaleAlternateFinish(id){
   if(!claimed)return;
   const fields=claimed.fields||{},wid=claimed.wallet_id;
   finish=fields.alternateFinish;
-  const access=await reserveThaiWorkAi(wid,fields.downloadWorkId,'finish:'+id+':'+finish);
+  const access=fields.alternateAccountUsageId?{owned:false}:await reserveThaiWorkAi(wid,fields.downloadWorkId,'finish:'+id+':'+finish);
   if(access.owned){if(!access.credit)throw Error(access.error);finishCredit=access.credit}
   else if(fields.interfaceLanguage!=='en'&&await downloadPolicy.basicThaiAiWork(wid,fields.downloadWorkId))throw Error('thai_basic_free_hair_only');
   if(!['natural','makeup'].includes(finish)||fields.femaleFinishSingleVersion!==FEMALE_SINGLE_FINISH_VERSION)throw Error('Invalid alternate finish');
@@ -764,15 +782,15 @@ app.post('/api/ai-jobs/:id/finish',async(req,res)=>{
   const wid=walletId(req),id=req.params.id;
   if(!wid||!/^job_[a-f0-9]{36}$/.test(id))return res.status(400).json({error:'invalid_finish_request'});
   const [paid,wallet]=await Promise.all([downloadPolicy.allowedJobs(wid,[id]),getWallet(wid)]);
-  if(paid&&!req.accountUser){
-   const work=await downloadPolicy.scopeForJob(wid,id);
-   const access=await reserveThaiWorkAi(wid,work,'',false);
-   if(access.owned)return res.status(401).json({error:'auth_required'});
-  }
-  const free=(!paid||await downloadPolicy.photoOnly(wid,id))&&!wallet?.usdPremiumPurchased&&!hasPrivateTrial(req,wid);
+  const work=paid&&await thaiWorkAiAccess(wid,await downloadPolicy.scopeForJob(wid,id));
+  const privateTrial=privateGenerationAccess(req,wid);
+  const accountCredit=!work?.owned&&!privateTrial&&(wallet?.thaiAutoRemaining>0||wallet?.hasThaiAutoCredits&&!wallet.generationRemaining&&!wallet.hairRemaining);
+  if((work?.owned||accountCredit)&&req.accountUser?.wallet_id!==wid)return res.status(401).json({error:'auth_required'});
+  const free=!accountCredit&&(!paid||await downloadPolicy.photoOnly(wid,id))&&!wallet?.usdPremiumPurchased&&!privateTrial;
   const fingerprint=free?trialDeviceFingerprint(req,res,wid):null;
   const reserve=free?db=>reserveTrialPreview(wid,fingerprint,db):null;
-  const result=await queueFemaleAlternateFinish(id,wid,finish,hair,outfit,reserve);
+  const reserveAccount=accountCredit?db=>reserveThaiAccountCredit(wid,'ai-finish',db):null;
+  const result=await queueFemaleAlternateFinish(id,wid,finish,hair,outfit,reserve,reserveAccount,work?.owned&&work.remaining===0);
   if(result.status===202)setImmediate(()=>runFemaleAlternateFinish(req.params.id));
   else if(result.status===200&&finish==='makeup')console.info('Makeup generation audit',req.params.id,{route:'stored-result',providerCalls:0,makeupPolicyVersion:result.makeupPolicyVersion||null});
   return res.status(result.status).json(result.error==='daily_trial_limit'?{...result,message:THAI_DAILY_TRIAL_MESSAGE}:result);
