@@ -818,15 +818,15 @@ export function StudioEditor({purchaseSourcePickerRef,onLoadCleanOutput,onDownlo
  const [trialCards,setTrialCards]=useState([]);
  const trialCardsRef=useRef([]);
  // A replacement upload clears its gallery, but the quota dialog can still
- // recover the last completed trial for this account in the current editor.
+ // recover the last completed photo for this account in the current editor.
  const latestTrialCardRef=useRef(null);
  useEffect(()=>{trialCardsRef.current=[];setTrialCards([])},[accountScope,sourcePhoto]);
  useEffect(()=>{latestTrialCardRef.current=null},[accountScope]);
  const captureTrialCard=()=>{
-  if(englishFlow||!sourcePhoto||!onCaptureTrialPhoto)return;
+  if(englishFlow||!onCaptureTrialPhoto)return;
   const heads=outputHeads(state.current);
   const head=heads[0];
-  if(heads.length!==1||!head?.jobId||head.kind==='source-photo'||head.restrictedTrial!==true)return;
+  if(heads.length!==1||!head?.jobId||head.kind==='source-photo'||head.workEditPurchaseOnly)return;
   const output=onCaptureTrialPhoto(head.jobId,head.hairId);
   if(!output||trialCardsRef.current.some(card=>card.jobId===head.jobId))return;
   flushTransforms();
@@ -837,7 +837,7 @@ export function StudioEditor({purchaseSourcePickerRef,onLoadCleanOutput,onDownlo
    const ctx=surface.getContext('2d');
    paintEditorScene(ctx,state.current);
    ctx.setTransform(1,0,0,1,0,0);
-   if(!state.current.some(hasProtectedOutput))drawDownloadWatermark(ctx,{width:surface.width,height:surface.height});
+   if(!state.current.some(hasProtectedOutput)&&!verifiedJobs[head.jobId]?.unlocked&&!head.outputUnlocked)drawDownloadWatermark(ctx,{width:surface.width,height:surface.height});
    thumbnail=surface.toDataURL('image/jpeg',.82);
   }catch(error){console.warn('Trial thumbnail unavailable',error?.name);return}
   finally{surface.width=surface.height=1}
@@ -847,6 +847,10 @@ export function StudioEditor({purchaseSourcePickerRef,onLoadCleanOutput,onDownlo
   trialCardsRef.current=[...trialCardsRef.current,card].slice(-15);
   setTrialCards(trialCardsRef.current);
  };
+ const galleryJobId=outputHeads(layers)[0]?.jobId;
+ useEffect(()=>{
+  if(ready&&!assetBusy&&!processActive&&!hydratingRef.current&&!processRequestRef.current&&!trialCardsRef.current.length)captureTrialCard();
+ },[ready,assetBusy,processActive,galleryJobId,accountScope,sourcePhoto]);
  const trialCardCanRestore=(card,allowSourceChange=false)=>Boolean(
   card?.assets&&card.accountScope===outputScopeRef.current&&
   (allowSourceChange||card.sourcePhoto===sourcePhoto&&!state.current.some(l=>l.id===sourceLayerRef.current))&&
@@ -870,7 +874,7 @@ export function StudioEditor({purchaseSourcePickerRef,onLoadCleanOutput,onDownlo
   setEasyFaceFinish(portraitFinishChoice(head.femaleEyeStyle,head.initialFemaleEyeStyle));
   setThaiPendingHair(null);setThaiHairFinishChoice(null);setThaiChoiceFlow(null);setThaiOutfitAiDraft(null);
   pendingHairProcessRef.current=null;retryProcessOptionsRef.current=null;setPortraitProcessError(null);setAppearanceError(null);setProcessHairPending(false);setHairConfirmed(true);
-  setRevision(v=>v+1);setStatus('แสดงรูปทดลองที่เลือกแล้ว');
+  setRevision(v=>v+1);setStatus('แสดงรูปที่เลือกแล้ว');
   return true;
  };
  const openTrialCard=card=>{
@@ -2442,8 +2446,9 @@ export function StudioEditor({purchaseSourcePickerRef,onLoadCleanOutput,onDownlo
   }catch(error){setStatus(error?.message||'ยังเปิดหน้าเตรียมรูปไม่ได้ กรุณาลองใหม่')}
   finally{receiveSimplePhotoBusy.current=false}
  };
- const trialCardStrip=!englishFlow&&trialCards.some(card=>card.sourcePhoto===sourcePhoto&&card.accountScope===accountScope)&&outputHeads(layers).some(l=>l.kind!=='source-photo'&&l.restrictedTrial===true)&&!layers.some(l=>l.id===sourceLayerRef.current)
-  ?<TrialPhotoCards cards={trialCards} activeJobId={outputHeads(layers)[0]?.jobId} disabled={!ready||processActive||assetBusy||trialPhotoSwitchLocked||Boolean(downloadCrop)} onSelect={openTrialCard}/>:null;
+ const visibleCards=trialCards.filter(card=>card.sourcePhoto===sourcePhoto&&card.accountScope===accountScope);
+ const trialCardStrip=!englishFlow&&easyHasResult&&!layers.some(l=>l.id===sourceLayerRef.current)
+  ?<TrialPhotoCards cards={visibleCards} activeJobId={galleryJobId} disabled={!ready||processActive||assetBusy||trialPhotoSwitchLocked||Boolean(downloadCrop)} onSelect={openTrialCard}/>:null;
  const easyUi=<>{easyMode?<EasyMode trialCardStrip={trialCardStrip} adjustments={easyAdjust} insignia={easyInsignia} resultInsignia={resultInsigniaUi}
   insigniaHandles={resultInsigniaHandles} onInsigniaStart={resultInsigniaStart} onInsigniaTransform={resultInsigniaTransform} onInsigniaEnd={resultInsigniaEnd}
   governmentResult={governmentResult} renderVersion={revision} canvasRef={canvasRef} sourcePreview={sourcePreview} hasResult={easyHasResult} watermarked={showTrialWatermark} ready={ready} busy={processActive||blockingAssetBusy} processing={processActive||hairPlacementProgress!==null} progress={hairPlacementProgress??displayProgress} onCancelProcess={closeProcessing} status={status} gender={hairGender} photoTypeSelected={easyPhotoTypeSelected||easyHasResult} faceFinish={easyFaceFinish} onSelectPhotoType={selectEasyPhotoType} memberMenu={memberMenu} hairs={(hairGender==='male'?maleHair:femaleHair).map(h=>({...h,cached:canRestoreHair(h.id,hairGender,easyFaceFinish),locked:isPremiumHair(h.id)&&!premiumHairAllowed,disabled:!isCurrentMaleHair(h.id)&&!isFreeFemaleHair(h.id)&&!canRestoreHair(h.id)&&!paidHairAccess&&(trialHairRemaining<=0||!isTrialHairAllowed(h.id))}))} selectedHair={selectedHair} templates={templates.map(t=>({...t,locked:suitNeedsPro(t)}))} backgrounds={backgrounds} currentSuit={currentSuit} pendingSuit={suitRequestRef.current?.kind==='suit'?suitRequestRef.current.template:''} suitLoading={suitRequestRef.current?.kind==='suit'&&suitRequestRef.current.phase==='loading'&&!processActive} suitPolicy={suitPolicy} suitChoiceLimit={suitChoiceLimit} currentBackground={layers.find(l=>layerKind(l)==='background')?.assetId} onUpload={requestPhotoUpload} onSourceFile={file=>{void addSourcePhoto(file)}} onHair={englishFlow?(easyHasResult?chooseHair:processEasyPhoto):chooseHair} onGenerateHair={processEasyPhoto} onConfirmHair={confirmThaiHair} choicesReady={hairGender!=='female'||thaiChoiceFlow?.step==='ready'} hairSelectionPending={Boolean(thaiPendingHair&&(!thaiChoiceFlow||thaiChoiceFlow.step==='ready'))} thaiHairConfirmation={!englishFlow} finishChangePending={easyFinishPending} onSuit={option=>selectAsset('suit',option)} onBackground={option=>selectAsset('background',option)} onDownload={receiveSimplePhoto} onStudio={()=>{setEasyMode(false);setPicker(false)}} onHome={requestExit}/>:null}</>;

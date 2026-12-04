@@ -324,7 +324,7 @@ export function ThaiMobileJourney({
       {trialCardStrip}
      </div>
      {!compactResult&&resultHairChoices}
-    </div>:preview}
+    </div>:trialCardStrip?<div className="thai-mobile-result-preview-column trial-photo-stage">{preview}{trialCardStrip}</div>:preview}
     <div className="thai-mobile-result-controls">
     {section==='result'?<>
      {compactReadyResult&&statusAlert}

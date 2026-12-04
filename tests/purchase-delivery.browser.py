@@ -12,7 +12,7 @@ OUT=pathlib.Path('/tmp/purchase-delivery-browser');OUT.mkdir(exist_ok=True)
 SEED=re.search(r'SEED="""(.*?)"""',(ROOT/'tests/account-flow-dialog.browser.py').read_text(),re.S).group(1)
 png=io.BytesIO();Image.new('RGB',(60,80),'#cbe7ff').save(png,format='PNG');PNG=png.getvalue()
 class Case:
- def __init__(self,browser,width,pkg,guest,block_auto=False):
+ def __init__(self,browser,width,pkg,guest,block_auto=False,without_result=False):
   self.compare_results=os.environ.get('PURCHASE_COMPARE_RESULTS')=='1'
   self.paid_job='job_latest' if self.compare_results and pkg=='159' else 'job_fixture'
   self.name=f'{width}-{pkg}-'+('guest'if guest else'member')+('-blocked-auto'if block_auto else'');self.block_auto=block_auto;self.downloads=[];self.width=width;self.pkg=pkg;self.guest=guest;self.paid=False;self.started=False;self.items=[];self.files={};self.archives=[];self.defer_next_archive=False;self.deferred_archive=None;self.calls=[];self.errors=[];self.storage_error=False
@@ -26,6 +26,9 @@ class Case:
    hook="window.__deliveryAudit={seed:async()=>{const draft=await loadPurchaseDraft();appStorage.removeItem('idprom_pending_qr_v1');studioOriginRef.current={starter:true,easy:true,placement:draft.studio.placement};firstUploadedPhotoRef.current=draft.originalFile;setRestoredSourcePhoto(draft.originalFile);setStudioData(draft.studio.layers);setOutputJobId(draft.jobId);currentOutputJobRef.current=draft.jobId;currentOutputTrialRef.current=true;currentOutputOwnerRef.current={jobId:draft.jobId,walletId:currentWalletId()};setAccountEmail('fixture@example.invalid');setScreen('studio')}};\n"
    if self.compare_results:
     hook+="window.__deliveryAudit.setOutput=(jobId,master,lock)=>{editCache.current={master,lock};currentOutputJobRef.current=jobId;setOutputJobId(jobId);currentOutputOwnerRef.current={jobId,walletId:currentWalletId()}};\n"
+   if without_result:
+    hook=hook.replace('setStudioData(draft.studio.layers)',"setStudioData(draft.studio.layers.map(layer=>({...layer,kind:'source-photo',name:'รูปต้นฉบับ',jobId:''})))")
+    hook=hook.replace('draft.jobId', "''")
    if self.pkg=='159':hook=hook.replace('starter:true,easy:true','starter:false,easy:false')
    route.fulfill(response=response,body=text.replace(needle,hook+needle,1))
   self.p.route('**/src/main.jsx*',instrument)
@@ -86,9 +89,9 @@ class Case:
    p.wait_for_function('window.__trialLimitAudit?.ready()')
    results=p.evaluate('window.__trialLimitAudit.addResults()')
    assert results==['job_fixture','job_latest'],results
-   cards=p.get_by_role('region',name='รูปทดลองที่สร้างแล้ว',exact=True)
-   cards.get_by_role('button',name='ดูรูปทดลองที่ 2',exact=True).wait_for()
-   cards.get_by_role('button',name='ดูรูปทดลองที่ 1',exact=True).click()
+   cards=p.get_by_role('region',name='รูปที่สร้างแล้ว',exact=True)
+   cards.get_by_role('button',name='ดูรูปที่ 2',exact=True).wait_for()
+   cards.get_by_role('button',name='ดูรูปที่ 1',exact=True).click()
   if os.environ.get('PURCHASE_TRIAL_LIMIT')=='1':
    p.wait_for_function('window.__trialLimitAudit')
    p.evaluate('window.__trialLimitAudit.limit(true)')

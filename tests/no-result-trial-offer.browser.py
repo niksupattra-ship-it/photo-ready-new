@@ -10,11 +10,11 @@ PACKAGE_KEY='thai_159_account_auto5_v1'
 
 class NoResultCase(Case):
  def __init__(self,browser,width,guest):
-  super().__init__(browser,width,'159',guest)
+  super().__init__(browser,width,'159',guest,without_result=True)
   self.top_ups=[]
   def instrument(route):
    response=route.fetch(max_retries=2);text=response.text();needle='const receiveSimplePhotoBusy =';assert needle in text
-   hook="""window.__noResult={ready:ready&&!assetBusy&&!processActive,seed:()=>{const old=state.current.find(l=>l.kind==='head');state.current=[{...old,kind:'source-photo',name:'รูปต้นฉบับ',jobId:''}];sourceLayerRef.current=old.id;setLayers(state.current);setPortraitProcessError(describePortraitFailure({code:'daily_trial_limit'},false))}};"""
+   hook="""window.__noResult={ready:ready&&!assetBusy&&!processActive,deny:()=>setPortraitProcessError(describePortraitFailure({code:'daily_trial_limit'},false))};"""
    route.fulfill(response=response,body=text.replace(needle,hook+needle,1))
   self.p.route('**/src/studio-editor.jsx*',instrument)
  def wallet(self):
@@ -31,7 +31,9 @@ class NoResultCase(Case):
    r.fulfill(content_type='application/json',body=json.dumps(self.payment()));return
   return super().api(r)
  def run_no_result(self):
-  p=self.p;p.goto(BASE,wait_until='domcontentloaded');p.wait_for_function('window.__deliveryAudit');p.evaluate(SEED);p.evaluate('__deliveryAudit.seed()');p.wait_for_function('window.__noResult?.ready');p.evaluate('__noResult.seed()')
+  p=self.p;p.goto(BASE,wait_until='domcontentloaded');p.wait_for_function('window.__deliveryAudit');p.evaluate(SEED);p.evaluate('__deliveryAudit.seed()');p.wait_for_function('window.__noResult?.ready')
+  assert not p.get_by_role('region',name='รูปที่สร้างแล้ว',exact=True).count()
+  p.evaluate('__noResult.deny()')
   offers=p.get_by_role('dialog',name='แพ็กเกจ IDพร้อม',exact=True)
   heading='ทดลองใช้ฟรี 2 ครั้ง ต่อวันครบแล้ว กรุณาลองใหม่พรุ่งนี้'
   offers.get_by_role('heading',name=heading,exact=True).wait_for()
