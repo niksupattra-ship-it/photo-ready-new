@@ -48,7 +48,8 @@ export function createPackageUnlockCodeStore(pool,{prepare=async()=>{},codes=[],
     user_id text NOT NULL,wallet_id text NOT NULL REFERENCES wallets(id),
     work_scope text NOT NULL,job_id text NOT NULL,
     created_at timestamptz NOT NULL DEFAULT now())`);
-   await c.query("ALTER TABLE package_unlock_code_redemptions DROP CONSTRAINT IF EXISTS package_unlock_code_redemptions_package_id_check, ADD CONSTRAINT package_unlock_code_redemptions_package_id_check CHECK(package_id IN ('89','99','159'))");
+   const {rows:[constraint]}=await c.query("SELECT pg_get_constraintdef(oid) AS definition FROM pg_constraint WHERE conrelid=to_regclass('package_unlock_code_redemptions') AND conname='package_unlock_code_redemptions_package_id_check' AND convalidated");
+   if(!['89','99','159'].every(id=>constraint?.definition?.includes("'"+id+"'")))await c.query("ALTER TABLE package_unlock_code_redemptions DROP CONSTRAINT IF EXISTS package_unlock_code_redemptions_package_id_check, ADD CONSTRAINT package_unlock_code_redemptions_package_id_check CHECK(package_id IN ('89','99','159'))");
    await c.query('CREATE INDEX IF NOT EXISTS package_unlock_code_redemptions_work_idx ON package_unlock_code_redemptions(wallet_id,work_scope)');
    await c.query('COMMIT');
   }catch(error){await c.query('ROLLBACK');throw error}finally{c.release()}
