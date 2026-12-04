@@ -7,7 +7,7 @@ import crypto from 'node:crypto';
 import {gzip} from 'node:zlib';
 import multer from 'multer';
 import sharp from 'sharp';
-export function registerPurchasedPhotoApi(app,{store,policy,getJobContext=async()=>null,findEditableWorks=editableWorksForPurchasedPhotos,loadSavedWork=getWork}){
+export function registerPurchasedPhotoApi(app,{store,policy,getJobContext=async()=>null,findEditableWorks=editableWorksForPurchasedPhotos,loadSavedWork=getWork,automaticOutput=async()=>null,replacementGrant=async()=>null}){
  const upload=multer({limits:{fileSize:20*1024*1024,files:1,fields:2}}).single('image');
  const uploadEditor=multer({limits:{fileSize:48*1024*1024,files:1,fields:0}}).single('project');
  const headers=res=>res.set({'Cache-Control':'private, no-store','Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff','X-Robots-Tag':'noindex, nofollow'});
@@ -29,11 +29,12 @@ export function registerPurchasedPhotoApi(app,{store,policy,getJobContext=async(
  const ownedAsset=(wallet,id,kind)=>store.ownedAsset?store.ownedAsset(wallet,id,kind):store.owned(wallet,id);
  // A work may have many paid descendants, but the delivery is pinned to
  // the output jobs recorded when this particular archive was created.
- const matchesArchive=(project,row)=>{
+ const matchesArchive=async(project,row,wallet)=>{
   try{
    const jobs=new Set(validateProject(project)), archived=new Set(row.job_ids);
    return jobs.size>0&&jobs.size===archived.size&&[...jobs].every(id=>archived.has(id))&&
-    (!project.downloadWorkId||project.downloadWorkId===row.work_scope);
+    (!project.downloadWorkId||project.downloadWorkId===row.work_scope||
+     (row.work_scope==='auto5:'+row.job_ids[0]&&project.downloadWorkId===await policy.scopeForJob(wallet,row.job_ids[0])));
   }catch{return false}
  };
  const nativeEditPayload=async(wallet,row,knownOriginal=null)=>{
@@ -74,14 +75,17 @@ export function registerPurchasedPhotoApi(app,{store,policy,getJobContext=async(
   if(!await policy.allowedJobs(walletId,jobIds))throw Object.assign(Error('ยังยืนยันสิทธิ์รูปนี้ไม่ได้ กรุณาตรวจสอบการชำระเงิน ไม่ต้องจ่ายซ้ำ'),{status:403});
   const photoOnly=await policy.photoOnly?.(walletId,jobIds[0]);
   if(photoOnly&&jobIds.length!==1)throw Object.assign(Error('โปร 99 รับได้เฉพาะรูปที่เลือก'),{status:403});
-  const scope=photoOnly?'job:'+jobIds[0]:await policy.scopeForJob(walletId,jobIds[0]),lineage=photoOnly?jobIds:await policy.jobIds(walletId,jobIds[0]);
+  const edit=!photoOnly&&jobIds.length===1?await automaticOutput(walletId,jobIds[0]):null;
+  const scope=edit?'auto5:'+jobIds[0]:photoOnly?'job:'+jobIds[0]:await policy.scopeForJob(walletId,jobIds[0]);
+  const lineage=photoOnly||edit?jobIds:await policy.jobIds(walletId,jobIds[0]);
   let image,meta;
   try{image=await sharp(req.file.buffer,{limitInputPixels:33554432}).rotate().png().toBuffer();meta=await sharp(image).metadata()}catch{throw Object.assign(Error('อ่านไฟล์รูปไม่ได้ กรุณาลองเก็บลิงก์ใหม่ ยังบันทึกไฟล์ในหน้านี้ได้'),{status:400})}
   if(!meta.width||!meta.height||meta.width>8192||meta.height>8192)throw Object.assign(Error('ขนาดรูปไม่รองรับการเก็บลิงก์'),{status:400});
   const preview=await sharp(image).resize({width:180,height:220,fit:'inside',withoutEnlargement:true}).webp({quality:78}).toBuffer();
-  const packageId=photoOnly?THAI_PHOTO_ONLY_PACKAGE:await policy.premiumHair(walletId,jobIds[0])?'159':'89';
-  const row=await store.put({walletId,scope,jobIds,lineage:[...new Set([...lineage,...jobIds])],packageId,image,preview,width:meta.width,height:meta.height});
-  res.json({...shape(row),serverNow:new Date().toISOString()});
+  const packageId=photoOnly?THAI_PHOTO_ONLY_PACKAGE:edit?'159':await policy.premiumHair(walletId,jobIds[0])?'159':'89';
+  const row=await store.put({walletId,scope,jobIds,lineage:[...new Set([...lineage,...jobIds])],packageId,image,preview,width:meta.width,height:meta.height,...(edit?{expiresAt:edit.expires_at}:{})});
+  const grant=jobIds.length===1&&!photoOnly?await replacementGrant(walletId,jobIds[0]):null;
+  res.json({...shape(row),replaceSource:grant?.active===true,serverNow:new Date().toISOString()});
  }));
  // Recovery uses only an existing, wallet-owned, paid result. It never creates
  // an AI job or writes a payment. Local draft/Studio failures cannot hide it.
@@ -104,7 +108,7 @@ export function registerPurchasedPhotoApi(app,{store,policy,getJobContext=async(
   if(row.package_id===THAI_PHOTO_ONLY_PACKAGE)return res.status(403).json({error:'photo_download_only',message:'โปร 99 ใช้รับรูปที่เลือก'});
   if(!req.file)throw Object.assign(Error('ไม่พบข้อมูลงานแก้ไข'),{status:400});
   let project;try{project=unpackSavedProjectTransfer(JSON.parse(req.file.buffer.toString('utf8')))}catch{throw Object.assign(Error('ข้อมูลเลเยอร์ไม่ถูกต้อง'),{status:400})}
-  if(!matchesArchive(project,row))throw Object.assign(Error('ข้อมูลแก้ไขไม่ตรงกับรูปที่ชำระแล้ว'),{status:403});
+  if(!await matchesArchive(project,row,wallet))throw Object.assign(Error('ข้อมูลแก้ไขไม่ตรงกับรูปที่ชำระแล้ว'),{status:403});
   assertSavedProjectResources(project);
   const ok=await store.storeEditor(wallet,row.id,project);
   if(!ok)throw Object.assign(Error('รูปนี้หมดระยะเก็บ 7 วันแล้ว'),{status:410});
@@ -114,7 +118,7 @@ export function registerPurchasedPhotoApi(app,{store,policy,getJobContext=async(
   const wallet=req.accountUser.wallet_id,row=await store.ownedEditor(wallet,req.params.id);
   if(!await check(row?{...row,image:row.has_image,wallet_id:wallet}:null,res))return;
   if(row.package_id===THAI_PHOTO_ONLY_PACKAGE)return res.status(403).json({error:'photo_download_only',message:'โปร 99 ใช้รับรูปที่เลือก'});
-  const staleEditor=Boolean(row.editor_project)&&!matchesArchive(row.editor_project,row);
+  const staleEditor=Boolean(row.editor_project)&&!await matchesArchive(row.editor_project,row,wallet);
   let project=staleEditor?null:row.editor_project,reconstructed=false;
   if(!project&&!staleEditor){
    // One-time compatibility for previously paid accounts. A historical editor
@@ -125,7 +129,7 @@ export function registerPurchasedPhotoApi(app,{store,policy,getJobContext=async(
     try{
      const old=await loadSavedWork(wallet,linked[row.id]);
      if(old?.project){
-      if(matchesArchive(old.project,row)){
+      if(await matchesArchive(old.project,row,wallet)){
        assertSavedProjectResources(old.project);
        project=old.project;
        await store.storeEditor(wallet,row.id,project);
@@ -139,8 +143,9 @@ export function registerPurchasedPhotoApi(app,{store,policy,getJobContext=async(
    // New clients can recover native layers directly, without first receiving
    // a flattened receipt that they would immediately discard.
    let original=null,downloadWorkId=null,input=null;
-   if(/^dwork_[a-f0-9]{36}$/.test(row.work_scope)){
-    try{const candidate=await policy.inputForWork(wallet,row.work_scope);if(/^image\/(png|jpeg|webp)$/.test(candidate.mimetype)&&candidate.buffer.length<16*1024*1024){input=candidate;downloadWorkId=row.work_scope}}catch(error){if(error.status!==409)throw error}
+   const sourceWork=row.work_scope==='auto5:'+row.job_ids[0]?await policy.scopeForJob(wallet,row.job_ids[0]):row.work_scope;
+   if(/^dwork_[a-f0-9]{36}$/.test(sourceWork)){
+    try{const candidate=await policy.inputForWork(wallet,sourceWork);if(/^image\/(png|jpeg|webp)$/.test(candidate.mimetype)&&candidate.buffer.length<16*1024*1024){input=candidate;downloadWorkId=sourceWork}}catch(error){if(error.status!==409)throw error}
    }
    if(!input){
     return res.status(409).json({error:'original_unavailable',message:'รูปที่ซื้อใบนี้ยังมีไฟล์รับรูป แต่ไม่มีต้นฉบับที่ยืนยันได้สำหรับเปลี่ยนทรงผมโดยไม่ใช้สิทธิ์รูปใหม่'});

@@ -9,6 +9,7 @@ export function createDownloadPolicy(pool,{prepareSavedWorks=async()=>{},prepare
  let initialized;
  const ready=()=>initialized||(initialized=(async()=>{
   await prepareSavedWorks();
+  await prepareWorkEdits();
   const c=await pool.connect();try{
    await c.query('BEGIN');await c.query("SET LOCAL lock_timeout='5s'");await c.query("SET LOCAL statement_timeout='30s'");
    await c.query('SELECT pg_advisory_xact_lock(714269046)');
@@ -70,6 +71,10 @@ export function createDownloadPolicy(pool,{prepareSavedWorks=async()=>{},prepare
   await ready();const j=await ownedJob(wallet,job,db);
   if(String(j.usage_id).startsWith('use_')||await legacyAllows(wallet,savedWorkId,[job])||await legacyGroup(wallet,job,db))return true;
   const ids=await jobIds(wallet,job,db);
+  const child=await db.query(`SELECT 1 FROM thai_work_replacements r
+   JOIN download_work_jobs m ON m.work_id=r.work_id AND m.wallet_id=r.wallet_id
+   WHERE m.wallet_id=$1 AND m.job_id=$2`,[wallet,job]);
+  if(child.rowCount)return Boolean((await db.query('SELECT 1 FROM paid_image_unlocks WHERE wallet_id=$1 AND job_id=$2',[wallet,job])).rowCount);
   const r=await db.query(`SELECT p.job_id FROM paid_image_unlocks p WHERE p.wallet_id=$1 AND p.job_id=ANY($2::text[])
    AND (p.job_id=$3 OR p.full_edit OR NOT COALESCE((to_jsonb(p)->>'photo_only')::boolean,false)) LIMIT 1`,[wallet,ids,job]);
   // Historical paid renders also cover later renders of the same owned work.
@@ -118,12 +123,15 @@ export function createDownloadPolicy(pool,{prepareSavedWorks=async()=>{},prepare
   const ids=[...new Set(jobs)];if(!ids.length)return false;await ready();
   // Saved projects can contain many heads. Read ownership and grouped rights in
   // one metadata query, without loading results or issuing one query per layer.
-  const r=await pool.query(`SELECT j.id,j.status,(left(j.usage_id,4)='use_' OR l.work_id IS NOT NULL OR
+  const r=await pool.query(`SELECT j.id,j.status,CASE WHEN child.work_id IS NOT NULL THEN
+    EXISTS(SELECT 1 FROM paid_image_unlocks p WHERE p.wallet_id=j.wallet_id AND p.job_id=j.id)
+    ELSE (left(j.usage_id,4)='use_' OR l.work_id IS NOT NULL OR
    EXISTS(SELECT 1 FROM paid_image_unlocks p WHERE p.wallet_id=$1 AND (p.job_id=j.id OR ((p.full_edit OR NOT COALESCE((to_jsonb(p)->>'photo_only')::boolean,false)) AND p.job_id IN (SELECT peer.job_id FROM download_work_jobs peer WHERE peer.work_id=w.id AND peer.wallet_id=$1)))) OR
-   EXISTS(SELECT 1 FROM ai_jobs old WHERE old.wallet_id=$1 AND old.status='completed' AND left(old.usage_id,4)='use_' AND left(old.usage_id,7)<>'use_ta_' AND old.id IN (SELECT peer.job_id FROM download_work_jobs peer WHERE peer.work_id=w.id AND peer.wallet_id=$1))) AS unlocked
+   EXISTS(SELECT 1 FROM ai_jobs old WHERE old.wallet_id=$1 AND old.status='completed' AND left(old.usage_id,4)='use_' AND left(old.usage_id,7)<>'use_ta_' AND old.id IN (SELECT peer.job_id FROM download_work_jobs peer WHERE peer.work_id=w.id AND peer.wallet_id=$1))) END AS unlocked
    FROM ai_jobs j LEFT JOIN download_work_jobs m ON m.job_id=j.id AND m.wallet_id=j.wallet_id
    LEFT JOIN download_works w ON w.id=m.work_id AND w.wallet_id=j.wallet_id
    LEFT JOIN download_legacy_works l ON l.work_id=w.legacy_work_id AND l.wallet_id=w.wallet_id
+   LEFT JOIN thai_work_replacements child ON child.work_id=w.id AND child.wallet_id=w.wallet_id
    WHERE j.wallet_id=$1 AND j.id=ANY($2::text[])`,[wallet,ids]);
   return r.rows.length===ids.length&&r.rows.every(row=>row.status==='completed'&&row.unlocked);
  };
