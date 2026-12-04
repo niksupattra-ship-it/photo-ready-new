@@ -1,14 +1,16 @@
-.trial-photo-cards{box-sizing:border-box;min-width:0;padding:10px;background:#fff;border:1px solid #e9def8;border-radius:12px;color:#49277d}
-.trial-photo-cards h2{margin:0 0 8px;font-size:13px;line-height:1.35}
+.trial-photo-cards{box-sizing:border-box;min-width:0}
 .trial-photo-card-list{display:flex;gap:8px;overflow:auto;overscroll-behavior:contain}
-.trial-photo-card-list button{flex:0 0 66px;display:grid;gap:4px;justify-items:center;padding:3px;border:2px solid #e9def8;border-radius:8px;color:inherit;background:#fff;font:inherit;font-size:11px;cursor:pointer}
-.trial-photo-card-list button[aria-pressed=true]{border-color:#7139df;background:#f3ecff}
-.trial-photo-card-list button:focus-visible{outline:2px solid #5423af;outline-offset:-2px}
-.trial-photo-card-list button:disabled{cursor:default;opacity:.65}
-.trial-photo-card-list img{width:100%;aspect-ratio:3/4;object-fit:contain;border-radius:4px;background:#f5f0fc}
+.idstudio .trial-photo-card-list button{flex:0 0 66px;display:block;padding:0;border:0;border-radius:4px;background:transparent;box-shadow:none;cursor:pointer}
+.idstudio .trial-photo-card-list button[aria-pressed=true],
+.idstudio .trial-photo-card-list button:hover:not(:disabled){background:transparent}
+.idstudio .trial-photo-card-list button[aria-pressed=false]{opacity:.75}
+.idstudio .trial-photo-card-list button:hover:not(:disabled){opacity:1}
+.idstudio .trial-photo-card-list button:focus-visible{outline:2px solid #5423af;outline-offset:-2px}
+.idstudio .trial-photo-card-list button:disabled{cursor:default;opacity:.65}
+.trial-photo-card-list img{display:block;width:100%;aspect-ratio:3/4;object-fit:contain;border-radius:inherit}
 @media(min-width:1101px) and (pointer:fine), (min-width:1367px){
  .trial-photo-card-list{flex-direction:column;max-height:345px}
- .trial-photo-card-list button{flex:0 0 auto;width:76px;align-self:center}
+ .idstudio .trial-photo-card-list button{flex:0 0 auto;width:76px;align-self:center}
  .trial-photo-stage:has(> .trial-photo-cards){display:grid;grid-template-columns:minmax(0,1fr) 118px;gap:10px;align-items:start}
  .idstudio.studio-redesign:not(.studio-touch) .studio-workspace:has(> .trial-photo-cards) > .studio-stage{right:118px;width:calc(100% - 118px)}
  .idstudio.studio-redesign:not(.studio-touch) .studio-workspace:has(> .trial-photo-cards) > .studio-design-zoom{left:calc((100% - 118px) / 2)}
