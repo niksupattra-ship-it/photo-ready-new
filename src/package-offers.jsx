@@ -85,6 +85,7 @@ export function PackageOffers({preview,payBusy,payMsg,hasTrial,diamondHairOffer=
    </div>
     <div className="idprom-thai-package-cta">
      <button type="button" className="idprom-thai-checkout-next" disabled={disabled} onClick={()=>choose(selected)}>{payBusy?'กำลังเตรียม…':`ดำเนินการต่อ · ฿${selected}`}</button>
+     {!hasPhoto&&onOpenCode&&<button type="button" className="offer-code-entry" disabled={payBusy} onClick={onOpenCode}>ใส่โค้ด</button>}
     </div>
    </div>
   </div>

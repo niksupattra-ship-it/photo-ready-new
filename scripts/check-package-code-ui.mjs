@@ -6,16 +6,17 @@ import {readFile,writeFile} from 'node:fs/promises';
 import {createServer} from 'vite';
 import {protectedPreviewMetadata} from '../src/protected-output-contract.js';
 import {withDeadline} from '../src/async-deadline.js';
+import {THAI_ACCOUNT_AUTO5_PACKAGE,THAI_PHOTO_ONLY_PACKAGE,THAI_WORK_AUTO5_PACKAGE,thaiWorkEditQuantity} from '../package-rules.js';
 const main=await readFile(new URL('../src/main.jsx',import.meta.url),'utf8');
 function compile(name,env){const start=main.indexOf(' const '+name+'='),end=main.indexOf('\n };',start);assert(start>=0&&end>start,name);return new Function('env',`with(env){${main.slice(start,end+4)};return ${name}}`)(env)}
 const rows=[];const check=async(name,run)=>{await run();rows.push({name,passed:true});console.log('PASS '+name)};
 function fixture(pkg='89'){
  const events=[],identity={token:'fixture-token',wallet:'fixture-wallet',job:'fixture-job',work:1,raw:false};
  // Existing cases exercise an accepted, idle output; pending variants are covered separately.
- const e={protectedPreviewMetadata,outputChangePending:()=>false,packageCodeInput:'TEST-ONLY-FIXTURE',packageCodeBusyRef:{current:false},checkoutBusyRef:{current:false},checkoutReturnRef:{current:null},savedWorkOpenRequestRef:{get current(){return identity.work}},currentOutputJobRef:{get current(){return identity.job}},authToken:()=>identity.token,currentWalletId:()=>identity.wallet,walletScope:(...parts)=>JSON.stringify(parts),packageCodeJob:()=>identity.raw?'':identity.job,walletHeaders:()=>({Authorization:'Bearer fixture-token','X-Wallet-Id':'fixture-wallet'}),withDeadline,
+ const e={protectedPreviewMetadata,THAI_ACCOUNT_AUTO5_PACKAGE,THAI_PHOTO_ONLY_PACKAGE,THAI_WORK_AUTO5_PACKAGE,thaiWorkEditQuantity,outputChangePending:()=>false,packageCodeInput:'TEST-ONLY-FIXTURE',packageCodeBusyRef:{current:false},checkoutBusyRef:{current:false},checkoutReturnRef:{current:null},savedWorkOpenRequestRef:{get current(){return identity.work}},currentOutputJobRef:{get current(){return identity.job}},authToken:()=>identity.token,currentWalletId:()=>identity.wallet,walletScope:(...parts)=>JSON.stringify(parts),packageCodeJob:()=>identity.raw?'':identity.job,walletHeaders:()=>({Authorization:'Bearer fixture-token','X-Wallet-Id':'fixture-wallet'}),withDeadline,
  claimAccountOutput:async()=>events.push(['claim']),portraitFetch:async(url,options)=>{events.push(['http',url,options]);return {ok:true,json:async()=>({ok:true,packageId:pkg,jobId:identity.job})}},verifyOutputRights:async job=>{events.push(['verify',job]);return {checked:true,unlocked:true,fullEdit:true,premiumHair:pkg==='159'}},refreshWallet:async options=>{events.push(['refresh',options]);return {walletId:identity.wallet,processRemaining:0}},
  paymentStudioRef:{current:()=>({layers:[{kind:'head',jobId:'fixture-job',source:'fixture-image'}],placement:{W:900,H:1200}})},currentOutputTrialRef:{current:true},savedWorkIdRef:{current:''},firstUploadedPhotoRef:{current:{idpromCanonicalInput:'canonical-fixture',idpromDownloadWorkId:'dwork-fixture'}},activeUniformTemplate:'/suit-fixture.png',hairId:'basic',editCache:{current:{master:'fixture-master',lock:{W:900,H:1200}}},femaleFinishMetadata:()=>({}),savePurchaseDraft:async value=>{events.push(['draft',value]);return {persistent:true,storage:'indexeddb'}},
- setPackageCodeRecovery:value=>events.push(['recovery',value]),setPackageCodeBusy:value=>events.push(['busy',value]),setPackageCodeMessage:value=>events.push(['message',value]),setPackageCodeResult:value=>events.push(['result',value]),setTrialPreview:value=>events.push(['trial',value]),setAccountSaveNotice:value=>events.push(['notice',value]),setBuyOpen:value=>events.push(['buy',value])};
+ setPackageCodeInput:value=>events.push(['input',value]),setPackageCodeRecovery:value=>events.push(['recovery',value]),setPackageCodeBusy:value=>events.push(['busy',value]),setPackageCodeMessage:value=>events.push(['message',value]),setPackageCodeResult:value=>events.push(['result',value]),setTrialPreview:value=>events.push(['trial',value]),setAccountSaveNotice:value=>events.push(['notice',value]),setBuyOpen:value=>events.push(['buy',value])};
  const run=compile('submitPackageCode',e);return {e,identity,events,run};
 }
 for(const pkg of ['89','99','159'])await check(pkg+' applies current work only after claim, HTTP, rights and wallet confirmation without a payment or automatic file',async()=>{
@@ -36,8 +37,16 @@ for(const right of [{checked:false,unlocked:true,fullEdit:true,premiumHair:true}
 await check('a failed wallet refresh after committed code stays retryable until metadata can be updated',async()=>{
  const f=fixture('159');f.e.refreshWallet=async()=>{throw Error('fixture offline')};await f.run();assert(!f.events.some(e=>e[0]==='trial'||e[0]==='buy'));assert(!f.events.some(e=>e[0]==='result'&&e[1]));assert(f.events.some(e=>e[0]==='message'&&e[1]==='fixture offline'));
 });
-for(const kind of ['guest','raw','empty','checkout','card-return'])await check(kind+' cannot submit or consume a code',async()=>{
- const f=fixture();if(kind==='guest')f.identity.token='';if(kind==='raw')f.identity.raw=true;if(kind==='empty')f.e.packageCodeInput='   ';if(kind==='checkout')f.e.checkoutBusyRef.current=true;if(kind==='card-return')f.e.checkoutReturnRef.current={};await f.run();assert(!f.events.some(e=>e[0]==='http'||e[0]==='claim'));assert(!f.events.some(e=>e[0]==='result'&&e[1]));
+for(const kind of ['guest','empty','checkout','card-return'])await check(kind+' cannot submit or consume a code',async()=>{
+ const f=fixture();if(kind==='guest')f.identity.token='';if(kind==='empty')f.e.packageCodeInput='   ';if(kind==='checkout')f.e.checkoutBusyRef.current=true;if(kind==='card-return')f.e.checkoutReturnRef.current={};await f.run();assert(!f.events.some(e=>e[0]==='http'||e[0]==='claim'));assert(!f.events.some(e=>e[0]==='result'&&e[1]));
+});
+await check('no-photo promo submits the account top-up without claiming, saving or verifying a photo',async()=>{
+ const f=fixture('159');f.identity.raw=true;
+ f.e.portraitFetch=async(url,options)=>{f.events.push(['http',url,options]);return {ok:true,json:async()=>({ok:true,packageId:'159',packageKey:THAI_ACCOUNT_AUTO5_PACKAGE,jobId:'',thaiAutoRemaining:5})}};
+ await f.run();
+ assert.deepEqual(JSON.parse(f.events.find(e=>e[0]==='http')[2].body),{code:'TEST-ONLY-FIXTURE',jobId:''});
+ assert.deepEqual(f.events.filter(e=>e[0]==='result'&&e[1]).map(e=>e[1]),[{packageId:'159',accountTopUp:true,reused:false,remaining:5}]);
+ assert(!f.events.some(e=>['claim','draft','verify','trial'].includes(e[0])));
 });
 for(const stage of ['claim','http','verify','refresh'])await check('account/job/work changes during '+stage+' cannot apply success to another scene',async()=>{
  const f=fixture('159');if(stage==='claim')f.e.claimAccountOutput=async()=>{f.identity.job='replacement'};if(stage==='http')f.e.portraitFetch=async()=>{f.identity.token='other-token';return {ok:true,json:async()=>({ok:true,packageId:'159',jobId:'fixture-job'})}};if(stage==='verify')f.e.verifyOutputRights=async()=>{f.identity.work++;return {checked:true,unlocked:true,fullEdit:true,premiumHair:true}};if(stage==='refresh')f.e.refreshWallet=async()=>{f.identity.raw=true};await f.run();assert(!f.events.some(e=>e[0]==='trial'||e[0]==='buy'));assert(!f.events.some(e=>e[0]==='result'&&e[1]));if(stage==='claim')assert(!f.events.some(e=>e[0]==='http'));
@@ -72,15 +81,27 @@ for(const phase of ['verify','refresh'])await check('late '+phase+' cannot mark 
 });
 const server=await createServer({server:{middlewareMode:true},appType:'custom',logLevel:'error'});
 try{
- const {PackageCodeDialog}=await server.ssrLoadModule('/src/package-code-dialog.jsx');const {PackageOffers}=await server.ssrLoadModule('/src/package-offers.jsx');
+ const {PackageCodeDialog}=await server.ssrLoadModule('/src/package-code-dialog.jsx');const {PackageOffers}=await server.ssrLoadModule('/src/package-offers.jsx');const {WorkAi10Notice}=await server.ssrLoadModule('/src/work-ai10-notice.jsx');
+ const inspectDialog=props=>{
+  let tree;
+  function Inspect(){tree=PackageCodeDialog(props);return null}
+  renderToStaticMarkup(React.createElement(Inspect));
+  return tree;
+ };
+
  const nodes=v=>!v||typeof v!=='object'?[]:[v,...[v.props?.children].flat(Infinity).flatMap(nodes)];const text=v=>v==null||typeof v==='boolean'?'':typeof v==='string'||typeof v==='number'?String(v):Array.isArray(v)?v.map(text).join(''):text(v.props?.children);
  await check('dialog raw/guest controls keep the code and never submit automatically on sign-in',()=>{
-  const calls=[];let tree=PackageCodeDialog({code:'FIXTURE',isAuthenticated:false,hasOutput:false,onSignIn:()=>calls.push('signin'),onSubmit:()=>calls.push('redeem')});assert.equal(tree.props.label,'ใส่โค้ด');assert.equal(tree.props.initialFocus,'#idprom-package-code');let n=nodes(tree);assert(n.some(x=>x.type==='input'&&x.props.value==='FIXTURE'));n.find(x=>x.type==='button'&&text(x)==='เข้าสู่ระบบ').props.onClick();assert.deepEqual(calls,['signin']);tree=PackageCodeDialog({code:'FIXTURE',isAuthenticated:true,hasOutput:false,onSubmit:()=>calls.push('redeem')});n=nodes(tree);assert.equal(n.find(x=>x.type==='button'&&text(x)==='ใช้โค้ด').props.disabled,true);n.find(x=>x.type==='form').props.onSubmit({preventDefault(){}});assert.deepEqual(calls,['signin']);
+  const calls=[];let tree=inspectDialog({code:'FIXTURE',isAuthenticated:false,hasOutput:false,onSignIn:()=>calls.push('signin'),onSubmit:()=>calls.push('redeem')});assert.equal(tree.props.label,'ใส่โค้ด');assert.equal(tree.props.initialFocus,'#idprom-package-code');let n=nodes(tree);assert(n.some(x=>x.type==='input'&&x.props.value==='FIXTURE'));n.find(x=>x.type==='button'&&text(x)==='เข้าสู่ระบบ').props.onClick();assert.deepEqual(calls,['signin']);tree=inspectDialog({code:'FIXTURE',isAuthenticated:true,hasOutput:false,onSubmit:()=>calls.push('redeem')});n=nodes(tree);assert.equal(n.find(x=>x.type==='button'&&text(x)==='ใช้โค้ด').props.disabled,false);n.find(x=>x.type==='form').props.onSubmit({preventDefault(){}});assert.deepEqual(calls,['signin','redeem']);
  });
  await check('success accurately describes89/159 without any automatic download callback',()=>{
-  for(const pkg of ['89','99','159']){const tree=PackageCodeDialog({result:{packageId:pkg}}),t=text(tree);assert(t.includes('ใช้โค้ดสำเร็จ'));assert(t.includes('เลือกชุดได้ '+(pkg==='159'?5:3)+' ชุด'));assert(t.includes(pkg==='159'?'ปลดล็อกทรงผมพรีเมียม':'ทรงผมพื้นฐาน'));assert(t.includes('กลับไปดาวน์โหลดรูป'))}
+  for(const pkg of ['89','99','159']){const tree=inspectDialog({result:{packageId:pkg}}),t=text(tree);assert(t.includes('ใช้โค้ดสำเร็จ'));assert(t.includes('เลือกชุดได้ '+(pkg==='159'?5:3)+' ชุด'));assert(t.includes(pkg==='159'?'ปลดล็อกทรงผมพรีเมียม':'ทรงผมพื้นฐาน'));assert(t.includes('กลับไปดาวน์โหลดรูป'))}
  });
- await check('current159 success includes its ten work-scoped AI edits',()=>{const tree=PackageCodeDialog({result:{packageId:'159',workAi10:true}});assert(text(tree).includes('ตัดต่ออัตโนมัติ 10 ครั้ง สำหรับรูปนี้'))});
+ await check('current159 success includes its ten work-scoped AI edits',()=>{const tree=inspectDialog({result:{packageId:'159',workAi10:true}});const notice=nodes(tree).find(node=>node.type===WorkAi10Notice);assert(notice);assert(text(WorkAi10Notice(notice.props)).includes('ตัดต่ออัตโนมัติ 10 ครั้ง'))});
+ await check('account credit success shows five credits and the current balance without a download action',()=>{
+  const tree=inspectDialog({result:{packageId:'159',accountTopUp:true,remaining:7}}),copy=text(tree);
+  assert(copy.includes('เติมเครดิตตัดต่ออัตโนมัติ 5 ครั้งแล้ว'));assert(copy.includes('ตัดต่ออัตโนมัติคงเหลือ 7 ครั้ง'));
+  assert(!copy.includes('กลับไปดาวน์โหลดรูป'));
+ });
  await check('actual package offers expose an independent code button without starting checkout',()=>{
   const calls=[],markup=renderToStaticMarkup(React.createElement(PackageOffers,{hasTrial:true,isAuthenticated:false,onOpenCode:()=>calls.push('code'),startCheckout:()=>calls.push('payment')}));assert.match(markup,/<button[^>]*class="offer-code-entry"[^>]*>ใส่โค้ด<\/button>/);assert.deepEqual(calls,[]);
  });

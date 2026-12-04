@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
-import {createThaiWorkAiCredits,grantThaiPhotoOffer} from './thai-work-ai-credits.js';
-import {packageFor,THAI_PHOTO_ONLY_PACKAGE,THAI_WORK_AUTO5_PACKAGE} from './package-rules.js';
+import {createThaiWorkAiCredits,grantThaiAccountCredits,grantThaiPhotoOffer} from './thai-work-ai-credits.js';
+import {packageFor,THAI_ACCOUNT_AUTO5_PACKAGE,THAI_PHOTO_ONLY_PACKAGE,THAI_WORK_AUTO5_PACKAGE} from './package-rules.js';
 
 const failure=(code,status,message)=>Object.assign(Error(message),{code,status});
 const invalidCode=()=>failure('package_code_invalid',400,'โค้ดไม่ถูกต้อง กรุณาตรวจสอบแล้วลองอีกครั้ง');
@@ -23,13 +23,14 @@ export function hashPackageUnlockCode(value){
 export function createPackageUnlockCodeStore(pool,{prepare=async()=>{},codes=[],allowed=async()=>false,premiumHair=async()=>false}={}){
  const catalog=new Map();
  for(const entry of codes){
-  const {codeHash,packageId,packageKey,workAi10}=entry||{};
+  const {codeHash,packageId,packageKey,workAi10,allowAccountTopUp}=entry||{};
   const validKey=packageKey===undefined||(!workAi10&&(packageId==='99'&&packageKey===THAI_PHOTO_ONLY_PACKAGE||packageId==='159'&&packageKey===THAI_WORK_AUTO5_PACKAGE));
   if(typeof codeHash!=='string'||!/^[a-f0-9]{64}$/.test(codeHash)||!['89','99','159'].includes(packageId)||!validKey||
-   (workAi10!==undefined&&(workAi10!==true||packageId!=='159')))throw Error('invalid_package_unlock_code_config');
+   (workAi10!==undefined&&(workAi10!==true||packageId!=='159'))||
+   (allowAccountTopUp!==undefined&&(allowAccountTopUp!==true||packageKey!==THAI_WORK_AUTO5_PACKAGE)))throw Error('invalid_package_unlock_code_config');
   const prior=catalog.get(codeHash);
-  if(prior&&(prior.packageId!==packageId||prior.packageKey!==packageKey||prior.workAi10!==workAi10))throw Error('conflicting_package_unlock_code_config');
-  catalog.set(codeHash,{packageId,packageKey,workAi10});
+  if(prior&&(prior.packageId!==packageId||prior.packageKey!==packageKey||prior.workAi10!==workAi10||prior.allowAccountTopUp!==allowAccountTopUp))throw Error('conflicting_package_unlock_code_config');
+  catalog.set(codeHash,{packageId,packageKey,workAi10,allowAccountTopUp});
  }
  const workAi=[...catalog.values()].some(entry=>entry.workAi10||entry.packageKey===THAI_WORK_AUTO5_PACKAGE)?createThaiWorkAiCredits(pool,{prepare}):null;
  let initialized;
@@ -56,10 +57,13 @@ export function createPackageUnlockCodeStore(pool,{prepare=async()=>{},codes=[],
   async redeem(verifiedUser,value,jobId){
    const userId=verifiedUser?.id,wallet=verifiedUser?.wallet_id;
    if(typeof userId!=='string'||!userId||typeof wallet!=='string'||!wallet)throw accountMismatch();
-   if(typeof jobId!=='string'||!jobId||jobId.length>200)throw missingJob();
    const codeHash=hashPackageUnlockCode(value),entry=catalog.get(codeHash);
+   const accountTopUp=entry?.allowAccountTopUp===true&&jobId==='';
+   if(!accountTopUp&&(typeof jobId!=='string'||!jobId||jobId.length>200))throw missingJob();
    if(!entry)throw invalidCode();
-   const {packageId,packageKey,workAi10}=entry,offer=packageKey?packageFor(packageKey):null;
+   const {packageId,workAi10}=entry;
+   const packageKey=accountTopUp?THAI_ACCOUNT_AUTO5_PACKAGE:entry.packageKey;
+   const offer=packageKey?packageFor(packageKey):null;
    const workEdits=offer?.workEdits||0;
    await ready();const c=await pool.connect();
    try{
@@ -72,32 +76,45 @@ export function createPackageUnlockCodeStore(pool,{prepare=async()=>{},codes=[],
     // database is authoritative, never a body email or wallet header.
     const account=await c.query('SELECT id,wallet_id FROM users WHERE id=$1 AND wallet_id=$2 FOR SHARE',[userId,wallet]);
     if(!account.rowCount)throw accountMismatch();
-    const job=await c.query("SELECT id FROM ai_jobs WHERE id=$1 AND wallet_id=$2 AND status='completed' FOR SHARE",[jobId,wallet]);
-    if(!job.rowCount)throw missingJob();
-    const mapping=await c.query(`SELECT m.work_id,w.id AS owned_work_id FROM download_work_jobs m
-     LEFT JOIN download_works w ON w.id=m.work_id AND w.wallet_id=m.wallet_id AND m.wallet_id=$2
-     WHERE m.job_id=$1`,[jobId,wallet]);
-    if(mapping.rowCount&&!mapping.rows[0].owned_work_id)throw missingJob();
-    const workScope=!offer?.photoOnly&&mapping.rows[0]?.work_id||'job:'+jobId;
+    let ownedWorkId;
+    if(!accountTopUp){
+     const job=await c.query(`SELECT id FROM ai_jobs j WHERE id=$1 AND wallet_id=$2 AND status='completed'
+      AND (NOT $3::boolean OR COALESCE(to_jsonb(j)->'fields'->>'source_only','false')<>'true') FOR SHARE`,[jobId,wallet,Boolean(offer)]);
+     if(!job.rowCount)throw missingJob();
+     const mapping=await c.query(`SELECT w.id AS owned_work_id FROM download_work_jobs m
+      LEFT JOIN download_works w ON w.id=m.work_id AND w.wallet_id=m.wallet_id AND m.wallet_id=$2
+      WHERE m.job_id=$1`,[jobId,wallet]);
+     ownedWorkId=mapping.rows[0]?.owned_work_id;
+     if(mapping.rowCount&&!ownedWorkId)throw missingJob();
+    }
+    const workScope=accountTopUp?'account:thai-auto5':!offer?.photoOnly&&ownedWorkId||'job:'+jobId;
     const existing=await c.query('SELECT user_id,wallet_id,work_scope,package_id,job_id FROM package_unlock_code_redemptions WHERE code_hash=$1',[codeHash]);
     const sameRedemption=row=>row?.user_id===userId&&row.wallet_id===wallet&&row.work_scope===workScope&&row.package_id===packageId&&(!offer||row.job_id===jobId);
-    const result=reused=>({ok:true,packageId,jobId,workScope,reused,...(workAi10?{workAi10:true}:{}),...(packageKey?{packageKey}:{})});
+    const result=async(reused,thaiAutoRemaining)=>{
+     if(accountTopUp&&thaiAutoRemaining===undefined){
+      const {rows:[balance]}=await c.query('SELECT thai_auto_remaining FROM wallets WHERE id=$1',[wallet]);
+      thaiAutoRemaining=Number(balance.thai_auto_remaining);
+     }
+     await c.query('COMMIT');
+     return {ok:true,packageId,jobId,workScope,reused,...(workAi10?{workAi10:true}:{}),...(packageKey?{packageKey}:{}),...(accountTopUp?{thaiAutoRemaining}:{})};
+    };
     if(existing.rowCount){
      if(!sameRedemption(existing.rows[0]))throw usedCode();
-     await c.query('COMMIT');return result(true);
+     return await result(true);
     }
-    if((workAi10||workEdits)&&(!mapping.rows[0]?.owned_work_id||!await workAi.eligible(wallet,workScope,c)))throw failure('package_code_work_expired',409,'งานนี้หมดระยะใช้งานแล้ว โค้ดยังไม่ถูกใช้ กรุณาใช้กับรูปใหม่');
-    const equivalent=workEdits||workAi10?(await c.query(`SELECT 1 FROM thai_work_ai_grants
+    if((workAi10||workEdits)&&(!ownedWorkId||!await workAi.eligible(wallet,workScope,c)))throw failure('package_code_work_expired',409,'งานนี้หมดระยะใช้งานแล้ว โค้ดยังไม่ถูกใช้ กรุณาใช้กับรูปใหม่');
+    const equivalent=!accountTopUp&&(workEdits||workAi10?(await c.query(`SELECT 1 FROM thai_work_ai_grants
      WHERE wallet_id=$1 AND work_id=$2 AND ($3::boolean OR expires_at>clock_timestamp()) LIMIT 1`,[wallet,workScope,Boolean(workEdits)])).rowCount>0
-     :packageId==='159'?await premiumHair(wallet,jobId,{db:c}):await allowed(wallet,jobId,{db:c});
+     :packageId==='159'?await premiumHair(wallet,jobId,{db:c}):await allowed(wallet,jobId,{db:c}));
     if(equivalent)throw failure('image_already_unlocked',409,'งานนี้ปลดล็อกโปรนี้แล้ว โค้ดยังไม่ถูกใช้ เก็บไว้ใช้กับงานใหม่ได้');
     const inserted=await c.query(`INSERT INTO package_unlock_code_redemptions(code_hash,package_id,user_id,wallet_id,work_scope,job_id)
      VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT(code_hash) DO NOTHING RETURNING code_hash`,[codeHash,packageId,userId,wallet,workScope,jobId]);
     if(!inserted.rowCount){
      const prior=await c.query('SELECT user_id,wallet_id,work_scope,package_id,job_id FROM package_unlock_code_redemptions WHERE code_hash=$1',[codeHash]);
      if(!sameRedemption(prior.rows[0]))throw usedCode();
-     await c.query('COMMIT');return result(true);
+     return await result(true);
     }
+    if(accountTopUp)return await result(false,await grantThaiAccountCredits(c,wallet,offer.accountEdits));
     if(offer)await grantThaiPhotoOffer(c,{walletId:wallet,jobId,offer,grantId:'code:'+codeHash,workAi});
     else{
      await c.query(`INSERT INTO paid_image_unlocks(wallet_id,job_id,full_edit) VALUES($1,$2,true)
@@ -105,7 +122,7 @@ export function createPackageUnlockCodeStore(pool,{prepare=async()=>{},codes=[],
      if(packageId==='159')await c.query('INSERT INTO premium_hair_unlocks(wallet_id,job_id) VALUES($1,$2) ON CONFLICT DO NOTHING',[wallet,jobId]);
      if(workAi10)await workAi.grant(c,wallet,jobId,'code:'+codeHash);
     }
-    await c.query('COMMIT');return result(false);
+    return await result(false);
    }catch(error){await c.query('ROLLBACK');throw error}finally{c.release()}
   }
  };

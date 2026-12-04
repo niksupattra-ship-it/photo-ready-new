@@ -4423,7 +4423,7 @@ function App(){
   if(!id||!context||context.jobId!==id||context.sourcePending||!context.editor)return '';
   if(context.studio){
    const project=paymentStudioRef.current?.();
-   if(!project||!Array.isArray(project.layers)||project.layers.some(layer=>layer.kind==='source-photo'&&!layer.jobId))return '';
+   if(!project||!Array.isArray(project.layers)||project.layers.some(layer=>layer.kind==='source-photo'))return '';
    const heads=project.layers.filter(layer=>layer.kind==='head'||layer.name==='หัว · คอ · ผม'||layer.kind==='source-photo');
    if(!heads.length||heads.some(layer=>layer.jobId!==id))return '';
   }else if(!editCache.current)return '';
@@ -4436,27 +4436,34 @@ function App(){
   if(packageCodeBusyRef.current)return;
   if(!authToken()){setPackageCodeMessage('กรุณาเข้าสู่ระบบก่อนใช้โค้ด');return}
   const code=packageCodeInput.trim(),jobId=packageCodeJob();
-  if(!jobId){setPackageCodeMessage('กรุณาสร้างรูปให้สำเร็จก่อนใช้โค้ด');return}
   if(!code){setPackageCodeMessage('กรุณากรอกโค้ด');return}
   if(checkoutBusyRef.current||checkoutReturnRef.current){setPackageCodeMessage('กำลังตรวจสอบสิทธิ์งานนี้ กรุณารอสักครู่แล้วลองอีกครั้ง');return}
   const scope=walletScope(authToken(),currentWalletId()),workScope=savedWorkOpenRequestRef.current;
-  const current=()=>scope===walletScope(authToken(),currentWalletId())&&workScope===savedWorkOpenRequestRef.current&&jobId===currentOutputJobRef.current&&packageCodeJob()===jobId;
+  const current=()=>scope===walletScope(authToken(),currentWalletId())&&workScope===savedWorkOpenRequestRef.current&&(!jobId||jobId===currentOutputJobRef.current)&&packageCodeJob()===jobId;
   const ensureCurrent=()=>{if(!current())throw Error('บัญชีหรืองานเปลี่ยนแล้ว กรุณาเปิดรูปเดิมแล้วใช้โค้ดอีกครั้ง')};
   packageCodeBusyRef.current=true;checkoutBusyRef.current=true;setPackageCodeBusy(true);setPackageCodeMessage('');setPackageCodeResult(null);
   try{
-   await claimAccountOutput();ensureCurrent();
-   // Preserve the same full local source/project used by checkout before a
-   // one-use code can commit. Never include the bearer code in the backup.
-   try{
-    const snapshot=paymentStudioRef.current?.()||null;
-    const backup=await savePurchaseDraft({walletId:currentWalletId(),jobId,isTrial:currentOutputTrialRef.current,workId:savedWorkIdRef.current,studio:snapshot,originalFile:firstUploadedPhotoRef.current,canonicalInput:firstUploadedPhotoRef.current?.idpromCanonicalInput||null,downloadWorkId:firstUploadedPhotoRef.current?.idpromDownloadWorkId||null,template:activeUniformTemplate,hairId,classicMaster:editCache.current?.master||null,classicProtectedOutput:protectedPreviewMetadata(editCache.current?.master),classicLock:editCache.current?.lock||null,classicFemaleFinish:femaleFinishMetadata(editCache.current?.master),unlockSource:'package-code'});
-    if(backup?.persistent!==true)throw Error('draft_not_persistent');
-   }catch{throw Error('ยังใช้โค้ดไม่ได้ เพราะสำรองรูปไม่สำเร็จ กรุณาเก็บหน้านี้ไว้แล้วลองอีกครั้ง โค้ดยังไม่ถูกใช้')}
-   ensureCurrent();setPackageCodeRecovery({scope,walletId:currentWalletId(),jobId});
+   if(jobId){
+    await claimAccountOutput();ensureCurrent();
+    // Back up the selected photo before committing a one-use code.
+    try{
+     const snapshot=paymentStudioRef.current?.()||null;
+     const backup=await savePurchaseDraft({walletId:currentWalletId(),jobId,isTrial:currentOutputTrialRef.current,workId:savedWorkIdRef.current,studio:snapshot,originalFile:firstUploadedPhotoRef.current,canonicalInput:firstUploadedPhotoRef.current?.idpromCanonicalInput||null,downloadWorkId:firstUploadedPhotoRef.current?.idpromDownloadWorkId||null,template:activeUniformTemplate,hairId,classicMaster:editCache.current?.master||null,classicProtectedOutput:protectedPreviewMetadata(editCache.current?.master),classicLock:editCache.current?.lock||null,classicFemaleFinish:femaleFinishMetadata(editCache.current?.master),unlockSource:'package-code'});
+     if(backup?.persistent!==true)throw Error('draft_not_persistent');
+    }catch{throw Error('ยังใช้โค้ดไม่ได้ เพราะสำรองรูปไม่สำเร็จ กรุณาเก็บหน้านี้ไว้แล้วลองอีกครั้ง โค้ดยังไม่ถูกใช้')}
+    ensureCurrent();setPackageCodeRecovery({scope,walletId:currentWalletId(),jobId});
+   }
    const {response,data}=await withDeadline(async()=>{const response=await portraitFetch('/api/package-codes/redeem',{method:'POST',headers:{...walletHeaders(),'Content-Type':'application/json'},body:JSON.stringify({code,jobId})},15000);return {response,data:await response.json()}},{timeoutMs:18000,message:'ยังตรวจสอบโค้ดไม่สำเร็จ กรุณาลองอีกครั้ง ไม่ต้องชำระเงินซ้ำ',code:'PACKAGE_CODE_TIMEOUT'});
    ensureCurrent();
    if(!response.ok)throw Error(data?.message||'ใช้โค้ดไม่สำเร็จ กรุณาลองอีกครั้ง');
    if(data?.ok!==true||!['99','89','159'].includes(data.packageId)||data.jobId!==jobId)throw Error('ยังยืนยันสิทธิ์จากโค้ดไม่ได้ กรุณาลองอีกครั้ง ไม่ต้องชำระเงินซ้ำ');
+   if(!jobId){
+    if(data.packageId!=='159'||data.packageKey!==THAI_ACCOUNT_AUTO5_PACKAGE||!Number.isSafeInteger(data.thaiAutoRemaining)||data.thaiAutoRemaining<0)throw Error('ยังยืนยันเครดิตจากโค้ดไม่ได้ กรุณาลองอีกครั้ง');
+    await refreshWallet({throwOnError:true});ensureCurrent();
+    setPackageCodeInput('');setBuyOpen(false);
+    setPackageCodeResult({packageId:'159',accountTopUp:true,reused:data.reused===true,remaining:data.thaiAutoRemaining});
+    return;
+   }
    const photoOnly=data.packageKey===THAI_PHOTO_ONLY_PACKAGE;
    const currentPackage=photoOnly||data.packageKey===THAI_WORK_AUTO5_PACKAGE;
    const right=await verifyOutputRights(jobId);ensureCurrent();

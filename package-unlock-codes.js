@@ -88,3 +88,11 @@ export const PACKAGE_UNLOCK_CODES=Object.freeze([
  Object.freeze({codeHash:"6116a443de2c0ae605fa9ab4338c792a6ea2579c2fd9467872ac8a94d7da99a7",packageId:"159",packageKey:THAI_WORK_AUTO5_PACKAGE}),
  Object.freeze({codeHash:"a20495c67c8a4cab07540d8ef309981ce3d993795539bf9511115904640d136a",packageId:"159",packageKey:THAI_WORK_AUTO5_PACKAGE}),
 ]);
+
+// Keep short-code digests in server configuration instead of the public repo.
+export function readConfiguredPackageUnlockCodes(value){
+ if(!value)return [];
+ const codes=JSON.parse(value);
+ if(!Array.isArray(codes))throw Error('invalid_package_unlock_code_config');
+ return codes;
+}
