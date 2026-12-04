@@ -452,6 +452,16 @@ try{
    assert.equal(await policy.allowed(g.wallet,g.jobs[0]),true);
   }
  });
+ await check('no-result original source can buy current159 and use all five edits without a trial slot',async()=>{
+  const g=await group('source159','source-offer-buyer');
+  await pool.query('ALTER TABLE ai_jobs ADD COLUMN IF NOT EXISTS fields jsonb');
+  await pool.query("UPDATE ai_jobs SET usage_id='free_source_'||id,fields='{\"source_only\":true,\"delivery_confirmed\":true}'::jsonb WHERE id=$1",[g.jobs[0]]);
+  const first=await route('POST','/api/payments/promptpay',{wallet:g.wallet,body:{jobId:g.jobs[0],packageId:'159'},attempt:'source_offer_attempt_001'});assert.equal(first.status,200);
+  pay(first.data.paymentIntentId);assert.equal((await poll(first.data.paymentIntentId,g.wallet)).data.ok,true);await poll(first.data.paymentIntentId,g.wallet);
+  assert.deepEqual(await payment.thaiWorkAiAccess(g.wallet,g.scope),{owned:true,remaining:5,automaticEdits:5});
+  for(let i=0;i<5;i++)assert((await payment.reserveThaiWorkAi(g.wallet,g.scope)).credit?.usageId);
+  assert.equal((await payment.reserveThaiWorkAi(g.wallet,g.scope)).error,'thai_work_ai_exhausted');
+ });
  await check('current 159 grants five automatic edits while keeping manual outfit placement after the fifth',async()=>{
   const g=await group('current159','new-offer-buyer');
   const first=await route('POST','/api/payments/promptpay',{wallet:g.wallet,body:{jobId:g.jobs[0],packageId:'159'},attempt:'current_offer_attempt_001'});assert.equal(first.status,200);
