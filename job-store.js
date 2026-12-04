@@ -7,6 +7,8 @@ const pool=new Pool({connectionTimeoutMillis:10000,statement_timeout:20000,conne
 let readyPromise;
 async function ready(){
  if(!readyPromise)readyPromise=(async()=>{
+  const {rows:[schema]}=await pool.query("SELECT EXISTS(SELECT 1 FROM pg_attribute WHERE attrelid=to_regclass('ai_jobs') AND attname='result_makeup' AND NOT attisdropped) AS current");
+  if(schema?.current)return;
   await pool.query(`CREATE TABLE IF NOT EXISTS ai_jobs (
    id text PRIMARY KEY, wallet_id text NOT NULL, usage_id text NOT NULL,
    status text NOT NULL CHECK(status IN ('queued','processing','completed','failed')),

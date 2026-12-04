@@ -57,6 +57,12 @@ export function describePortraitFailure(error,english=false){
  if(status===413){
   return make('upload_validation','Could not complete processing','The uploaded request exceeded an upload limit. Choose another photo or try again.','ส่งรูปไม่สำเร็จ','ข้อมูลที่ส่งเกินขนาดที่ระบบรองรับ กรุณาลองอีกครั้ง');
  }
+ if(code==='AI_JOB_POLL_TIMEOUT'||code==='AI_EXISTING_JOB_CHECK_FAILED'){
+  return make('recover_result','Your photo job is still available','Check the same job again to receive the photo when it is ready.','ยังรับผลรูปนี้ไม่ได้','กดรับผลเดิมเพื่อตรวจงานนี้อีกครั้ง ระบบจะใช้คำขอเดิม');
+ }
+ if(code==='portrait_storage_busy'){
+  return make('network','Photo queue temporarily busy','Try sending the same photo again.','ระบบรับรูปกำลังติดขัด','กดลองอีกครั้งเพื่อส่งรูปเดิม');
+ }
  if(stage==='submit_job'&&(code==='REQUEST_TIMEOUT'||/failed to fetch|networkerror|fetch failed|load failed|network request failed/i.test(message))){
   return make('upload','Photo upload interrupted','The photo could not be uploaded or its receipt could not be confirmed. Your previous photo is kept. Check the existing job before trying again.','ส่งรูปไม่สำเร็จ','การอัปโหลดหรือการยืนยันรับรูปสะดุด รูปเดิมยังอยู่ กรุณาตรวจสอบงานเดิมก่อนลองอีกครั้ง');
  }
