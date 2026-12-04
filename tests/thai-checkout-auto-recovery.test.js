@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {thaiAccountCreditQuantity} from '../package-rules.js';
 import {readFile} from 'node:fs/promises';
 
 const source=await readFile(new URL('../src/main.jsx',import.meta.url),'utf8');
@@ -7,7 +8,7 @@ const start=source.indexOf(" const automaticCheckoutRecoveryRef=useRef('');"),en
 assert(start>0&&end>start);
 function fixture(overrides={}){
  let callback,calls=0;
- const env={englishPreviewEnabled:()=>false,screen:'home',studioData:null,firstUploadedPhotoRef:{current:null},currentOutputJobRef:{current:''},qrPaymentRef:{current:null},checkoutBusyRef:{current:false},checkoutReturnRef:{current:null},authSubmitBusyRef:{current:false},checkoutRecovery:{walletId:'member',jobId:'job-a',paymentIntentId:'pi_fixture',status:'requires_action'},authToken:()=> 'token-a',currentWalletId:()=> 'member',walletScope:(token,wallet)=>JSON.stringify([token,wallet]),resumeStoredCheckout:()=>{calls++},useRef:current=>({current}),useEffect:fn=>{callback=fn},...overrides};
+ const env={thaiAccountCreditQuantity,englishPreviewEnabled:()=>false,screen:'home',studioData:null,firstUploadedPhotoRef:{current:null},currentOutputJobRef:{current:''},qrPaymentRef:{current:null},checkoutBusyRef:{current:false},checkoutReturnRef:{current:null},authSubmitBusyRef:{current:false},checkoutRecovery:{walletId:'member',jobId:'job-a',paymentIntentId:'pi_fixture',status:'requires_action'},authToken:()=> 'token-a',currentWalletId:()=> 'member',walletScope:(token,wallet)=>JSON.stringify([token,wallet]),resumeStoredCheckout:()=>{calls++},useRef:current=>({current}),useEffect:fn=>{callback=fn},...overrides};
  Function('env','with(env){'+source.slice(start,end)+'}')(env);
  return {env,run:()=>callback(),count:()=>calls};
 }
@@ -28,4 +29,8 @@ test('existing photo, editor, QR, login and checkout operations are never replac
 });
 test('a new authenticated session or different receipt can recover independently',()=>{
  const f=fixture();f.run();f.env.authToken=()=> 'token-b';f.run();assert.equal(f.count(),2);f.env.checkoutRecovery={...f.env.checkoutRecovery,paymentIntentId:'pi_second'};f.run();assert.equal(f.count(),3);
+});
+
+test('paid no-image account-credit checkout resumes without opening an image draft',()=>{
+ const f=fixture({checkoutRecovery:{walletId:'member',jobId:'',paymentIntentId:'pi_credit',packageKey:'credits_159_auto5_v1',status:'succeeded'}});f.run();f.run();assert.equal(f.count(),1);
 });

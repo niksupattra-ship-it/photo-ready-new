@@ -6,7 +6,7 @@ import {AccountFlowDialog} from './account-flow-dialog.jsx';
 import {PhotoSizeEditor,DEFAULT_PHOTO_CROP} from './photo-size.jsx';
 import {WorkAi10Notice} from './work-ai10-notice.jsx';
 import './purchase-delivery.css';
-export function PurchaseSummary({preview,price}){return <div className="purchase-summary">{preview&&<img src={preview} alt="รูปที่เลือกซื้อ"/>}<div><strong>{price==='159'?'รับรูปนี้ + ทรงผม':'รับรูปนี้'}{price&&<> · {price} บาท</>}</strong><small>สำหรับรูปที่แสดงนี้</small></div></div>}
+export function PurchaseSummary({preview,price,packageKey}){return <div className="purchase-summary">{preview&&<img src={preview} alt="รูปที่เลือกซื้อ"/>}<div><strong>{price==='159'?(!packageKey||packageKey==='credits_159_auto5_v1'?'เครดิตตัดต่ออัตโนมัติ 5 ครั้ง':'สิทธิ์ตัดต่อรูปนี้'):'รับรูปนี้'}{price&&<> · {price} บาท</>}</strong><small>{price==='159'&&(!packageKey||packageKey==='credits_159_auto5_v1')?'เปลี่ยนรูปต้นฉบับได้ทั้งโหมดง่ายและสตูดิโอ':'สำหรับรูปที่แสดงนี้'}</small></div></div>}
 const cropKey=crop=>JSON.stringify([crop?.sizeId||'original',crop?.x??.5,crop?.y??.5,crop?.zoom??1,crop?.freePosition===true]);
 function DeliveryIcon({kind}){return <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{kind==='download'?<path d="M12 3v12m-5-5 5 5 5-5M4 17v4h16v-4"/>:kind==='open'?<><path d="M14 3h7v7M21 3l-11 11"/><path d="M10 3H3v18h18v-7"/></>:<><path d="m10 13 4-4m-6 7-1 1a4 4 0 0 1-6-6l4-4a4 4 0 0 1 6 0m2 1 1-1a4 4 0 0 1 6 6l-4 4a4 4 0 0 1-6 0" transform="translate(1 0)"/></>}</svg>}
 function LegacyPurchaseReceipt({receipt,onClose,onRetry,onPrepareSize,onHistory,onAutomaticDownload}){

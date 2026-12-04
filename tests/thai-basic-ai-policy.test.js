@@ -25,7 +25,7 @@ function authorization({basic=true,bundle={owned:false}}={}){
   walletId:()=> 'wallet',isPrivateOwner:()=>false,reserveThaiWorkAi:async()=>bundle,
   downloadPolicy:{paidWorkForSource:async()=> 'photo',basicThaiAiWork:async(wallet,work)=>{events.push(['work',wallet,work]);return basic?{templates:[template]}:null}},
   accountPolicy:()=>({canGeneratePremiumHair:async()=>false}),isThaiPremiumJobSuit:()=>false,
-  trialDeviceFingerprint:()=> 'fixture-device',reserveTrialPreview:async()=>{events.push(['trial']);return {trialPreview:true}},getWallet:async()=>({})};
+  trialDeviceFingerprint:()=> 'fixture-device',reserveAvailableThaiWorkAi:async()=>({owned:false}),reserveTrialPreview:async()=>{events.push(['trial']);return {trialPreview:true}},getWallet:async()=>({})};
  const a=server.indexOf('async function requireCredit(req,res,kind){'),b=server.indexOf('\nconst upload=multer(',a);
  const run=Function('deps','with(deps){'+server.slice(a,b)+';return requireCredit}')(deps);
  const res={statusCode:200,status(n){this.statusCode=n;return this},json(data){this.body=data;return this}};

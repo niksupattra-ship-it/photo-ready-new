@@ -261,7 +261,6 @@ export function StudioEditor({onLoadCleanOutput,onDownloadProblem,onDownloadSign
  // Hair-first and Makeup-first require two explicit choices, no AI before Create.
  const [thaiChoiceFlow,setThaiChoiceFlow]=useState(null);
  const [portraitProcessError,setPortraitProcessError]=useState(null);
- const portraitProcessErrorRef=useRef(portraitProcessError);portraitProcessErrorRef.current=portraitProcessError;
  const [backgroundColorOpen,setBackgroundColorOpen]=useState(false);
  const downloadCropRef=useRef(null);
  const [downloadCrop,setDownloadCrop]=useState(null),[downloadCropBusy,setDownloadCropBusy]=useState(false);
@@ -1713,8 +1712,8 @@ export function StudioEditor({onLoadCleanOutput,onDownloadProblem,onDownloadSign
    if(current)setWorkEditBalance(access.paid?{jobId:activeEditJob,remaining:access.remaining}:null);
   }).catch(()=>{if(current)setWorkEditBalance(null)});
   return()=>{current=false};
- },[englishFlow,easyMode,processActive,activeEditJob,accountScope,downloadUnlockSignal?.id]);
- const workEditExhausted=!englishFlow&&!easyMode&&workEditBalance?.jobId===activeEditJob&&workEditBalance?.remaining===0;
+ },[englishFlow,easyMode,processActive,activeEditJob,accountScope,paidRemaining,downloadUnlockSignal?.id]);
+ const workEditExhausted=!englishFlow&&!easyMode&&Number(paidRemaining||0)<1&&workEditBalance?.jobId===activeEditJob&&workEditBalance?.remaining===0;
  const showWorkEditLimit=()=>setPortraitProcessError(describePortraitFailure({code:'thai_work_ai_exhausted'},englishFlow));
  const processPhoto=async(options={})=>{
   if(basicFreeHairOnly){setStatus(THAI_BASIC_AI_MESSAGE);return}
@@ -2342,20 +2341,10 @@ export function StudioEditor({onLoadCleanOutput,onDownloadProblem,onDownloadSign
   finally{receiveSimplePhotoBusy.current=false}
  };
  const hasCompletedTrialPhoto=outputHeads(layers).some(head=>head.kind!=='source-photo'&&head.jobId)||trialCards.some(card=>card.sourcePhoto===sourcePhoto&&card.accountScope===accountScope);
- const trialOfferBusy=useRef(false);
- const buyTrialWorkEdits=async()=>{
-  if(trialOfferBusy.current||!ready||assetBusy||processActive||!sourcePhoto||!onRequestUnlock)return;
-  trialOfferBusy.current=true;setAssetBusy(true);
-  try{
-   await prepareSourceDownload();
-   if(portraitProcessErrorRef.current?.code!=='daily_trial_limit')return;
-   const source=state.current.find(l=>l.kind==='source-photo'&&l.jobId);
-   if(!source)throw Error('ยังเตรียมรูปต้นฉบับไม่สำเร็จ กรุณาลองอีกครั้ง');
-   state.current=state.current.map(l=>l.id===source.id?{...l,workEditPurchaseOnly:true}:l);setLayers(state.current);
-   setPortraitProcessError(null);
-   onRequestUnlock({reason:'daily-trial-no-result',jobId:source.jobId,preview:source.source});
-  }catch(error){setStatus(error.message);setPortraitProcessError({code:'trial_purchase_preparation',title:'ยังเปิดโปรไม่สำเร็จ',message:error.message})}
-  finally{trialOfferBusy.current=false;setAssetBusy(false)}
+ const buyTrialWorkEdits=()=>{
+  if(!ready||assetBusy||processActive||!onRequestUnlock)return;
+  setPortraitProcessError(null);
+  onRequestUnlock({reason:'daily-trial-no-result',jobId:'',preview:sourcePreview||state.current.find(l=>l.kind==='source-photo')?.source||null});
  };
  const receiveLatestTrialPhoto=async()=>{
   if(!ready||assetBusy||processActive||processRequestRef.current||hydratingRef.current)return;

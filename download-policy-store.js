@@ -134,6 +134,7 @@ export function createDownloadPolicy(pool,{prepareSavedWorks=async()=>{},prepare
    return r.rows.some(row=>row.job_id===job&&row.exact)&&r.rows.every(row=>row.exact);
  };
  return {ready,ownedJob,jobIds,legacyAllows,allowed,allowedJobs,premiumHair,premiumWork,photoOnly,
+  async meteredAiWork(wallet,work){await ready();const r=await pool.query("SELECT 1 FROM download_work_jobs m JOIN ai_jobs j ON j.id=m.job_id AND j.wallet_id=m.wallet_id WHERE m.wallet_id=$1 AND m.work_id=$2 AND j.status='completed' AND j.fields->>'accountCreditOutput'='true' LIMIT 1",[wallet,work]);return r.rowCount>0},
   async basicThaiAiWork(wallet,work){
    if(!wallet||!work)return null;await ready();
    const receipt=await pool.query(`SELECT 1 FROM download_payment_receipts r WHERE r.wallet_id=$1 AND r.work_scope=$2

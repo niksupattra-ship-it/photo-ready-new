@@ -23,7 +23,7 @@ test('legacy paid outfit classification and catalogue order remain stable',()=>{
 test('Thai creation and a catalogue hairstyle change share two free reservations',async()=>{
  const server=await readFile(new URL('../server.js',import.meta.url),'utf8'),start=server.indexOf('async function requireCredit(req,res,kind){'),end=server.indexOf('\nconst upload=multer(',start);
  let remaining=2;
- const deps={crypto,walletId:()=> 'wallet-fixture',isPrivateOwner:()=>false,downloadHairAllowed,PRODUCTION_HAIR_CATALOG,getWallet:async()=>({}),THAI_DAILY_TRIAL_MESSAGE:'Daily limit',trialDeviceFingerprint:()=> 'fixture-device',reserveTrialPreview:async()=>remaining>0?{usageId:'fixture_'+--remaining,trialPreview:true}:null};
+ const deps={crypto,walletId:()=> 'wallet-fixture',isPrivateOwner:()=>false,downloadHairAllowed,PRODUCTION_HAIR_CATALOG,getWallet:async()=>({}),THAI_DAILY_TRIAL_MESSAGE:'Daily limit',trialDeviceFingerprint:()=> 'fixture-device',reserveAvailableThaiWorkAi:async()=>({owned:false}),reserveTrialPreview:async()=>remaining>0?{usageId:'fixture_'+--remaining,trialPreview:true}:null};
  const authorize=Function('deps','with(deps){'+server.slice(start,end)+';return requireCredit}')(deps);
  const check=async(template,hairId,kind='ai-finish')=>{
   const res={statusCode:200,status(n){this.statusCode=n;return this},json(v){this.body=v;return this}};

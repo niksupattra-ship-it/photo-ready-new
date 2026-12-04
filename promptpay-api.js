@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import {packageFor,checkoutPackage,THAI_CHECKOUT_IDS,THAI_PHOTO_ONLY_PACKAGE,THAI_WORK_AUTO5_PACKAGE,thaiWorkEditQuantity} from './package-rules.js';
+import {packageFor,checkoutPackage,THAI_CHECKOUT_IDS,THAI_PHOTO_ONLY_PACKAGE,THAI_WORK_AUTO5_PACKAGE,THAI_ACCOUNT_CREDITS_PACKAGE,thaiWorkEditQuantity} from './package-rules.js';
 import {verifyPaymentAmount,settleCheckout} from './stripe-payment-validation.js';
 import {promptpayIntentStore} from './promptpay-intent-store.js';
 const FLOW='idprom_promptpay_v1';
@@ -7,7 +7,7 @@ const FLOW='idprom_promptpay_v1';
 const CURRENT=new Set(THAI_CHECKOUT_IDS);
 // Old unbound premium reservations used this description with their Stripe key.
 const LEGACY_PREMIUM_DESCRIPTION='IDพร้อม — ดาวน์โหลดงานนี้ พร้อมปลดล็อกทรงผมหญิงทั้งหมด';
-const publicPackageId=id=>[THAI_WORK_AUTO5_PACKAGE,'download_159_hair_v1','download_159_ai10_v2','download_159_work_ai10_v3'].includes(id)?'159':[THAI_PHOTO_ONLY_PACKAGE,'download_99_v1'].includes(id)?'99':id==='download_89_v1'?'89':'119';
+const publicPackageId=id=>[THAI_ACCOUNT_CREDITS_PACKAGE,THAI_WORK_AUTO5_PACKAGE,'download_159_hair_v1','download_159_ai10_v2','download_159_work_ai10_v3'].includes(id)?'159':[THAI_PHOTO_ONLY_PACKAGE,'download_99_v1'].includes(id)?'99':id==='download_89_v1'?'89':'119';
 const keyFor=value=>crypto.createHash('sha256').update(value).digest('hex');
 const warnReconciliation=error=>console.warn('IDPROM payment reconciliation pending',String(error?.code||'storage_unavailable').replace(/[^A-Za-z0-9_:-]/g,'').slice(0,40));
 async function afterGrant(out,run){
@@ -38,8 +38,9 @@ export async function settlePromptpay(intent,creditPaid,options={}){
 function details(intent){const qr=intent.status==='requires_action'?intent.next_action?.promptpay_display_qr_code:null;return {paymentIntentId:intent.id,status:intent.status,amount:intent.amount/100,qrImage:qr?.image_url_png||null,expiresAt:qr?.expires_at||null,jobId:intent.metadata?.job_id||'',packageId:publicPackageId(intent.metadata?.package_id),packageKey:intent.metadata?.package_id}}
 export function registerPromptpayApi(app,{validateWorkAiPurchase=async()=>true,hasWorkAiPurchase=async()=>false,stripePost,stripeGet,ensureWallet,getAiJobResult,creditPaid,isUnlocked=async()=>false,isPremium=async()=>false,scopeForJob=async(w,id)=>'job:'+id,walletRights=async()=>({}),intentStore=promptpayIntentStore,recordDownloadRefund,pendingDownloadRefunds=async()=>[],appUrl=''}={}){
  let reconciliationFlight=null;
- const settlementOptions={stripePost,stripeGet,recordDownloadRefund,onSettlement:intent=>reconcileSiblings(intent.metadata.wallet_id,intent.metadata.job_id,intent.id)};
- const covered=async(wid,job,offer)=>offer===THAI_WORK_AUTO5_PACKAGE?hasWorkAiPurchase(wid,await scopeForJob(wid,job)):['download_159_ai10_v2','download_159_work_ai10_v3'].includes(offer)?false:offer==='download_159_hair_v1'?isPremium(wid,job):isUnlocked(wid,job);
+ const paymentScope=(wallet,job,offer)=>packageFor(offer).walletCredits?Promise.resolve('wallet-credits:'+wallet):scopeForJob(wallet,job);
+ const settlementOptions={stripePost,stripeGet,recordDownloadRefund,onSettlement:intent=>packageFor(intent.metadata.package_id).walletCredits?true:reconcileSiblings(intent.metadata.wallet_id,intent.metadata.job_id,intent.id)};
+ const covered=async(wid,job,offer)=>packageFor(offer).walletCredits?false:offer===THAI_WORK_AUTO5_PACKAGE?hasWorkAiPurchase(wid,await scopeForJob(wid,job)):['download_159_ai10_v2','download_159_work_ai10_v3'].includes(offer)?false:offer==='download_159_hair_v1'?isPremium(wid,job):isUnlocked(wid,job);
  const closeGranted=async(row,id,out)=>!row||out.reconciliationPending?out:afterGrant(out,()=>intentStore.close(row.id,id));
  const owned=async(req)=>{const id=String(req.params.id||'');if(!/^pi_[A-Za-z0-9]+$/.test(id))throw Error('invalid_payment_id');const intent=await stripeGet('payment_intents/'+id);if(!req.accountUser||intent.metadata?.wallet_id!==req.accountUser.wallet_id||intent.metadata?.flow!==FLOW)throw Error('payment_not_owned');return intent};
  const cancel=async intent=>{
@@ -52,7 +53,7 @@ export function registerPromptpayApi(app,{validateWorkAiPurchase=async()=>true,h
   // older than that window must be reconciled, never recreated blindly.
   if(!row.intent_id&&row.created_at&&Date.now()-new Date(row.created_at).getTime()>23*60*60*1000)throw Error('payment_recovery_required');
   const session=row.intent_id?await stripeGet('checkout/sessions/'+row.intent_id):await stripePost('checkout/sessions',row.payload,row.idempotency_key);
-  if(!/^cs_[A-Za-z0-9_]+$/.test(session?.id||'')||session.metadata?.wallet_id!==row.wallet_id||session.metadata?.job_id!==row.job_id||session.metadata?.package_id!==row.package_id||session.mode!=='payment'||session.currency!=='thb'||session.amount_total!==packageFor(row.package_id).price*100)throw Error('payment_reservation_mismatch');
+  if(!/^cs_[A-Za-z0-9_]+$/.test(session?.id||'')||session.metadata?.wallet_id!==row.wallet_id||(session.metadata?.job_id||'')!==row.job_id||session.metadata?.package_id!==row.package_id||session.mode!=='payment'||session.currency!=='thb'||session.amount_total!==packageFor(row.package_id).price*100)throw Error('payment_reservation_mismatch');
   if(session.url){const url=new URL(session.url);if(url.protocol!=='https:'||url.hostname!=='checkout.stripe.com')throw Error('invalid_checkout_url')}
   await intentStore.bind(row.id,{id:session.id,status:session.payment_status==='paid'?'succeeded':session.status||'open'});
   return session;
@@ -60,12 +61,12 @@ export function registerPromptpayApi(app,{validateWorkAiPurchase=async()=>true,h
  const settleSession=async(session,expectedWallet)=>{
   const out=await settleCheckout(session,creditPaid,expectedWallet);
   const reconciled=await reconcileDuplicatePayment(out,{...settlementOptions,receiptId:session.id,paymentIntentId:session.payment_intent,amount:session.amount_total});
-  if(CURRENT.has(session.metadata?.package_id))return afterGrant(reconciled,()=>reconcileSiblings(session.metadata.wallet_id,session.metadata.job_id,session.id));
+  if(CURRENT.has(session.metadata?.package_id)&&!packageFor(session.metadata.package_id).walletCredits)return afterGrant(reconciled,()=>reconcileSiblings(session.metadata.wallet_id,session.metadata.job_id,session.id));
   return reconciled;
  };
  const resolve=async(intent,{row=null,requestedJobId=''}={})=>{
-  const wid=intent.metadata?.wallet_id,jobId=intent.metadata?.job_id,offer=intent.metadata?.package_id;
-  const scope=CURRENT.has(offer)?await scopeForJob(wid,jobId):null;
+  const wid=intent.metadata?.wallet_id,jobId=intent.metadata?.job_id||'',offer=intent.metadata?.package_id;
+  const scope=CURRENT.has(offer)?await paymentScope(wid,jobId,offer):null;
   if(intent.status==='succeeded'){
    const out=await closeGranted(row,intent.id,await settlePromptpay(intent,creditPaid,settlementOptions));
    return {...details(intent),ok:true,...out,workId:scope,...(requestedJobId?{requestedJobId}:{})};
@@ -90,13 +91,13 @@ export function registerPromptpayApi(app,{validateWorkAiPurchase=async()=>true,h
   // description, including the exact legacy value for older null-payload rows.
   const description=typeof row.payload?.description==='string'?row.payload.description:row.package_id==='download_159_hair_v1'?LEGACY_PREMIUM_DESCRIPTION:`IDพร้อม — ${offer.name}`;
   const intent=await stripePost('payment_intents',{amount:offer.price*100,currency:'thb','payment_method_types[0]':'promptpay','payment_method_data[type]':'promptpay','payment_method_data[billing_details][email]':row.email,confirm:'true',description,'metadata[flow]':FLOW,'metadata[wallet_id]':row.wallet_id,'metadata[package_id]':row.package_id,'metadata[job_id]':row.job_id},row.idempotency_key);
-  if(!/^pi_[A-Za-z0-9]+$/.test(intent?.id||'')||intent.metadata?.flow!==FLOW||intent.metadata?.wallet_id!==row.wallet_id||intent.metadata?.package_id!==row.package_id||intent.metadata?.job_id!==row.job_id||intent.amount!==offer.price*100||intent.currency!=='thb')throw Error('payment_reservation_mismatch');
+  if(!/^pi_[A-Za-z0-9]+$/.test(intent?.id||'')||intent.metadata?.flow!==FLOW||intent.metadata?.wallet_id!==row.wallet_id||intent.metadata?.package_id!==row.package_id||(intent.metadata?.job_id||'')!==row.job_id||intent.amount!==offer.price*100||intent.currency!=='thb')throw Error('payment_reservation_mismatch');
   await intentStore.bind(row.id,intent);return intent;
  };
  const locate=async intent=>{
   let row=await intentStore.findByIntent(intent.id);
   if(!row&&CURRENT.has(intent.metadata?.package_id)){
-   const scope=await scopeForJob(intent.metadata.wallet_id,intent.metadata.job_id),adopted=await intentStore.adopt({walletId:intent.metadata.wallet_id,scope,intent});
+   const scope=await paymentScope(intent.metadata.wallet_id,intent.metadata.job_id,intent.metadata.package_id),adopted=await intentStore.adopt({walletId:intent.metadata.wallet_id,scope,intent});
    if(adopted.intent_id===intent.id)row=adopted;
    else if(intent.status!=='succeeded'&&intent.status!=='canceled'){
     // An old browser may poll a pre-coordinator intent while another device has
@@ -158,7 +159,7 @@ export function registerPromptpayApi(app,{validateWorkAiPurchase=async()=>true,h
    // charge or cancel an unpaid/processing payment while the browser is away.
    const payment=await stripeGet((checkout?'checkout/sessions/':'payment_intents/')+row.intent_id);
    const amount=checkout?payment?.amount_total:payment?.amount;
-   if(payment?.id!==row.intent_id||payment.metadata?.wallet_id!==row.wallet_id||payment.metadata?.job_id!==row.job_id||payment.metadata?.package_id!==row.package_id||payment.currency!=='thb'||!Number.isSafeInteger(amount)||amount!==packageFor(row.package_id).price*100||(checkout?payment.mode!=='payment':payment.metadata?.flow!==FLOW)||await scopeForJob(row.wallet_id,row.job_id)!==row.work_scope)throw Error('payment_reservation_mismatch');
+   if(payment?.id!==row.intent_id||payment.metadata?.wallet_id!==row.wallet_id||(payment.metadata?.job_id||'')!==row.job_id||payment.metadata?.package_id!==row.package_id||payment.currency!=='thb'||!Number.isSafeInteger(amount)||amount!==packageFor(row.package_id).price*100||(checkout?payment.mode!=='payment':payment.metadata?.flow!==FLOW)||await paymentScope(row.wallet_id,row.job_id,row.package_id)!==row.work_scope)throw Error('payment_reservation_mismatch');
    if(checkout?payment.payment_status==='paid':payment.status==='succeeded'){
     const out=checkout?await settleSession(payment,row.wallet_id):await settlePromptpay(payment,creditPaid,settlementOptions);
     await closeGranted(row,payment.id,out);
@@ -171,11 +172,11 @@ export function registerPromptpayApi(app,{validateWorkAiPurchase=async()=>true,h
  app.post('/api/payments/promptpay',async(req,res)=>{try{
   res.set('Cache-Control','no-store');const user=req.accountUser;if(!user)return res.status(401).json({error:'auth_required',message:'กรุณาเข้าสู่ระบบใหม่'});
   const offer=checkoutPackage(req.body?.packageId),jobId=String(req.body?.jobId||'');
-  const job=jobId&&await getAiJobResult(jobId,user.wallet_id);if(!job||job.status!=='completed')return res.status(400).json({error:'image_required',message:'กรุณาสร้างรูปให้สำเร็จก่อนปลดล็อกดาวน์โหลด'});
-  const scope=await scopeForJob(user.wallet_id,jobId);if(thaiWorkEditQuantity(offer.id)&&(scope.startsWith('job:')||!await validateWorkAiPurchase(user.wallet_id,scope)))return res.status(409).json({error:'photo_work_required',message:'กรุณาเปิดรูปหน้าตรงให้พร้อมในสตูดิโอก่อน'});await ensureWallet(user.wallet_id);
+  const job=jobId&&await getAiJobResult(jobId,user.wallet_id);if((offer.requiresImage&&!jobId)||(jobId&&(!job||job.status!=='completed')))return res.status(400).json({error:'image_required',message:'กรุณาสร้างรูปให้สำเร็จก่อนปลดล็อกดาวน์โหลด'});
+  const scope=await paymentScope(user.wallet_id,jobId,offer.id);if(thaiWorkEditQuantity(offer.id)&&(scope.startsWith('job:')||!await validateWorkAiPurchase(user.wallet_id,scope)))return res.status(409).json({error:'photo_work_required',message:'กรุณาเปิดรูปหน้าตรงให้พร้อมในสตูดิโอก่อน'});await ensureWallet(user.wallet_id);
   const attempt=String(req.get('X-Checkout-Attempt')||'');if(!/^[A-Za-z0-9_-]{16,80}$/.test(attempt))return res.status(400).json({error:'invalid_attempt'});
-  const exactPhoto=offer.photoOnly||req.body?.exactPhoto===true;
-  const photoMatches=row=>!exactPhoto||row.job_id===jobId;
+  const exactPhoto=offer.walletCredits||offer.photoOnly||req.body?.exactPhoto===true;
+  const photoMatches=row=>!exactPhoto||(row.job_id||'')===jobId;
   const photoMismatch=()=>res.status(409).json({error:'checkout_photo_mismatch',message:'มีรายการชำระเงินค้างอยู่สำหรับรูปอื่นในงานนี้ กรุณาตรวจสอบหรือยกเลิกรายการเดิมก่อน'});
   const pending=String(req.body?.pendingPaymentIntentId||'');
   if(pending){
@@ -184,7 +185,7 @@ export function registerPromptpayApi(app,{validateWorkAiPurchase=async()=>true,h
    if(old.metadata?.flow!==FLOW||old.metadata?.wallet_id!==user.wallet_id||!CURRENT.has(old.metadata?.package_id))throw Error('payment_not_owned');
    // A prior QR for a different work remains untouched. Recover the active
    // payment for this work from the server-side coordinator below.
-   let oldScope;try{oldScope=await scopeForJob(user.wallet_id,old.metadata.job_id)}catch(error){if(error.status!==404)throw error}
+   let oldScope;try{oldScope=await paymentScope(user.wallet_id,old.metadata.job_id,old.metadata.package_id)}catch(error){if(error.status!==404)throw error}
    if(oldScope===scope){
    if(!photoMatches({job_id:old.metadata.job_id}))return photoMismatch();
    const adopted=await intentStore.adopt({walletId:user.wallet_id,scope,intent:old});
@@ -246,12 +247,12 @@ export function registerPromptpayApi(app,{validateWorkAiPurchase=async()=>true,h
   })().finally(()=>{reconciliationFlight=null});return reconciliationFlight;
  },async checkout(req,res){try{
   const user=req.accountUser;if(!user)return res.status(401).json({error:'auth_required',message:'กรุณาเข้าสู่ระบบก่อนชำระเงิน'});
-  const offer=checkoutPackage(req.body?.packageId),jobId=String(req.body?.jobId||'');const scope=await scopeForJob(user.wallet_id,jobId);if(thaiWorkEditQuantity(offer.id)&&(scope.startsWith('job:')||!await validateWorkAiPurchase(user.wallet_id,scope)))return res.status(409).json({error:'photo_work_required'});
+  const offer=checkoutPackage(req.body?.packageId),jobId=String(req.body?.jobId||'');if(offer.walletCredits&&jobId){const job=await getAiJobResult(jobId,user.wallet_id);if(!job||job.status!=='completed')return res.status(400).json({error:'image_required'})}const scope=await paymentScope(user.wallet_id,jobId,offer.id);if(thaiWorkEditQuantity(offer.id)&&(scope.startsWith('job:')||!await validateWorkAiPurchase(user.wallet_id,scope)))return res.status(409).json({error:'photo_work_required'});
   if(await covered(user.wallet_id,jobId,offer.id))return res.status(409).json({error:'already_unlocked',message:'งานนี้ปลดล็อกแล้ว กรุณาดาวน์โหลดโดยไม่ต้องชำระซ้ำ'});
   await ensureWallet(user.wallet_id);const attempt=String(req.get('X-Checkout-Attempt')||crypto.randomBytes(18).toString('hex'));if(!/^[A-Za-z0-9_-]{16,80}$/.test(attempt))return res.status(400).json({error:'invalid_attempt'});
   const base=appUrl||`${req.protocol}://${req.get('host')}`,payload={mode:'payment','line_items[0][price_data][currency]':'thb','line_items[0][price_data][unit_amount]':offer.price*100,'line_items[0][price_data][product_data][name]':`IDพร้อม — ${offer.name}`,'line_items[0][quantity]':1,'payment_method_types[0]':'promptpay',success_url:`${base}/?payment=success&session_id={CHECKOUT_SESSION_ID}`,cancel_url:`${base}/?payment=cancelled`,'metadata[wallet_id]':user.wallet_id,'metadata[package_id]':offer.id,'metadata[job_id]':jobId};
   const row=await intentStore.reserve({walletId:user.wallet_id,scope,packageId:offer.id,jobId,email:user.email,attempt,channel:'checkout',payload});
-  if(offer.photoOnly&&row.job_id!==jobId)return res.status(409).json({error:'checkout_photo_mismatch',message:'มีรายการชำระเงินค้างอยู่สำหรับรูปอื่นในงานนี้ กรุณาตรวจสอบหรือยกเลิกรายการเดิมก่อน'});
+  if((offer.photoOnly||offer.walletCredits)&&row.job_id!==jobId)return res.status(409).json({error:'checkout_photo_mismatch',message:'มีรายการชำระเงินค้างอยู่สำหรับรูปอื่นในงานนี้ กรุณาตรวจสอบหรือยกเลิกรายการเดิมก่อน'});
   if(row.channel!=='checkout')return res.status(409).json({error:'payment_pending_promptpay',paymentIntentId:row.intent_id,message:'มี QR ชำระเงินเดิมของงานนี้ กรุณากลับไปตรวจสอบรายการเดิม ไม่ต้องจ่ายซ้ำ'});
   const session=await checkoutState(row);
   if(session.payment_status==='paid'){const out=await closeGranted(row,session.id,await settleSession(session));return res.json({ok:true,status:'succeeded',...out,jobId:row.job_id,packageKey:row.package_id})}

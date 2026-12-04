@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import {thaiWorkEditQuantity,THAI_PHOTO_ONLY_PACKAGE,THAI_WORK_AUTO5_PACKAGE} from '../package-rules.js';
+import {thaiAccountCreditQuantity,thaiWorkEditQuantity,THAI_PHOTO_ONLY_PACKAGE,THAI_WORK_AUTO5_PACKAGE} from '../package-rules.js';
 const source=await readFile(new URL('../src/main.jsx',import.meta.url),'utf8');
 const start=source.indexOf(' const restorePaidCheckoutWork=async'),end=source.indexOf(' const recoverCheckoutReturn=async',start);
 assert(start>0&&end>start);
@@ -51,7 +51,7 @@ test('settled PromptPay can resume without any readable browser draft, after ser
 
 test('card checkout return confirms payment before using the same paid recovery path',async()=>{
  const a=source.indexOf(' const recoverCheckoutReturn=async'),b=source.indexOf(' useEffect(()=>{',a),events=[];
- const env={thaiWorkEditQuantity,walletScope:(a,b)=>a+':'+b,authToken:()=> 'token',currentWalletId:()=> 'owner',walletHeaders:()=>({}),currentOutputJobRef:{current:''},requestPromptpay:async(url)=>{assert.equal(url,'/api/payments/confirm');events.push('confirm');return {response:{ok:true},data:{ok:true,jobId:'paid-job'}}},acceptWalletRights:()=>events.push('rights'),restorePaidCheckoutWork:async jobId=>{events.push('restore-paid');return {jobId,delivered:true}},savePaidCheckout:async()=>true,setPurchaseEditing:()=>{},analyticsPurchase:()=>{},appStorage:{removeItem:()=>{}},setPayMsg:()=>{},setBuyOpen:()=>{},history:{replaceState:()=>events.push('done')},location:{pathname:'/'},englishPreviewEnabled:()=>true};
+ const env={thaiAccountCreditQuantity,thaiWorkEditQuantity,walletScope:(a,b)=>a+':'+b,authToken:()=> 'token',currentWalletId:()=> 'owner',walletHeaders:()=>({}),currentOutputJobRef:{current:''},requestPromptpay:async(url)=>{assert.equal(url,'/api/payments/confirm');events.push('confirm');return {response:{ok:true},data:{ok:true,jobId:'paid-job'}}},acceptWalletRights:()=>events.push('rights'),restorePaidCheckoutWork:async jobId=>{events.push('restore-paid');return {jobId,delivered:true}},savePaidCheckout:async()=>true,setPurchaseEditing:()=>{},analyticsPurchase:()=>{},appStorage:{removeItem:()=>{}},setPayMsg:()=>{},setBuyOpen:()=>{},history:{replaceState:()=>events.push('done')},location:{pathname:'/'},englishPreviewEnabled:()=>true};
  const recover=Function('env','with(env){'+source.slice(a,b)+';return recoverCheckoutReturn}')(env);
  assert.equal(await recover('cs_paid'),true);assert.deepEqual(events,['confirm','rights','restore-paid','done']);
 });
