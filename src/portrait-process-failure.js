@@ -34,8 +34,17 @@ export function describePortraitFailure(error,english=false){
  if(status===402||code==='credit_required'||code==='private_trial_inactive'){
   return make('credit_required','Photo credit required','Check your available photo credits before trying again.','ต้องมีสิทธิ์สร้างภาพ','ตรวจสอบสิทธิ์หรือเครดิตที่เหลือก่อนดำเนินการ');
  }
- if(status===401||status===403){
-  return make('auth_required','Access verification needed','Sign in and check that your account can use this photo.','กรุณาตรวจสอบสิทธิ์','เข้าสู่ระบบและตรวจสอบสิทธิ์การใช้รูปนี้');
+ if(code==='thai_basic_free_hair_only'){
+  return make('editing_restricted','This edit is outside your package','Choose an available hairstyle or place an outfit manually in Studio.','ชุดนี้ใช้การตัดต่ออัตโนมัติไม่ได้','เลือกทรงผมที่ใช้ได้ หรือวางชุดเองใน Studio');
+ }
+ if(code==='premium_hair_required'||code==='premium_suit_required'){
+  return make('editing_restricted','This choice requires a different package','Choose an available outfit or hairstyle and try again.','ตัวเลือกนี้ต้องใช้สิทธิ์อีกแพ็กเกจ','เลือกชุดหรือทรงผมที่ใช้ได้ แล้วลองอีกครั้ง');
+ }
+ if(status===401||code==='auth_required'){
+  return make('auth_required','Sign in to continue','Sign in with the account you used for this photo.','เข้าสู่ระบบเพื่อเปิดรูปเดิม','ใช้บัญชีที่สร้างรูปหรือชำระเงิน แล้วกลับมาลองอีกครั้ง');
+ }
+ if(status===403){
+  return make('photo_access_denied','Could not confirm access to this photo','Open the original photo in the account you used for it. If you already paid, check Purchased Photos.','ยังเปิดรูปนี้ไม่ได้','เปิดรูปจากบัญชีที่ใช้สร้างรูป หากชำระแล้วให้ตรวจในเมนูรูปที่ซื้อแล้ว');
  }
  if(status===413){
   return make('upload_validation','Could not complete processing','The uploaded request exceeded an upload limit. Choose another photo or try again.','ส่งรูปไม่สำเร็จ','ข้อมูลที่ส่งเกินขนาดที่ระบบรองรับ กรุณาลองอีกครั้ง');

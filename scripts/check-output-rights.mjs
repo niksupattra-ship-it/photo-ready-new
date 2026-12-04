@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
+import {describePortraitFailure} from '../src/portrait-process-failure.js';
 import {fetchOutputRights,outputAccessResult,mergeOutputRights,unavailableOutputRights} from '../src/output-rights.js';
 const read=p=>readFile(new URL('../'+p,import.meta.url),'utf8');
 for(const status of [401,403,404,410,429,500,503]){
@@ -27,6 +28,9 @@ for(const [status,code] of [[401,'auth_required'],[403,'output_not_found'],[404,
 }
 assert.equal(outputAccessResult([denied],{purchaseAllowed:false}).purchase,false);
 assert.equal(outputAccessResult([denied],{purchaseAllowed:false}).code,'paid_output_pending');
+assert.equal(describePortraitFailure({status:401}).code,'auth_required');
+assert.equal(describePortraitFailure({status:403}).code,'photo_access_denied');
+for(const code of ['premium_hair_required','premium_suit_required','thai_basic_free_hair_only'])assert.equal(describePortraitFailure({status:403,code}).code,'editing_restricted');
 const main=await read('src/main.jsx'),editor=await read('src/studio-editor.jsx');
 const start=editor.indexOf(' const allowOutput=async'),end=editor.indexOf('\n const [suitPolicy',start);
 const makeAllow=new Function('env','with(env){'+editor.slice(start,end)+';return allowOutput;}');
