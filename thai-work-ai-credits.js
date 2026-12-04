@@ -6,7 +6,16 @@ export function createThaiWorkAiCredits(pool,{prepare=async()=>{}}={}){
  let initialized;
  const ready=()=>initialized||(initialized=(async()=>{
   await prepare();const c=await pool.connect();try{
-   await c.query('BEGIN');await c.query("SET LOCAL lock_timeout='5s'");await c.query('SELECT pg_advisory_xact_lock(714269061)');
+   await c.query('BEGIN');
+   const {rows:[schema]}=await c.query(`SELECT
+   to_regclass('thai_work_replacements') IS NOT NULL
+   AND EXISTS(SELECT 1 FROM pg_constraint WHERE conrelid=to_regclass('thai_work_ai_grants') AND conname='thai_work_ai_grants_quantity_v2' AND convalidated)
+   AND EXISTS(SELECT 1 FROM pg_attribute WHERE attrelid=to_regclass('credit_usage') AND attname='thai_work_id' AND NOT attisdropped)
+   AND EXISTS(SELECT 1 FROM pg_index WHERE indexrelid=to_regclass('thai_work_ai_grants_work_idx') AND indisvalid)
+   AND EXISTS(SELECT 1 FROM pg_index WHERE indexrelid=to_regclass('credit_usage_thai_work_idx') AND indisvalid)
+   AS current`);
+   if(schema?.current){await c.query('COMMIT');return}
+   await c.query("SET LOCAL lock_timeout='5s'");await c.query('SELECT pg_advisory_xact_lock(714269061)');
    await c.query('CREATE TABLE IF NOT EXISTS thai_work_ai_grants(payment_id text PRIMARY KEY,wallet_id text NOT NULL,work_id text NOT NULL,quantity integer NOT NULL,expires_at timestamptz NOT NULL)');
    const constraint=await c.query("SELECT 1 FROM pg_constraint WHERE conrelid='thai_work_ai_grants'::regclass AND conname='thai_work_ai_grants_quantity_v2'");
    if(!constraint.rowCount){

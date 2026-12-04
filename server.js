@@ -938,8 +938,17 @@ app.use((err,req,res,next)=>{
   next(err);
 });
 
-let packageCodesReady=false;void prepareThaiWorkAi().then(()=>packageUnlockCodeStore.ready()).then(()=>{packageCodesReady=true}).catch(error=>console.error('Package unlock code schema unavailable',error.code||error.message));
-let thaiWorkAiReady=false;void prepareThaiWorkAi().then(()=>{thaiWorkAiReady=true}).catch(error=>console.error('Thai work AI schema unavailable',error.code||error.message));
+let packageCodesReady=false,thaiWorkAiReady=false;
+async function prepareThaiCreditStorage(){
+ try{
+  await prepareThaiWorkAi();thaiWorkAiReady=true;
+  await packageUnlockCodeStore.ready();packageCodesReady=true;
+ }catch(error){
+  console.error(thaiWorkAiReady?'Package unlock code schema unavailable':'Thai work AI schema unavailable',error.code||error.message);
+  if(['55P03','57014','40P01'].includes(error.code))setTimeout(()=>void prepareThaiCreditStorage(),15000).unref();
+ }
+}
+void prepareThaiCreditStorage();
 app.get("/api/health",(req,res)=>res.status(modnetReady?200:503).json({ok:modnetReady,provider:"MODNet-local",configured:true,mattingReady:modnetReady,thaiWorkAiReady,packageCodesReady,additionalPackageCodeCount:packageUnlockCodes.length-PACKAGE_UNLOCK_CODES.length,mattingModelSha256:MODNET_MODEL_SHA256,removeBgCreditRequired:false,databaseService:databaseServiceFor(process.env.DATABASE_URL)}));
 // Keep the original Thai photo-information/catalogue page indexable at its own URL.
 app.get(['/id-photo','/id-photo/'],async(_req,res)=>{
