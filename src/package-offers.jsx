@@ -7,7 +7,7 @@ function OfferDiamond(){return <svg className="offer-diamond" viewBox="0 0 40 34
 
 const OFFERS=[
  {price:'99',name:'รับรูปที่เลือก',features:'ดาวน์โหลดเฉพาะรูปนี้ ไม่มีลายน้ำ'},
- {price:'159',name:'ตัดต่ออัตโนมัติ 5 ครั้ง สำหรับรูปนี้',features:'ทุกชุดและทุกทรงผม · วางชุดเองได้ในสตูดิโอ'}
+ {price:'159',name:'ตัดต่ออัตโนมัติ 5 ครั้ง สำหรับรูปนี้',features:'ทุกชุดและทุกทรงผม · สำหรับต้นฉบับเดิมภายใน 7 วัน · วางชุดเองได้ในสตูดิโอ'}
 ];
 function EnglishOffers({preview,payBusy,payMsg,hasTrial,startCheckout,onBackToPhoto,premiumState={},diamondHairOffer=false}){
  const ready=Boolean(hasTrial)&&!payBusy;
