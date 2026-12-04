@@ -57,6 +57,12 @@ export function createThaiWorkAiCredits(pool,{prepare=async()=>{}}={}){
  return {ready,grant,reserve,eligible,access};
 }
 
+export async function grantThaiAccountCredits(db,walletId,quantity){
+ const {rows:[wallet]}=await db.query('UPDATE wallets SET thai_auto_remaining=thai_auto_remaining+$2 WHERE id=$1 RETURNING thai_auto_remaining',[walletId,quantity]);
+ if(!wallet)throw Error('wallet_not_found');
+ return Number(wallet.thai_auto_remaining);
+}
+
 // Both payment settlement and current promo codes use the same transaction.
 export async function grantThaiPhotoOffer(db,{walletId,jobId,offer,grantId,workAi}){
  if(offer.workEdits){

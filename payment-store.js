@@ -1,4 +1,4 @@
-import {createThaiWorkAiCredits,grantThaiPhotoOffer,THAI_WORK_AI_PACKAGE} from './thai-work-ai-credits.js';
+import {createThaiWorkAiCredits,grantThaiAccountCredits,grantThaiPhotoOffer,THAI_WORK_AI_PACKAGE} from './thai-work-ai-credits.js';
 import crypto from 'crypto';
 import pg from 'pg';
 import {packageFor,remaining,thaiWorkEditQuantity} from './package-rules.js';
@@ -185,7 +185,7 @@ export async function creditPaid(walletId,sessionId,packageId='149',jobId=''){
    }
   }
   if(ins.rowCount){
-   if(p.accountEdits)await c.query('UPDATE wallets SET thai_auto_remaining=thai_auto_remaining+$2 WHERE id=$1',[walletId,p.accountEdits]);
+   if(p.accountEdits)await grantThaiAccountCredits(c,walletId,p.accountEdits);
    const currentThaiPhotoOffer=p.photoOnly||p.workEdits;
    if(!overlap&&currentThaiPhotoOffer)await grantThaiPhotoOffer(c,{walletId,jobId,offer:p,grantId:sessionId,workAi:thaiWorkAi});
    else if(!overlap&&workEdits)await thaiWorkAi.grant(c,walletId,jobId,sessionId,workEdits);
