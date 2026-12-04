@@ -25,6 +25,13 @@ class Case:
    if self.pkg=='159':hook=hook.replace('starter:true,easy:true','starter:false,easy:false')
    route.fulfill(response=response,body=text.replace(needle,hook+needle,1))
   self.p.route('**/src/main.jsx*',instrument)
+  if os.environ.get('PURCHASE_TRIAL_LIMIT')=='1':
+   def trial_instrument(route):
+    response=route.fetch();text=response.text();needle='const receiveSimplePhotoBusy =';assert needle in text
+    hook="""window.__trialLimitAudit={limit:(blank)=>{const scene=historySnapshot(),saved=historyAssets.current.get(scene);const card={jobId:'job_fixture',scene,assets:saved,placement:placementRef.current,number:2,sourcePhoto,accountScope,output:{canRestore:()=>true,restore:()=>{}}};latestTrialCardRef.current=card;trialCardsRef.current=[{...card,jobId:'older_fixture',number:1},card];setTrialCards(trialCardsRef.current);if(blank){state.current=[];setLayers([]);drawNow()}setPortraitProcessError(describePortraitFailure({code:'daily_trial_limit'},false))}};\n"""
+    route.fulfill(response=response,body=text.replace(needle,hook+needle,1))
+   self.p.route('**/src/studio-editor.jsx*',trial_instrument)
+
  def wallet(self):return {'walletId':'wallet_fixture','processRemaining':0,'trialRemaining':0,'canSave':False,'unlockedJobIds':['job_fixture']if self.paid else[],'editableJobIds':['job_fixture']if self.paid else[]}
  def payment(self):return {'paymentIntentId':'pi_fixture','walletId':'wallet_fixture','jobId':'job_fixture','packageId':self.pkg,'amount':int(self.pkg),'status':'succeeded'if self.paid else('requires_action'if self.started else'canceled'),'ok':self.paid,'expiresAt':1999999999,'qrImage':'data:image/png;base64,'+base64.b64encode(PNG).decode()}
  def api(self,r):
@@ -56,14 +63,20 @@ class Case:
   r.fulfill(status=status,content_type='application/json',body=json.dumps(d))
  def run(self):
   p=self.p;p.goto(BASE,wait_until='domcontentloaded');p.wait_for_function('window.__deliveryAudit');p.evaluate(SEED);p.evaluate('window.__deliveryAudit.seed()');p.locator('.thai-mobile-photo canvas' if self.pkg=='99' else '.studio-stage canvas').wait_for(timeout=30000)
-  result_tools=p.get_by_role('navigation',name='เครื่องมือรูปที่เสร็จแล้ว')
-  if result_tools.count():result_tools.get_by_role('button',name='ดาวน์โหลด',exact=True).click()
-  elif self.pkg=='99':p.locator('.thai-mobile-result-download').click()
-  else:p.get_by_role('button',name='ดาวน์โหลดรูป',exact=True).filter(visible=True).first.click()
+  if os.environ.get('PURCHASE_TRIAL_LIMIT')=='1':
+   p.wait_for_function('window.__trialLimitAudit')
+   p.evaluate('window.__trialLimitAudit.limit(true)')
+   notice=p.get_by_role('alertdialog',name='ทดลองใช้ฟรี 2 ครั้ง ต่อวันครบแล้ว กรุณาลองใหม่พรุ่งนี้',exact=True)
+   notice.wait_for();assert 'กรุณาลองใหม่พรุ่งนี้' in notice.inner_text()
+   notice.get_by_role('button',name='รับรูปนี้',exact=True).click()
+  else:
+   result_tools=p.get_by_role('navigation',name='เครื่องมือรูปที่เสร็จแล้ว')
+   if result_tools.count():result_tools.get_by_role('button',name='ดาวน์โหลด',exact=True).click()
+   elif self.pkg=='99':p.locator('.thai-mobile-result-download').click()
+   else:p.get_by_role('button',name='ดาวน์โหลดรูป',exact=True).filter(visible=True).first.click()
   download=p.get_by_role('dialog',name='ดาวน์โหลดรูป',exact=True);download.get_by_label('ขนาดรูป',exact=True).select_option('original');download.locator('.en-download-primary').click()
   offers=p.locator('.paired-offers');offers.wait_for();offers.locator('img[alt="รูปที่จะซื้อ"]').wait_for()
-  for amount in (['99'] if self.pkg=='99' else ['99','159']):assert offers.get_by_role('radio',name='โปร '+amount+' บาท',exact=True).is_visible()
-  if self.pkg=='99':assert offers.get_by_role('radio',name='โปร 159 บาท',exact=True).count()==0
+  for amount in ['99','159']:assert offers.get_by_role('radio',name='โปร '+amount+' บาท',exact=True).is_visible()
   if self.guest:p.evaluate("localStorage.removeItem('idprom_auth_token')")
   offers.get_by_role('radio',name='โปร '+self.pkg+' บาท',exact=True).check();offers.locator('.idprom-thai-checkout-next').click()
   if self.guest:
@@ -81,8 +94,10 @@ class Case:
    p.wait_for_timeout(50)
   assert len(self.downloads)==1,'Confirmed payment must deliver exactly one requested photo'
   target=OUT/(self.name+'-paid.png');self.downloads[0].save_as(str(target));assert Image.open(target).size==(2256,3072)
+  if os.environ.get('PURCHASE_TRIAL_LIMIT')=='1':
+   im=Image.open(target).convert('RGB');assert im.getpixel((1128,500))==(179,127,97) and im.getpixel((1128,2000))==(51,68,102),'Latest face and body pixels must survive restoration, not just a background'
   if self.storage_error:
-   notice=p.get_by_role('alertdialog',name='ยังเก็บรูปที่ซื้อแล้วในประวัติไม่สำเร็จ');notice.wait_for();self.storage_error=False;notice.get_by_role('button',name='ลองเก็บประวัติอีกครั้ง',exact=True).click();notice.wait_for(state='hidden')
+   retry=p.get_by_role('button',name='ลองเก็บประวัติอีกครั้ง',exact=True);retry.wait_for();self.storage_error=False;retry.click();retry.wait_for(state='hidden')
   for _ in range(100):
    if self.items:break
    p.wait_for_timeout(50)

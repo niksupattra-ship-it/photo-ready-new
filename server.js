@@ -1,8 +1,9 @@
+import {registerRetiredSurfaces} from './retired-surfaces.js';
+import {databaseServiceFor,registerStorageInspection} from './storage-inspection.js';
 import {femaleBytesHash} from './female-request-proof.js';
 import {protectedImagePreview,PROTECTED_PREVIEW_VERSION} from './protected-image-preview.js';
 import {FEMALE_CURRENT_PROMPT_CACHE_KEY} from './female-prompt-cache-key.js';
 import {usesFemaleExactPrompt} from './female-portrait-prompt.js';
-import {registerGptImageLab} from './gpt-image-lab.js';
 import {registerSeedreamProLab} from './seedream-pro-lab.js';
 import {registerFemaleProductionLab} from './female-production-lab.js';
 import {registerFemaleGuideEditLab} from './female-guide-edit-lab.js';
@@ -14,10 +15,9 @@ import {PORTRAIT_UPLOAD_LIMITS} from './portrait-upload-limits.js';
 import {loadCurrentHairReference} from './english-current-hair.js';
 import {correctEnglishProportions,validateEnglishProportionMetrics} from './english-proportion-correction.js';
 import {createBundledModnetSession,MODNET_MODEL_SHA256} from './modnet-model.js';
-import {publicAssetHeaders} from './public-assets-cache.js';
+import {publicAssetHeaders,privateResponseHeaders} from './public-assets-cache.js';
 import {downloadPolicy} from './download-policy-store.js';
 import {recoverPortraitWork} from './portrait-work-recovery.js';
-import {registerEnglishLanding} from './english-seo-page.js';
 import {readFile} from 'node:fs/promises';
 import {preparePortraitUpload} from './portrait-upload.js';
 import {PRODUCTION_HAIR_CATALOG,isTrialHairAllowed,downloadHairAllowed,THAI_FREE_FEMALE_HAIR_IDS,THAI_FREE_MALE_HAIR_IDS,FIRST_GENERATION_FEMALE_HAIR} from './hairstyle-catalog.js';
@@ -71,6 +71,12 @@ import {createDownloadAuditAuth,registerDownloadAuditApi} from './download-audit
 
 const dir=path.dirname(fileURLToPath(import.meta.url));
 const app=express();
+// Customer data and payment responses must never enter a shared edge cache.
+app.use(['/api','/receive'],privateResponseHeaders);
+registerRetiredSurfaces(app);
+const inspectionPool=new pg.Pool({max:1,connectionTimeoutMillis:5000,idleTimeoutMillis:5000,statement_timeout:5000,connectionString:process.env.DATABASE_URL,ssl:process.env.PGSSLMODE==='disable'||/localhost|127\.0\.0\.1/.test(process.env.DATABASE_URL||'')?false:{rejectUnauthorized:false}});
+inspectionPool.on('error',()=>{});
+registerStorageInspection(app,{pool:inspectionPool});
 // Read-only deployment identity: lets operators distinguish a queued release
 // from the version actually serving requests, without exposing environment data.
 app.get('/api/version',(_req,res)=>res.set('Cache-Control','no-store').json({
@@ -199,43 +205,7 @@ app.post('/api/promo/redeem',async(req,res)=>{
  }catch(e){console.error('Promo redemption:',e);res.status(500).json({error:'promo_failed',message:'รับเครดิตไม่สำเร็จ กรุณาลองใหม่'})}
 });
 registerPackageUnlockCodeApi(app,{store:packageUnlockCodeStore,authUser});
-// The English card flow is USD-only and separate from the Thai PromptPay flow.
-// Prices and entitlements are always derived server-side, never from a client amount.
-app.post('/api/payments/english-checkout',async(req,res)=>{
- try{
-  const user=req.accountUser;
-  if(!user)return res.status(401).json({error:'auth_required',message:'Sign in to continue to secure checkout.'});
-  const id=String(req.body?.packageId||'');
-  if(!['usd_single_690_v2','usd_premium_1490_v2'].includes(id))return res.status(400).json({error:'invalid_package',message:'Choose a valid package.'});
-  const offer=packageFor(id),jobId=String(req.body?.jobId||'');
-  if(offer.usdPremium){
-   const current=await getWallet(user.wallet_id);
-   if(current?.usdPremiumActive&&Number(current.usdPremiumRemaining)>0)return res.status(409).json({error:'premium_already_active',message:'Your Premium plan still has AI generations available. Use them before buying a new plan.'});
-  }
-  const job=await getAiJob(jobId,user.wallet_id);
-  if(!job||job.status!=='completed'||!job.has_result)return res.status(400).json({error:'photo_required',message:'Create and preview your photo before purchasing.'});
-  if(Date.now()-new Date(job.created_at).getTime()>=7*24*60*60*1000)return res.status(410).json({error:'photo_expired',message:'This photo is past its 7-day storage period. Please create a new photo before paying.'});
-  if(!offer.usdPremium&&await accountPolicy(req).allowed(user.wallet_id,jobId))return res.status(409).json({error:'already_unlocked',message:'This photo is already unlocked. Download it without paying again.'});
-  const attempt=String(req.get('X-Checkout-Attempt')||'');
-  if(!/^[A-Za-z0-9_-]{16,80}$/.test(attempt))return res.status(400).json({error:'invalid_checkout_attempt'});
-  await ensureWallet(user.wallet_id);
-  const base=APP_URL||(`${req.protocol}://${req.get('host')}`);
-  const session=await stripePost('checkout/sessions',{
-   mode:'payment','line_items[0][price_data][currency]':'usd','line_items[0][price_data][unit_amount]':offer.priceCents,
-   'line_items[0][price_data][product_data][name]':'IDPROM — '+offer.name,'line_items[0][quantity]':1,
-   'payment_method_types[0]':'card','customer_email':user.email,
-   success_url:base+'/?lang=en&payment=success&session_id={CHECKOUT_SESSION_ID}',
-   cancel_url:base+'/?lang=en&payment=cancelled',
-   'metadata[wallet_id]':user.wallet_id,'metadata[package_id]':id,'metadata[job_id]':jobId
-  },'idprom-usd-v1-'+crypto.createHash('sha256').update([user.id,user.wallet_id,id,jobId,attempt].join(':')).digest('hex'));
-  const url=new URL(session.url||'');
-  if(session.currency!=='usd'||session.amount_total!==offer.priceCents||session.metadata?.wallet_id!==user.wallet_id||session.metadata?.job_id!==jobId||session.metadata?.package_id!==id||url.protocol!=='https:'||url.hostname!=='checkout.stripe.com')throw Error('checkout_response_mismatch');
-  res.set('Cache-Control','no-store').json({url:url.href,packageId:id,currency:'usd',amountCents:offer.priceCents});
- }catch(e){
-  console.error('USD checkout:',String(e.code||e.message||'unavailable').slice(0,90));
-  res.status(503).json({error:'checkout_unavailable',message:'Secure checkout is temporarily unavailable. No payment was taken. Please try again.'});
- }
-});
+// New purchases are Thai-only. Existing Stripe settlement and receipt recovery remain active.
 app.post('/api/payments/checkout',(req,res)=>paymentApi.checkout(req,res));
 paymentApi=registerPromptpayApi(app,{validateWorkAiPurchase:thaiWorkAiPurchaseAllowed,hasWorkAiPurchase:async(wallet,work)=>(await thaiWorkAiAccess(wallet,work)).owned,stripePost,stripeGet,ensureWallet,getAiJobResult,creditPaid,recordDownloadRefund,pendingDownloadRefunds,appUrl:APP_URL,scopeForJob:(wid,id)=>downloadPolicy.scopeForJob(wid,id),walletRights:getWallet,isUnlocked:(wid,id)=>downloadPolicy.allowed(wid,id),isPremium:(wid,id)=>downloadPolicy.premiumHair(wid,id)});
 setInterval(()=>{void paymentApi.retryReconciliations().catch(error=>console.warn('IDPROM payment reconciliation:',error.code||'storage_unavailable'))},60000).unref();
@@ -265,6 +235,7 @@ function trialDeviceFingerprint(req,res,wid){
   return 'device_v1_'+crypto.createHash('sha256').update(deviceId).digest('hex');
 }
 async function requireCredit(req,res,kind){
+  if(req.body?.interfaceLanguage==='en'){res.status(410).json({error:'feature_retired',message:'กรุณารีเฟรชเพื่อใช้งานเว็บภาษาไทย'});return null}
   const wid=walletId(req);
   if(!wid){res.status(402).json({error:'credit_required',message:'กรุณารีเฟรชหน้าแล้วลองใหม่'});return null}
   // Explicit private testing never consumes purchased credits or normal trial quota.
@@ -301,6 +272,21 @@ async function requireCredit(req,res,kind){
    if(englishRequest&&chosen&&!isEnglishStudioFreeHair(chosen.id,chosen.gender)&&!englishWallet?.usdPremiumActive){
     res.status(403).json({error:'premium_hair_required',message:'Choose a 30-day package to unlock Diamond hairstyles.'});return null;
    }
+   // Frozen wallet packages predate work-scoped offers. Spend their remaining
+   // purchased credits before the free daily bucket; require the owning account.
+   const thaiWallet=englishRequest?null:await getWallet(wid);
+   if(!englishRequest){
+    const legacy=thaiWallet;
+    if(Number(legacy?.generationRemaining||0)+Number(legacy?.hairRemaining||0)>0){
+     if(req.accountUser?.wallet_id!==wid){res.status(401).json({error:'auth_required',message:'กรุณาเข้าสู่ระบบด้วยบัญชีที่ซื้อสิทธิ์เดิม'});return null}
+     const credit=await reserveCredit(wid,kind);
+     if(credit?.usageId)return {...credit,trialPreview:false};
+    }
+   }
+   if(!englishRequest&&req.accountUser?.wallet_id===wid&&thaiWallet?.thaiAutoRemaining>0){
+    const credit=await reserveThaiAccountCredit(wid,kind);
+    if(credit)return credit;
+   }
    // Keep the previous paid-source editing policy for historical Thai packages.
    if(!englishRequest&&req.body?.downloadWorkId&&uploaded?.buffer){
     const paidWork=await downloadPolicy.paidWorkForSource(wid,uploaded.buffer,req.files?.originalSource?.[0]?.buffer||null);
@@ -314,17 +300,13 @@ async function requireCredit(req,res,kind){
     }
    }
    // Purchased English Premium continues using its existing 20-credit cycle.
-   const premiumWallet=englishWallet||await getWallet(wid);
+   const premiumWallet=englishWallet||thaiWallet;
    if(premiumWallet?.usdPremiumPurchased){
     if(req.accountUser?.wallet_id!==wid){res.status(401).json({error:'auth_required',message:'Sign in to access your Premium AI generations.'});return null}
     const credit=await reserveUsdPremiumCredit(wid,kind);
     if(credit.usageId)return credit;
     res.status(402).json({error:'usd_premium_credits_exhausted',message:'All 20 AI generations have been used, or your 30-day Premium access has ended. You can still download saved photos.'});
     return null;
-   }
-   if(!englishRequest&&req.accountUser?.wallet_id===wid&&premiumWallet?.thaiAutoRemaining>0){
-    const credit=await reserveThaiAccountCredit(wid,kind);
-    if(credit)return credit;
    }
    const fingerprint=trialDeviceFingerprint(req,res,wid);
    if(!fingerprint){res.status(503).json({error:'trial_unavailable'});return null}
@@ -348,7 +330,7 @@ registerYoucamHairApi(app,{
  photoEditAccess:async(req,wid,jobId,reserve)=>{
   const scope=await downloadPolicy.scopeForJob(wid,jobId);
   const work=await thaiWorkAiAccess(wid,scope);
-  if(work.automaticEdits===5){
+  if(work.owned){
    if(!reserve)return {remaining:work.remaining,bucket:'paid'};
    return reserveThaiWorkAi(wid,scope,'',req.accountUser?.wallet_id===wid);
   }
@@ -466,7 +448,7 @@ app.post('/api/seedream-sandbox',seedreamSandboxUpload.fields([{name:'person',ma
 registerSeedreamProLab(app);
 registerFemaleProductionLab(app,{removeBackground:buffer=>modnetRemoveBackground(buffer,{refine:false})});
 registerFemaleGuideEditLab(app,{removeBackground:buffer=>modnetRemoveBackground(buffer,{refine:false})});
-registerGptImageLab(app);
+
 
 app.post("/api/remove-background",upload.single("image"),async(req,res)=>{
   try{
@@ -518,6 +500,10 @@ app.get('/api/thai-outfit-ai/access',async(req,res)=>{
    const work=await thaiWorkAiAccess(wid,await downloadPolicy.scopeForJob(wid,jobId));
    if(work.owned)return res.set('Cache-Control','private, no-store').json({allowed:work.remaining>0,paid:true,remaining:work.remaining,automaticEdits:work.automaticEdits});
    if(!await downloadPolicy.photoOnly(wid,jobId))return res.set('Cache-Control','private, no-store').json({allowed:true,remaining:null});
+  }
+  if(req.accountUser?.wallet_id===wid){
+   const legacy=await getWallet(wid),remaining=Number(legacy?.generationRemaining||0)+Number(legacy?.hairRemaining||0);
+   if(remaining>0)return res.set('Cache-Control','private, no-store').json({allowed:true,paid:true,remaining,legacyCredits:true});
   }
   return res.set('Cache-Control','private, no-store').json(await thaiDailyOutfitAiAccess(wid,trialDeviceFingerprint(req,res,wid)));
  }catch(error){console.warn('Thai outfit quota unavailable',error.code||'unavailable');return res.status(503).set('Cache-Control','no-store').json({allowed:false,remaining:0})}
@@ -897,9 +883,7 @@ app.use((err,req,res,next)=>{
 
 let packageCodesReady=false;void prepareThaiWorkAi().then(()=>packageUnlockCodeStore.ready()).then(()=>{packageCodesReady=true}).catch(error=>console.error('Package unlock code schema unavailable',error.code||error.message));
 let thaiWorkAiReady=false;void prepareThaiWorkAi().then(()=>{thaiWorkAiReady=true}).catch(error=>console.error('Thai work AI schema unavailable',error.code||error.message));
-app.get("/api/health",(req,res)=>res.status(modnetReady?200:503).json({ok:modnetReady,provider:"MODNet-local",configured:true,mattingReady:modnetReady,thaiWorkAiReady,packageCodesReady,mattingModelSha256:MODNET_MODEL_SHA256,removeBgCreditRequired:false}));
-// Serve an indexable English landing at /en/ with the same built app and APIs.
-// All Thai pages and Stripe endpoints continue to use their existing routes.
+app.get("/api/health",(req,res)=>res.status(modnetReady?200:503).json({ok:modnetReady,provider:"MODNet-local",configured:true,mattingReady:modnetReady,thaiWorkAiReady,packageCodesReady,mattingModelSha256:MODNET_MODEL_SHA256,removeBgCreditRequired:false,databaseService:databaseServiceFor(process.env.DATABASE_URL)}));
 // Keep the original Thai photo-information/catalogue page indexable at its own URL.
 app.get(['/id-photo','/id-photo/'],async(_req,res)=>{
  try{
@@ -910,10 +894,8 @@ app.get(['/id-photo','/id-photo/'],async(_req,res)=>{
   res.set({'Cache-Control':'no-cache','Content-Language':'th'}).type('html').send(html);
  }catch(error){console.error('Thai guide unavailable:',error.message);res.status(503).send('Temporary guide unavailable')}
 });
-registerEnglishLanding(app,{loadIndex:()=>readFile(path.join(dir,'dist','index.html'),'utf8')});
+
 app.use(express.static(path.join(dir,"dist"),{setHeaders:publicAssetHeaders}));
-// Unknown English guide URLs must not masquerade as an indexable Thai app page.
-app.get(/^\/en\/.+$/,(_req,res)=>res.status(404).set({'Cache-Control':'no-cache','Content-Language':'en'}).type('html').send('<!doctype html><html lang="en"><head><meta charset="UTF-8"><title>Page not found | IDProm</title></head><body><h1>Page not found</h1><p><a href="/en/">Open the English photo editor</a></p></body></html>'));
 app.use((req,res)=>res.set("Cache-Control","no-cache").sendFile(path.join(dir,"dist","index.html")));
 app.listen(process.env.PORT||3000,()=>console.log("BG Remover ready"));
 startSavedWorkRetentionCleanup();

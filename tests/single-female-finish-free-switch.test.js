@@ -261,7 +261,7 @@ test('server alternate generation cannot take user-supplied new photos, wardrobe
  assert.match(studio,/finishChangePending=\{easyFinishPending\}/,'Thai finish is drafted for the next confirmed generation');
  assert.match(easy,/\['type','suit','hair'\]/,'Hair is chosen before submitting AI, after outfit');
  assert.match(studio,/onCreate=\{thaiHairNeedsOutfit\?acknowledgeThaiHairFirst:thaiOutfitAiDraft\?\(\)=>\{void confirmThaiOutfitAi\(\)\}:confirmThaiHair\}/,'Thai Full Studio uses the same on-image Create button for both workflows');
- assert.match(studio,/createLabel="ตกลง" cancelLabel="ยกเลิก"/,'Thai on-photo actions have localized Create and Cancel');
+ assert.match(studio,/createLabel=\{assetBusy\?'กำลังเตรียมภาพ…':'ตกลง'\} cancelLabel="ยกเลิก"/,'Thai on-photo actions have localized Create and Cancel');
  assert.doesNotMatch(studio,/studio-hair-confirm-button/,'Thai Full Studio must not use the old below-picker confirmation');
  assert.match(studio,/femaleEyeStyle:finish/,'Changing hair must preserve the most recently chosen makeup finish');
  assert.match(studio,/setThaiPendingHair\(chosen\)/);
@@ -383,8 +383,8 @@ test('Diamond hair in both locales opens existing Download packages with the act
  assert.match(main,/setCheckoutPreview\(\{kind:'diamond-hair',jobId:context\.jobId\|\|'',preview:context\.preview\|\|null\}\)/,'Checkout snapshots are bound to this explicit Diamond click');
  assert.match(main,/if\(checkoutPreview\?\.kind==='diamond-hair'\)return checkoutPreview\.preview\|\|undefined/,'Do not show an older photo when a new Studio upload has no job');
  assert.match(main,/<PackageOffers[\s\S]*?preview=\{checkoutImagePreview\(true\)\} diamondHairOffer=/,'Diamond click uses the same PackageOffers component as Download');
- assert.match(main,/preview=\{checkoutImagePreview\(\)\}/,'Same captured photo can appear in checkout summary');
- assert.match(offers,/const \[selected,setSelected\]=useState\(diamondHairOffer&&studioMode\?'159':'99'\)/,'Thai Diamond checkout preselects 159 rather than basic');
+ assert.match(main,/checkoutImagePreview\(\)/,'Same captured photo can appear in checkout summary');
+ assert.match(offers,/const selected=photoOnly\?selection:'159'/,'Thai non-download checkout preselects 159');
  assert.match(offers,/diamondHairOffer&&preview&&<figure className="en-diamond-photo-preview">/,'English Diamond offer shows the current photo with the Premium plan');
  assert.match(styles,/\.en-diamond-photo-preview img/,'English preview remains visible on desktop and mobile');
 });

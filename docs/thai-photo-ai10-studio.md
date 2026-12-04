@@ -1,4 +1,6 @@
-# Thai Studio: manual outfits and photo-scoped AI10
+# Historical Thai Studio: manual outfits and photo-scoped AI10
+
+> Historical implementation record, not the current offer. As of 2026-12-04, new purchases use `download_99_photo_only_v2` (99 baht, selected photo only, no watermark) or `download_159_work_auto5_v1` (159 baht, five automatic edits for the same original within seven days, all outfits and hairstyles, manual Studio placement). Existing ten-edit purchases keep their original rights. See [current package descriptions](package-unlock-codes.md#current-offers-2026-12-04).
 
 New 159 purchases resolve to `download_159_work_ai10_v3` and retain the original photo's download/full-edit unlock. They grant ten AI processing reservations on that immutable original-photo work, not ten wallet-wide legacy credits. The original completed photo must exist before checkout. Historical explicit package IDs keep their original receipt definitions.
 
