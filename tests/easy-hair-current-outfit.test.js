@@ -13,10 +13,10 @@ function fixture(mode='female',headPresent=true){
  return {head,template,upload,calls,statuses,env,confirm:create(env)};
 }
 test('finished female Easy result changes hair using its retained outfit without selecting a suit',()=>{
- const f=fixture();f.confirm();assert.equal(f.calls.length,1);assert.equal(f.calls[0].kind,'process');assert.deepEqual(f.calls[0].options,{hairId:'seedream-14',portraitMode:'female',continueWithoutSave:true});assert.equal(f.env.sourcePhoto,f.upload);assert.equal(f.env.hairOutfitReference(f.head),f.template);assert.equal(f.statuses.length,0);
+ const f=fixture();f.confirm();assert.equal(f.calls.length,1);assert.equal(f.calls[0].kind,'process');assert.deepEqual(f.calls[0].options,{hairId:'seedream-14',portraitMode:'female',continueWithoutSave:true,confirmLockedLayer:true});assert.equal(f.env.sourcePhoto,f.upload);assert.equal(f.env.hairOutfitReference(f.head),f.template);assert.equal(f.statuses.length,0);
 });
 test('finished male result retains the same direct hairstyle path without selecting a suit',()=>{
- const f=fixture('male');f.confirm();assert.deepEqual(f.calls,[{kind:'hair',args:['seedream-36',{femaleEyeStyle:'natural',portraitMode:'male',appearanceKind:'hair'}]}]);assert.equal(f.statuses.length,0);
+ const f=fixture('male');f.confirm();assert.deepEqual(f.calls,[{kind:'hair',args:['seedream-36',{femaleEyeStyle:'natural',portraitMode:'male',confirmLockedLayer:true,appearanceKind:'hair'}]}]);assert.equal(f.statuses.length,0);
 });
 test('new uploads and finished images without an outfit still require a garment',()=>{
  for(const existing of [true,false]){const f=fixture('female',existing);f.head.generatedOutfitTemplate='';f.confirm();assert.equal(f.calls.length,0);assert.deepEqual(f.statuses,['กรุณาเลือกชุดก่อนสร้างภาพ'])}

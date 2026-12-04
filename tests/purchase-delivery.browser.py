@@ -28,7 +28,7 @@ class Case:
   if os.environ.get('PURCHASE_TRIAL_LIMIT')=='1':
    def trial_instrument(route):
     response=route.fetch();text=response.text();needle='const receiveSimplePhotoBusy =';assert needle in text
-    hook="""window.__trialLimitAudit={limit:(blank)=>{const scene=historySnapshot(),saved=historyAssets.current.get(scene);trialCardAssets.current.set(scene,saved);const card={jobId:'job_fixture',scene,placement:placementRef.current,number:2,sourcePhoto,accountScope,output:{canRestore:()=>true,restore:()=>{}}};trialCardsRef.current=[{...card,jobId:'older_fixture',number:1},card];setTrialCards(trialCardsRef.current);if(blank){state.current=[];setLayers([]);drawNow()}setPortraitProcessError(describePortraitFailure({code:'daily_trial_limit'},false))}};\n"""
+    hook="""window.__trialLimitAudit={limit:(blank)=>{const scene=historySnapshot(),saved=historyAssets.current.get(scene);const card={jobId:'job_fixture',scene,assets:saved,placement:placementRef.current,number:2,sourcePhoto,accountScope,output:{canRestore:()=>true,restore:()=>{}}};latestTrialCardRef.current=card;trialCardsRef.current=[{...card,jobId:'older_fixture',number:1},card];setTrialCards(trialCardsRef.current);if(blank){state.current=[];setLayers([]);drawNow()}setPortraitProcessError(describePortraitFailure({code:'daily_trial_limit'},false))}};\n"""
     route.fulfill(response=response,body=text.replace(needle,hook+needle,1))
    self.p.route('**/src/studio-editor.jsx*',trial_instrument)
 
@@ -66,7 +66,7 @@ class Case:
   if os.environ.get('PURCHASE_TRIAL_LIMIT')=='1':
    p.wait_for_function('window.__trialLimitAudit')
    p.evaluate('window.__trialLimitAudit.limit(true)')
-   notice=p.get_by_role('alertdialog',name='ทดลองใช้ฟรี 2 ครั้ง ต่อวันครบแล้ว',exact=True)
+   notice=p.get_by_role('alertdialog',name='ทดลองใช้ฟรี 2 ครั้ง ต่อวันครบแล้ว กรุณาลองใหม่พรุ่งนี้',exact=True)
    notice.wait_for();assert 'กรุณาลองใหม่พรุ่งนี้' in notice.inner_text()
    notice.get_by_role('button',name='รับรูปนี้',exact=True).click()
   else:
@@ -76,8 +76,7 @@ class Case:
    else:p.get_by_role('button',name='ดาวน์โหลดรูป',exact=True).filter(visible=True).first.click()
   download=p.get_by_role('dialog',name='ดาวน์โหลดรูป',exact=True);download.get_by_label('ขนาดรูป',exact=True).select_option('original');download.locator('.en-download-primary').click()
   offers=p.locator('.paired-offers');offers.wait_for();offers.locator('img[alt="รูปที่จะซื้อ"]').wait_for()
-  for amount in (['99'] if self.pkg=='99' else ['99','159']):assert offers.get_by_role('radio',name='โปร '+amount+' บาท',exact=True).is_visible()
-  if self.pkg=='99':assert offers.get_by_role('radio',name='โปร 159 บาท',exact=True).count()==0
+  for amount in ['99','159']:assert offers.get_by_role('radio',name='โปร '+amount+' บาท',exact=True).is_visible()
   if self.guest:p.evaluate("localStorage.removeItem('idprom_auth_token')")
   offers.get_by_role('radio',name='โปร '+self.pkg+' บาท',exact=True).check();offers.locator('.idprom-thai-checkout-next').click()
   if self.guest:

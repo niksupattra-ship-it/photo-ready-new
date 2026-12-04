@@ -19,7 +19,7 @@ test('Thai female Easy and Studio select the same draft and confirm a fresh orig
   for(const id of ['seedream-79','seedream-80','seedream-79']){
    actions.chooseHair(id);assert.equal(env.thaiPendingHair.hairId,id);assert.equal(env.thaiChoiceFlow.step,'ready');
    const before=calls.length;actions.confirmThaiHair();assert.equal(calls.length,before+1);
-   assert.deepEqual(calls.at(-1),{hairId:id,portraitMode:'female',continueWithoutSave:true});
+   assert.deepEqual(calls.at(-1),{hairId:id,portraitMode:'female',continueWithoutSave:true,confirmLockedLayer:true});
    assert.equal(env.sourcePhoto,upload);
    head.hairId=id;
   }

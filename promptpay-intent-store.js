@@ -70,7 +70,7 @@ export function createPromptpayIntentStore(pool,{prepare=async()=>{}}={}){
     const known=await c.query('SELECT * FROM promptpay_work_intents WHERE intent_id=$1',[intent.id]);if(known.rows[0])return known.rows[0];
     const active=await c.query('SELECT * FROM promptpay_work_intents WHERE wallet_id=$1 AND work_scope=$2 AND active',[walletId,scope]);if(active.rows[0])return active.rows[0];
     const q=await c.query(`INSERT INTO promptpay_work_intents(id,wallet_id,work_scope,package_id,job_id,email,attempt_key,idempotency_key,intent_id,state)
-     VALUES($1,$2,$3,$4,$5,$6,$7,'',$8,$9) RETURNING *`,['pqr_'+crypto.randomBytes(18).toString('hex'),walletId,scope,intent.metadata.package_id,intent.metadata.job_id,'','adopt:'+intent.id,intent.id,intent.status]);return q.rows[0];
+     VALUES($1,$2,$3,$4,$5,$6,$7,'',$8,$9) RETURNING *`,['pqr_'+crypto.randomBytes(18).toString('hex'),walletId,scope,intent.metadata.package_id,intent.metadata.job_id||'','','adopt:'+intent.id,intent.id,intent.status]);return q.rows[0];
    });
   }
  };

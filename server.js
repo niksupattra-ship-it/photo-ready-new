@@ -21,6 +21,7 @@ import {recoverPortraitWork} from './portrait-work-recovery.js';
 import {readFile} from 'node:fs/promises';
 import {preparePortraitUpload} from './portrait-upload.js';
 import {PRODUCTION_HAIR_CATALOG,isTrialHairAllowed,downloadHairAllowed,THAI_FREE_FEMALE_HAIR_IDS,THAI_FREE_MALE_HAIR_IDS,FIRST_GENERATION_FEMALE_HAIR} from './hairstyle-catalog.js';
+import {THAI_DAILY_TRIAL_MESSAGE} from './thai-daily-trial-copy.js';
 import {isEnglishStudioFreeHair} from './src/english-studio-hair-policy.js';
 import {processProductionPortrait,validateProductionPortrait} from './production-portrait-pipeline.js';
 import {requestReviewSeedream} from './seedream-review-transport.js';
@@ -51,7 +52,7 @@ import crypto from "crypto";
 import sharp from "sharp";
 import {editHairstyle,providerStatus} from "./hairstyle-engine/index.js";
 import { fileURLToPath } from "url";
-import {newWallet,getWallet,getWalletBalance,ensureWallet,creditPaid,recordDownloadRefund,pendingDownloadRefunds,redeemPromo199,redeemPromoPackage,reserveCredit,reserveUsdPremiumCredit,reserveTrialPreview,englishDailyAiOutfitAccess,thaiWorkAiPurchaseAllowed,prepareThaiWorkAi,reserveThaiWorkAi,thaiWorkAiAccess,thaiDailyOutfitAiAccess,commitCredit,refundCredit,walletHistory,imageEntitlements,creditOutputFullEdit,trialOptionAccess} from "./payment-store.js";
+import {newWallet,getWallet,getWalletBalance,ensureWallet,creditPaid,recordDownloadRefund,pendingDownloadRefunds,redeemPromo199,redeemPromoPackage,reserveCredit,reserveThaiAccountCredit,reserveUsdPremiumCredit,reserveTrialPreview,englishDailyAiOutfitAccess,thaiWorkAiPurchaseAllowed,prepareThaiWorkAi,reserveThaiWorkAi,thaiWorkAiAccess,thaiDailyOutfitAiAccess,commitCredit,refundCredit,walletHistory,imageEntitlements,creditOutputFullEdit,trialOptionAccess} from "./payment-store.js";
 import {createAiJob,getAiJobBySubmission,createSourceDownloadJob,claimAiJob,touchAiJob,completeAiJob,failAiJob,getAiJob,getAiJobResult,getAiJobEditContext,getAiJobsAccess,queuedAiJobs,claimTrialImage,settleAiJobDelivery,claimEnglishProportionCorrection,finishEnglishProportionCorrection,failEnglishProportionCorrection,queueFemaleAlternateFinish,claimFemaleAlternateFinish,touchFemaleAlternateFinish,completeFemaleAlternateFinish,failFemaleAlternateFinish,queuedFemaleAlternateFinishes} from "./job-store.js";
 import {checkoutPackage,packageFor} from './package-rules.js';
 import {registerUser,loginUser,authUser,walletHasAccount,createPasswordReset,resetPassword} from "./auth-store.js";
@@ -233,7 +234,6 @@ function trialDeviceFingerprint(req,res,wid){
   });
   return 'device_v1_'+crypto.createHash('sha256').update(deviceId).digest('hex');
 }
-const THAI_DAILY_TRIAL_MESSAGE='ทดลองฟรีครบ 2 ครั้งวันนี้แล้ว สิทธิ์จะเริ่มใหม่ตอนเที่ยงคืนตามเวลาไทย';
 async function requireCredit(req,res,kind){
   if(req.body?.interfaceLanguage==='en'){res.status(410).json({error:'feature_retired',message:'กรุณารีเฟรชเพื่อใช้งานเว็บภาษาไทย'});return null}
   const wid=walletId(req);
@@ -274,13 +274,18 @@ async function requireCredit(req,res,kind){
    }
    // Frozen wallet packages predate work-scoped offers. Spend their remaining
    // purchased credits before the free daily bucket; require the owning account.
+   const thaiWallet=englishRequest?null:await getWallet(wid);
    if(!englishRequest){
-    const legacy=await getWallet(wid);
+    const legacy=thaiWallet;
     if(Number(legacy?.generationRemaining||0)+Number(legacy?.hairRemaining||0)>0){
      if(req.accountUser?.wallet_id!==wid){res.status(401).json({error:'auth_required',message:'กรุณาเข้าสู่ระบบด้วยบัญชีที่ซื้อสิทธิ์เดิม'});return null}
      const credit=await reserveCredit(wid,kind);
      if(credit?.usageId)return {...credit,trialPreview:false};
     }
+   }
+   if(!englishRequest&&req.accountUser?.wallet_id===wid&&thaiWallet?.thaiAutoRemaining>0){
+    const credit=await reserveThaiAccountCredit(wid,kind);
+    if(credit)return credit;
    }
    // Keep the previous paid-source editing policy for historical Thai packages.
    if(!englishRequest&&req.body?.downloadWorkId&&uploaded?.buffer){
@@ -295,7 +300,7 @@ async function requireCredit(req,res,kind){
     }
    }
    // Purchased English Premium continues using its existing 20-credit cycle.
-   const premiumWallet=englishWallet||await getWallet(wid);
+   const premiumWallet=englishWallet||thaiWallet;
    if(premiumWallet?.usdPremiumPurchased){
     if(req.accountUser?.wallet_id!==wid){res.status(401).json({error:'auth_required',message:'Sign in to access your Premium AI generations.'});return null}
     const credit=await reserveUsdPremiumCredit(wid,kind);
