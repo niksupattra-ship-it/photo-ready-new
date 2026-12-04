@@ -1,7 +1,7 @@
-import {createThaiWorkAiCredits,THAI_WORK_AI_PACKAGE} from './thai-work-ai-credits.js';
+import {createThaiWorkAiCredits,grantThaiPhotoOffer,THAI_WORK_AI_PACKAGE} from './thai-work-ai-credits.js';
 import crypto from 'crypto';
 import pg from 'pg';
-import {packageFor,remaining,THAI_WORK_AUTO5_PACKAGE,thaiWorkEditQuantity} from './package-rules.js';
+import {packageFor,remaining,thaiWorkEditQuantity} from './package-rules.js';
 const {Pool}=pg;
 if(!process.env.DATABASE_URL) throw new Error('DATABASE_URL is required for payment storage');
 const pool=new Pool({connectionTimeoutMillis:5000,connectionString:process.env.DATABASE_URL,ssl:process.env.DATABASE_URL.includes('localhost')?false:{rejectUnauthorized:false}});
@@ -183,12 +183,14 @@ export async function creditPaid(walletId,sessionId,packageId='149',jobId=''){
    }
   }
   if(ins.rowCount){
-   if(!overlap&&workEdits)await thaiWorkAi.grant(c,walletId,jobId,sessionId,workEdits);
+   const currentThaiPhotoOffer=p.photoOnly||p.workEdits;
+   if(!overlap&&currentThaiPhotoOffer)await grantThaiPhotoOffer(c,{walletId,jobId,offer:p,grantId:sessionId,workAi:thaiWorkAi});
+   else if(!overlap&&workEdits)await thaiWorkAi.grant(c,walletId,jobId,sessionId,workEdits);
    if(p.usdPremium)await c.query("UPDATE wallets SET usd_premium_remaining=20,usd_premium_expires_at=clock_timestamp()+interval '30 days',usd_premium_cycle=$2 WHERE id=$1",[walletId,sessionId]);
    if(p.fullEdit&&(p.g+p.h)>0)await c.query('UPDATE wallets SET full_edit_remaining=full_edit_remaining+$2 WHERE id=$1',[walletId,p.g+p.h]);
    await c.query('UPDATE wallets SET generation_remaining=generation_remaining+$2,hair_remaining=hair_remaining+$3 WHERE id=$1',[walletId,p.g,p.h]);
-   if(!overlap&&jobId&&(['download_159_hair_v1','download_159_ai10_v2',THAI_WORK_AI_PACKAGE,THAI_WORK_AUTO5_PACKAGE].includes(packageId)||p.usdPremium))await c.query('INSERT INTO premium_hair_unlocks(wallet_id,job_id) VALUES($1,$2) ON CONFLICT DO NOTHING',[walletId,jobId]);
-   if(!overlap&&jobId)await c.query(p.currency==='usd'?
+   if(!currentThaiPhotoOffer&&!overlap&&jobId&&(['download_159_hair_v1','download_159_ai10_v2',THAI_WORK_AI_PACKAGE].includes(packageId)||p.usdPremium))await c.query('INSERT INTO premium_hair_unlocks(wallet_id,job_id) VALUES($1,$2) ON CONFLICT DO NOTHING',[walletId,jobId]);
+   if(!currentThaiPhotoOffer&&!overlap&&jobId)await c.query(p.currency==='usd'?
     "INSERT INTO paid_image_unlocks(wallet_id,job_id,full_edit,created_at,photo_only) SELECT $1,j.id,$3,j.created_at,$4 FROM ai_jobs j WHERE j.id=$2 AND j.wallet_id=$1 AND j.status='completed' ON CONFLICT(wallet_id,job_id) DO UPDATE SET full_edit=paid_image_unlocks.full_edit OR EXCLUDED.full_edit,photo_only=false":
     'INSERT INTO paid_image_unlocks(wallet_id,job_id,full_edit,photo_only) VALUES($1,$2,$3,$4) ON CONFLICT(wallet_id,job_id) DO UPDATE SET full_edit=paid_image_unlocks.full_edit OR EXCLUDED.full_edit,photo_only=paid_image_unlocks.photo_only AND EXCLUDED.photo_only,created_at=CASE WHEN paid_image_unlocks.photo_only AND NOT paid_image_unlocks.full_edit AND NOT EXCLUDED.photo_only THEN EXCLUDED.created_at ELSE paid_image_unlocks.created_at END',[walletId,jobId,Boolean(p.fullEdit),Boolean(p.photoOnly)]);
   }

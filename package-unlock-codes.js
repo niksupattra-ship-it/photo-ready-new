@@ -1,3 +1,5 @@
+import {THAI_PHOTO_ONLY_PACKAGE,THAI_WORK_AUTO5_PACKAGE} from './package-rules.js';
+
 // Approved one-use work-unlock codes. Plaintext codes are never shipped to clients.
 export const PACKAGE_UNLOCK_CODES=Object.freeze([
  Object.freeze({"codeHash":"06475f30e016923931aedad9dc283f1c5b71de5d9b225254ca11305d4359c21d","packageId":"89"}),
@@ -64,4 +66,25 @@ export const PACKAGE_UNLOCK_CODES=Object.freeze([
  Object.freeze({"codeHash":"ccd8c69df7dc53c71b058677831dd16f35631202e5147a41be76d76912cf05a5","packageId":"159","workAi10":true}),
  Object.freeze({"codeHash":"7e1c6935f23b1daa366d9d9103c0243a8619eaf2cb4657f5c359d0e04199d3f8","packageId":"159","workAi10":true}),
  Object.freeze({"codeHash":"961c55bb2926238138273ca3982a741c260a5e8dd22abd24ed1dcc0741f9647f","packageId":"159","workAi10":true}),
+ // One-use codes for the current photo-only and five-edit offers.
+ Object.freeze({codeHash:"a001f6db276c6303944be57c2bbc492ce2182ff9fe6920fdbb637ab8fceb8309",packageId:"99",packageKey:THAI_PHOTO_ONLY_PACKAGE}),
+ Object.freeze({codeHash:"3b58c1af9b0b814dbe2bf1c528a3f317fa6ad304f1be7c04e5ceb468ac34d8b5",packageId:"99",packageKey:THAI_PHOTO_ONLY_PACKAGE}),
+ Object.freeze({codeHash:"4450e54a0794ea65b7cc6bbdee151273aab93488619018ffe8943bb5405562b3",packageId:"99",packageKey:THAI_PHOTO_ONLY_PACKAGE}),
+ Object.freeze({codeHash:"0695650156991e2c04b682b724063224124d4af8be80f3a48c8dd4dc00e4b3a1",packageId:"99",packageKey:THAI_PHOTO_ONLY_PACKAGE}),
+ Object.freeze({codeHash:"23384fbc7a8413d65d7cc23ea0f1446a1a9ab726ae13168f72a68f490f38527d",packageId:"99",packageKey:THAI_PHOTO_ONLY_PACKAGE}),
+ Object.freeze({codeHash:"fbd1692b8dd4211ad623e2d08559818528ad2df886d7ebb80e4bba882f6e1e8f",packageId:"99",packageKey:THAI_PHOTO_ONLY_PACKAGE}),
+ Object.freeze({codeHash:"a2b640346d36c7492f64edd09f9e869011554cd9489138fc0965a23d9adad37e",packageId:"99",packageKey:THAI_PHOTO_ONLY_PACKAGE}),
+ Object.freeze({codeHash:"07969fb6802b92ddc27538d4ee9b32759e551105aa939c59086feb5963b3dc94",packageId:"99",packageKey:THAI_PHOTO_ONLY_PACKAGE}),
+ Object.freeze({codeHash:"952a7101b64391f53887d1d1f165b2be646b16459cde9937f00cc89d11c77237",packageId:"99",packageKey:THAI_PHOTO_ONLY_PACKAGE}),
+ Object.freeze({codeHash:"9c9641d7112104b1ca21887e4a849fb1d4386f0f53c94b9a453d41c13597899c",packageId:"99",packageKey:THAI_PHOTO_ONLY_PACKAGE}),
+ Object.freeze({codeHash:"f17d163a72c758a4cd03a0f34eaf04ddd00a953e210fe619160f449fc2bb2ff3",packageId:"159",packageKey:THAI_WORK_AUTO5_PACKAGE}),
+ Object.freeze({codeHash:"0ba608a299421a39a45a6c6d0421b009f396c84a0b2b3dfb7db1db246d1233ef",packageId:"159",packageKey:THAI_WORK_AUTO5_PACKAGE}),
+ Object.freeze({codeHash:"f47476861f3b4beab34e8d03e0952f24734a8446d3e87e03901aae3b0eab8dcc",packageId:"159",packageKey:THAI_WORK_AUTO5_PACKAGE}),
+ Object.freeze({codeHash:"901e667409aaaca9dec94f0ec673b9bc6d808cdb3b39669fc17420f1f1268ddb",packageId:"159",packageKey:THAI_WORK_AUTO5_PACKAGE}),
+ Object.freeze({codeHash:"17321a17ac451b333181c6cb606dd5897aef07752f87af11ff56fc305ddd0e47",packageId:"159",packageKey:THAI_WORK_AUTO5_PACKAGE}),
+ Object.freeze({codeHash:"06c380c33cc324d1ec1e95739915c1c9b04af734c6a82bcdb00f5afb4af1a16d",packageId:"159",packageKey:THAI_WORK_AUTO5_PACKAGE}),
+ Object.freeze({codeHash:"fc11d4ece75fcf6ad60ee450c288032ee038b737b8c2282fdb7db7255576edc4",packageId:"159",packageKey:THAI_WORK_AUTO5_PACKAGE}),
+ Object.freeze({codeHash:"6321e6d3f4f63ca8d011f91083c3d952ecdffe6099d5822284d0d06eb59f5034",packageId:"159",packageKey:THAI_WORK_AUTO5_PACKAGE}),
+ Object.freeze({codeHash:"6116a443de2c0ae605fa9ab4338c792a6ea2579c2fd9467872ac8a94d7da99a7",packageId:"159",packageKey:THAI_WORK_AUTO5_PACKAGE}),
+ Object.freeze({codeHash:"a20495c67c8a4cab07540d8ef309981ce3d993795539bf9511115904640d136a",packageId:"159",packageKey:THAI_WORK_AUTO5_PACKAGE}),
 ]);

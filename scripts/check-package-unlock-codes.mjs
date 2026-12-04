@@ -11,6 +11,7 @@ import {readFile,writeFile} from 'node:fs/promises';
 import express from 'express';
 import {createPackageUnlockCodeStore,normalizePackageUnlockCode,hashPackageUnlockCode} from '../package-unlock-code-store.js';
 import {registerPackageUnlockCodeApi} from '../package-unlock-code-api.js';
+import {THAI_PHOTO_ONLY_PACKAGE,THAI_WORK_AUTO5_PACKAGE} from '../package-rules.js';
 import {PACKAGE_UNLOCK_CODES} from '../package-unlock-codes.js';
 import {createThaiWorkAiCredits} from '../thai-work-ai-credits.js';
 import {requestDownloadPolicy} from '../account-feature-policy.js';
@@ -44,7 +45,7 @@ try{
  CREATE TABLE users(id text PRIMARY KEY,email text UNIQUE NOT NULL,wallet_id text UNIQUE NOT NULL REFERENCES wallets(id));
  CREATE TABLE payments(session_id text PRIMARY KEY,wallet_id text NOT NULL);
  CREATE TABLE download_payment_receipts(wallet_id text,work_scope text,package_id text,overlap boolean,refund_status text);
- CREATE TABLE thai_work_ai_grants(wallet_id text,work_id text);
+ CREATE TABLE thai_work_ai_grants(wallet_id text,work_id text,quantity integer);
  CREATE TABLE promo_redemptions(code text PRIMARY KEY,wallet_id text NOT NULL);
  CREATE TABLE paid_image_unlocks(wallet_id text NOT NULL,job_id text NOT NULL,full_edit boolean NOT NULL DEFAULT false,PRIMARY KEY(wallet_id,job_id));
  CREATE TABLE credit_usage(id text PRIMARY KEY,wallet_id text NOT NULL,usage_id text,status text NOT NULL);
@@ -78,9 +79,11 @@ try{
  };
  const redeem=(code,jobId='basic',options={})=>request('/api/package-codes/redeem',{...options,body:{code,jobId,...options.body}});
  const walletsBefore=(await query('SELECT * FROM wallets ORDER BY id')).rows;
- await check('historical20 and current20 catalog entries are unique hashes with no plaintext client dependency',async()=>{
-  assert.equal(PACKAGE_UNLOCK_CODES.length,40);assert.equal(new Set(PACKAGE_UNLOCK_CODES.map(row=>row.codeHash)).size,40);
-  for(const packageId of ['89','99'])assert.equal(PACKAGE_UNLOCK_CODES.filter(row=>row.packageId===packageId).length,10);assert.equal(PACKAGE_UNLOCK_CODES.filter(row=>row.packageId==='159').length,20);assert.equal(PACKAGE_UNLOCK_CODES.filter(row=>row.workAi10).length,10);
+ await check('all live and historical code entries are unique hashes, with 10 codes for each new package',async()=>{
+  assert.equal(PACKAGE_UNLOCK_CODES.length,80);assert.equal(new Set(PACKAGE_UNLOCK_CODES.map(row=>row.codeHash)).size,80);
+  assert.equal(PACKAGE_UNLOCK_CODES.filter(row=>row.packageId==='89').length,10);
+  assert.equal(PACKAGE_UNLOCK_CODES.filter(row=>row.workAi10).length,20);
+  for(const key of [THAI_PHOTO_ONLY_PACKAGE,THAI_WORK_AUTO5_PACKAGE])assert.equal(PACKAGE_UNLOCK_CODES.filter(row=>row.packageKey===key).length,10);
   for(const row of PACKAGE_UNLOCK_CODES)assert.match(row.codeHash,/^[a-f0-9]{64}$/);
   const config=await readFile(new URL('../package-unlock-codes.js',import.meta.url),'utf8');assert(!config.includes('ID89-'));assert(!config.includes('ID159-'));
   assert(serverSource.includes('registerPackageUnlockCodeApi(app,{store:packageUnlockCodeStore,authUser})'));
@@ -158,8 +161,8 @@ try{
   assert(releaseCount>0);
  });
  // Only dummy codes below: none of the issued owner's codes are consumed.
- await db.exec(`ALTER TABLE thai_work_ai_grants ADD COLUMN payment_id text PRIMARY KEY,ADD COLUMN quantity integer,ADD COLUMN expires_at timestamptz;
- ALTER TABLE paid_image_unlocks ADD COLUMN created_at timestamptz NOT NULL DEFAULT clock_timestamp();
+ await db.exec(`ALTER TABLE thai_work_ai_grants ADD COLUMN payment_id text PRIMARY KEY,ADD COLUMN expires_at timestamptz;
+ ALTER TABLE paid_image_unlocks ADD COLUMN created_at timestamptz NOT NULL DEFAULT clock_timestamp(),ADD COLUMN photo_only boolean NOT NULL DEFAULT false;
  ALTER TABLE payments ADD COLUMN created_at timestamptz NOT NULL DEFAULT clock_timestamp();
  ALTER TABLE credit_usage ADD COLUMN kind text,ADD COLUMN credit_column text,ADD COLUMN full_edit_output boolean,ADD COLUMN refunded_at timestamptz;`);
  const currentTokens={basic:'TEST-CURRENT-99',premium:'TEST-CURRENT-159',expired:'TEST-EXPIRED-159',rollback:'TEST-ROLLBACK-159'};
@@ -187,6 +190,40 @@ try{
  await check('an expired work refuses a current159 code without consuming it or extending retention',async()=>{
   await query("INSERT INTO paid_image_unlocks(wallet_id,job_id,full_edit,created_at) VALUES($1,'current-expired',true,clock_timestamp()-interval '8 days')",[accounts.a.wallet_id]);const before=await count();
   await assert.rejects(current.redeem(accounts.a,currentTokens.expired,'current-expired'),error=>error.code==='package_code_work_expired');assert.equal(await count(),before);
+ });
+ const latest99='TEST-PHOTO-ONLY-99',latest159='TEST-AUTO-FIVE-159';
+ const latest=createPackageUnlockCodeStore(pool,{prepare:policy.ready,allowed:policy.allowed,premiumHair:policy.premiumHair,codes:[
+  {codeHash:hashPackageUnlockCode(latest99),packageId:'99',packageKey:THAI_PHOTO_ONLY_PACKAGE},
+  {codeHash:hashPackageUnlockCode(latest159),packageId:'159',packageKey:THAI_WORK_AUTO5_PACKAGE}
+ ]});
+ await check('current 99 code releases the selected render only, even when a sibling is generated',async()=>{
+  const wallet=accounts.a.wallet_id,scope=await addJob('a','latest99');await addJob('a','latest99-peer',{scope});
+  const before=await count(),first=await latest.redeem(accounts.a,latest99,'latest99');
+  assert.equal(first.workScope,'job:latest99');assert.equal(first.packageKey,THAI_PHOTO_ONLY_PACKAGE);
+  assert.equal((await latest.redeem(accounts.a,latest99,'latest99')).reused,true);
+  await assert.rejects(latest.redeem(accounts.a,latest99,'latest99-peer'),{code:'package_code_used'});
+  assert.equal(await policy.photoOnly(wallet,'latest99'),true);
+  assert.equal(await policy.allowedJobs(wallet,['latest99']),true);
+  assert.equal(await policy.allowedJobs(wallet,['latest99-peer']),false);
+  assert.equal((await request('/api/images/latest99/rights')).data.fullEdit,false);
+  assert.equal((await request('/api/ai-jobs/latest99/result')).headers.get('x-idprom-trial'),'0');
+  assert.equal((await request('/api/ai-jobs/latest99-peer/result')).headers.get('x-idprom-trial'),'1');
+  assert.equal(await count(),before+1);
+ });
+ await check('current 159 code returns five shared edits, leaves manual outfit selection open and cannot be spent twice',async()=>{
+  const wallet=accounts.a.wallet_id,scope=await addJob('a','latest159');await addJob('a','latest159-peer',{scope});
+  const before=await count(),first=await latest.redeem(accounts.a,latest159,'latest159');
+  assert.equal(first.packageKey,THAI_WORK_AUTO5_PACKAGE);assert.equal((await latest.redeem(accounts.a,latest159,'latest159')).reused,true);
+  await assert.rejects(latest.redeem(accounts.a,latest159,'latest159-peer'),{code:'package_code_used'});
+  const credits=createThaiWorkAiCredits(pool,{prepare:policy.ready});
+  assert.deepEqual(await credits.access(wallet,scope),{owned:true,remaining:5,automaticEdits:5});
+  assert.equal((await request('/api/images/latest159-peer/rights')).data.premiumHair,true);
+  for(let i=0;i<5;i++)assert((await credits.reserve(wallet,scope,'edit-'+i)).credit);
+  assert.equal((await credits.reserve(wallet,scope,'edit-6')).error,'thai_work_ai_exhausted');
+  assert.equal((await request('/api/images/latest159-peer/suits',{body:{templates:['/custom-uniform.png']}})).data.limited,false);
+  assert.equal(await count(),before+1);
+  assert.deepEqual((await query('SELECT * FROM wallets ORDER BY id')).rows,walletsBefore);
+  assert.equal(Number((await scalar('SELECT count(*)::int AS n FROM payments')).n),0);
  });
  const result={passed:cases.length,failed:0,scope:'Actual code store, route, existing output rights/result/suit HTTP handlers and download-policy SQL. Only auth/session/provider inputs use local fixtures; no production code, customer account, payment, live AI or database is used.',cases};
  if(process.env.PACKAGE_CODE_RESULTS)await writeFile(process.env.PACKAGE_CODE_RESULTS,JSON.stringify(result,null,2)+'\n');

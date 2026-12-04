@@ -21,6 +21,7 @@ export function createPurchasedPhotoStore(pool){
    // Freeze the expiry to the first paid right, including later edits of a work.
    const row=await pool.query(`WITH paid AS (
     SELECT COALESCE(min(created_at),clock_timestamp()) AS at FROM paid_image_unlocks WHERE wallet_id=$1 AND job_id=ANY($4::text[])
+    AND ($2 LIKE 'job:%' OR full_edit OR NOT COALESCE((to_jsonb(paid_image_unlocks)->>'photo_only')::boolean,false))
    ),started AS (
     SELECT LEAST(paid.at,COALESCE((SELECT min(purchased_at) FROM purchased_photo_files WHERE wallet_id=$1 AND work_scope=$2),paid.at)) AS at FROM paid
    ) INSERT INTO purchased_photo_files(id,wallet_id,work_scope,job_ids,image_hash,token,package_id,image,preview,width,height,purchased_at,expires_at)

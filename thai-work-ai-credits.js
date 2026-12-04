@@ -44,7 +44,7 @@ export function createThaiWorkAiCredits(pool,{prepare=async()=>{}}={}){
    await c.query('COMMIT');return {owned:true,remaining:remaining-1,credit:{usageId:id,trialPreview:false,generationRemaining:0,hairRemaining:0}};
   }catch(e){await c.query('ROLLBACK');throw e}finally{c.release()}
  };
- const eligible=async(wallet,work)=>{await ready();const r=await pool.query(`SELECT 1 FROM download_works w WHERE w.wallet_id=$1 AND w.id=$2 AND COALESCE((SELECT min(p.created_at) FROM paid_image_unlocks p JOIN download_work_jobs peer ON peer.job_id=p.job_id AND peer.wallet_id=p.wallet_id WHERE peer.wallet_id=w.wallet_id AND peer.work_id=w.id AND (p.full_edit OR NOT COALESCE((to_jsonb(p)->>'photo_only')::boolean,false))),clock_timestamp())+interval '7 days'>clock_timestamp()`,[wallet,work]);return r.rowCount>0};
+ const eligible=async(wallet,work,db=pool)=>{if(db===pool)await ready();const r=await db.query(`SELECT 1 FROM download_works w WHERE w.wallet_id=$1 AND w.id=$2 AND COALESCE((SELECT min(p.created_at) FROM paid_image_unlocks p JOIN download_work_jobs peer ON peer.job_id=p.job_id AND peer.wallet_id=p.wallet_id WHERE peer.wallet_id=w.wallet_id AND peer.work_id=w.id AND (p.full_edit OR NOT COALESCE((to_jsonb(p)->>'photo_only')::boolean,false))),clock_timestamp())+interval '7 days'>clock_timestamp()`,[wallet,work]);return r.rowCount>0};
  const access=async(wallet,work)=>{
   if(!wallet||!work)return {owned:false,remaining:0,automaticEdits:0};
   await ready();
@@ -55,4 +55,20 @@ export function createThaiWorkAiCredits(pool,{prepare=async()=>{}}={}){
   return {owned:row.grants>0,remaining:Math.max(0,Number(row.remaining)),automaticEdits:Number(row.package_limit||0)};
  };
  return {ready,grant,reserve,eligible,access};
+}
+
+// Both payment settlement and current promo codes use the same transaction.
+export async function grantThaiPhotoOffer(db,{walletId,jobId,offer,grantId,workAi}){
+ if(offer.workEdits){
+  await workAi.grant(db,walletId,jobId,grantId,offer.workEdits);
+  await db.query('INSERT INTO premium_hair_unlocks(wallet_id,job_id) VALUES($1,$2) ON CONFLICT DO NOTHING',[walletId,jobId]);
+ }
+ const write=await db.query(`INSERT INTO paid_image_unlocks(wallet_id,job_id,full_edit,photo_only)
+  SELECT $1,j.id,$3,$4 FROM ai_jobs j WHERE j.id=$2 AND j.wallet_id=$1 AND j.status='completed'
+  ON CONFLICT(wallet_id,job_id) DO UPDATE SET full_edit=paid_image_unlocks.full_edit OR EXCLUDED.full_edit,
+   photo_only=paid_image_unlocks.photo_only AND EXCLUDED.photo_only,
+   created_at=CASE WHEN paid_image_unlocks.photo_only AND NOT paid_image_unlocks.full_edit AND NOT EXCLUDED.photo_only
+    THEN EXCLUDED.created_at ELSE paid_image_unlocks.created_at END
+  RETURNING job_id`,[walletId,jobId,offer.fullEdit===true,offer.photoOnly===true]);
+ if(!write.rowCount)throw Error('completed_photo_required');
 }
