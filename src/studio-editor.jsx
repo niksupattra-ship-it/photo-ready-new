@@ -197,7 +197,7 @@ export function paintScene(ctx,layers,assets,activeId=null,damage=null){
  if(damage){ctx.beginPath();ctx.rect(damage.x,damage.y,damage.w,damage.h);ctx.clip()}
  ctx.clearRect(0,0,ctx.canvas.width,ctx.canvas.height);ctx.drawImage(cache.under,0,0);ctx.drawImage(cache.active,0,0);ctx.drawImage(cache.over,0,0);ctx.restore();
 }
-export function StudioEditor({onLoadCleanOutput,onDownloadProblem,onDownloadSignIn,onCheckoutPreview,onReceiveImage,onPurchased,initialLayers,initialEasy=false,initialGender=null,accountScope='',downloadUnlockSignal=null,initialDownloadChoice=null,initialDownloadOpen=false,onSelectSuit,onMeasureSuitFace,onMeasurePortraitHead,onPrepareEnglishOutfitClip,onBalanceHead,onLogout,onNewSource,templates:catalogTemplates=[],collarPins=[],chestPins=[],ribbons=[],backgrounds=[],maleHair=[],femaleHair=[],paidHairAccess=false,premiumHairCreditAvailable=false,trialHairRemaining=0,onChangeHair,onLocalPortraitFinish,onRestorePortraitFinish,onHairAiAccess,onPrepareHairOverlay,canReuseHair=()=>false,onMakeup,placement,onProcessPhoto,onPrepareSourceDownload,onBeforeProcess,onReadProcessBalance,onCheckEnglishOutfitAi,onCheckThaiOutfitAi,processing=false,processProgress={},onCancelProcess,onFinishProcess,isProcessCancelled=()=>false,processRemaining=0,paidRemaining,trialRemaining,trialUnlocked=false,hasCredits=trialUnlocked,allOptionsAvailable=false,paidOutputIds=[],paidWarningOutputIds=[],editableOutputIds=[],fullCatalog=false,freeTemplatePaths=[],purchaseSnapshotRef,initialSourcePhoto=null,editingPurchasedImage=false,savedWorkUnlocked=false,onSaveWork,onPurchasedEdit,forceFullStudioRevision=0,openingPurchasedWork=false,onCaptureTrialPhoto,trialPhotoSwitchLocked=false,onModeChange,onPurchasedEditorReady,memberMenu=null,accountSaveNotice,onOpenProject,onOpenSavedWorks,onVerifyOutput,onUseDownloadCredit,onOpenRights,onRequestUnlock,onThaiEditBalance,thaiAccountRemaining,onClose}){
+export function StudioEditor({purchaseSourcePickerRef,onLoadCleanOutput,onDownloadProblem,onDownloadSignIn,onCheckoutPreview,onReceiveImage,onPurchased,initialLayers,initialEasy=false,initialGender=null,accountScope='',downloadUnlockSignal=null,initialDownloadChoice=null,initialDownloadOpen=false,onSelectSuit,onMeasureSuitFace,onMeasurePortraitHead,onPrepareEnglishOutfitClip,onBalanceHead,onLogout,onNewSource,templates:catalogTemplates=[],collarPins=[],chestPins=[],ribbons=[],backgrounds=[],maleHair=[],femaleHair=[],paidHairAccess=false,premiumHairCreditAvailable=false,trialHairRemaining=0,onChangeHair,onLocalPortraitFinish,onRestorePortraitFinish,onHairAiAccess,onPrepareHairOverlay,canReuseHair=()=>false,onMakeup,placement,onProcessPhoto,onPrepareSourceDownload,onBeforeProcess,onReadProcessBalance,onCheckEnglishOutfitAi,onCheckThaiOutfitAi,processing=false,processProgress={},onCancelProcess,onFinishProcess,isProcessCancelled=()=>false,processRemaining=0,paidRemaining,trialRemaining,trialUnlocked=false,hasCredits=trialUnlocked,allOptionsAvailable=false,paidOutputIds=[],paidWarningOutputIds=[],editableOutputIds=[],fullCatalog=false,freeTemplatePaths=[],purchaseSnapshotRef,initialSourcePhoto=null,editingPurchasedImage=false,savedWorkUnlocked=false,onSaveWork,onPurchasedEdit,forceFullStudioRevision=0,openingPurchasedWork=false,onCaptureTrialPhoto,trialPhotoSwitchLocked=false,onModeChange,onPurchasedEditorReady,memberMenu=null,accountSaveNotice,onOpenProject,onOpenSavedWorks,onVerifyOutput,onUseDownloadCredit,onOpenRights,onRequestUnlock,onThaiEditBalance,thaiAccountRemaining,onClose}){
  const englishFlow=englishPreviewEnabled();
  const templates=useMemo(()=>englishFlow?catalogTemplates:orderThaiFemaleSuits(catalogTemplates),[englishFlow,catalogTemplates]);
  const [easyMode,setEasyMode]=useState(initialEasy&&!englishFlow);
@@ -1129,6 +1129,16 @@ export function StudioEditor({onLoadCleanOutput,onDownloadProblem,onDownloadSign
   }catch(e){lastSaveErrorRef.current=e;const message=options.auto?'สร้างรูปสำเร็จแล้ว แต่ยังบันทึกงานไม่ได้: '+(e.message||'กรุณาลองใหม่')+' กรุณาดาวน์โหลดเก็บไว้ก่อนออกจากเว็บ':options.background?'ดาวน์โหลดรูปแล้ว แต่บันทึกงานไม่สำเร็จ กรุณากดบันทึกอีกครั้ง':e.message||'บันทึกงานไม่สำเร็จ กรุณาลองใหม่';setStatus(message);if(showPopup)setSavePopup({state:'error',message});return false}
   finally{savingRef.current=false;finishSaving?.()}
  };
+ const renderAutomaticResult=async()=>{
+  flushTransforms();
+  if(state.current.some(l=>layerKind(l)==='suit'&&l.suitPreviewOnly)&&!await promotePreviewSuit())throw Error('ยังเตรียมชุดความละเอียดสูงไม่ได้');
+  assertPortraitExportReady(state.current,assets.current,paintLayers);
+  const canvas=nativeCanvas();
+  try{
+   paintScene(canvas.getContext('2d'),state.current,assets.current);
+   return await withDeadline(()=>new Promise((resolve,reject)=>canvas.toBlob(value=>value?resolve(value):reject(Error('เตรียมภาพไม่สำเร็จ')),'image/png')),{timeoutMs:30000});
+  }finally{canvas.width=1;canvas.height=1}
+ };
  const reportProcessedResult=layer=>{setStatus(layer?.qualityReviewNeeded?'สร้างรูปสำเร็จแล้ว แต่ระบบตรวจรายละเอียดอัตโนมัติไม่ครบ กรุณาตรวจภาพก่อนดาวน์โหลด':'สร้างรูปสำเร็จแล้ว')};
  const retryReceiptSave=async()=>{
   if(!processReceipt?.canSave||savingRef.current)return;
@@ -1698,6 +1708,12 @@ export function StudioEditor({onLoadCleanOutput,onDownloadProblem,onDownloadSign
   if(currentWorkIsPaid()){showSourceWarning(null);return}
   photoInputRef.current?.click();
  };
+ if(purchaseSourcePickerRef)purchaseSourcePickerRef.current=archivedJob=>{
+  if(outputHeads(state.current).some(layer=>layer.jobId===archivedJob)){
+   sourceInputConsent.current=warningScope();
+   photoInputRef.current?.click();
+  }else requestPhotoUpload();
+ };
  const confirmSourceReplacement=()=>{
   const warning=sourceWarning;setSourceWarning(null);
   if(!warningIsCurrent(warning))return;
@@ -1712,6 +1728,8 @@ export function StudioEditor({onLoadCleanOutput,onDownloadProblem,onDownloadSign
   if(state.current.length>=20){setStatus('เลเยอร์เต็ม 20 เลเยอร์แล้ว');return}
   if(!easyMode&&chooseWorkflow&&!['female','male'].includes(selectedMode)){setPendingStudioSource({file,confirmed:confirmed||warningIsCurrent(consent),scope:warningScope()});return}
   const replacementScope=warningScope(),approved=confirmed||warningIsCurrent(consent);
+  const paidAnchor=!englishFlow&&currentWorkIsPaid()?outputHeads(state.current)[0]?.jobId:null;
+  const previousAnchor=!englishFlow?sourcePhoto?.idpromReplacementAnchor:null;
   const canCommitReplacement=()=>{
    if(!warningIsCurrent(replacementScope))return false;
    const context=paidWarningContextRef.current;
@@ -1723,9 +1741,11 @@ export function StudioEditor({onLoadCleanOutput,onDownloadProblem,onDownloadSign
   setAssetBusy(true);let url;
   try{file=await preparePhotoInput(file);if(!englishFlow&&!await scanNewPortrait(file,{onChangePhoto:()=>photoInputRef.current?.click()}))return;if(!canCommitReplacement())return;url=URL.createObjectURL(file);const im=await image(url),ratio=Math.min(W/im.width,H/im.height),w=im.width*ratio,h=im.height*ratio,source=nativeSource(im);
    const previous=historySnapshot(),photo=fresh({name:'รูปที่เพิ่ม',kind:'source-photo',source,sourceFrame:{x:(W-w)/2,y:(H-h)/2,w,h}});
+   const activeReplacement=paidAnchor&&(await onCheckThaiOutfitAi?.(paidAnchor))?.replaceSource;
+   const replacementAnchor=activeReplacement?paidAnchor:previousAnchor;
    const next=replaceStudioSourceLayers(previous,photo);
    if(!canCommitReplacement())return;
-   if(await hydrate(next,null,canCommitReplacement)){const native=Object.assign(document.createElement('canvas'),{width:im.width,height:im.height});native.getContext('2d').drawImage(im,0,0);compareSourceRef.current=native.toDataURL('image/png');before.current=im;setCompareReady(true);setComparing(false);sourceLayerRef.current=photo.id;resetBrushSession();setSelected(photo.id);setTool('move');setProcessReceipt(null);receiptRequestRef.current++;const apiFile=['image/png','image/jpeg','image/webp'].includes(file.type)?file:new File([await new Promise((resolve,reject)=>native.toBlob(blob=>blob?resolve(blob):reject(Error('แปลงไฟล์ภาพไม่สำเร็จ')),'image/png'))],'portrait.png',{type:'image/png'});apiFile.idpromFemaleEyeStyle=selectedMode==='male'?'natural':selectedMode==='female'?'makeup':null;apiFile.idpromPortraitMode=selectedMode;apiFile.idpromStudioSourceReplacement=previous.some(l=>layerKind(l)==='head'||l.name==='หัว · คอ · ผม')||sourcePhoto?.idpromStudioSourceReplacement===true;setSourcePhoto(apiFile);onNewSource?.();hairStyleMemory.current.clear();youcamHairMemory.current.clear();pendingHairProcessRef.current=null;setThaiPendingHair(null);setThaiHairFinishChoice(null);setThaiChoiceFlow(null);setSelectedHair('');setAppearanceError(null);setPortraitMode(selectedMode);if(selectedMode)setHairGender(selectedMode);setFemaleFinishChoiceOpen(false);setPortraitChoiceOpen(false);if(englishFlow){setEnglishInlineAi(null);setEnglishDraft(null);setEnglishRoute(null);setEnglishStep(null)}setEasyPhotoTypeSelected(Boolean(selectedMode));setEasyFaceFinish(selectedMode==='male'?'natural':'makeup');setHairConfirmed(false);setProcessHairPending(false);resetPhotoHistory();setRevision(v=>v+1);if(touch){setTouchMore(false);setTouchOpen(false);setTouchMenu(false);setTouchLayersOpen(false)}if(!englishFlow&&!easyMode){setPicker('hair');setToolRailOpen(true);setProcessHairPending(true);setStatus('เพิ่มรูปใหม่แล้ว · กรุณาเลือกทรงผมก่อนประมวลผล')}else if(englishFlow){setPicker(false);setPortraitChoiceOpen(!selectedMode);setStatus('')}else{if(touch)setPicker(false);setStatus('เพิ่มรูปแล้ว · เลือกชนิดรูปเพื่อเริ่มประมวลผล')}}
+   if(await hydrate(next,null,canCommitReplacement)){const native=Object.assign(document.createElement('canvas'),{width:im.width,height:im.height});native.getContext('2d').drawImage(im,0,0);compareSourceRef.current=native.toDataURL('image/png');before.current=im;setCompareReady(true);setComparing(false);sourceLayerRef.current=photo.id;resetBrushSession();setSelected(photo.id);setTool('move');setProcessReceipt(null);receiptRequestRef.current++;const apiFile=['image/png','image/jpeg','image/webp'].includes(file.type)?file:new File([await new Promise((resolve,reject)=>native.toBlob(blob=>blob?resolve(blob):reject(Error('แปลงไฟล์ภาพไม่สำเร็จ')),'image/png'))],'portrait.png',{type:'image/png'});apiFile.idpromFemaleEyeStyle=selectedMode==='male'?'natural':selectedMode==='female'?'makeup':null;apiFile.idpromPortraitMode=selectedMode;if(replacementAnchor)apiFile.idpromReplacementAnchor=replacementAnchor;apiFile.idpromStudioSourceReplacement=previous.some(l=>layerKind(l)==='head'||l.name==='หัว · คอ · ผม')||sourcePhoto?.idpromStudioSourceReplacement===true;setSourcePhoto(apiFile);onNewSource?.();hairStyleMemory.current.clear();youcamHairMemory.current.clear();pendingHairProcessRef.current=null;setThaiPendingHair(null);setThaiHairFinishChoice(null);setThaiChoiceFlow(null);setSelectedHair('');setAppearanceError(null);setPortraitMode(selectedMode);if(selectedMode)setHairGender(selectedMode);setFemaleFinishChoiceOpen(false);setPortraitChoiceOpen(false);if(englishFlow){setEnglishInlineAi(null);setEnglishDraft(null);setEnglishRoute(null);setEnglishStep(null)}setEasyPhotoTypeSelected(Boolean(selectedMode));setEasyFaceFinish(selectedMode==='male'?'natural':'makeup');setHairConfirmed(false);setProcessHairPending(false);resetPhotoHistory();setRevision(v=>v+1);if(touch){setTouchMore(false);setTouchOpen(false);setTouchMenu(false);setTouchLayersOpen(false)}if(!englishFlow&&!easyMode){setPicker('hair');setToolRailOpen(true);setProcessHairPending(true);setStatus('เพิ่มรูปใหม่แล้ว · กรุณาเลือกทรงผมก่อนประมวลผล')}else if(englishFlow){setPicker(false);setPortraitChoiceOpen(!selectedMode);setStatus('')}else{if(touch)setPicker(false);setStatus('เพิ่มรูปแล้ว · เลือกชนิดรูปเพื่อเริ่มประมวลผล')}}
   }catch(error){setStatus(error.message||'เพิ่มรูปไม่สำเร็จ กรุณาเลือกไฟล์ภาพที่เปิดได้')}finally{if(url)URL.revokeObjectURL(url);setAssetBusy(false)}
  };
  useEffect(()=>{if(!initialSourcePhoto)return;let cancelled=false,url;const sourceLayer=sourceLayerRef.current;(async()=>{const file=await preparePhotoInput(initialSourcePhoto);if(cancelled)return;url=URL.createObjectURL(file);const im=await image(url);if(cancelled||sourceLayerRef.current!==sourceLayer)return;const c=document.createElement('canvas');c.width=im.width;c.height=im.height;c.getContext('2d').drawImage(im,0,0);compareSourceRef.current=c.toDataURL('image/png');before.current=im;setSourcePhoto(previous=>previous===initialSourcePhoto?file:previous);setCompareReady(true)})().catch(()=>{});return()=>{cancelled=true;if(url)URL.revokeObjectURL(url)}},[initialSourcePhoto]);
@@ -1824,7 +1844,7 @@ export function StudioEditor({onLoadCleanOutput,onDownloadProblem,onDownloadSign
     await new Promise(resolve=>setTimeout(resolve,180));
     hydrated=await hydrate(next);
    }
-   if(hydrated){await refitSelectedInsigniaAfterResult(oldHead,head);if(isProcessCancelled()){await hydrate(previous);throw Error('ยกเลิกการประมวลผลแล้ว')}await onFinishProcess?.(true);result.commit?.();if(result.layer.outputUnlocked===true&&result.layer.jobId)sessionUnlockedJobs.current.add(result.layer.jobId);hairStyleMemory.current.clear();youcamHairMemory.current.clear();placementRef.current=result.placement;
+   if(hydrated){await refitSelectedInsigniaAfterResult(oldHead,head);if(isProcessCancelled()){await hydrate(previous);throw Error('ยกเลิกการประมวลผลแล้ว')}await onFinishProcess?.(true,renderAutomaticResult);result.commit?.();if(result.layer.outputUnlocked===true&&result.layer.jobId)sessionUnlockedJobs.current.add(result.layer.jobId);hairStyleMemory.current.clear();youcamHairMemory.current.clear();placementRef.current=result.placement;
     captureTrialCard();
     if(!englishFlow&&chosenPortraitMode==='female')resetPhotoHistory();
     else if(oldHead&&!newSourcePending)rememberProcessedHistory(previous);
@@ -2103,7 +2123,7 @@ export function StudioEditor({onLoadCleanOutput,onDownloadProblem,onDownloadSign
    if(!await hydrate(next,new Set(previous.filter(l=>next.includes(l)).map(l=>l.id)),localFinish?localCurrent:undefined))throw Error('แสดงภาพไม่สำเร็จ');
    if(!localFinish)await refitSelectedInsigniaAfterResult(head,finishedReplacement);
    assertAppearanceCurrent();
-   if(!reused)await onFinishProcess?.(true);
+   if(!reused)await onFinishProcess?.(true,renderAutomaticResult);
    result.commit?.();
    if(!localFinish)captureTrialCard();
    if(sourcePhoto)sourcePhoto.idpromFemaleEyeStyle=finish;

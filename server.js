@@ -52,8 +52,8 @@ import crypto from "crypto";
 import sharp from "sharp";
 import {editHairstyle,providerStatus} from "./hairstyle-engine/index.js";
 import { fileURLToPath } from "url";
-import {newWallet,getWallet,getWalletBalance,ensureWallet,creditPaid,recordDownloadRefund,pendingDownloadRefunds,redeemPromo199,redeemPromoPackage,reserveCredit,reserveThaiAccountCredit,reserveUsdPremiumCredit,reserveTrialPreview,englishDailyAiOutfitAccess,thaiWorkAiPurchaseAllowed,prepareThaiWorkAi,reserveThaiWorkAi,thaiWorkAiAccess,thaiDailyOutfitAiAccess,commitCredit,refundCredit,walletHistory,imageEntitlements,creditOutputFullEdit,trialOptionAccess} from "./payment-store.js";
-import {createAiJob,getAiJobBySubmission,createSourceDownloadJob,claimAiJob,touchAiJob,completeAiJob,failAiJob,getAiJob,getAiJobResult,getAiJobEditContext,getAiJobsAccess,queuedAiJobs,claimTrialImage,settleAiJobDelivery,claimEnglishProportionCorrection,finishEnglishProportionCorrection,failEnglishProportionCorrection,queueFemaleAlternateFinish,claimFemaleAlternateFinish,touchFemaleAlternateFinish,completeFemaleAlternateFinish,failFemaleAlternateFinish,queuedFemaleAlternateFinishes} from "./job-store.js";
+import {newWallet,getWallet,getWalletBalance,ensureWallet,creditPaid,recordDownloadRefund,pendingDownloadRefunds,redeemPromo199,redeemPromoPackage,reserveCredit,reserveThaiAccountCredit,reserveUsdPremiumCredit,reserveTrialPreview,englishDailyAiOutfitAccess,thaiWorkAiPurchaseAllowed,prepareThaiWorkAi,reserveThaiWorkAi,thaiWorkAiAccess,thaiWorkReplacementGrant,replaceThaiWorkSource,thaiAutoFiveOutput,thaiDailyOutfitAiAccess,commitCredit,refundCredit,walletHistory,imageEntitlements,creditOutputFullEdit,trialOptionAccess} from "./payment-store.js";
+import {createAiJob,getAiJobBySubmission,createSourceDownloadJob,claimAiJob,touchAiJob,completeAiJob,failAiJob,getAiJob,getAiJobResult,getAiJobEditContext,getAiJobsAccess,queuedAiJobs,claimTrialImage,settleAiJobDelivery,exposePaidReplacement,claimEnglishProportionCorrection,finishEnglishProportionCorrection,failEnglishProportionCorrection,queueFemaleAlternateFinish,claimFemaleAlternateFinish,touchFemaleAlternateFinish,completeFemaleAlternateFinish,failFemaleAlternateFinish,queuedFemaleAlternateFinishes} from "./job-store.js";
 import {checkoutPackage,packageFor} from './package-rules.js';
 import {registerUser,loginUser,authUser,walletHasAccount,createPasswordReset,resetPassword} from "./auth-store.js";
 
@@ -513,10 +513,18 @@ app.get('/api/thai-outfit-ai/access',async(req,res)=>{
   const jobId=String(req.query.jobId||'');
   if(privateGenerationAccess(req,wid))return res.set('Cache-Control','private, no-store').json({allowed:true,remaining:null});
   const ownsPaidPhoto=/^job_[a-f0-9]{36}$/.test(jobId)&&await downloadPolicy.allowedJobs(wid,[jobId]);
+  if(req.query.automaticOutput==='1'){
+   const automaticOutput=req.accountUser?.wallet_id===wid&&await thaiAutoFiveOutput(wid,jobId,{pending:true});
+   return res.set('Cache-Control','private, no-store').json({automaticOutput:Boolean(automaticOutput)});
+  }
+
   if(ownsPaidPhoto){
    const workId=await downloadPolicy.scopeForJob(wid,jobId);
    const work=await thaiWorkAiAccess(wid,workId);
-   if(work.owned)return res.set('Cache-Control','private, no-store').json({allowed:work.remaining>0,paid:true,remaining:work.remaining,automaticEdits:work.automaticEdits,workId});
+   if(work.owned){
+    const grant=req.accountUser?.wallet_id===wid&&work.automaticEdits===5&&await thaiWorkReplacementGrant(wid,jobId);
+    return res.set('Cache-Control','private, no-store').json({allowed:work.remaining>0,paid:true,remaining:work.remaining,automaticEdits:work.automaticEdits,workId,replaceSource:grant?.active===true});
+   }
   }
   if(req.accountUser?.wallet_id===wid){
    const legacy=await getWallet(wid),remaining=Number(legacy?.generationRemaining||0)+Number(legacy?.hairRemaining||0);
@@ -675,6 +683,14 @@ app.post('/api/ai-jobs',(req,res,next)=>{
   req.body.downloadWorkId=await recoverPortraitWork(downloadPolicy,walletId(req),req.body);
   await loadCurrentHairReference(req.body,walletId(req),getAiJobResult);
   // Recover an exact owned paid source before the per-work hair gate.
+  const anchor=String(req.body.thaiReplacementJobId||'');
+  delete req.body.thaiReplacementJobId;
+  if(anchor&&!req.body.downloadWorkId&&req.accountUser?.wallet_id===walletId(req)&&req.body.interfaceLanguage!=='en'
+      &&!isPrivateOwner(req,walletId(req))&&req.get('X-IDPROM-Private-Trial')!=='1'){
+   if(!/^job_[a-f0-9]{36}$/.test(anchor))return res.status(400).json({error:'invalid_source_job'});
+   await downloadPolicy.ready();
+   req.body.downloadWorkId=await replaceThaiWorkSource(walletId(req),anchor,image.buffer,originalSource?.buffer,image.mimetype);
+  }
   if(!req.body.downloadWorkId&&downloadPolicy.paidWorkForSource)req.body.downloadWorkId=await downloadPolicy.paidWorkForSource(walletId(req),image.buffer,originalSource?.buffer||null);
   logStage('reserve_credit',{kind:creditKind});
   creditUse=await requireCredit(req,res,creditKind);
@@ -798,8 +814,28 @@ app.post('/api/ai-jobs/:id/finish',async(req,res)=>{
 });
 app.post('/api/ai-jobs/:id/:action',async(req,res,next)=>{
  if(!['cancel','confirm'].includes(req.params.action))return next();
+ if(req.params.action==='confirm'&&req.is('multipart/form-data'))return next();
  try{const result=await settleAiJobDelivery(req.params.id,walletId(req),req.params.action);res.status(result.status).json(result)}
  catch(e){console.error('AI job settlement:',e);res.status(500).json({error:'job_settlement_failed'})}
+});
+// Studio submits the finished frame and confirms delivery in the same transaction.
+app.post('/api/ai-jobs/:id/confirm',upload.single('image'),async(req,res)=>{
+ res.set('Cache-Control','private, no-store');
+ try{
+  const wid=req.accountUser?.wallet_id,id=req.params.id;
+  if(!wid)return res.status(401).json({error:'auth_required'});
+  const edit=await thaiAutoFiveOutput(wid,id,{pending:true});
+  if(!edit||!req.file)return res.status(403).json({error:'automatic_output_required'});
+  const image=await sharp(req.file.buffer,{limitInputPixels:33554432}).png().toBuffer();
+  const {width,height}=await sharp(image).metadata();
+  if(!width||!height||width>8192||height>8192)return res.status(400).json({error:'invalid_image'});
+  const preview=await sharp(image).resize({width:180,height:220,fit:'inside',withoutEnlargement:true}).webp({quality:78}).toBuffer();
+  await purchasedPhotoStore.ready();
+  const result=await settleAiJobDelivery(id,wid,'confirm',db=>purchasedPhotoStore.put({
+   walletId:wid,scope:'auto5:'+id,jobIds:[id],packageId:'159',image,preview,width,height,expiresAt:edit.expires_at
+  },db));
+  res.status(result.status).json(result);
+ }catch(error){console.error('Automatic edit delivery:',error.code||'unavailable');res.status(error.status||500).json({error:'job_settlement_failed'})}
 });
 app.post('/api/ai-jobs/:id/proportions',async(req,res)=>{
  const wid=walletId(req);let claimed=false;
@@ -829,7 +865,9 @@ app.get('/api/ai-jobs/:id/result',async(req,res)=>{res.set('Cache-Control','priv
   if(!j.result_makeup)return res.status(404).send('งานนี้ยังไม่มีภาพแต่งหน้า');
   chosen=j.result_makeup;
  }
- const trial=!await accountPolicy(req).allowed(wid,req.params.id,{savedWorkId:req.get('X-IDPROM-Saved-Work')||''});
+ const unlocked=await accountPolicy(req).allowed(wid,req.params.id,{savedWorkId:req.get('X-IDPROM-Saved-Work')||''});
+ const composing=!unlocked&&String(j.usage_id||'').startsWith('ai10_')&&req.query.clean!=='1'&&req.accountUser?.wallet_id===wid&&await thaiAutoFiveOutput(wid,req.params.id,{pending:true,replacementOnly:true});
+ const trial=!unlocked&&!(composing&&await exposePaidReplacement(req.params.id,wid));
  if(req.query.clean==='1'&&trial)return res.status(403).set('Cache-Control','no-store').json({error:'photo_not_unlocked',message:'รูปนี้ยังไม่ปลดล็อกดาวน์โหลด'});
  const delivered=trial?await protectedImagePreview(chosen):chosen;
  res.type('png').set('Cache-Control','private, no-store').set('Vary','Authorization, X-Wallet-Id').set('X-IDPROM-Trial',trial?'1':'0').set('X-IDPROM-Protected-Preview',trial?PROTECTED_PREVIEW_VERSION:'').send(delivered);
@@ -882,7 +920,7 @@ registerSavedWorkApi(app,{savedWorkRights,downloadPolicy,policyForRequest:accoun
 const purchasedPhotoPool=new pg.Pool({max:2,connectionTimeoutMillis:5000,statement_timeout:15000,connectionString:process.env.DATABASE_URL,ssl:process.env.PGSSLMODE==='disable'||/localhost|127\.0\.0\.1/.test(process.env.DATABASE_URL||'')?false:{rejectUnauthorized:false}});
 purchasedPhotoPool.on('error',()=>console.warn('Purchased photo storage unavailable'));
 const purchasedPhotoStore=createPurchasedPhotoStore(purchasedPhotoPool);
-registerPurchasedPhotoApi(app,{store:purchasedPhotoStore,policy:downloadPolicy,getJobContext:getAiJobEditContext});
+registerPurchasedPhotoApi(app,{store:purchasedPhotoStore,policy:downloadPolicy,getJobContext:getAiJobEditContext,automaticOutput:thaiAutoFiveOutput,replacementGrant:thaiWorkReplacementGrant});
 const purgePurchasedPhotos=()=>purchasedPhotoStore.purge().catch(()=>console.warn('Purchased photo cleanup will retry'));
 setTimeout(purgePurchasedPhotos,10000).unref();
 setInterval(purgePurchasedPhotos,60*60*1000).unref();

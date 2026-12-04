@@ -151,7 +151,14 @@ export async function claimTrialImage(id,sourceWalletId,targetWalletId){await re
 // Serialize cancellation and delivery with credit settlement in ONE transaction.
 // AI output is retained only until delivery is confirmed; late workers cannot
 // revive cancelled jobs. Repeated close/confirm requests are idempotent.
-export async function settleAiJobDelivery(id,walletId,action){
+export async function exposePaidReplacement(id,walletId){
+ await ready();
+ const result=await pool.query(`UPDATE ai_jobs SET fields=fields||'{"paid_replacement_exposed":true}'::jsonb
+  WHERE id=$1 AND wallet_id=$2 AND status='completed' AND result IS NOT NULL RETURNING id`,[id,walletId]);
+ return result.rowCount===1;
+}
+
+export async function settleAiJobDelivery(id,walletId,action,archive=null){
  if(!['confirm','cancel'].includes(action))throw Error('invalid settlement');
  await ready();const c=await pool.connect();
  try{
@@ -162,6 +169,7 @@ export async function settleAiJobDelivery(id,walletId,action){
   await c.query('SELECT id FROM wallets WHERE id=$1 FOR UPDATE',[walletId]);
   const row=await c.query('SELECT * FROM ai_jobs WHERE id=$1 AND wallet_id=$2 FOR UPDATE',[id,walletId]);
   const j=row.rows[0];if(!j){await c.query('ROLLBACK');return {status:404,error:'job_not_found'}}
+  if(action==='cancel'&&j.fields?.paid_replacement_exposed){await c.query('ROLLBACK');return {status:409,error:'already_delivered'}}
   if(j.fields?.delivery_confirmed){await c.query('ROLLBACK');return action==='confirm'?{status:200,ok:true}:{status:409,error:'already_delivered'}}
   if(j.error==='USER_CANCELLED'){await c.query('ROLLBACK');return action==='cancel'?{status:200,ok:true,cancelled:true}:{status:409,error:'job_cancelled'}}
   if(action==='confirm'&&j.fields?.proportion_correction==='processing'){await c.query('ROLLBACK');return {status:409,error:'correction_pending'}}
@@ -198,6 +206,18 @@ export async function settleAiJobDelivery(id,walletId,action){
     await c.query("UPDATE credit_usage SET status='refunded',refunded_at=now() WHERE id=$1",[j.usage_id]);
    }
   }
+  if(action==='confirm'&&u?.kind==='thai-work-ai10'){
+   // The reservation and this result must both belong to the replacement's
+   // purchased grant. Grant the exact output, never the whole new source.
+   const unlock=await c.query(`INSERT INTO paid_image_unlocks(wallet_id,job_id,full_edit,created_at)
+    SELECT $1,$2,true,g.expires_at-interval '7 days'
+    FROM thai_work_replacements r JOIN thai_work_ai_grants g ON g.payment_id=r.payment_id AND g.wallet_id=r.wallet_id
+    JOIN download_work_jobs m ON m.work_id=r.work_id AND m.wallet_id=r.wallet_id
+    WHERE m.wallet_id=$1 AND m.job_id=$2 AND g.work_id=$3
+    ON CONFLICT(wallet_id,job_id) DO NOTHING RETURNING job_id`,[walletId,id,u.thai_work_id]);
+   if(unlock.rowCount)await c.query('INSERT INTO premium_hair_unlocks(wallet_id,job_id) VALUES($1,$2) ON CONFLICT DO NOTHING',[walletId,id]);
+  }
+  if(action==='confirm'&&archive)await archive(c);
   if(action==='confirm')await c.query(`UPDATE ai_jobs SET fields=fields||'{"delivery_confirmed":true}'::jsonb,updated_at=now() WHERE id=$1`,[id]);
   else await c.query("UPDATE ai_jobs SET status='failed',error='USER_CANCELLED',result=NULL,result_makeup=NULL,image='\\x'::bytea,mask=NULL,fields=fields-'femaleMakeupReference'-'studioSkinEvidence'-'englishHairFit',updated_at=now() WHERE id=$1",[id]);
   await c.query('COMMIT');return {status:200,ok:true,cancelled:action==='cancel'};

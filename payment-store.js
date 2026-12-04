@@ -10,6 +10,9 @@ export const thaiWorkAiPurchaseAllowed=(wallet,work)=>thaiWorkAi.eligible(wallet
 export const prepareThaiWorkAi=()=>thaiWorkAi.ready();
 export const reserveThaiWorkAi=(wallet,work,key,authenticated)=>thaiWorkAi.reserve(wallet,work,key,authenticated);
 export const thaiWorkAiAccess=(wallet,work)=>thaiWorkAi.access(wallet,work);
+export const thaiWorkReplacementGrant=(...args)=>thaiWorkAi.replacementGrant(...args);
+export const replaceThaiWorkSource=(...args)=>thaiWorkAi.replace(...args);
+export const thaiAutoFiveOutput=(...args)=>thaiWorkAi.output(...args);
 // Balance display must not queue behind schema migration or entitlement repair.
 let balancePool;
 function balanceReader(){return balancePool||(balancePool=new Pool({connectionString:process.env.DATABASE_URL,ssl:process.env.DATABASE_URL.includes('localhost')?false:{rejectUnauthorized:false},max:2,connectionTimeoutMillis:2000,statement_timeout:5000,query_timeout:5500,idleTimeoutMillis:10000,options:'-c default_transaction_read_only=on'}))}

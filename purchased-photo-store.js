@@ -16,19 +16,19 @@ export function createPurchasedPhotoStore(pool){
  })().catch(e=>{pending=null;throw e}));
  const metadata='id,work_scope,job_ids,token,package_id,width,height,purchased_at,created_at,updated_at,expires_at';
  return {ready,
-  async put({walletId,scope,jobIds,lineage=jobIds,packageId,image,preview,width,height}){
+  async put({walletId,scope,jobIds,lineage=jobIds,packageId,image,preview,width,height,expiresAt=null},db=pool){
    await ready();const hash=crypto.createHash('sha256').update(image).digest('hex');
    // Freeze the expiry to the first paid right, including later edits of a work.
-   const row=await pool.query(`WITH paid AS (
+   const row=await db.query(`WITH paid AS (
     SELECT COALESCE(min(created_at),clock_timestamp()) AS at FROM paid_image_unlocks WHERE wallet_id=$1 AND job_id=ANY($4::text[])
     AND ($2 LIKE 'job:%' OR full_edit OR NOT COALESCE((to_jsonb(paid_image_unlocks)->>'photo_only')::boolean,false))
    ),started AS (
-    SELECT LEAST(paid.at,COALESCE((SELECT min(purchased_at) FROM purchased_photo_files WHERE wallet_id=$1 AND work_scope=$2),paid.at)) AS at FROM paid
+    SELECT COALESCE($13::timestamptz-interval '7 days',LEAST(paid.at,COALESCE((SELECT min(purchased_at) FROM purchased_photo_files WHERE wallet_id=$1 AND work_scope=$2),paid.at))) AS at FROM paid
    ) INSERT INTO purchased_photo_files(id,wallet_id,work_scope,job_ids,image_hash,token,package_id,image,preview,width,height,purchased_at,expires_at)
    SELECT $5,$1,$2,$3,$6,$7,$8,$9,$10,$11,$12,at,at+interval '7 days' FROM started WHERE at+interval '7 days'>clock_timestamp()
    ON CONFLICT(wallet_id,work_scope,image_hash) DO UPDATE SET image=EXCLUDED.image,preview=EXCLUDED.preview,updated_at=clock_timestamp()
    WHERE purchased_photo_files.expires_at>clock_timestamp() RETURNING ${metadata}`,
-   [walletId,scope,jobIds,lineage,'photo_'+crypto.randomBytes(18).toString('hex'),hash,crypto.randomBytes(32).toString('hex'),packageId,image,preview,width,height]);
+   [walletId,scope,jobIds,lineage,'photo_'+crypto.randomBytes(18).toString('hex'),hash,crypto.randomBytes(32).toString('hex'),packageId,image,preview,width,height,expiresAt]);
    if(!row.rows[0])throw Object.assign(Error('งานนี้พ้นระยะเก็บรูป 7 วันแล้ว ยังบันทึกไฟล์ที่เปิดอยู่ในหน้านี้ได้'),{status:410,code:'photo_expired'});
    return row.rows[0];
   },

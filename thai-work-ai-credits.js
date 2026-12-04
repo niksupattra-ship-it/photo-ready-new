@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import {THAI_WORK_AUTO5_PACKAGE} from './package-rules.js';
 export const THAI_WORK_AI_PACKAGE='download_159_work_ai10_v3';
 // A paid bundle belongs to one immutable original-photo work, never the wallet balance.
 export function createThaiWorkAiCredits(pool,{prepare=async()=>{}}={}){
@@ -12,6 +13,8 @@ export function createThaiWorkAiCredits(pool,{prepare=async()=>{}}={}){
     await c.query('ALTER TABLE thai_work_ai_grants DROP CONSTRAINT IF EXISTS thai_work_ai_grants_quantity_check');
     await c.query('ALTER TABLE thai_work_ai_grants ADD CONSTRAINT thai_work_ai_grants_quantity_v2 CHECK(quantity IN (5,10))');
    }
+   await c.query(`CREATE TABLE IF NOT EXISTS thai_work_replacements (
+    work_id text PRIMARY KEY,wallet_id text NOT NULL,payment_id text NOT NULL REFERENCES thai_work_ai_grants(payment_id))`);
    await c.query('CREATE INDEX IF NOT EXISTS thai_work_ai_grants_work_idx ON thai_work_ai_grants(wallet_id,work_id)');
    await c.query('ALTER TABLE credit_usage ADD COLUMN IF NOT EXISTS thai_work_id text');
    await c.query('CREATE INDEX IF NOT EXISTS credit_usage_thai_work_idx ON credit_usage(wallet_id,thai_work_id) WHERE thai_work_id IS NOT NULL');
@@ -24,11 +27,68 @@ export function createThaiWorkAiCredits(pool,{prepare=async()=>{}}={}){
    WHERE w.wallet_id=$1 AND j.id=$2 AND j.status='completed' ON CONFLICT(payment_id) DO NOTHING RETURNING work_id`,[wallet,job,payment,quantity]);
   if(!r.rowCount){const old=await db.query('SELECT work_id FROM thai_work_ai_grants WHERE payment_id=$1 AND wallet_id=$2',[payment,wallet]);if(!old.rowCount)throw Error('completed_photo_required')}
  };
+ // This relationship never changes the purchased work or its original bytes.
+ const replacementScope=async(db,wallet,work)=>{
+  const {rows}=await db.query(`SELECT g.work_id,g.payment_id FROM thai_work_replacements r
+   JOIN thai_work_ai_grants g ON g.payment_id=r.payment_id AND g.wallet_id=r.wallet_id
+   WHERE r.wallet_id=$1 AND r.work_id=$2`,[wallet,work]);
+  return rows[0]||null;
+ };
+ const replacementGrant=async(wallet,anchorJob)=>{
+  await ready();
+  const {rows:[grant]}=await pool.query(`SELECT g.payment_id,g.expires_at>clock_timestamp() AS active
+   FROM download_work_jobs m
+   LEFT JOIN thai_work_replacements child ON child.wallet_id=m.wallet_id AND child.work_id=m.work_id
+   JOIN thai_work_ai_grants g ON g.wallet_id=m.wallet_id AND g.quantity=5
+     AND (g.work_id=m.work_id OR g.payment_id=child.payment_id)
+   JOIN download_payment_receipts receipt ON receipt.session_id=g.payment_id AND receipt.wallet_id=g.wallet_id
+     AND receipt.work_scope=g.work_id AND receipt.package_id=$3 AND NOT receipt.overlap AND receipt.refund_status='not_required'
+   JOIN ai_jobs j ON j.id=m.job_id AND j.wallet_id=m.wallet_id AND j.status='completed'
+   WHERE m.wallet_id=$1 AND m.job_id=$2
+   ORDER BY g.expires_at DESC,g.payment_id LIMIT 1`,[wallet,anchorJob,THAI_WORK_AUTO5_PACKAGE]);
+  return grant||null;
+ };
+ const replace=async(wallet,anchorJob,image,original,imageType)=>{
+  const grant=await replacementGrant(wallet,anchorJob);
+  if(!grant)return '';
+  if(!grant.active)throw Object.assign(Error('สิทธิ์ตัดต่ออัตโนมัติสำหรับรูปนี้หมดอายุแล้ว'),{status:402,code:'thai_work_ai_expired'});
+  const hash=crypto.createHash('sha256').update(image).digest('hex');
+  const originalHash=original?.length?crypto.createHash('sha256').update(original).digest('hex'):null;
+  const id='dwork_'+crypto.createHash('sha256').update(JSON.stringify([wallet,grant.payment_id,originalHash||hash])).digest('hex').slice(0,36);
+  const c=await pool.connect();
+  try{
+   await c.query('BEGIN');
+   await c.query(`INSERT INTO download_works(id,wallet_id,source_hash,original_source_hash,canonical_image,canonical_type)
+    VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT(id) DO NOTHING`,[id,wallet,hash,originalHash,image,imageType]);
+   await c.query(`INSERT INTO thai_work_replacements(work_id,wallet_id,payment_id) VALUES($1,$2,$3)
+    ON CONFLICT(work_id) DO NOTHING`,[id,wallet,grant.payment_id]);
+   await c.query('COMMIT');
+   return id;
+  }catch(error){await c.query('ROLLBACK');throw error}finally{c.release()}
+ };
+ const output=async(wallet,job,{pending=false,replacementOnly=false}={})=>{
+  await ready();
+  const {rows}=await pool.query(`SELECT g.expires_at FROM ai_jobs j
+   JOIN credit_usage u ON u.id=j.usage_id AND u.wallet_id=j.wallet_id AND u.kind='thai-work-ai10'
+   JOIN download_work_jobs m ON m.job_id=j.id AND m.wallet_id=j.wallet_id
+   LEFT JOIN thai_work_replacements child ON child.work_id=m.work_id AND child.wallet_id=m.wallet_id
+   JOIN thai_work_ai_grants g ON g.wallet_id=u.wallet_id AND g.work_id=u.thai_work_id AND g.quantity=5
+     AND (g.work_id=m.work_id OR g.payment_id=child.payment_id)
+   JOIN download_payment_receipts r ON r.session_id=g.payment_id AND r.wallet_id=g.wallet_id
+     AND r.work_scope=g.work_id AND r.package_id=$3 AND NOT r.overlap AND r.refund_status='not_required'
+   WHERE j.id=$2 AND j.wallet_id=$1 AND j.status='completed' AND (NOT $5::boolean OR child.work_id IS NOT NULL)
+    AND ($4::boolean AND u.status='reserved'
+      OR u.status='completed' AND j.fields->>'delivery_confirmed'='true')
+   ORDER BY g.expires_at DESC LIMIT 1`,[wallet,job,THAI_WORK_AUTO5_PACKAGE,pending,replacementOnly]);
+  return rows[0]||null;
+ };
  const reserve=async(wallet,work,key='',authenticated=true)=>{
   if(!wallet||!work)return {owned:false};await ready();const c=await pool.connect();try{
    await c.query('BEGIN');await c.query("SET LOCAL lock_timeout='5s'");
+   const replacement=await replacementScope(c,wallet,work);
+   if(replacement)work=replacement.work_id;
    await c.query('SELECT pg_advisory_xact_lock(hashtext($1))',['thai-ai10:'+wallet+':'+work]);
-   const grants=await c.query('SELECT quantity,expires_at,expires_at>clock_timestamp() AS active FROM thai_work_ai_grants WHERE wallet_id=$1 AND work_id=$2',[wallet,work]);
+   const grants=await c.query('SELECT quantity,expires_at,expires_at>clock_timestamp() AS active FROM thai_work_ai_grants WHERE wallet_id=$1 AND work_id=$2 AND ($3::text IS NULL OR payment_id=$3)',[wallet,work,replacement?.payment_id||null]);
    if(!grants.rowCount){await c.query('COMMIT');return {owned:false}}
    if(!authenticated){await c.query('COMMIT');return {owned:true,error:'auth_required'}}
    const active=grants.rows.filter(r=>r.active),quantity=active.reduce((n,r)=>n+Number(r.quantity),0);
@@ -48,13 +108,15 @@ export function createThaiWorkAiCredits(pool,{prepare=async()=>{}}={}){
  const access=async(wallet,work)=>{
   if(!wallet||!work)return {owned:false,remaining:0,automaticEdits:0};
   await ready();
+  const replacement=await replacementScope(pool,wallet,work);
+  if(replacement)work=replacement.work_id;
   const {rows:[row]}=await pool.query(`SELECT count(*)::int AS grants,max(quantity) AS package_limit,
    COALESCE(sum(quantity) FILTER (WHERE expires_at>clock_timestamp()),0)
    -(SELECT count(*) FROM credit_usage WHERE wallet_id=$1 AND thai_work_id=$2 AND kind='thai-work-ai10' AND status IN ('reserved','completed')) AS remaining
-   FROM thai_work_ai_grants WHERE wallet_id=$1 AND work_id=$2`,[wallet,work]);
+   FROM thai_work_ai_grants WHERE wallet_id=$1 AND work_id=$2 AND ($3::text IS NULL OR payment_id=$3)`,[wallet,work,replacement?.payment_id||null]);
   return {owned:row.grants>0,remaining:Math.max(0,Number(row.remaining)),automaticEdits:Number(row.package_limit||0)};
  };
- return {ready,grant,reserve,eligible,access};
+ return {ready,grant,reserve,eligible,access,replace,replacementGrant,output};
 }
 
 export async function grantThaiAccountCredits(db,walletId,quantity){
