@@ -31,6 +31,9 @@ export function describePortraitFailure(error,english=false){
  if(code==='daily_trial_limit'||code==='english_ai_daily_limit'){
   return make('daily_trial_limit','Daily free trials used','Both free trials have been used today. The allowance resets at midnight in Thailand.','ทดลองฟรีครบ 2 ครั้งแล้ว','สิทธิ์ทดลองใช้ฟรีจะเริ่มใหม่ตอนเที่ยงคืนตามเวลาไทย');
  }
+ if(code==='trial_unavailable'){
+  return make('network','Could not check free trials','Your current photo is still available. Try again.','ตรวจสอบสิทธิ์ทดลองใช้ฟรีไม่สำเร็จ','รูปเดิมยังอยู่ กด “ลองอีกครั้ง” เพื่อสร้างรูปทรงที่เลือก');
+ }
  if(status===402||code==='credit_required'||code==='private_trial_inactive'){
   return make('credit_required','Photo credit required','Check your available photo credits before trying again.','ต้องมีสิทธิ์สร้างภาพ','ตรวจสอบสิทธิ์หรือเครดิตที่เหลือก่อนดำเนินการ');
  }

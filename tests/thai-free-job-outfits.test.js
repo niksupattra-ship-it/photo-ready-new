@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import {THAI_FREE_FEMALE_SUIT_IDS,THAI_FREE_FEMALE_SUIT_PATHS,THAI_FREE_MALE_SUIT_PATHS,isThaiPremiumJobSuit,orderThaiFemaleSuits} from '../thai-female-suit-policy.js';
+import {downloadHairAllowed,PRODUCTION_HAIR_CATALOG} from '../hairstyle-catalog.js';
 const female=['/assets/job-uniforms/female-job-navy-notch-white-shirt.png','/assets/job-uniforms/female-job-navy-white-collar.png'];
 const male=['/assets/job-uniforms/male-job-charcoal-patterned-tie.webp','/assets/job-uniforms/male-job-navy-solid-tie.webp'];
 const retiredFree=['male-job-charcoal-burgundy-tie.png','female-job-navy-double-breasted-cream-blouse.png','female-job-ivory-bow-blouse.png','male-job-blue-navy-tie.png','male-job-navy-three-piece-burgundy-tie.png','male-open-collar-suit.png','male-job-navy-burgundy-shirt.webp'].map(n=>'/assets/job-uniforms/'+n);
@@ -19,18 +20,18 @@ test('legacy paid outfit classification and catalogue order remain stable',()=>{
  for(const template of retiredFree)assert(isThaiPremiumJobSuit(template),template);
  assert(!isThaiPremiumJobSuit('/assets/government-uniforms/female-operational.png'));
 });
-test('daily Thai trials can use any outfit and stop after two reservations',async()=>{
+test('Thai creation and a catalogue hairstyle change share two free reservations',async()=>{
  const server=await readFile(new URL('../server.js',import.meta.url),'utf8'),start=server.indexOf('async function requireCredit(req,res,kind){'),end=server.indexOf('\nconst upload=multer(',start);
  let remaining=2;
- const deps={crypto,walletId:()=> 'wallet-fixture',isPrivateOwner:()=>false,downloadHairAllowed:()=>true,PRODUCTION_HAIR_CATALOG:[],getWallet:async()=>({}),THAI_DAILY_TRIAL_MESSAGE:'Daily limit',trialDeviceFingerprint:()=> 'fixture-device',reserveTrialPreview:async()=>remaining>0?{usageId:'fixture_'+--remaining,trialPreview:true}:null};
+ const deps={crypto,walletId:()=> 'wallet-fixture',isPrivateOwner:()=>false,downloadHairAllowed,PRODUCTION_HAIR_CATALOG,getWallet:async()=>({}),THAI_DAILY_TRIAL_MESSAGE:'Daily limit',trialDeviceFingerprint:()=> 'fixture-device',reserveTrialPreview:async()=>remaining>0?{usageId:'fixture_'+--remaining,trialPreview:true}:null};
  const authorize=Function('deps','with(deps){'+server.slice(start,end)+';return requireCredit}')(deps);
- const check=async(template)=>{
+ const check=async(template,hairId,kind='ai-finish')=>{
   const res={statusCode:200,status(n){this.statusCode=n;return this},json(v){this.body=v;return this}};
-  const result=await authorize({body:{interfaceLanguage:'th',thaiOutfitAiVersion:'th-full-outfit-ai-v1',neckOutfitReferencePath:template},get:()=>''},res,'ai-finish');
+  const result=await authorize({body:{interfaceLanguage:'th',thaiOutfitAiVersion:'th-full-outfit-ai-v1',neckOutfitReferencePath:template,hairId},get:()=>''},res,kind);
   return {res,result};
  };
- assert.equal((await check(retiredFree[1])).result.trialPreview,true);
- assert.equal((await check(retiredFree[3])).result.trialPreview,true);
+ assert.equal((await check(retiredFree[1],'seedream-80')).result.trialPreview,true);
+ assert.equal((await check(retiredFree[1],'seedream-15','hairstyle')).result.trialPreview,true);
  const denied=await check(female[0]);
  assert.equal(denied.res.statusCode,402);
  assert.equal(denied.res.body.error,'daily_trial_limit');

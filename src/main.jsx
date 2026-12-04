@@ -3390,7 +3390,15 @@ async function aiFinishPortraitUncached(originalFile,hairId,options={},neckline=
   if(!frozen.size||frozen.size>20*1024*1024||!['image/png','image/jpeg','image/webp'].includes(frozen.type))throw Error('กรอบผิวไม่ตรงกับภาพต้นฉบับของงาน กรุณาเปิดงานเดิมใหม่แล้วลองอีกครั้ง');
   pinnedInput=frozen;continue;
  }
- if(!r.ok){const responseText=await r.text();let responseBody=null;try{responseBody=JSON.parse(responseText)}catch{}if(r.status===429){throw analyticsTagError(Object.assign(Error('มีงาน AI ก่อนหน้ากำลังประมวลผลอยู่ กรุณารอให้งานเดิมเสร็จหรือยกเลิกก่อน แล้วจึงประมวลผลรูปนี้อีกครั้ง'),{code:'ACTIVE_AI_JOB',status:429}),{error_stage:'submit_job',http_status:429})}if(r.status===402)window.dispatchEvent(new Event('idprom-buy'));throw analyticsTagError(portraitTransferError(Object.assign(Error(responseBody?.message||responseText||'รับคำขอสร้างรูปไม่สำเร็จ'),{status:r.status,code:responseBody?.error||'AI_SUBMIT_FAILED'}),'submit_job'),{error_stage:'submit_job',http_status:r.status})}
+ if(!r.ok){
+  const responseText=await r.text();
+  let responseBody=null;try{responseBody=JSON.parse(responseText)}catch{}
+  if(r.status===429){throw analyticsTagError(Object.assign(Error('มีงาน AI ก่อนหน้ากำลังประมวลผลอยู่ กรุณารอให้งานเดิมเสร็จหรือยกเลิกก่อน แล้วจึงประมวลผลรูปนี้อีกครั้ง'),{code:'ACTIVE_AI_JOB',status:429}),{error_stage:'submit_job',http_status:429})}
+  const code=responseBody?.error||'AI_SUBMIT_FAILED';
+  if(r.status===402&&!['daily_trial_limit','thai_work_ai_exhausted','thai_work_ai_expired'].includes(code))window.dispatchEvent(new Event('idprom-buy'));
+  const error=Object.assign(Error(responseBody?.message||responseText||'รับคำขอสร้างรูปไม่สำเร็จ'),{status:r.status,code});
+  throw analyticsTagError(portraitTransferError(error,'submit_job'),{error_stage:'submit_job',http_status:r.status});
+ }
  let submitted;try{submitted=await r.json()}catch(error){throw portraitTransferError(error,'submit_job')}if(pinnedInput)originalFile.idpromCanonicalInput=pinnedInput;if(maleLab)originalFile.idpromMaleLabSource=maleSource;return submitted;
  }
  });
