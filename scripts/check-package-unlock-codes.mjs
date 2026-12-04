@@ -12,7 +12,7 @@ import express from 'express';
 import {createPackageUnlockCodeStore,normalizePackageUnlockCode,hashPackageUnlockCode} from '../package-unlock-code-store.js';
 import {registerPackageUnlockCodeApi} from '../package-unlock-code-api.js';
 import {THAI_ACCOUNT_AUTO5_PACKAGE,THAI_PHOTO_ONLY_PACKAGE,THAI_WORK_AUTO5_PACKAGE} from '../package-rules.js';
-import {PACKAGE_UNLOCK_CODES} from '../package-unlock-codes.js';
+import {PACKAGE_UNLOCK_CODES,readConfiguredPackageUnlockCodes} from '../package-unlock-codes.js';
 import {createThaiWorkAiCredits} from '../thai-work-ai-credits.js';
 import {requestDownloadPolicy} from '../account-feature-policy.js';
 
@@ -80,13 +80,21 @@ try{
  };
  const redeem=(code,jobId='basic',options={})=>request('/api/package-codes/redeem',{...options,body:{code,jobId,...options.body}});
  const walletsBefore=(await query('SELECT * FROM wallets ORDER BY id')).rows;
- await check('all issued hashes are unique and the new batch contains 20 codes for each offer',async()=>{
-  assert.equal(PACKAGE_UNLOCK_CODES.length,120);assert.equal(new Set(PACKAGE_UNLOCK_CODES.map(row=>row.codeHash)).size,120);
+ await check('legacy catalogue stays intact and short batches are accepted through private configuration',async()=>{
+  assert.equal(PACKAGE_UNLOCK_CODES.length,80);
+  assert.equal(new Set(PACKAGE_UNLOCK_CODES.map(row=>row.codeHash)).size,80);
   assert.equal(PACKAGE_UNLOCK_CODES.filter(row=>row.packageId==='89').length,10);
   assert.equal(PACKAGE_UNLOCK_CODES.filter(row=>row.workAi10).length,20);
-  for(const key of [THAI_PHOTO_ONLY_PACKAGE,THAI_WORK_AUTO5_PACKAGE])assert.equal(PACKAGE_UNLOCK_CODES.filter(row=>row.packageKey===key).length,30);
-  assert.equal(PACKAGE_UNLOCK_CODES.filter(row=>row.packageKey===THAI_WORK_AUTO5_PACKAGE&&row.allowAccountTopUp).length,20);
-  for(const row of PACKAGE_UNLOCK_CODES)assert.match(row.codeHash,/^[a-f0-9]{64}$/);
+  assert.deepEqual(readConfiguredPackageUnlockCodes(undefined),[]);
+  assert.throws(()=>readConfiguredPackageUnlockCodes('{}'),/invalid_package/);
+  const sampleBatch=['99','159'].flatMap(packageId=>Array.from({length:20},(_,index)=>({
+   codeHash:hashPackageUnlockCode('FIXTURE-'+packageId+'-'+index),packageId,
+   packageKey:packageId==='99'?THAI_PHOTO_ONLY_PACKAGE:THAI_WORK_AUTO5_PACKAGE,
+   ...(packageId==='159'?{allowAccountTopUp:true}:{})
+  })));
+  const configured=readConfiguredPackageUnlockCodes(JSON.stringify(sampleBatch));
+  assert.equal(configured.length,40);assert.equal(configured.filter(row=>row.allowAccountTopUp).length,20);
+  assert(createPackageUnlockCodeStore(pool,{codes:[...PACKAGE_UNLOCK_CODES,...configured]}));
   const config=await readFile(new URL('../package-unlock-codes.js',import.meta.url),'utf8');assert(!config.includes('ID89-'));assert(!config.includes('ID159-'));
   assert(serverSource.includes('registerPackageUnlockCodeApi(app,{store:packageUnlockCodeStore,authUser})'));
  });

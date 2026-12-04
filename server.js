@@ -65,7 +65,7 @@ import {PREMIUM_DOWNLOAD_BATCHES} from './premium-download-batches.js';
 import {activateConfiguredPremiumAccounts} from './premium-download-support.js';
 import {createPackageUnlockCodeStore} from './package-unlock-code-store.js';
 import {registerPackageUnlockCodeApi} from './package-unlock-code-api.js';
-import {PACKAGE_UNLOCK_CODES} from './package-unlock-codes.js';
+import {PACKAGE_UNLOCK_CODES,readConfiguredPackageUnlockCodes} from './package-unlock-codes.js';
 import {createDownloadAuditStore} from './download-audit-store.js';
 import {createDownloadAuditAuth,registerDownloadAuditApi} from './download-audit-api.js';
 
@@ -93,7 +93,8 @@ const APP_URL=(process.env.APP_URL||"").replace(/\/$/,"");
 function walletId(req){return req.accountUser?.wallet_id||String(req.get("X-Wallet-Id")||"").trim()}
 const premiumCreditPool=new pg.Pool({max:2,connectionTimeoutMillis:5000,connectionString:process.env.DATABASE_URL,ssl:process.env.PGSSLMODE==='disable'||/localhost|127\.0\.0\.1/.test(process.env.DATABASE_URL||'')?false:{rejectUnauthorized:false}});
 const premiumDownloadCredits=createPremiumDownloadCredits(premiumCreditPool,{prepare:downloadPolicy.ready,batches:PREMIUM_DOWNLOAD_BATCHES,allowed:downloadPolicy.allowed,premiumHair:downloadPolicy.premiumHair});
-const packageUnlockCodeStore=createPackageUnlockCodeStore(premiumCreditPool,{prepare:downloadPolicy.ready,codes:PACKAGE_UNLOCK_CODES,allowed:downloadPolicy.allowed,premiumHair:downloadPolicy.premiumHair});
+const packageUnlockCodes=[...PACKAGE_UNLOCK_CODES,...readConfiguredPackageUnlockCodes(process.env.IDPROM_EXTRA_PACKAGE_CODES)];
+const packageUnlockCodeStore=createPackageUnlockCodeStore(premiumCreditPool,{prepare:downloadPolicy.ready,codes:packageUnlockCodes,allowed:downloadPolicy.allowed,premiumHair:downloadPolicy.premiumHair});
 // Audit storage has its own bounded connection. It cannot consume the pool
 // serving purchases, rights or images, and its availability never gates them.
 const downloadAuditEnabled=()=>process.env.DOWNLOAD_AUDIT_ENABLED!=='0';
@@ -883,7 +884,7 @@ app.use((err,req,res,next)=>{
 
 let packageCodesReady=false;void prepareThaiWorkAi().then(()=>packageUnlockCodeStore.ready()).then(()=>{packageCodesReady=true}).catch(error=>console.error('Package unlock code schema unavailable',error.code||error.message));
 let thaiWorkAiReady=false;void prepareThaiWorkAi().then(()=>{thaiWorkAiReady=true}).catch(error=>console.error('Thai work AI schema unavailable',error.code||error.message));
-app.get("/api/health",(req,res)=>res.status(modnetReady?200:503).json({ok:modnetReady,provider:"MODNet-local",configured:true,mattingReady:modnetReady,thaiWorkAiReady,packageCodesReady,mattingModelSha256:MODNET_MODEL_SHA256,removeBgCreditRequired:false,databaseService:databaseServiceFor(process.env.DATABASE_URL)}));
+app.get("/api/health",(req,res)=>res.status(modnetReady?200:503).json({ok:modnetReady,provider:"MODNet-local",configured:true,mattingReady:modnetReady,thaiWorkAiReady,packageCodesReady,additionalPackageCodeCount:packageUnlockCodes.length-PACKAGE_UNLOCK_CODES.length,mattingModelSha256:MODNET_MODEL_SHA256,removeBgCreditRequired:false,databaseService:databaseServiceFor(process.env.DATABASE_URL)}));
 // Keep the original Thai photo-information/catalogue page indexable at its own URL.
 app.get(['/id-photo','/id-photo/'],async(_req,res)=>{
  try{
