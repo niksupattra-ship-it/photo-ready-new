@@ -174,6 +174,9 @@ export function registerPromptpayApi(app,{validateWorkAiPurchase=async()=>true,s
   const job=jobId&&await getAiJobResult(jobId,user.wallet_id);if(!job||job.status!=='completed')return res.status(400).json({error:'image_required',message:'กรุณาสร้างรูปให้สำเร็จก่อนปลดล็อกดาวน์โหลด'});
   const scope=await scopeForJob(user.wallet_id,jobId);if(offer.id==='download_159_work_ai10_v3'&&(scope.startsWith('job:')||!await validateWorkAiPurchase(user.wallet_id,scope)))return res.status(409).json({error:'photo_work_required',message:'กรุณาเปิดรูปหน้าตรงให้พร้อมในสตูดิโอก่อน'});await ensureWallet(user.wallet_id);
   const attempt=String(req.get('X-Checkout-Attempt')||'');if(!/^[A-Za-z0-9_-]{16,80}$/.test(attempt))return res.status(400).json({error:'invalid_attempt'});
+  const exactPhoto=req.body?.exactPhoto===true;
+  const photoMatches=row=>!exactPhoto||row.job_id===jobId;
+  const photoMismatch=()=>res.status(409).json({error:'checkout_photo_mismatch',message:'มีรายการชำระเงินค้างอยู่สำหรับรูปอื่นในงานนี้ กรุณาตรวจสอบหรือยกเลิกรายการเดิมก่อน'});
   const pending=String(req.body?.pendingPaymentIntentId||'');
   if(pending){
    if(!/^pi_[A-Za-z0-9]+$/.test(pending))throw Error('invalid_payment_id');
@@ -183,6 +186,7 @@ export function registerPromptpayApi(app,{validateWorkAiPurchase=async()=>true,s
    // payment for this work from the server-side coordinator below.
    let oldScope;try{oldScope=await scopeForJob(user.wallet_id,old.metadata.job_id)}catch(error){if(error.status!==404)throw error}
    if(oldScope===scope){
+   if(!photoMatches({job_id:old.metadata.job_id}))return photoMismatch();
    const adopted=await intentStore.adopt({walletId:user.wallet_id,scope,intent:old});
    if(adopted.intent_id===old.id){const out=await resolve(old,{row:adopted,requestedJobId:jobId});if((out.ok&&await covered(user.wallet_id,jobId,offer.id))||old.status==='processing'||(!out.ok&&out.status!=='canceled'))return res.json(out)}
    else if(old.status==='succeeded')await resolve(old,{requestedJobId:jobId});
@@ -190,16 +194,20 @@ export function registerPromptpayApi(app,{validateWorkAiPurchase=async()=>true,s
   }
   if(await covered(user.wallet_id,jobId,offer.id))return res.status(409).json({error:'already_unlocked',message:'งานนี้ปลดล็อกแล้ว กรุณาดาวน์โหลดโดยไม่ต้องชำระซ้ำ'});
   let row=await intentStore.reserve({walletId:user.wallet_id,scope,packageId:offer.id,jobId,email:user.email,attempt,payload:{description:`IDพร้อม — ${offer.name}`}});
+  if(!photoMatches(row))return photoMismatch();
   if(row.channel==='checkout'){
    const session=await checkoutState(row);
    if(session.payment_status==='paid'){await closeGranted(row,session.id,await settleSession(session));if(await covered(user.wallet_id,jobId,offer.id))return res.status(409).json({error:'already_unlocked',message:'งานนี้ปลดล็อกแล้ว กรุณาดาวน์โหลดโดยไม่ต้องชำระซ้ำ'});row=await intentStore.reserve({walletId:user.wallet_id,scope,packageId:offer.id,jobId,email:user.email,attempt,payload:{description:`IDพร้อม — ${offer.name}`}})}
    else if(session.status==='expired'){await intentStore.close(row.id,session.id);row=await intentStore.reserve({walletId:user.wallet_id,scope,packageId:offer.id,jobId,email:user.email,attempt,payload:{description:`IDพร้อม — ${offer.name}`}})}
    else return res.status(409).json({error:'payment_pending_checkout',checkoutUrl:session.url,message:'มีรายการชำระเงินเดิมของงานนี้ กรุณาดำเนินการรายการเดิม ไม่ต้องจ่ายซ้ำ'});
+   if(!photoMatches(row))return photoMismatch();
    if(row.channel==='checkout')return res.status(409).json({error:'payment_finished',message:'ตรวจสอบรายการเดิมแล้ว กรุณาเริ่มรายการใหม่อีกครั้ง'});
   }
   let intent=await getIntent(row),out=await resolve(intent,{row,requestedJobId:jobId});
   if(out.ok&&row.package_id!==offer.id&&!await covered(user.wallet_id,jobId,offer.id)){
-   row=await intentStore.reserve({walletId:user.wallet_id,scope,packageId:offer.id,jobId,email:user.email,attempt,payload:{description:`IDพร้อม — ${offer.name}`}});intent=await getIntent(row);out=await resolve(intent,{row,requestedJobId:jobId});
+   row=await intentStore.reserve({walletId:user.wallet_id,scope,packageId:offer.id,jobId,email:user.email,attempt,payload:{description:`IDพร้อม — ${offer.name}`}});
+   if(!photoMatches(row))return photoMismatch();
+   intent=await getIntent(row);out=await resolve(intent,{row,requestedJobId:jobId});
   }
   if(!out.ok&&!out.qrImage&&!['processing','canceled'].includes(out.status))throw Error('qr_unavailable');
   res.json(out);

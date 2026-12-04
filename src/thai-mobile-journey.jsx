@@ -12,7 +12,7 @@ import './thai-mobile-journey.css';
 // Thai-only visual journey. All AI creation, access rights, checkout,
 // native PNG overlays and paid exports remain in the existing StudioEditor.
 export function ThaiMobileJourney({
- sourcePreview,canvasRef,renderVersion=0,hasResult=false,watermarked=false,
+ trialCardStrip,sourcePreview,canvasRef,renderVersion=0,hasResult=false,watermarked=false,
  processing=false,progress=0,busy=false,ready=true,status='',
  gender='female',photoTypeSelected=false,onSelectPhotoType,
  templates=[],currentSuit='',onSuit,suitLoading=false,suitPolicy={},suitChoiceLimit=3,
@@ -306,13 +306,13 @@ export function ThaiMobileJourney({
     {!resultReadyPage&&<h1>{section==='hair'?'เปลี่ยนทรงผม':'รูปของคุณ'}</h1>}
     <div className={'thai-mobile-result-grid'+(resultReadyPage?' thai-mobile-result-layout-ready':'')}>
     {resultReadyPage?<div className="thai-mobile-result-preview-column">
-     <div className="thai-mobile-result-photo-card">
+     <div className="trial-photo-stage"><div className="thai-mobile-result-photo-card">
       <div className="thai-mobile-result-photo-wrap">
        {preview}
        <span className="thai-mobile-result-preview-label">ภาพตัวอย่าง</span>
       </div>
       <div className="thai-mobile-result-photo-summary"><button type="button" className="thai-mobile-result-replace-photo" aria-label="เปลี่ยนรูปใหม่" title="เปลี่ยนรูปใหม่" disabled={!ready||busy} onClick={onUpload}><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="5" width="15" height="16" rx="2"/><circle cx="8" cy="10" r="1.5"/><path d="m4 18 5-5 4 4 3-3M19 2v6m-3-3h6"/></svg></button></div>
-     </div>
+     </div>{trialCardStrip}</div>
      {!compactResult&&resultHairChoices}
     </div>:preview}
     <div className="thai-mobile-result-controls">
