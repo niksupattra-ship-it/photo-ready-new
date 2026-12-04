@@ -1695,13 +1695,6 @@ export function StudioEditor({onLoadCleanOutput,onDownloadProblem,onDownloadSign
   try{return !onBeforeProcess||await onBeforeProcess()}
   finally{setCheckingCredits(false);setAssetBusy(false)}
  };
- const thaiOutfitAccess=async jobId=>{
-  if(englishFlow||!onCheckThaiOutfitAi)return {allowed:true};
-  // Never send an uncontrolled full-outfit generation when eligibility cannot be read.
-  try{return await onCheckThaiOutfitAi(jobId)}
-  catch{return {allowed:false}}
- };
- const showDailyTrialLimit=()=>setPortraitProcessError(describePortraitFailure({code:'daily_trial_limit'},englishFlow));
  const activeEditJob=outputHeads(layers)[0]?.jobId;
  const [workEditBalance,setWorkEditBalance]=useState(null);
  const outfitAccessRef=useRef(onCheckThaiOutfitAi);
@@ -1734,38 +1727,13 @@ export function StudioEditor({onLoadCleanOutput,onDownloadProblem,onDownloadSign
   if(!oldHead&&!state.current.some(l=>l.id===sourceLayerRef.current)&&state.current.length>=20){setStatus('เลเยอร์เต็ม 20 เลเยอร์แล้ว');return}if(oldHead?.locked&&!newSourcePending){setStatus('ปลดล็อกเลเยอร์หัวก่อนประมวลผล');return}
   if((chosenPortraitMode==='male'||!englishFlow&&chosenPortraitMode==='female')&&options.outfitTemplate&&!state.current.some(l=>layerKind(l)==='suit'&&l.templatePath===options.outfitTemplate)){setStatus('ชุดที่เลือกเปลี่ยนแล้ว กรุณาเลือกสร้างจากชุดปัจจุบัน');return}
   if(oldHead&&!options.continueWithoutSave&&(hasCredits||trialUnlocked)){setHistoryNotice({kind:'reprocess',processOptions:!englishFlow&&chosenPortraitMode==='female'?{...options,hairId:chosenHair,portraitMode:chosenPortraitMode}:undefined});return}
-  // This identical set of AI pixels already exists for this uploaded photo:
-  // do not check quota, spend credits, or enter the manual-outfit fallback.
+  // A result already generated for this photo can be restored without a new reservation.
   const cachedSelectedResult=!firstGeneration&&!newSourcePending&&Boolean(canReuseHair?.(
    chosenHair,chosenPortraitMode,sourcePhoto.idpromFemaleEyeStyle,
    chosenPortraitMode==='male'||!englishFlow&&chosenPortraitMode==='female'?currentGuideOutfit(state.current,placementRef.current,oldHead,options.outfitTemplate):(state.current.find(l=>layerKind(l)==='suit')?.templatePath||placementRef.current?.templatePath||oldHead?.generatedOutfitTemplate||'')
   ));
-  if(!englishFlow&&!options.recoverExistingJob&&!options.manualOutfitFallback&&!cachedSelectedResult){
-   const access=await thaiOutfitAccess(newSourcePending?'':oldHead?.jobId);
-   if(access?.paid&&!access.allowed){showWorkEditLimit();return}
-   if(access?.dailyTrialLimitReached){showDailyTrialLimit();return}
-   if(access?.allowed!==true){
-    if(chosenPortraitMode==='female'){setStatus('สิทธิ์สร้างภาพ AI ไม่พร้อม · เก็บภาพเดิมไว้ กรุณาตรวจสอบสิทธิ์ก่อนสร้างใหม่');return}
-    if(options.outfitAiCreate){setStatus('ยังตรวจสอบสิทธิ์ทดลองใช้ฟรีไม่สำเร็จ · ยังแก้ไขเองและใช้ทรงผมฟรีได้');return}
-    options={...options,manualOutfitFallback:true};
-   }
-  }
-  // The AI result has a single baked-in garment, so there may be no separate
-  // suit layer. When the daily allowance is exhausted, restore the exact
-  // selected native PNG as a real editable layer before replacing the head.
-  if(!englishFlow&&options.manualOutfitFallback){
-   if(chosenPortraitMode==='female'){setStatus('กรุณาตรวจสอบสิทธิ์สร้างภาพ AI ก่อนเปลี่ยนทรงผม');return}
-   const existingSuit=state.current.find(l=>layerKind(l)==='suit');
-   const headTemplate=oldHead?.generatedOutfitTemplate;
-   const templatePath=existingSuit?.templatePath||placementRef.current?.templatePath||headTemplate;
-   if(!existingSuit){
-    const template=templates.find(t=>t.template===templatePath);
-    if(!template){setStatus('ไม่พบแบบชุดเดิมสำหรับแสดงพร้อมทรงผม กรุณาเลือกชุดอีกครั้ง');return}
-    await selectAsset('suit',template,{manualOverride:true});
-    const added=state.current.find(l=>layerKind(l)==='suit'&&l.templatePath===templatePath);
-    if(!added){setStatus('แสดงชุดเดิมไม่สำเร็จ กรุณาเลือกชุดอีกครั้ง');return}
-   }
-  }
+  // The job submission checks and reserves the current allowance atomically.
+  // The separate Thai access read is only for displaying the package balance.
   retryProcessOptionsRef.current=options;
   setPortraitProcessError(null);processRequestRef.current=true;
   // A recoverable, server-completed image has already reserved its original
@@ -1776,30 +1744,21 @@ export function StudioEditor({onLoadCleanOutput,onDownloadProblem,onDownloadSign
   setProcessHairPending(false);setPicker(false);setHairNotice(false);
   const previous=historySnapshot(),suit=previous.find(l=>layerKind(l)==='suit');const guideTemplate=chosenPortraitMode==='male'?currentGuideOutfit(previous,placementRef.current,oldHead,options.outfitTemplate):!englishFlow&&chosenPortraitMode==='female'?(options.outfitTemplate||currentGuideOutfit(previous,placementRef.current,oldHead)):(suit?.templatePath||placementRef.current?.templatePath);if(touch){setPicker(false);setTouchMore(false);setTouchMenu(false);setTouchOpen(false)}setHairConfirmed(false);setProcessingPhoto(true);setStatus(PHOTO_EDITING_TITLE);
   let stagedResult,startedHydratingResult=false;
-  const generationOptions={...options.generationOptions,...(options.manualOutfitFallback?{manualOutfitFallback:true}:{})};
+  const generationOptions={...options.generationOptions};
   if(!englishFlow&&chosenPortraitMode==='female'){delete generationOptions.keepCurrentHair;delete generationOptions.preserveHairJobId;delete generationOptions.freeOppositeFinish;delete generationOptions.bodyReferenceBlob;delete generationOptions.thaiBodyReference;}
   if(!firstGeneration&&oldHead?.jobId){
    generationOptions.sourceJobId=oldHead.jobId;
    if(oldHead.portraitMode===chosenPortraitMode&&!generationOptions.keepCurrentHair&&((oldHead.hairId||'')!==chosenHair||cachedSelectedResult||!englishFlow&&chosenPortraitMode==='female'))generationOptions.creditKind='hairstyle';
   }else{delete generationOptions.sourceJobId;delete generationOptions.creditKind;}
   try{const result=stagedResult=await onProcessPhoto(sourcePhoto,guideTemplate,chosenHair,chosenPortraitMode,undefined,generationOptions);if(isProcessCancelled())throw Error('ยกเลิกการประมวลผลแล้ว');const head={...fresh(result.layer),...(oldHead&&(englishFlow||chosenPortraitMode!=='female')?{id:oldHead.id}:{}),kind:'head',hairId:chosenHair,portraitMode:chosenPortraitMode,femaleEyeStyle:portraitFinishChoice(sourcePhoto.idpromFemaleEyeStyle,result.layer.femaleEyeStyle),initialFemaleEyeStyle:portraitFinishChoice(sourcePhoto.idpromFemaleEyeStyle,result.layer.initialFemaleEyeStyle,result.layer.femaleEyeStyle),processedOriginalSource:result.layer.source};
-   if(englishFlow&&head.portraitComposition===ENGLISH_BODY_PORTRAIT_VERSION&&chosenPortraitMode==='female'&&!chosenHair&&!options.generationOptions?.keepCurrentHair)head.englishAutoHairVersion=ENGLISH_AUTO_HAIR_VERSION;const anchor=options.manualOutfitFallback&&oldHead?.portraitComposition===ENGLISH_BODY_PORTRAIT_VERSION?suit:oldHead||suit;if(anchor&&head.portraitComposition!==ENGLISH_BODY_PORTRAIT_VERSION)Object.assign(head,{x:anchor.x,y:anchor.y,scale:anchor.scale,rotation:anchor.rotation,opacity:oldHead?.opacity??1});head.squeezeX=1;head.squeezeY=1;
+   if(englishFlow&&head.portraitComposition===ENGLISH_BODY_PORTRAIT_VERSION&&chosenPortraitMode==='female'&&!chosenHair&&!options.generationOptions?.keepCurrentHair)head.englishAutoHairVersion=ENGLISH_AUTO_HAIR_VERSION;const anchor=oldHead||suit;if(anchor&&head.portraitComposition!==ENGLISH_BODY_PORTRAIT_VERSION)Object.assign(head,{x:anchor.x,y:anchor.y,scale:anchor.scale,rotation:anchor.rotation,opacity:oldHead?.opacity??1});head.squeezeX=1;head.squeezeY=1;
    let next=previous.filter(l=>l.id!==oldHead?.id&&l.id!==sourceLayerRef.current&&(!oldHead||l.hairHeadId!==oldHead.id)&&!(!englishFlow&&chosenPortraitMode==='female'&&(layerKind(l)==='head'||l.kind==='hair-preview'||l.hairHeadId)));
    if((chosenPortraitMode==='male'&&head.portraitFramingVersion==='seedream-lab-native-frame-v1'||!englishFlow&&chosenPortraitMode==='female')&&head.portraitComposition===ENGLISH_BODY_PORTRAIT_VERSION){Object.assign(head,{mask:null,warpSource:null,warpBaseMask:null,eraseRestoreSource:null,warpRestoreBase:null,x:0,y:0,scale:1,rotation:0,opacity:1,visible:true});}
    next=clearSwitchedOutfitInsignia(next,oldHead?.generatedOutfitTemplate||suit?.templatePath,head.generatedOutfitTemplate||guideTemplate);
    if(head.portraitComposition===ENGLISH_BODY_PORTRAIT_VERSION){const retained=retainedGovernmentInsignia(previous,oldHead||{generatedOutfitTemplate:suit?.templatePath},head,{englishFlow});next=[...next.filter(l=>!isGovernmentAccessory(l)).map(l=>layerKind(l)==='suit'?{...l,visible:false}:l),...retained];}
    if(head.portraitComposition===ENGLISH_HEAD_PORTRAIT_VERSION){const p=result.placement,frame={x:p.uX,y:p.uY,w:p.uW,h:p.uH};next=next.filter(l=>!['collar','chest','ribbon'].includes(layerKind(l))).map(l=>layerKind(l)==='suit'?{...l,sourceFrame:frame,collarFrame:{...frame},x:0,y:0,scale:1,squeezeX:1,squeezeY:1,rotation:0,visible:true}:l);}
    const i=next.findIndex(l=>layerKind(l)==='suit'||isGovernmentAccessory(l));next.splice(i<0?next.length:i,0,head);
-   if(options.manualOutfitFallback&&head.portraitComposition!==ENGLISH_BODY_PORTRAIT_VERSION){
-    next=next.map(l=>layerKind(l)==='suit'?{...l,visible:true}:l);
-    const nativeSuit=next.find(l=>layerKind(l)==='suit');
-    if(!nativeSuit)throw Error('ไม่พบชุดสำหรับแสดงผลแบบแก้ไขเอง');
-    if(typeof onMeasureSuitFace!=='function')throw Error('ระบบจัดสัดส่วนหัวและชุดยังไม่พร้อม');
-    // Body-AI and head-only artwork use incompatible placement frames.
-    // Re-measure THIS generated face against THIS garment's opaque shoulders.
-    // Only the head is scaled uniformly; the garment pixels are never warped.
-    next=await fitStudioSuit({layers:next,previousSuit:nativeSuit,nextSuit:nativeSuit,headSource:head.source,measureFace:onMeasureSuitFace});
-   }else if(head.portraitComposition!==ENGLISH_BODY_PORTRAIT_VERSION&&next.some(l=>layerKind(l)==='suit'&&l.autoSuitFitVersion))next=await refitActiveSuit(next);
+   if(head.portraitComposition!==ENGLISH_BODY_PORTRAIT_VERSION&&next.some(l=>layerKind(l)==='suit'&&l.autoSuitFitVersion))next=await refitActiveSuit(next);
    startedHydratingResult=true;
    let hydrated=await hydrate(next);
    if(!hydrated&&!isProcessCancelled()){
@@ -2040,17 +1999,6 @@ export function StudioEditor({onLoadCleanOutput,onDownloadProblem,onDownloadSign
   const finish=mode==='female'?'makeup':'natural';
   const freeHair=appearanceKind==='makeup'?state.current.find(l=>l.kind==='hair-preview'&&l.hairHeadId===head.id&&isFreeFemaleHair(l.hairId)&&l.hairRole!=='back'):null;
   if((englishFlow||mode!=='female'||head.portraitComposition!==ENGLISH_BODY_PORTRAIT_VERSION||head.hairReferenceContractVersion===FEMALE_LAB_PROCESS_VERSION)&&head.hairPolicyVersion===(mode==='female'?HAIR_DESIGN_VERSION+'-female-reference-v1':HAIR_DESIGN_VERSION)&&(head.hairId||'')===(id||'')&&(head.portraitMode||portraitMode)===mode&&currentFinish===finish&&(mode!=='female'||finish!=='natural'||head.naturalStudioSkinVersion===NATURAL_STUDIO_SKIN_VERSION)&&(mode!=='female'||hasOriginalPortraitAiFinish(head,finish))&&!(appearanceKind==='makeup'&&portraitMakeupNeedsUpdate(head))){setSelected(head.id);setSelectedHair(freeHair?.hairId||id||'');setThaiPendingHair(null);setTool('move');return}
-  // A previously generated full outfit must switch to the editable native
-  // outfit/head workflow once the Thai outfit quota is exhausted.
-  if(!englishFlow&&head.portraitComposition===ENGLISH_BODY_PORTRAIT_VERSION&&!canRestoreHair(id,mode,finish)){
-   const access=await thaiOutfitAccess(head.jobId);
-   if(access?.paid&&!access.allowed){showWorkEditLimit();return}
-   if(access?.dailyTrialLimitReached){showDailyTrialLimit();return}
-   if(access?.allowed!==true){
-    await processPhoto({hairId:id,portraitMode:mode,continueWithoutSave:true,manualOutfitFallback:true});
-    return;
-   }
-  }
   flushTransforms();const previous=historySnapshot();
   const placedHead=previous.find(l=>l.id===head.id)||head;
   const placedFreeHair=freeHair?(previous.find(l=>l.id===freeHair.id)||freeHair):null;
@@ -2109,7 +2057,19 @@ export function StudioEditor({onLoadCleanOutput,onDownloadProblem,onDownloadSign
    rememberProcessedHistory(previous);resetBrushSession();setSelected(head.id);setSelectedHair(freeHair?.hairId||id||'');setThaiPendingHair(null);setHairConfirmed(true);setHairNotice(false);setRevision(v=>v+1);setTool('move');setComparing(false);
    if(touch){setPicker(false);setTouchMore(false);setTouchOpen(false);setToolRailOpen(true)}
    if(appearanceKind==='hair'){trackHairSelection(id,'apply',reused?'reuse':id?'new':'original');reportProcessedResult(result.layer,{reused})}else setStatus(reused?'แสดงภาพ'+(finish!=='natural'?'แต่งหน้า':'ไม่แต่งหน้า')+'ที่เคยสร้างไว้แล้ว':'เปลี่ยนเป็น'+(finish!=='natural'?'แต่งหน้า':'ไม่แต่งหน้า')+'แล้ว');
-  }catch(e){stagedResult?.rollback?.();if(!localFinish||localCurrent())await hydrate(previous).catch(()=>{});if(!reused)await onFinishProcess?.(false).catch(()=>{});appearanceFailure(appearanceKind,appearanceKind==='hair'&&!isProcessCancelled()&&isPremiumHair(id)&&premiumHairAllowed?'เปลี่ยนทรงผมไม่สำเร็จ กรุณากดเลือกทรงผมใหม่อีกครั้ง':e.message||'เปลี่ยนเมคอัพหรือทรงผมไม่สำเร็จ · เก็บภาพเดิมไว้')}finally{processRequestRef.current=false;if(mounted.current)setAssetBusy(false)}
+  }catch(e){
+   stagedResult?.rollback?.();
+   if(!localFinish||localCurrent())await hydrate(previous).catch(()=>{});
+   if(!reused)await onFinishProcess?.(false).catch(()=>{});
+   if(!englishFlow&&['daily_trial_limit','thai_work_ai_exhausted','thai_work_ai_expired'].includes(e.code)){
+    const details=describePortraitFailure(e);
+    setStatus(details.message);setPortraitProcessError(details);
+   }else if(!englishFlow&&e.code==='trial_unavailable'){
+    appearanceFailure(appearanceKind,'ตรวจสอบสิทธิ์ทดลองใช้ฟรีไม่สำเร็จ · รูปเดิมยังอยู่ กรุณากดสร้างรูปอีกครั้ง');
+   }else{
+    appearanceFailure(appearanceKind,appearanceKind==='hair'&&!isProcessCancelled()&&isPremiumHair(id)&&premiumHairAllowed?'เปลี่ยนทรงผมไม่สำเร็จ กรุณากดเลือกทรงผมใหม่อีกครั้ง':e.message||'เปลี่ยนเมคอัพหรือทรงผมไม่สำเร็จ · เก็บภาพเดิมไว้');
+   }
+  }finally{processRequestRef.current=false;if(mounted.current)setAssetBusy(false)}
  };
  const balanceHeadSize=async()=>{
   const head=state.current.find(l=>layerKind(l)==='head'&&l.portraitComposition===ENGLISH_BODY_PORTRAIT_VERSION);
