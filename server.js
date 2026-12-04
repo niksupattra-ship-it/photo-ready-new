@@ -21,6 +21,7 @@ import {registerEnglishLanding} from './english-seo-page.js';
 import {readFile} from 'node:fs/promises';
 import {preparePortraitUpload} from './portrait-upload.js';
 import {PRODUCTION_HAIR_CATALOG,isTrialHairAllowed,downloadHairAllowed,THAI_FREE_FEMALE_HAIR_IDS,THAI_FREE_MALE_HAIR_IDS,FIRST_GENERATION_FEMALE_HAIR} from './hairstyle-catalog.js';
+import {THAI_DAILY_TRIAL_MESSAGE} from './thai-daily-trial-copy.js';
 import {isEnglishStudioFreeHair} from './src/english-studio-hair-policy.js';
 import {processProductionPortrait,validateProductionPortrait} from './production-portrait-pipeline.js';
 import {requestReviewSeedream} from './seedream-review-transport.js';
@@ -51,7 +52,7 @@ import crypto from "crypto";
 import sharp from "sharp";
 import {editHairstyle,providerStatus} from "./hairstyle-engine/index.js";
 import { fileURLToPath } from "url";
-import {newWallet,getWallet,getWalletBalance,ensureWallet,creditPaid,recordDownloadRefund,pendingDownloadRefunds,redeemPromo199,redeemPromoPackage,reserveCredit,reserveUsdPremiumCredit,reserveTrialPreview,englishDailyAiOutfitAccess,thaiWorkAiPurchaseAllowed,prepareThaiWorkAi,reserveThaiWorkAi,thaiWorkAiAccess,thaiDailyOutfitAiAccess,commitCredit,refundCredit,walletHistory,imageEntitlements,creditOutputFullEdit,trialOptionAccess} from "./payment-store.js";
+import {newWallet,getWallet,getWalletBalance,ensureWallet,creditPaid,recordDownloadRefund,pendingDownloadRefunds,redeemPromo199,redeemPromoPackage,reserveCredit,reserveThaiAccountCredit,reserveUsdPremiumCredit,reserveTrialPreview,englishDailyAiOutfitAccess,thaiWorkAiPurchaseAllowed,prepareThaiWorkAi,reserveThaiWorkAi,thaiWorkAiAccess,thaiDailyOutfitAiAccess,commitCredit,refundCredit,walletHistory,imageEntitlements,creditOutputFullEdit,trialOptionAccess} from "./payment-store.js";
 import {createAiJob,getAiJobBySubmission,createSourceDownloadJob,claimAiJob,touchAiJob,completeAiJob,failAiJob,getAiJob,getAiJobResult,getAiJobEditContext,getAiJobsAccess,queuedAiJobs,claimTrialImage,settleAiJobDelivery,claimEnglishProportionCorrection,finishEnglishProportionCorrection,failEnglishProportionCorrection,queueFemaleAlternateFinish,claimFemaleAlternateFinish,touchFemaleAlternateFinish,completeFemaleAlternateFinish,failFemaleAlternateFinish,queuedFemaleAlternateFinishes} from "./job-store.js";
 import {checkoutPackage,packageFor} from './package-rules.js';
 import {registerUser,loginUser,authUser,walletHasAccount,createPasswordReset,resetPassword} from "./auth-store.js";
@@ -263,7 +264,6 @@ function trialDeviceFingerprint(req,res,wid){
   });
   return 'device_v1_'+crypto.createHash('sha256').update(deviceId).digest('hex');
 }
-const THAI_DAILY_TRIAL_MESSAGE='ทดลองฟรีครบ 2 ครั้งวันนี้แล้ว สิทธิ์จะเริ่มใหม่ตอนเที่ยงคืนตามเวลาไทย';
 async function requireCredit(req,res,kind){
   const wid=walletId(req);
   if(!wid){res.status(402).json({error:'credit_required',message:'กรุณารีเฟรชหน้าแล้วลองใหม่'});return null}
@@ -321,6 +321,10 @@ async function requireCredit(req,res,kind){
     if(credit.usageId)return credit;
     res.status(402).json({error:'usd_premium_credits_exhausted',message:'All 20 AI generations have been used, or your 30-day Premium access has ended. You can still download saved photos.'});
     return null;
+   }
+   if(!englishRequest&&req.accountUser?.wallet_id===wid&&premiumWallet?.thaiAutoRemaining>0){
+    const credit=await reserveThaiAccountCredit(wid,kind);
+    if(credit)return credit;
    }
    const fingerprint=trialDeviceFingerprint(req,res,wid);
    if(!fingerprint){res.status(503).json({error:'trial_unavailable'});return null}

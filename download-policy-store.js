@@ -63,7 +63,7 @@ export function createDownloadPolicy(pool,{prepareSavedWorks=async()=>{},prepare
   return r.rowCount>0;
  };
  const oldPaid=async(wallet,ids,db=pool)=>{
-  const r=await db.query("SELECT 1 FROM ai_jobs WHERE wallet_id=$1 AND id=ANY($2::text[]) AND status='completed' AND left(usage_id,4)='use_' LIMIT 1",[wallet,ids]);
+  const r=await db.query("SELECT 1 FROM ai_jobs WHERE wallet_id=$1 AND id=ANY($2::text[]) AND status='completed' AND left(usage_id,4)='use_' AND left(usage_id,7)<>'use_ta_' LIMIT 1",[wallet,ids]);
   return r.rowCount>0;
  };
  const allowed=async(wallet,job,{savedWorkId='',db=pool}={})=>{
@@ -108,7 +108,7 @@ export function createDownloadPolicy(pool,{prepareSavedWorks=async()=>{},prepare
       ELSE w.source_hash=$2 OR w.original_source_hash=$2 OR ($3::text IS NOT NULL AND w.source_hash=$3) END
      AND EXISTS(SELECT 1 FROM download_work_jobs m JOIN ai_jobs j ON j.id=m.job_id AND j.wallet_id=m.wallet_id
       WHERE m.work_id=w.id AND m.wallet_id=w.wallet_id AND j.status='completed'
-       AND (left(j.usage_id,4)='use_' OR EXISTS(SELECT 1 FROM paid_image_unlocks p WHERE p.wallet_id=j.wallet_id AND p.job_id=j.id AND (p.full_edit OR NOT COALESCE((to_jsonb(p)->>'photo_only')::boolean,false)))))
+       AND ((left(j.usage_id,4)='use_' AND left(j.usage_id,7)<>'use_ta_') OR EXISTS(SELECT 1 FROM paid_image_unlocks p WHERE p.wallet_id=j.wallet_id AND p.job_id=j.id AND (p.full_edit OR NOT COALESCE((to_jsonb(p)->>'photo_only')::boolean,false)))))
      ORDER BY EXISTS(SELECT 1 FROM download_work_jobs m JOIN premium_hair_unlocks p ON p.wallet_id=m.wallet_id AND p.job_id=m.job_id WHERE m.work_id=w.id AND m.wallet_id=w.wallet_id) DESC,w.created_at,w.id LIMIT 1`,[wallet,hash,originalHash]);
   return known.rows[0]||null;
  };
@@ -120,7 +120,7 @@ export function createDownloadPolicy(pool,{prepareSavedWorks=async()=>{},prepare
   // one metadata query, without loading results or issuing one query per layer.
   const r=await pool.query(`SELECT j.id,j.status,(left(j.usage_id,4)='use_' OR l.work_id IS NOT NULL OR
    EXISTS(SELECT 1 FROM paid_image_unlocks p WHERE p.wallet_id=$1 AND (p.job_id=j.id OR ((p.full_edit OR NOT COALESCE((to_jsonb(p)->>'photo_only')::boolean,false)) AND p.job_id IN (SELECT peer.job_id FROM download_work_jobs peer WHERE peer.work_id=w.id AND peer.wallet_id=$1)))) OR
-   EXISTS(SELECT 1 FROM ai_jobs old WHERE old.wallet_id=$1 AND old.status='completed' AND left(old.usage_id,4)='use_' AND old.id IN (SELECT peer.job_id FROM download_work_jobs peer WHERE peer.work_id=w.id AND peer.wallet_id=$1))) AS unlocked
+   EXISTS(SELECT 1 FROM ai_jobs old WHERE old.wallet_id=$1 AND old.status='completed' AND left(old.usage_id,4)='use_' AND left(old.usage_id,7)<>'use_ta_' AND old.id IN (SELECT peer.job_id FROM download_work_jobs peer WHERE peer.work_id=w.id AND peer.wallet_id=$1))) AS unlocked
    FROM ai_jobs j LEFT JOIN download_work_jobs m ON m.job_id=j.id AND m.wallet_id=j.wallet_id
    LEFT JOIN download_works w ON w.id=m.work_id AND w.wallet_id=j.wallet_id
    LEFT JOIN download_legacy_works l ON l.work_id=w.legacy_work_id AND l.wallet_id=w.wallet_id
@@ -150,7 +150,8 @@ export function createDownloadPolicy(pool,{prepareSavedWorks=async()=>{},prepare
   async scopeForJob(wallet,job){await ready();await ownedJob(wallet,job);const q=await pool.query('SELECT work_id FROM download_work_jobs WHERE wallet_id=$1 AND job_id=$2',[wallet,job]);return q.rows[0]?.work_id||'job:'+job},
   async suits(wallet,job,templates=[],savedWorkId='',currentTemplate=''){
    if(currentTemplate&&(typeof currentTemplate!=='string'||currentTemplate.length>500||!currentTemplate.startsWith('/')))throw Object.assign(Error('ชุดไม่ถูกต้อง'),{status:400});
-   await ready();await ownedJob(wallet,job);
+   await ready();const output=await ownedJob(wallet,job);
+   if(String(output.usage_id).startsWith('use_ta_'))return {limited:false,choices:[]};
    // A photo-only purchase does not share the outfit slots of other renders.
    if(await photoOnly(wallet,job))return {limited:false,choices:[]};
    await prepareWorkEdits();

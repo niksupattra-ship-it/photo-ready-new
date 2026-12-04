@@ -1,5 +1,5 @@
 """Change hair on an Easy result even when the read-only access endpoint fails.
-The second generated photo uses the last trial. Denial preserves that photo.
+When trials run out, the download dialog uses the latest successful pixels.
 """
 import json,os,pathlib,re,traceback
 from urllib.parse import urlparse
@@ -27,19 +27,22 @@ with sync_playwright() as pw:
    p.route('**/api/**',api)
    def app(r):
     response=r.fetch();body=response.text();needle='const easyLanding =';assert needle in body
-    seed='''window.__easyHairSeed=async mode=>{const c=document.createElement('canvas');c.width=300;c.height=400;c.getContext('2d').fillStyle='#3499dd';c.getContext('2d').fillRect(0,0,300,400);const png=c.toDataURL(),file=new File([await new Promise(r=>c.toBlob(r))],'original.png',{type:'image/png'});file.idpromPortraitMode=mode;file.idpromFemaleEyeStyle=mode==='female'?'makeup':'natural';const template='/assets/government-uniforms/'+(mode==='female'?'female-academic':'interior-01')+'.png';window.__easyHair={calls:[],source:png,original:file,template};firstUploadedPhotoRef.current=file;editCache.current=null;currentOutputJobRef.current='job-result';currentOutputTrialRef.current=true;currentOutputOwnerRef.current={jobId:'job-result',walletId:currentWalletId()};setRestoredSourcePhoto(file);setOutputJobId('job-result');studioOriginRef.current={starter:true,easy:false};setStudioData([{id:'easy-head',name:'หัว · คอ · ผม',kind:'head',source:png,jobId:'job-result',sourceFrame:{x:0,y:0,w:900,h:1200},portraitMode:mode,femaleEyeStyle:file.idpromFemaleEyeStyle,hairId:mode==='female'?'seedream-80':'seedream-86',generatedOutfitTemplate:template,portraitComposition:ENGLISH_BODY_PORTRAIT_VERSION,portraitFramingVersion:'seedream-lab-native-frame-v1',restrictedTrial:true}]);setScreen('studio')};
+    seed='''window.__easyHairSeed=async mode=>{const c=document.createElement('canvas');c.width=300;c.height=400;c.getContext('2d').fillStyle='#3499dd';c.getContext('2d').fillRect(0,0,300,400);const png=c.toDataURL(),file=new File([await new Promise(r=>c.toBlob(r))],'original.png',{type:'image/png'});file.idpromPortraitMode=mode;file.idpromFemaleEyeStyle=mode==='female'?'makeup':'natural';const template='/assets/government-uniforms/'+(mode==='female'?'female-academic':'interior-01')+'.png';c.getContext('2d').fillStyle='#c24929';c.getContext('2d').fillRect(0,0,300,400);const latest=c.toDataURL(),placement={W:900,H:1200};window.__easyHair={calls:[],latest,original:file,template,placement,job:()=>currentOutputJobRef.current,swapMainSource:file=>{firstUploadedPhotoRef.current=file},originalIsCurrent:()=>firstUploadedPhotoRef.current===file};firstUploadedPhotoRef.current=file;editCache.current={master:png,lock:placement};currentOutputJobRef.current='job-result';currentOutputTrialRef.current=true;currentOutputOwnerRef.current={jobId:'job-result',walletId:currentWalletId()};setRestoredSourcePhoto(file);setOutputJobId('job-result');studioOriginRef.current={starter:true,easy:false};setStudioData([{id:'easy-head',name:'หัว · คอ · ผม',kind:'head',source:png,jobId:'job-result',sourceFrame:{x:0,y:0,w:900,h:1200},portraitMode:mode,femaleEyeStyle:file.idpromFemaleEyeStyle,hairId:mode==='female'?'seedream-80':'seedream-86',generatedOutfitTemplate:template,portraitComposition:ENGLISH_BODY_PORTRAIT_VERSION,portraitFramingVersion:'seedream-lab-native-frame-v1',restrictedTrial:true}]);setScreen('studio')};
 '''
     body=body.replace(needle,seed+needle,1)
     provider='const processStudioPhoto = async (file, template, selectedHair = "", portraitMode, requestedFinish, generationOptions = {}) => {';assert provider in body
-    stub='''if(window.__easyHair){const f=window.__easyHair;f.calls.push({hair:selectedHair,mode:portraitMode,finish:file.idpromFemaleEyeStyle,template,original:file===f.original,options:generationOptions});if(f.calls.length>1)throw Object.assign(Error('Daily limit'),{status:402,code:'daily_trial_limit',idpromProcessStage:'submit_job'});return {layer:{name:'หัว · คอ · ผม',kind:'head',source:f.source,jobId:'job-'+selectedHair,hairId:selectedHair,portraitMode,femaleEyeStyle:file.idpromFemaleEyeStyle,portraitComposition:ENGLISH_BODY_PORTRAIT_VERSION,portraitFramingVersion:'seedream-lab-native-frame-v1',generatedOutfitTemplate:template,sourceFrame:{x:0,y:0,w:900,h:1200}},commit:()=>{currentOutputJobRef.current='job-'+selectedHair;setOutputJobId('job-'+selectedHair)}};}
+    stub='''if(window.__easyHair){const f=window.__easyHair;f.calls.push({hair:selectedHair,mode:portraitMode,finish:file.idpromFemaleEyeStyle,template,original:file===f.original,options:generationOptions});if(f.calls.length>1)throw Object.assign(Error('Daily limit'),{status:402,code:'daily_trial_limit',idpromProcessStage:'submit_job'});return {layer:{name:'หัว · คอ · ผม',kind:'head',source:f.latest,restrictedTrial:true,jobId:'job-'+selectedHair,hairId:selectedHair,portraitMode,femaleEyeStyle:file.idpromFemaleEyeStyle,portraitComposition:ENGLISH_BODY_PORTRAIT_VERSION,portraitFramingVersion:'seedream-lab-native-frame-v1',generatedOutfitTemplate:template,sourceFrame:{x:0,y:0,w:900,h:1200}},placement:f.placement,commit:()=>{editCache.current={master:f.latest,lock:f.placement};currentOutputJobRef.current='job-'+selectedHair;setOutputJobId('job-'+selectedHair)}};}
 '''
     r.fulfill(response=response,body=body.replace(provider,provider+stub,1))
    p.route('**/src/main.jsx*',app)
    def editor(r):
-    response=r.fetch();body=re.sub(r'const openBackgroundColor\s*=\s*\(\)\s*=>\s*\{',"window.__easyHairState={ready:ready&&!assetBusy&&!processActive,sourceReady:compareReady,suit:currentSuit,head:state.current.find(l=>l.kind==='head')}; const openBackgroundColor=()=>{",response.text(),count=1);r.fulfill(response=response,body=body)
+    response=r.fetch();body=re.sub(r'const openBackgroundColor\s*=\s*\(\)\s*=>\s*\{',"window.__easyHairState={ready:ready&&!assetBusy&&!processActive,sourceReady:compareReady,suit:currentSuit,head:state.current.find(l=>l.kind==='head'),captureTrialCard,showOlderTrial:()=>openTrialCard(trialCardsRef.current[0]),denyTrial:()=>setPortraitProcessError(describePortraitFailure({code:'daily_trial_limit'},false)),switchSource:async()=>{const file=new File([sourcePhoto],'replacement.png',{type:'image/png'});const pending=fresh({name:'รูปที่เพิ่ม',kind:'source-photo',source:state.current.find(l=>l.kind==='head').source});await hydrate([pending]);sourceLayerRef.current=pending.id;setSourcePhoto(file);window.__easyHair.swapMainSource(file);onNewSource?.();}}; const openBackgroundColor=()=>{",response.text(),count=1);r.fulfill(response=response,body=body)
    p.route('**/src/studio-editor.jsx*',editor)
    try:
-    p.goto(BASE,wait_until='domcontentloaded');p.wait_for_function('window.__easyHairSeed');p.evaluate('__easyHairSeed',mode);p.wait_for_function('window.__easyHairState?.ready&&__easyHairState.sourceReady');enter_easy_mode(p);expect(p.locator('.thai-mobile-flow')).to_be_visible();assert p.evaluate('__easyHairState.suit')==''
+    p.goto(BASE,wait_until='domcontentloaded');p.wait_for_function('window.__easyHairSeed')
+    offers=p.get_by_role('dialog',name='แพ็กเกจ IDพร้อม',exact=True)
+    p.evaluate('__easyHairSeed',mode);p.wait_for_function('window.__easyHairState?.ready&&__easyHairState.sourceReady');enter_easy_mode(p);expect(p.locator('.thai-mobile-flow')).to_be_visible();assert p.evaluate('__easyHairState.suit')==''
+    p.wait_for_function("""()=>{__easyHairState.captureTrialCard();return Boolean(document.querySelector('.trial-photo-cards button'))}""")
     if width<600:p.locator('.thai-mobile-flow').get_by_role('button',name='ทรงผม',exact=True).click()
     gallery=p.locator('.thai-mobile-result-hair-choices');expect(gallery).to_be_visible();target='ทรงผม 15' if mode=='female' else 'ทรงผม 33';gallery.get_by_role('button',name=target,exact=True).click()
     create=p.get_by_role('button',name='สร้างรูปทรงนี้',exact=True);expect(create).to_be_enabled();assert p.evaluate('__easyHair.calls.length')==0;create.click();p.wait_for_function('__easyHair.calls.length===1&&__easyHairState.ready')
@@ -51,10 +54,51 @@ with sync_playwright() as pw:
     gallery.get_by_role('button',name=alternate,exact=True).click()
     expect(create).to_be_enabled();assert p.evaluate('__easyHair.calls.length')==1;create.click()
     p.wait_for_function('__easyHair.calls.length===2&&__easyHairState.ready')
-    expect(p.get_by_text('สิทธิ์ทดลองใช้ฟรีจะเริ่มใหม่ตอนเที่ยงคืนตามเวลาไทย').first).to_be_visible()
+    quota=p.get_by_role('alertdialog',name='ทดลองใช้ฟรี 2 ครั้ง ต่อวันครบแล้ว กรุณาลองใหม่พรุ่งนี้',exact=True)
+    receive=quota.get_by_role('button',name='รับรูปนี้',exact=True)
+    expect(quota).to_be_visible()
     assert p.evaluate('__easyHairState.head.jobId')==second_job
+    receive.click()
+    download=p.get_by_role('dialog',name='ดาวน์โหลดรูป',exact=True)
+    expected_pixels="""()=>{const c=document.querySelector('.en-download-preview canvas');if(!c?.width)return false;const [r,g,b,a]=c.getContext('2d').getImageData(c.width*.2,c.height*.2,1,1).data;return r>175&&g<115&&b<100&&a===255}"""
+    expect(download).to_be_visible();p.wait_for_function(expected_pixels);download.get_by_role('button',name='ปิดหน้าดาวน์โหลด',exact=True).click()
+    expect(download).to_be_hidden()
+    p.evaluate('__easyHairState.showOlderTrial()')
+    assert p.evaluate('__easyHairState.head.jobId')=='job-result'
+    p.evaluate('__easyHairState.denyTrial()')
+    receive.click();expect(download).to_be_visible();p.wait_for_function(expected_pixels)
+    assert p.evaluate('__easyHair.job()')==second_job
+    download.get_by_role('button',name='ปิดหน้าดาวน์โหลด',exact=True).click();expect(download).to_be_hidden()
+    if width<600:
+     p.evaluate('__easyHairState.switchSource()')
+     p.wait_for_function('!__easyHairState.head&&__easyHairState.ready')
+     p.evaluate('__easyHairState.denyTrial()')
+     receive.click();expect(download).to_be_visible();p.wait_for_function(expected_pixels)
+     assert p.evaluate('__easyHair.job()')==second_job and p.evaluate('__easyHair.originalIsCurrent()')
+    if width<600:
+     expect(download.get_by_role('button',name='ดาวน์โหลดรูป',exact=True)).to_be_enabled()
+    else:
+     p.evaluate('__easyHairState.denyTrial()')
+     quota.get_by_role('button',name='รับรูปนี้',exact=True).click()
+     expect(download).to_be_visible();p.wait_for_function(expected_pixels)
+    download.get_by_role('button',name='ดาวน์โหลดรูป',exact=True).click()
+    expect(offers.get_by_role('img',name='รูปที่จะซื้อ',exact=True)).to_be_visible()
+    expect(offers.get_by_role('radio',name='โปร 99 บาท',exact=True)).to_be_visible()
+    expect(offers.get_by_role('radio',name='โปร 159 บาท',exact=True)).to_be_visible()
+    offers.get_by_role('button',name='ปิดแพ็กเกจ',exact=True).click()
+    p.evaluate('__easyHairState.denyTrial()')
+    quota.get_by_role('button',name='โปร 159 บาท',exact=True).click()
+    expect(offers.get_by_role('img',name='รูปที่จะซื้อ',exact=True)).to_be_visible()
+    expect(offers.get_by_role('radio',name='โปร 99 บาท',exact=True)).to_have_count(0)
+    expect(offers.get_by_text('รับรูปนี้ + ตัดต่ออัตโนมัติ 5 ครั้ง',exact=True)).to_be_visible()
+    offers.get_by_role('button',name='ปิดแพ็กเกจ',exact=True).click()
+    p.evaluate("dispatchEvent(new Event('idprom-buy'))")
+    expect(offers.get_by_role('radio',name='โปร 159 บาท',exact=True)).to_be_checked()
+    expect(offers.get_by_role('radio',name='โปร 99 บาท',exact=True)).to_have_count(0)
+    expect(offers.get_by_role('img',name='รูปที่จะซื้อ',exact=True)).to_have_count(0)
+    assert p.evaluate('__easyHair.calls.length')==2
     assert 'กรุณาเลือกชุดก่อนสร้างภาพ' not in p.locator('body').inner_text();assert not errors,errors
-    p.screenshot(path=str(OUT/(str(width)+'-'+mode+'.png')));record={'width':width,'mode':mode,'passed':True,'suitSelectionRequired':False,'originalPreserved':True,'sameOutfit':True,'dailyLimitPreservedPhoto':True,'pageErrors':errors}
+    p.screenshot(path=str(OUT/(str(width)+'-'+mode+'.png')));record={'width':width,'mode':mode,'passed':True,'suitSelectionRequired':False,'originalPreserved':True,'sameOutfit':True,'quotaDownloadUsesLatestPixels':True,'pageErrors':errors}
    except Exception as error:
     p.screenshot(path=str(OUT/(str(width)+'-'+mode+'-error.png')));record={'width':width,'mode':mode,'passed':False,'error':str(error),'pageErrors':errors,'traceback':traceback.format_exc()}
    print(json.dumps(record,ensure_ascii=False),flush=True);results.append(record);context.close()

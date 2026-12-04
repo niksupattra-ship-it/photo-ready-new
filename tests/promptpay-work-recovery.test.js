@@ -1,6 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {registerPromptpayApi} from '../promptpay-api.js';
+import {THAI_ACCOUNT_AUTO5_PACKAGE,THAI_AUTO5_CREDITS} from '../package-rules.js';
 
 async function exercise(oldWallet,oldJob,packageId='89'){
  const routes={};const app={post:(path,handler)=>routes['POST '+path]=handler,get:(path,handler)=>routes['GET '+path]=handler};let adopted=0,posts=0;
@@ -47,4 +48,44 @@ test('trial-photo checkout binds the selected render and rejects a sibling QR',a
  heldJob=null;
  const selected=await checkout();
  assert.equal(selected.status,200);assert.equal(selected.data.jobId,'first');assert.deepEqual(events,[['payment_intents','first']]);
+});
+
+test('159-baht account top-up works without a photo, while 99 still needs a completed photo',async()=>{
+ const routes={},grants=new Set();
+ const app={post:(path,handler)=>routes[path]=handler,get:(path,handler)=>routes[path]=handler};
+ let row,intent,stripeCalls=0;
+ registerPromptpayApi(app,{
+  ensureWallet:async()=>{},getAiJobResult:async()=>({status:'queued'}),
+  scopeForJob:async()=>assert.fail('Credit-only checkout must not resolve a photo'),
+  intentStore:{
+   reserve:async input=>{assert.equal(input.scope,'account:thai-auto5');return row={id:'row',wallet_id:input.walletId,package_id:input.packageId,job_id:input.jobId,email:input.email,idempotency_key:'fixture',channel:'promptpay'}},
+   bind:async(_id,payment)=>{row.intent_id=payment.id},
+   findByIntent:async id=>row?.intent_id===id?row:null,close:async()=>true
+  },
+  stripePost:async(_path,params)=>{
+   stripeCalls++;assert.equal(params.amount,15900);
+   return intent={id:'pi_credit5',status:'requires_action',amount:15900,currency:'thb',metadata:{
+    flow:'idprom_promptpay_v1',wallet_id:params['metadata[wallet_id]'],package_id:params['metadata[package_id]']
+   },next_action:{promptpay_display_qr_code:{image_url_png:'https://stripe.com/qr.png'}}};
+  },
+  stripeGet:async()=>intent,
+  creditPaid:async(wallet,id,offer,job)=>{assert.equal(wallet,'member');assert.equal(offer,THAI_ACCOUNT_AUTO5_PACKAGE);assert.equal(job,'');grants.add(id);return {thaiAutoRemaining:grants.size*THAI_AUTO5_CREDITS}}
+ });
+ const request=async(path,body={},wallet='member')=>{
+  let status=200,data;
+  const res={set(){return this},status(value){status=value;return this},json(value){data=value;return this}};
+  await routes[path]({accountUser:{wallet_id:wallet,email:'test@example.invalid'},body,params:{id:'pi_credit5'},get:()=> '1234567890123456'},res);
+  return {status,data};
+ };
+ const create='/api/payments/promptpay',poll=create+'/:id';
+ assert.equal((await request(create,{packageId:'99'})).data.error,'image_required');
+ assert.equal((await request(create,{packageId:'99',jobId:'queued'})).data.error,'image_required');
+ assert.equal((await request(create,{packageId:THAI_ACCOUNT_AUTO5_PACKAGE,jobId:'queued'})).data.error,'unexpected_photo');
+ const qr=await request(create,{packageId:THAI_ACCOUNT_AUTO5_PACKAGE});
+ assert.equal(qr.status,200);assert.equal(qr.data.packageId,'159');assert.equal(qr.data.jobId,'');
+ assert.equal(stripeCalls,1);
+ assert.equal((await request(poll,{},'other')).status,403);assert.equal(grants.size,0);
+ intent={...intent,status:'succeeded',amount_received:15900};
+ for(let attempt=0;attempt<2;attempt++){const settled=await request(poll);assert.equal(settled.data.ok,true);assert.equal(settled.data.thaiAutoRemaining,5)}
+ assert.equal(grants.size,1);
 });

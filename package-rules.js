@@ -1,9 +1,12 @@
 // Versioned IDs preserve the rights of payments created before these offers.
 export const THAI_PHOTO_ONLY_PACKAGE='download_99_photo_only_v2';
 export const THAI_WORK_AUTO5_PACKAGE='download_159_work_auto5_v1';
+export const THAI_ACCOUNT_AUTO5_PACKAGE='thai_159_account_auto5_v1';
+export const THAI_AUTO5_CREDITS=5;
 export const PACKAGES=Object.freeze({
  [THAI_PHOTO_ONLY_PACKAGE]:{price:99,g:0,h:0,name:'รับรูปที่เลือก ไม่มีลายน้ำ',requiresImage:true,fullEdit:false,photoOnly:true},
  [THAI_WORK_AUTO5_PACKAGE]:{price:159,g:0,h:0,name:'ตัดต่ออัตโนมัติ 5 ครั้ง · ทุกชุดและทุกทรงผม',requiresImage:true,fullEdit:true,workEdits:5},
+ [THAI_ACCOUNT_AUTO5_PACKAGE]:{price:159,g:0,h:0,name:'เติมเครดิตตัดต่ออัตโนมัติ 5 ครั้ง',requiresImage:false,accountEdits:THAI_AUTO5_CREDITS},
  'download_159_work_ai10_v3':{price:159,g:0,h:0,name:'ตัดต่ออัตโนมัติ 10 ครั้ง สำหรับรูปนี้',requiresImage:true,fullEdit:true,workAi10:true},
  'download_159_ai10_v2':{price:159,g:10,h:0,name:'รับรูปนี้ + ตัดต่ออัตโนมัติ 10 ครั้ง (ชุดและทรงผมรวมกัน)',requiresImage:true,fullEdit:true},
  'download_159_hair_v1':{price:159,g:0,h:0,name:'รับรูปนี้ + ทรงผม',requiresImage:true,fullEdit:true},
@@ -32,10 +35,10 @@ export function packageFor(id){const p=PACKAGES[String(id)];if(!p)throw Error('i
 // reservations and receipts still resolve through packageFor, never this alias.
 export const THAI_BASIC_CHECKOUT_IDS=[THAI_PHOTO_ONLY_PACKAGE,'download_99_v1','download_89_v1','download_119_v1'];
 export const THAI_WORK_CHECKOUT_IDS=[THAI_WORK_AUTO5_PACKAGE,'download_159_work_ai10_v3'];
-export const THAI_CHECKOUT_IDS=[...THAI_BASIC_CHECKOUT_IDS,...THAI_WORK_CHECKOUT_IDS,'download_159_ai10_v2','download_159_hair_v1'];
+export const THAI_CHECKOUT_IDS=[...THAI_BASIC_CHECKOUT_IDS,...THAI_WORK_CHECKOUT_IDS,THAI_ACCOUNT_AUTO5_PACKAGE,'download_159_ai10_v2','download_159_hair_v1'];
 export function checkoutPackage(id){
  const value=String(id);
- const key=['159','download_159_hair_v1',...THAI_WORK_CHECKOUT_IDS].includes(value)?THAI_WORK_AUTO5_PACKAGE
+ const key=value===THAI_ACCOUNT_AUTO5_PACKAGE?value:['159','download_159_hair_v1',...THAI_WORK_CHECKOUT_IDS].includes(value)?THAI_WORK_AUTO5_PACKAGE
   :['99','89','119',...THAI_BASIC_CHECKOUT_IDS].includes(value)?THAI_PHOTO_ONLY_PACKAGE:null;
  if(!key)throw Error('invalid_package');
  return {id:key,...packageFor(key)};
