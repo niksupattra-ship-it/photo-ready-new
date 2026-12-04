@@ -44,7 +44,7 @@ function LegacyPurchaseReceipt({receipt,onClose,onRetry,onPrepareSize,onHistory,
  return <AccountFlowDialog label="รับรูป" onClose={onClose}><div className="purchase-surface"><section ref={surface} className="purchase-page purchase-receipt purchase-receipt-size"><header className="purchase-receipt-header"><strong>IDพร้อม <em>Studio</em></strong><h1><span aria-hidden="true">✓</span> {receipt.paid?'ชำระเงินสำเร็จ':'รูปพร้อมดาวน์โหลด'}</h1><button onClick={onClose} aria-label="ปิดหน้ารับรูป">×</button></header><PhotoSizeEditor embedded blob={receipt.sourceBlob||receipt.blob} value={receipt.crop||DEFAULT_PHOTO_CROP} sizes={receipt.sizes} pixelScale={receipt.pixelScale||2} onChange={setSelectedCrop} actions={actions}/><footer className="purchase-receipt-footer"><button className="purchase-link" onClick={onHistory}>ดูรูปที่ซื้อแล้ว · เก็บไฟล์รับรูป 7 วัน</button><button className="purchase-link" onClick={onClose}>กลับไปแต่งรูป</button></footer></section></div></AccountFlowDialog>;
 }
 export function PurchaseReceipt(props){return <EnglishPurchaseReceipt {...props}/>}
-function EnglishPurchaseReceipt({receipt,onClose,onPrepareSize,onAutomaticDownload,onNewPhoto}){
+function EnglishPurchaseReceipt({receipt,onClose,onPrepareSize,onAutomaticDownload,onNewPhoto,onRetry}){
  const surface=useRef(null);
  const [noticeDismissed,setNoticeDismissed]=useState(false);
  const notice=receipt.showWorkAi10Notice&&!noticeDismissed&&<WorkAi10Notice count={receipt.workEditCount||10} onAcknowledge={()=>{
@@ -52,7 +52,7 @@ function EnglishPurchaseReceipt({receipt,onClose,onPrepareSize,onAutomaticDownlo
   surface.current?.querySelector('.en-download-primary')?.focus();
  }}/>;
  useEffect(()=>{if(receipt.autoDownloadKey)onAutomaticDownload?.(receipt,surface.current)},[receipt.receiptKey,receipt.autoDownloadKey]);
- return <EnglishDownload paidSuccess={true} codeReceipt={receipt.codeReceipt} readyNotice={notice} onNewPhoto={receipt.archive?.id&&!receipt.archiving&&!receipt.preparing?onNewPhoto:null} blob={receipt.sourceBlob||receipt.blob} value={receipt.crop||DEFAULT_PHOTO_CROP} pixelScale={receipt.pixelScale||2} surfaceRef={surface} onClose={onClose} onDownload={async(file,choice)=>{
+ return <EnglishDownload paidSuccess={true} codeReceipt={receipt.codeReceipt} readyNotice={<>{notice}{receipt.error&&<div className="purchase-error" role="status"><p>{receipt.error}</p><button type="button" onClick={onRetry}>{interfaceLocale()==='th-TH'?'ลองเก็บประวัติอีกครั้ง':'Retry saving to Purchased Photos'}</button></div>}</>} onNewPhoto={receipt.archive?.id&&!receipt.archiving&&!receipt.preparing?onNewPhoto:null} blob={receipt.sourceBlob||receipt.blob} value={receipt.crop||DEFAULT_PHOTO_CROP} pixelScale={receipt.pixelScale||2} surfaceRef={surface} onClose={onClose} onDownload={async(file,choice)=>{
   if(!surface.current?.isConnected)throw Error('Reopen Download to save this photo.');
   const extension=file.type==='application/pdf'?'pdf':file.type==='image/jpeg'?'jpg':'png';
   const name='IDPROM-'+choice.sizeId+(extension==='pdf'?(interfaceLocale()==='th-TH'?'-A4':'-Letter'):'')+'.'+extension;
@@ -62,13 +62,14 @@ function EnglishPurchaseReceipt({receipt,onClose,onPrepareSize,onAutomaticDownlo
   if(cropKey(crop)!==cropKey(receipt.crop))void onPrepareSize?.(crop);
  }}/>;
 }
-export function PurchasedPhotos({request,headers,onClose,onOpen,onEdit,onPreload,onPreloadItem}){
+export function PurchasedPhotos({request,headers,onClose,onOpen,onEdit,onPreload,onPreloadItem,onSignIn}){
  const locale=interfaceLocale(),english=locale!=='th-TH',t=(th,en)=>english?en:th;
  const active=useRef(false),opening=useRef(null),previewBlobs=useRef(new Map());
- const [items,setItems]=useState(null),[error,setError]=useState(''),[busy,setBusy]=useState(''),[urls,setUrls]=useState({}),[serverOffset,setServerOffset]=useState(0);
+ const [items,setItems]=useState(null),[error,setError]=useState(''),[needsSignIn,setNeedsSignIn]=useState(false),[busy,setBusy]=useState(''),[urls,setUrls]=useState({}),[serverOffset,setServerOffset]=useState(0);
  useEffect(()=>{const controller=new AbortController(),owned=[];active.current=true;
   (async()=>{try{
    const r=await request('/api/purchased-photos',{headers:headers(),cache:'no-store',signal:controller.signal});
+   if(r.status===401){if(active.current)setNeedsSignIn(true);return}
    const data=await r.json();
    if(!r.ok)throw Error(english?'Unable to load your purchased photos.':data.message||'ยังเปิดรูปที่ซื้อไม่ได้');
    if(!active.current)return;
@@ -101,6 +102,7 @@ export function PurchasedPhotos({request,headers,onClose,onOpen,onEdit,onPreload
   const controller=new AbortController();opening.current=controller;setBusy(item.id);setError('');
   try{
    const r=await request(item.imageUrl,{headers:headers(),cache:'no-store',signal:controller.signal});
+   if(r.status===401){if(active.current)setNeedsSignIn(true);return}
    if(!r.ok)throw Error(r.status===410?t('รูปนี้หมดระยะเก็บ 7 วันแล้ว','This photo is no longer available after the 7-day period.'):t('ยังเปิดรูปไม่ได้ กรุณาลองใหม่ ไม่ต้องชำระซ้ำ','Could not open this photo. Please try again; no additional payment is needed.'));
    const blob=await r.blob();
    if(active.current&&!controller.signal.aborted)await onOpen(blob,item);
@@ -112,7 +114,8 @@ export function PurchasedPhotos({request,headers,onClose,onOpen,onEdit,onPreload
    <header><strong>IDพร้อม <em>Studio</em></strong><button type="button" onClick={onClose} aria-label={t('ปิดรูปที่ซื้อแล้ว','Close purchased photos')}>×</button></header>
    <h1>{t('รูปที่ซื้อแล้ว','Purchased Photos')}</h1>
    {error&&<p className="purchase-error" role="status">{error}</p>}
-   {!items&&!error&&<p role="status">{t('กำลังโหลดรูปที่ซื้อแล้ว…','Loading your purchased photos…')}</p>}
+   {needsSignIn&&<div className="purchase-error"><p role="status">{t('เข้าสู่ระบบด้วยบัญชีที่ใช้ชำระเงินหรือใช้โค้ดเพื่อเปิดรูปที่ซื้อแล้ว','Sign in with the account you used to pay or redeem the code.')}</p>{onSignIn&&<button type="button" className="purchase-secondary" onClick={onSignIn}>{t('เข้าสู่ระบบ','Sign in')}</button>}</div>}
+   {!items&&!error&&!needsSignIn&&<p role="status">{t('กำลังโหลดรูปที่ซื้อแล้ว…','Loading your purchased photos…')}</p>}
    {items?.length===0&&<p>{t('ยังไม่มีไฟล์รับรูปที่เก็บไว้ในช่วง 7 วันนี้','No purchased photos are available within the last 7 days.')}</p>}
    {items?.map((item,i)=>{
     const remaining=Math.max(0,Math.ceil((Date.parse(item.expiresAt)-Date.now()-serverOffset)/86400000));

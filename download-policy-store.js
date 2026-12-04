@@ -127,13 +127,13 @@ export function createDownloadPolicy(pool,{prepareSavedWorks=async()=>{},prepare
    WHERE j.wallet_id=$1 AND j.id=ANY($2::text[])`,[wallet,ids]);
   return r.rows.length===ids.length&&r.rows.every(row=>row.status==='completed'&&row.unlocked);
  };
- return {ready,ownedJob,jobIds,legacyAllows,allowed,allowedJobs,premiumHair,premiumWork,
-  async photoOnly(wallet,job){
+ const photoOnly=async(wallet,job)=>{
    await ready();const ids=await jobIds(wallet,job);
    const r=await pool.query(`SELECT p.job_id,COALESCE((to_jsonb(p)->>'photo_only')::boolean,false) AND NOT p.full_edit AS exact
     FROM paid_image_unlocks p WHERE wallet_id=$1 AND job_id=ANY($2::text[])`,[wallet,ids]);
    return r.rows.some(row=>row.job_id===job&&row.exact)&&r.rows.every(row=>row.exact);
-  },
+ };
+ return {ready,ownedJob,jobIds,legacyAllows,allowed,allowedJobs,premiumHair,premiumWork,photoOnly,
   async basicThaiAiWork(wallet,work){
    if(!wallet||!work)return null;await ready();
    const receipt=await pool.query(`SELECT 1 FROM download_payment_receipts r WHERE r.wallet_id=$1 AND r.work_scope=$2
@@ -150,7 +150,10 @@ export function createDownloadPolicy(pool,{prepareSavedWorks=async()=>{},prepare
   async scopeForJob(wallet,job){await ready();await ownedJob(wallet,job);const q=await pool.query('SELECT work_id FROM download_work_jobs WHERE wallet_id=$1 AND job_id=$2',[wallet,job]);return q.rows[0]?.work_id||'job:'+job},
   async suits(wallet,job,templates=[],savedWorkId='',currentTemplate=''){
    if(currentTemplate&&(typeof currentTemplate!=='string'||currentTemplate.length>500||!currentTemplate.startsWith('/')))throw Object.assign(Error('ชุดไม่ถูกต้อง'),{status:400});
-   await ready();await ownedJob(wallet,job);await prepareWorkEdits();
+   await ready();await ownedJob(wallet,job);
+   // A photo-only purchase does not share the outfit slots of other renders.
+   if(await photoOnly(wallet,job))return {limited:false,choices:[]};
+   await prepareWorkEdits();
    const work=await pool.query(`SELECT 1 FROM thai_work_ai_grants g JOIN download_work_jobs m ON m.work_id=g.work_id AND m.wallet_id=g.wallet_id
     WHERE m.job_id=$1 AND m.wallet_id=$2 AND g.quantity=5 LIMIT 1`,[job,wallet]);
    if(work.rowCount)return {limited:false,choices:[]};
