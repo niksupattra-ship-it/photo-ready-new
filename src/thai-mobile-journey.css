@@ -31,10 +31,6 @@
 .thai-mobile-photo{width:min(100%,300px);aspect-ratio:3/4;position:relative;background:#55aaea;margin:auto;box-shadow:0 5px 15px #111a361c;border-radius:10px;overflow:hidden}
 .thai-mobile-photo canvas,.thai-mobile-photo img{display:block;width:100%;height:100%;object-fit:contain}
 .thai-mobile-source{display:grid;place-items:center;background:#ede9f4}
-.thai-mobile-hair-gallery{display:flex;gap:8px;max-width:330px;margin:12px auto;justify-content:center}
-.thai-mobile-hair-gallery button{width:calc(33.33% - 6px);background:#f7f4fb;border:1px solid #e4dbf2;border-radius:11px;padding:5px;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:5px;color:#332347}
-.thai-mobile-hair-gallery img{width:100%;height:59px;object-fit:contain}
-.thai-mobile-hair-gallery span{font-size:11px;text-align:center;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
 .thai-mobile-result-actions{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-top:12px}
 .thai-mobile-result-actions button{min-height:45px;background:white;border:1px solid #d9c9ee;border-radius:10px;color:#633c99;font:inherit;font-size:13px;font-weight:750;cursor:pointer}
 .thai-mobile-result .thai-mobile-primary{margin-top:12px}
@@ -82,8 +78,6 @@
 .thai-mobile-result-grid>.thai-mobile-photo{width:min(100%,380px);margin:0 auto}
 .thai-mobile-result-controls{width:100%;min-width:0}
 .thai-mobile-result-controls h2{margin-top:0!important}
-.thai-mobile-hair-gallery{max-width:440px}
-.thai-mobile-hair-gallery button{border-color:#e0d9ec;background:#f5f0ff}
 .thai-mobile-result .thai-mobile-primary{min-height:55px}
 .thai-mobile-result-actions button{min-height:52px}
 .thai-mobile-processing{min-height:calc(100dvh - 170px);max-width:480px;margin:0 auto;background:transparent}
@@ -102,7 +96,6 @@
  .thai-mobile-upload-drop{min-height:172px}
  .thai-mobile-result-grid>.thai-mobile-photo{width:min(100%,360px)}
  .thai-mobile-result-controls{margin:0 auto;max-width:390px}
- .thai-mobile-hair-gallery{margin:12px auto}
  .thai-mobile-result-actions{gap:9px}
 }
 @media(min-width:721px) and (max-width:980px){
@@ -122,7 +115,6 @@
 .idstudio .thai-mobile-flow .thai-mobile-segment > button,
 .idstudio .thai-mobile-flow .thai-mobile-suit-categories > button,
 .idstudio .thai-mobile-flow .thai-mobile-tile-row > button,
-.idstudio .thai-mobile-flow .thai-mobile-hair-gallery > button,
 .idstudio .thai-mobile-flow .thai-mobile-result-actions > button,
 .idstudio .thai-mobile-flow button.thai-mobile-more {
   background:#fff;
@@ -133,7 +125,6 @@
 .idstudio .thai-mobile-flow .thai-mobile-segment > button:hover:not(:disabled),
 .idstudio .thai-mobile-flow .thai-mobile-suit-categories > button:hover:not(:disabled),
 .idstudio .thai-mobile-flow .thai-mobile-tile-row > button:hover:not(:disabled),
-.idstudio .thai-mobile-flow .thai-mobile-hair-gallery > button:hover:not(:disabled),
 .idstudio .thai-mobile-flow button.thai-mobile-more:hover:not(:disabled) {
   background:#f8f3ff;
   border-color:#aa82e4;
@@ -267,13 +258,13 @@
  border-radius:0 0 12px 12px;
 }
 .thai-mobile-result-hair-choices{max-width:360px;margin:12px auto 0}
-.idstudio .thai-mobile-flow .thai-mobile-result-hair-choices > button{
- position:relative;min-width:0;min-height:0;padding:5px 5px 6px;
+.thai-mobile-result-hair-strip{grid-auto-columns:clamp(76px,28%,105px);scrollbar-color:#b799e6 #f2eafb}
+.idstudio .thai-mobile-flow .thai-mobile-result-hair-strip > button{
+ min-height:0;padding:5px 5px 6px;
  background:#fff;border:1px solid #e5d8f7;border-radius:10px;color:#392357;
 }
-.thai-mobile-result-hair-choices img{height:61px;object-fit:contain;border-radius:6px;background:#f6f3fb}
-.thai-mobile-result-hair-choices span{line-height:1.3;font-size:10px;max-width:100%}
-.idstudio .thai-mobile-flow .thai-mobile-result-hair-choices > button.selected {
+.thai-mobile-result-hair-strip img{height:61px;background:#f6f3fb}
+.idstudio .thai-mobile-flow .thai-mobile-result-hair-strip > button.selected {
  border:2px solid #7543d7;background:#f5efff;color:#51258d;
 }
 .thai-mobile-result-hair-choices .thai-mobile-tile-check{right:3px;top:3px;width:18px;height:18px;font-size:12px}
@@ -782,8 +773,6 @@
 /* Completed Thai Easy photo: a single mobile action row; choices open on demand. */
 .thai-mobile-result-icon-row{display:none}
 @media(max-width:1100px), (pointer:coarse) and (max-width:1366px){
- .thai-mobile-result-ready-page .thai-mobile-result-hair-choices{order:2;display:none;margin:0 auto;width:100%}
- .thai-mobile-result-ready-page .thai-mobile-result-hair-choices.is-open{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
  .thai-mobile-result-ready-page .thai-mobile-result-success,
  .thai-mobile-result-ready-page .thai-mobile-result-studio,
  .thai-mobile-result-ready-page .thai-mobile-result-download,
@@ -799,7 +788,7 @@
 
 @media(max-width:1100px), (pointer:coarse) and (max-width:1366px){
  .thai-mobile-result-icon-row svg,.thai-mobile-result-icon-row .studio-png-icon{width:28px;height:28px;object-fit:contain}
- .idstudio .thai-mobile-flow-ready .thai-mobile-result-hair-choices > button.mobile-hair-create{grid-column:1/-1;display:block;min-height:44px;padding:10px;border:0;border-radius:10px;background:#7634ce;color:white;font-weight:750}
+ .idstudio .thai-mobile-flow-ready .thai-mobile-result-hair-choices > button.mobile-hair-create{display:block;width:100%;min-height:44px;margin-top:4px;padding:10px;border:0;border-radius:10px;background:#7634ce;color:white;font-weight:750}
 }
 
 /* Give the result photo and the bottom tools separate rows of the visible screen. */
@@ -895,7 +884,7 @@
 @media(max-width:1100px), (pointer:coarse) and (max-width:1366px){
  .thai-mobile-result-tool-slot{display:block;background:#fff;border-radius:14px;box-shadow:0 3px 18px #44206a18}
  .thai-mobile-result-tool-panel{padding:8px;border:1px solid #e9def8;border-radius:14px;background:#fff;max-height:min(45dvh,max(64px,100dvh - 250px));overflow-y:auto;overscroll-behavior:contain;min-width:0}
- .thai-mobile-result-ready-page .thai-mobile-result-tool-slot .thai-mobile-result-hair-choices{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin:0;max-width:none;gap:6px}
+ .thai-mobile-result-tool-slot .thai-mobile-result-hair-choices{margin:0;max-width:none}
  .thai-mobile-result-tool-slot .thai-mobile-result-insignia-panel{margin:0;border:0;padding:0}
  .thai-mobile-result-tool-slot .idprom-government-insignia{padding:0;border:0;box-shadow:none;border-radius:0}
  .thai-mobile-result-tool-slot .idprom-government-insignia-tabs{grid-template-columns:repeat(4,minmax(0,1fr));margin-bottom:6px}
@@ -903,9 +892,6 @@
  .thai-mobile-result-tool-slot .idprom-government-insignia-options button{flex:0 0 76px;min-height:82px;padding:4px}
  .thai-mobile-result-tool-slot .idprom-government-option-images{height:45px}
  .thai-mobile-result-tool-slot .idprom-government-option-images img{height:44px;max-height:44px}
-}
-@media(max-width:1100px), (pointer:coarse) and (max-width:1366px){
- .idstudio .thai-mobile-flow-ready .thai-mobile-result-tool-slot .thai-mobile-result-hair-choices > button{width:100%}
 }
 
 /* Result photo footer is a guarded replace-photo action, without captions. */
@@ -918,8 +904,6 @@
 .thai-mobile-result-background-inline{width:100%;min-width:0}
 .thai-mobile-result-background-panel{padding:12px;border:1px solid #e6dbfa;border-radius:0 0 14px 14px;background:#fbf8ff}
 .thai-mobile-result-tool-panel .thai-mobile-result-background-panel{border:0;border-radius:0;padding:8px 0}
-
-.thai-mobile-result-hair-choices:has(>button:nth-child(4)){flex-wrap:wrap}
 
 .thai-mobile-result-tool-panel{position:relative}
 .thai-mobile-result-tool-grip{display:flex;align-items:center;justify-content:center;height:40px;margin:-3px 44px 5px;touch-action:none}
