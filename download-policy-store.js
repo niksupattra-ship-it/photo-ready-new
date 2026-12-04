@@ -17,8 +17,9 @@ export function createDownloadPolicy(pool,{prepareSavedWorks=async()=>{},prepare
    await c.query(`CREATE TABLE IF NOT EXISTS download_legacy_wallets(wallet_id text PRIMARY KEY)`);
    await c.query(`CREATE TABLE IF NOT EXISTS download_legacy_works(work_id text PRIMARY KEY,wallet_id text NOT NULL,job_ids text[] NOT NULL,source_hash text)`);
    await c.query(`CREATE TABLE IF NOT EXISTS download_works(id text PRIMARY KEY,wallet_id text NOT NULL,source_hash text NOT NULL,legacy_work_id text,created_at timestamptz NOT NULL DEFAULT now())`);
-   await c.query('ALTER TABLE download_works ADD COLUMN IF NOT EXISTS original_source_hash text');
-   await c.query('ALTER TABLE download_works ADD COLUMN IF NOT EXISTS canonical_image bytea,ADD COLUMN IF NOT EXISTS canonical_type text');
+   const {rows:sourceColumns}=await c.query("SELECT attname FROM pg_attribute WHERE attrelid=to_regclass('download_works') AND attname IN ('original_source_hash','canonical_image','canonical_type') AND NOT attisdropped");
+   if(!sourceColumns.some(column=>column.attname==='original_source_hash'))await c.query('ALTER TABLE download_works ADD COLUMN IF NOT EXISTS original_source_hash text');
+   if(!sourceColumns.some(column=>column.attname==='canonical_image')||!sourceColumns.some(column=>column.attname==='canonical_type'))await c.query('ALTER TABLE download_works ADD COLUMN IF NOT EXISTS canonical_image bytea,ADD COLUMN IF NOT EXISTS canonical_type text');
    await c.query('CREATE INDEX IF NOT EXISTS download_works_source_idx ON download_works(wallet_id,source_hash)');
    await c.query('CREATE INDEX IF NOT EXISTS download_works_original_source_idx ON download_works(wallet_id,original_source_hash) WHERE original_source_hash IS NOT NULL');
    await c.query(`CREATE TABLE IF NOT EXISTS download_work_jobs(job_id text PRIMARY KEY,work_id text NOT NULL REFERENCES download_works(id),wallet_id text NOT NULL)`);

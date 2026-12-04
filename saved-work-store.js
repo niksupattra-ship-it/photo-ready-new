@@ -18,7 +18,8 @@ async function migrate(){
   await client.query("SET LOCAL statement_timeout='30s'");
   await client.query('SELECT pg_advisory_xact_lock(714269045)');
   await client.query('CREATE TABLE IF NOT EXISTS saved_studio_work(id text PRIMARY KEY,wallet_id text NOT NULL REFERENCES wallets(id),name text NOT NULL,project jsonb NOT NULL,updated_at timestamptz NOT NULL DEFAULT now())');
-  await client.query('ALTER TABLE saved_studio_work ADD COLUMN IF NOT EXISTS retention_started_at timestamptz,ADD COLUMN IF NOT EXISTS expires_at timestamptz,ADD COLUMN IF NOT EXISTS retention_policy_version text');
+  const {rows:columns}=await client.query("SELECT attname,atthasdef FROM pg_attribute WHERE attrelid=to_regclass('saved_studio_work') AND attname IN ('retention_started_at','expires_at','retention_policy_version') AND NOT attisdropped");
+  if(columns.length!==3)await client.query('ALTER TABLE saved_studio_work ADD COLUMN IF NOT EXISTS retention_started_at timestamptz,ADD COLUMN IF NOT EXISTS expires_at timestamptz,ADD COLUMN IF NOT EXISTS retention_policy_version text');
   await client.query('CREATE TABLE IF NOT EXISTS saved_studio_work_retention_policy(version text PRIMARY KEY,days integer NOT NULL,effective_at timestamptz NOT NULL DEFAULT clock_timestamp())');
   await client.query('INSERT INTO saved_studio_work_retention_policy(version,days) VALUES($1,$2) ON CONFLICT(version) DO NOTHING',[RETENTION_VERSION,SAVED_WORK_RETENTION_DAYS]);
   const policy=await client.query('SELECT days FROM saved_studio_work_retention_policy WHERE version=$1',[RETENTION_VERSION]);
@@ -26,7 +27,7 @@ async function migrate(){
   // Legacy work receives a full period from the single recorded activation time.
   await client.query("UPDATE saved_studio_work w SET retention_started_at=COALESCE(w.retention_started_at,p.effective_at),expires_at=COALESCE(w.expires_at,p.effective_at+interval '1080 hours'),retention_policy_version=COALESCE(w.retention_policy_version,p.version) FROM saved_studio_work_retention_policy p WHERE p.version=$1 AND (w.retention_started_at IS NULL OR w.expires_at IS NULL OR w.retention_policy_version IS NULL)",[RETENTION_VERSION]);
   // Defaults also cover old instances still accepting saves during a rolling deploy.
-  await client.query("ALTER TABLE saved_studio_work ALTER COLUMN retention_started_at SET DEFAULT statement_timestamp(),ALTER COLUMN expires_at SET DEFAULT (statement_timestamp()+interval '1080 hours'),ALTER COLUMN retention_policy_version SET DEFAULT 'saved-work-45-v1'");
+  if(columns.length!==3||columns.some(column=>!column.atthasdef))await client.query("ALTER TABLE saved_studio_work ALTER COLUMN retention_started_at SET DEFAULT statement_timestamp(),ALTER COLUMN expires_at SET DEFAULT (statement_timestamp()+interval '1080 hours'),ALTER COLUMN retention_policy_version SET DEFAULT 'saved-work-45-v1'");
   await client.query('CREATE INDEX IF NOT EXISTS saved_studio_work_expiry_idx ON saved_studio_work(expires_at,id) WHERE expires_at IS NOT NULL');
   await client.query('CREATE INDEX IF NOT EXISTS saved_studio_work_wallet_updated_idx ON saved_studio_work(wallet_id,updated_at DESC)');
   // Retain only identifiers and a hashed purchase key, never images or project data.
