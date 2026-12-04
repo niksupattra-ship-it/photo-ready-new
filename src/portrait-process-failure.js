@@ -29,7 +29,7 @@ export function describePortraitFailure(error,english=false){
   return make('thai_work_ai_exhausted','Automatic edits unavailable','You can still place an outfit manually in Studio.','สิทธิ์ตัดต่ออัตโนมัติของรูปนี้หมดแล้ว','ยังวางชุดและปรับรูปด้วยมือในสตูดิโอได้');
  }
  if(code==='daily_trial_limit'||code==='english_ai_daily_limit'){
-  return make('daily_trial_limit','Daily free trials used','Both free trials have been used today. The allowance resets at midnight in Thailand.','ทดลองฟรีครบ 2 ครั้งแล้ว','สิทธิ์ทดลองใช้ฟรีจะเริ่มใหม่ตอนเที่ยงคืนตามเวลาไทย');
+  return make('daily_trial_limit','Daily free trials used','Both free trials have been used today. The allowance resets at midnight in Thailand.','ทดลองใช้ฟรี 2 ครั้ง ต่อวันครบแล้ว','กรุณาลองใหม่พรุ่งนี้');
  }
  if(code==='trial_unavailable'){
   return make('network','Could not check free trials','Your current photo is still available. Try again.','ตรวจสอบสิทธิ์ทดลองใช้ฟรีไม่สำเร็จ','รูปเดิมยังอยู่ กด “ลองอีกครั้ง” เพื่อสร้างรูปทรงที่เลือก');
