@@ -485,7 +485,7 @@ export function StudioEditor({onLoadCleanOutput,onDownloadProblem,onDownloadSign
     if(errorTitle)setSavePopup(null);
     if(closeCropOnPurchase)setDownloadCrop(null);
     const head=heads.length===1&&heads[0].kind!=='source-photo'&&heads[0];
-    onRequestUnlock?.(!englishFlow&&downloadPreview&&head?{reason:'photo-download',jobId:head.jobId,preview:downloadPreview}:null);
+    onRequestUnlock?.(!englishFlow&&downloadPreview&&head?{reason:'photo-download',jobId:head.jobId,preview:downloadPreview,latestPhoto:latestPhotoForCheckout(head.jobId)}:null);
    }
    else if(onRetry&&onDownloadProblem){if(closeCropOnPurchase&&['auth_required','output_not_found'].includes(result.code))setDownloadCrop(null);setSavePopup(null);onDownloadProblem(result,{retry:onRetry})}
    else if(errorTitle)setSavePopup({state:'error',title:errorTitle,message:result.message});
@@ -594,7 +594,8 @@ export function StudioEditor({onLoadCleanOutput,onDownloadProblem,onDownloadSign
     thumb.width=1;thumb.height=1;
    }
   }catch{preview=paidWarningPreview()}
-  onRequestUnlock?.({easyMode,reason:suit?'diamond-suit':'diamond-hair',hairId,template:suit?.template,preview,jobId:outputHeads(state.current).find(layer=>layer.kind!=='source-photo')?.jobId||''});
+  const jobId=outputHeads(state.current).find(layer=>layer.kind!=='source-photo')?.jobId||'';
+  onRequestUnlock?.({easyMode,reason:suit?'diamond-suit':'diamond-hair',hairId,template:suit?.template,preview,jobId,latestPhoto:latestPhotoForCheckout(jobId)});
  };
  const suitQuotaReached=option=>Boolean(option?.template&&suitPolicy.limited&&(suitPolicy.choices||[]).length>=suitChoiceLimit&&!(suitPolicy.choices||[]).includes(option.template));
  const suitNeedsPro=option=>!englishFlow&&isThaiPremiumJobSuit(option?.template)&&!premiumHairAllowed;
@@ -851,8 +852,8 @@ export function StudioEditor({onLoadCleanOutput,onDownloadProblem,onDownloadSign
   (allowSourceChange||card.sourcePhoto===sourcePhoto&&!state.current.some(l=>l.id===sourceLayerRef.current))&&
   card.output.canRestore({allowSourceChange})
  );
- const restoreTrialCard=(card,{allowSourceChange=false}={})=>{
-  if(!ready||assetBusy||processActive||processRequestRef.current||hydratingRef.current||trialPhotoSwitchLocked||downloadCropRef.current||!trialCardCanRestore(card,allowSourceChange))return false;
+ const restoreTrialCard=(card,{allowSourceChange=false,fromCheckout=false}={})=>{
+  if(!ready||assetBusy||processActive||processRequestRef.current||hydratingRef.current||(!fromCheckout&&trialPhotoSwitchLocked)||downloadCropRef.current||!trialCardCanRestore(card,allowSourceChange))return false;
   flushTransforms();
   historyAssets.current.set(card.scene,card.assets);
   if(!restoreHistory(card.scene))return false;
@@ -874,6 +875,20 @@ export function StudioEditor({onLoadCleanOutput,onDownloadProblem,onDownloadSign
  };
  const openTrialCard=card=>{
   if(!outputHeads(state.current).some(l=>l.jobId===card.jobId))restoreTrialCard(card);
+ };
+ const latestPhotoForCheckout=jobId=>{
+  const card=latestTrialCardRef.current;
+  if(englishFlow||!jobId||card?.jobId===jobId||!trialCardCanRestore(card))return;
+  return {jobId:card.jobId,preview:card.thumbnail,open:()=>{
+   const pending=pendingDownloadChoiceRef.current;
+   const choice=pending?.requested&&downloadChoiceForJobs(pending,[jobId]);
+   if(!restoreTrialCard(card,{fromCheckout:true}))return false;
+   if(choice){
+    const {sizeId,format,copies}=choice;
+    pendingDownloadChoiceRef.current=rememberDownloadChoice({...DEFAULT_PHOTO_CROP,sizeId,format,copies},[card.jobId],{requested:true});
+   }
+   return true;
+  }};
  };
  const resetPhotoHistory=()=>{undo.current=[];redo.current=[];historyAssets.current=new WeakMap();historyTruncatedRef.current=false;historyBoundaryNoticeRef.current=false;setHistoryNotice(null)};
  // AI results are valid Undo/Redo history steps just like manual edits.
