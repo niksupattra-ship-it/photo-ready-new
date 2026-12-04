@@ -1143,7 +1143,7 @@ export function StudioEditor({purchaseSourcePickerRef,onLoadCleanOutput,onDownlo
    return await withDeadline(()=>new Promise((resolve,reject)=>canvas.toBlob(value=>value?resolve(value):reject(Error('เตรียมภาพไม่สำเร็จ')),'image/png')),{timeoutMs:30000});
   }finally{canvas.width=1;canvas.height=1}
  };
- const reportProcessedResult=layer=>{setStatus(layer?.qualityReviewNeeded?'สร้างรูปสำเร็จแล้ว แต่ระบบตรวจรายละเอียดอัตโนมัติไม่ครบ กรุณาตรวจภาพก่อนดาวน์โหลด':'สร้างรูปสำเร็จแล้ว')};
+ const reportProcessedResult=layer=>{setStatus(layer?.qualityReviewNeeded?'สร้างรูปสำเร็จแล้ว · ตรวจรายละเอียดรูปก่อนดาวน์โหลด':'สร้างรูปสำเร็จแล้ว')};
  const retryReceiptSave=async()=>{
   if(!processReceipt?.canSave||savingRef.current)return;
   const request=processReceipt.request;setProcessReceipt(current=>({...current,saveState:'saving'}));

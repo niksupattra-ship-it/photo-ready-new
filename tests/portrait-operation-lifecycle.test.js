@@ -9,7 +9,7 @@ afterEach(()=>{globalThis.fetch=nativeFetch});
 const extract=(start,end,name,env)=>{const a=main.indexOf(start),b=main.indexOf(end,a);assert(a>=0&&b>a);return Function('env','with(env){'+main.slice(a,b)+';return '+name+'}')(env)};
 function reads(operation,scope=operation.scope){
  const env={activeProcessOperation:operation,assertProcessActive:op=>assertPortraitOperationActive(op,scope),portraitFetch:(url,options)=>deadlineFetch(url,options,{timeoutMs:30000}),walletHeaders:()=>({'X-Wallet-Id':'different-current-owner'}),analyticsTagError:error=>error,console:{warn(){}},waitForPortraitOperation};
- return extract('async function retryExistingAiJobRead(','async function waitForAiJob(','readExistingAiJob',env);
+ return extract('function transientPortraitRead(','async function waitForAiJob(','readExistingAiJob',env);
 }
 test('cancelling a hung response body stops actual status reads immediately and never retries generation',async()=>{
  const operation=createPortraitOperation({scope:'account-A',headers:{'X-Wallet-Id':'owner-A'}});operation.jobId='owned-job';let calls=0,settled=0,request;
@@ -26,6 +26,65 @@ test('cancellation interrupts retry backoff rather than leaving the editor waiti
  const pending=reads(operation)('owned-job','','poll_job','json');
  await new Promise(resolve=>setTimeout(resolve,15));operation.cancelled=true;await cancelPortraitJob(operation,async()=>{});
  await assert.rejects(pending,error=>error.code==='USER_CANCELLED');assert.equal(calls,1);
+});
+test('temporary submission storage failures retry the same upload until it is accepted',async()=>{
+ const operation=createPortraitOperation({scope:'account-A'});
+ const delays=[];
+ const submit=extract('async function submitPortraitWithRecovery(','async function aiFinishPortraitUncached(','submitPortraitWithRecovery',{
+  assertProcessActive:op=>assertPortraitOperationActive(op,'account-A'),
+  waitForPortraitOperation:async ms=>delays.push(ms),
+  portraitFetch:async()=>assert.fail('A storage rejection occurred before the job could be created')
+ });
+ let calls=0;
+ const result=await submit(async()=>{
+  calls++;
+  return calls===3?Response.json({jobId:'same-job'},{status:202}):Response.json({error:'portrait_storage_busy'},{status:503});
+ },'same-submission',operation);
+ assert.deepEqual(await result.json(),{jobId:'same-job'});
+ assert.deepEqual(delays,[2000,4000]);
+});
+test('after a poll timeout the known job stays available without cancellation or refund',async()=>{
+ const operation=createPortraitOperation({scope:'account-A'});
+ operation.jobId='same-job';
+ const env={activeProcessOperation:operation,englishPreviewEnabled:()=>false,
+  Date:{now:(()=>{let step=0;return ()=>step++*31*60*1000})()},
+  settleProcessOperation:async()=>assert.fail('A client-side timeout must not cancel the existing job'),
+  portraitResultCache:{clear(){}},progressTimerRef:{current:null},setMsg(){},setProcessProgress(){},
+  walletRefreshRef:{current:{invalidate(){}}},refreshWallet:async()=>{}
+ };
+ const wait=extract('async function waitForAiJob(','\nlet landmarkerPromise','waitForAiJob',env);
+ await assert.rejects(wait(operation.jobId),{code:'AI_JOB_POLL_TIMEOUT'});
+ assert.equal(operation.awaitingResult,true);
+ const finish=extract(' const finishProgress=async(success,render)=>{',' const cancelProgress=','finishProgress',env);
+ await finish(false);
+ assert.equal(operation.cancelled,false);
+});
+test('temporary status and download failures deliver the same completed pixels',async()=>{
+ const operation=createPortraitOperation({scope:'account-A'});
+ const result=new Blob(['fixture generated photo'],{type:'image/png'});
+ const reads=[];
+ let statusCalls=0,resultCalls=0;
+ const env={activeProcessOperation:operation,englishPreviewEnabled:()=>false,assertProcessActive(){},
+  ENGLISH_BODY_PORTRAIT_VERSION:'studio-body',ENGLISH_HEAD_PORTRAIT_VERSION:'studio-head',MALE_LAB_PROCESS_VERSION:'male-lab',STUDIO_SKIN_WORKFLOW_VERSION:'studio-skin',
+  isOriginalPortraitAiRequest:()=>false,needsOriginalAiSkinPolish:()=>false,isKnownThaiHeadVersion:()=>false,
+  waitForPortraitOperation:async()=>{},verifyOutputRights:async()=>({fullEdit:false}),
+  readExistingAiJob:async(jobId,path)=>{
+   reads.push([jobId,path]);
+   if(path===''&&++statusCalls>1)return {status:'completed',portraitComposition:'studio-body',portraitMode:'female'};
+   if(path==='/result'&&++resultCalls>1)return {blob:result,trial:true,protectedPreview:true};
+   throw Object.assign(Error('temporarily unavailable'),{status:503});
+  }
+ };
+ env.transientPortraitRead=extract('function transientPortraitRead(','async function retryExistingAiJobRead(','transientPortraitRead',env);
+ env.retryExistingAiJobRead=async(_job,_kind,read)=>read();
+ const wait=extract('async function waitForAiJob(','\nlet landmarkerPromise','waitForAiJob',env);
+ const photo=await wait('same-job');
+ assert.equal(await photo.text(),'fixture generated photo');
+ assert.equal(photo.idpromProtectedPreview,true);
+ assert.equal(operation.serverCompleted,true);
+ assert.equal(operation.awaitingResult,false);
+ assert.equal(resultCalls,2);
+ assert.ok(reads.every(([job])=>job==='same-job'));
 });
 test('account/work scope changes reject old results and abort their readers',()=>{
  for(const scope of ['account-B','another-saved-work']){
@@ -58,7 +117,7 @@ test('a failed cancellation keeps the original owner headers available for settl
  const posted=[];let failures=1;
  const env={activeProcessOperation:operation,walletHeaders:()=>({'X-Wallet-Id':'owner-B'}),clearActiveAiJob(){},portraitFetch:async(_url,options)=>{posted.push(options.headers['X-Wallet-Id']);return{ok:failures--<=0}},portraitResultCache:{clear(){}},hairResultCacheRef:{current:new Map()},clearInterval(){},progressTimerRef:{current:null},setMsg(){},setProcessProgress(){},refreshWallet:async()=>{}};
  env.settleProcessOperation=extract('async function settleProcessOperation(','// Reads of an existing job','settleProcessOperation',env);
- const finish=extract(' const finishProgress=async success=>{',' const cancelProgress=','finishProgress',env);
+ const finish=extract(' const finishProgress=async(success,render)=>{',' const cancelProgress=','finishProgress',env);
  await assert.rejects(finish(false));assert.equal(operation.headers['X-Wallet-Id'],'owner-A');assert.equal(operation.settled,false);
  await env.settleProcessOperation(operation,'cancel');assert.deepEqual(posted,['owner-A','owner-A']);assert.equal(operation.headers,null);assert.equal(operation.settled,true);
 });

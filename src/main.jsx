@@ -217,6 +217,12 @@ async function settleProcessOperation(operation,action,body){
 }
 // Reads of an existing job are idempotent. Brief network/deployment interruptions
 // must not trigger a second POST /api/ai-jobs or another credit reservation.
+function transientPortraitRead(error){
+ const status=Number(error?.status||0);
+ return [202,408,425,429,500,502,503,504].includes(status)||
+  (!status&&(['TypeError','AbortError','SyntaxError'].includes(error?.name)||
+   /failed to fetch|network|load failed|fetch failed|timeout|timed out|ใช้เวลานาน|การเชื่อมต่อ/i.test(String(error?.message||''))));
+}
 async function retryExistingAiJobRead(jobId,kind,read,operation=activeProcessOperation){
  for(let attempt=0;attempt<5;attempt++){
   assertProcessActive(operation);
@@ -224,10 +230,7 @@ async function retryExistingAiJobRead(jobId,kind,read,operation=activeProcessOpe
   catch(error){
    assertProcessActive(operation);
    const status=Number(error?.status||0);
-   const transient=[202,408,425,429,500,502,503,504].includes(status)||
-    (!status&&(error?.name==='TypeError'||error?.name==='AbortError'||error?.name==='SyntaxError'||
-    /failed to fetch|network|load failed|fetch failed|timeout|timed out|ใช้เวลานาน|การเชื่อมต่อ/i.test(String(error?.message||''))));
-   if(!transient||attempt===4){
+   if(!transientPortraitRead(error)||attempt===4){
     if(!error.idpromProcessStage)error.idpromProcessStage=kind;
     throw analyticsTagError(error,{error_stage:kind,...(status?{http_status:status}:{})});
    }
@@ -250,25 +253,42 @@ async function readExistingAiJob(jobId,path,kind,format,operation=activeProcessO
 }
 async function waitForAiJob(jobId,onStatus,operation=activeProcessOperation){
  const started=Date.now();let deadline=started+6*60*1000;
+ if(!englishPreviewEnabled())deadline=started+30*60*1000;
+ if(operation)operation.awaitingResult=true;
  for(;;){
   if(Date.now()>deadline)throw Object.assign(Error('งาน AI ใช้เวลานาน กรุณาตรวจสถานะงานเดิมก่อนสร้างใหม่'),{code:'AI_JOB_POLL_TIMEOUT',idpromProcessStage:'poll_job'});
   assertProcessActive(operation);
-  const j=await readExistingAiJob(jobId,'','poll_job','json',operation);
+  let j;
+  try{j=await readExistingAiJob(jobId,'','poll_job','json',operation)}
+  catch(error){
+   assertProcessActive(operation);
+   if(!transientPortraitRead(error))throw error;
+   await waitForPortraitOperation(3000,operation);
+   continue;
+  }
   if(j.hasMakeupVariant||j.portraitMode==='female'||j.maleLabProcessVersion===MALE_LAB_PROCESS_VERSION)deadline=Math.max(deadline,started+15*60*1000);
   if(needsOriginalAiSkinPolish(j))deadline=Math.max(deadline,started+10*60*1000);
   assertProcessActive(operation);onStatus?.(j.status,j.stage);
-  if(j.status==='failed'){pendingPortraitSubmission=null;throw analyticsTagError(portraitJobError(j.error),{error_stage:'ai_job'});}
+  if(j.status==='failed'){if(operation)operation.awaitingResult=false;pendingPortraitSubmission=null;throw analyticsTagError(portraitJobError(j.error),{error_stage:'ai_job'});}
   if(j.status==='completed'&&j.proportionCorrection!=='processing'){
    // Generation already succeeded on the server. If receiving/finishing
    // the result fails in this tab, preserve it for a no-new-credit retry.
-   if(operation)operation.serverCompleted=true;
+   if(operation){operation.awaitingResult=false;operation.serverCompleted=true}
    // Fetch the two completed PNGs and verify ownership at the same time.
    // Previously Makeup download waited for Natural download to complete.
-   const [original,verified,makeup]=await Promise.all([
-    readExistingAiJob(jobId,'/result','fetch_result','blob',operation),
-    retryExistingAiJobRead(jobId,'verify_rights',()=>verifyOutputRights(jobId,operation),operation),
-    j.hasMakeupVariant?readExistingAiJob(jobId,'/result?finish=makeup','fetch_makeup','blob',operation):Promise.resolve(null)
-   ]);
+   let original,verified,makeup;
+   try{
+    [original,verified,makeup]=await Promise.all([
+     readExistingAiJob(jobId,'/result','fetch_result','blob',operation),
+     retryExistingAiJobRead(jobId,'verify_rights',()=>verifyOutputRights(jobId,operation),operation),
+     j.hasMakeupVariant?readExistingAiJob(jobId,'/result?finish=makeup','fetch_makeup','blob',operation):Promise.resolve(null)
+    ]);
+   }catch(error){
+    assertProcessActive(operation);
+    if(!transientPortraitRead(error))throw error;
+    await waitForPortraitOperation(3000,operation);
+    continue;
+   }
    let natural=original.blob;
    if(makeup)natural.idpromAiMakeupBlob=makeup.blob;
    let blob;
@@ -3066,8 +3086,7 @@ async function aiFinishPortrait(originalFile,hairId,options={}){
  };
  const cached=freshThaiFemale?{value:await generatePortrait(),reused:false}:await portraitResultCache.get(key,generatePortrait);
  // New Thai full-outfit images must preserve the original cheek/jaw width and
- // face aspect. Reject definitive measurable distortions; do not re-call AI.
- // When landmark measurement fails, keep the existing review-only fallback.
+ // face aspect. Show completed Thai images with a review flag if needed.
  try{
   if(thaiWholeOutfit&&gender!=='female'&&cached.value.idpromPortraitComposition===ENGLISH_BODY_PORTRAIT_VERSION){
    try{
@@ -3108,16 +3127,18 @@ async function aiFinishPortrait(originalFile,hairId,options={}){
   if(!(thaiWholeOutfit&&gender==='female')&&cached.value.idpromMaleLabProcessVersion!==MALE_LAB_PROCESS_VERSION)await checkPortraitCompletion(originalFile,cached.value,hairId);
   assertCurrentOperation();
  }catch(error){
-  if(!error.idpromProcessStage)error.idpromProcessStage='quality_check';
-  console.warn('Portrait quality check stopped delivery:',error?.code||'unknown',String(error?.message||''));
-  // Only definite image-quality failures may cancel and refund this job.
-  // Model initialization, missing segmentation evidence, timeouts and decoder
-  // errors are LOCAL failures and must never delete a server-completed photo.
-  const definiteQualityReject=['portrait_finish_incomplete','selected_hairstyle_mismatch','face_proportion_changed'].includes(error?.code)||
-   /No clear face was found|ไม่พบใบหน้าในผลลัพธ์|ตรวจ.*ใบหน้า.*ไม่พบ/i.test(String(error?.message||''));
-  if(operation&&definiteQualityReject)operation.qualityRejected=true;
-  else if(operation?.serverCompleted)error.idpromRecoverableJob=true;
-  portraitResultCache.delete(key);throw error;
+  assertCurrentOperation();
+  if(!englishPreviewEnabled()){
+   cached.value.idpromQualityReviewNeeded=true;
+   console.warn('Thai portrait ready for review',error?.code||error?.name||'quality_check');
+  }else{
+   if(!error.idpromProcessStage)error.idpromProcessStage='quality_check';
+   const definiteQualityReject=['portrait_finish_incomplete','selected_hairstyle_mismatch','face_proportion_changed'].includes(error?.code)||
+    /No clear face was found|ไม่พบใบหน้าในผลลัพธ์|ตรวจ.*ใบหน้า.*ไม่พบ/i.test(String(error?.message||''));
+   if(operation&&definiteQualityReject)operation.qualityRejected=true;
+   else if(operation?.serverCompleted)error.idpromRecoverableJob=true;
+   portraitResultCache.delete(key);throw error;
+  }
  }
  if(gender==='female'&&options.femaleEyeStyle==='natural')cached.value.idpromNaturalStudioSkinVersion=NATURAL_STUDIO_SKIN_VERSION;
  if(firstPortrait)cached.value.idpromPortraitCacheKey=key;
@@ -3239,7 +3260,16 @@ async function submitPortraitWithRecovery(transfer,submissionId,operation){
   }
   return null;
  };
- try{return await transfer()}
+ const send=async()=>{
+  for(let attempt=0;;attempt++){
+   const response=await transfer();
+   if(response.status!==503||attempt===3)return response;
+   const body=await response.clone().json().catch(()=>null);
+   if(body?.error!=='portrait_storage_busy')return response;
+   await waitForPortraitOperation(2000*(attempt+1),operation);
+  }
+ };
+ try{return await send()}
  catch(error){
   assertProcessActive(operation);
   const transient=error?.code==='REQUEST_TIMEOUT'||error?.name==='AbortError'||error?.name==='TypeError'||
@@ -3249,7 +3279,7 @@ async function submitPortraitWithRecovery(transfer,submissionId,operation){
   if(recovered)return recovered;
   // No receipt was found. This is the same logical submission, not a new
   // generation: the wallet-scoped nonce is deduplicated atomically on server.
-  try{return await transfer()}
+  try{return await send()}
   catch(secondError){
    const again=await recover();
    if(again)return again;
@@ -5253,15 +5283,12 @@ function App(){
     if(operation?.jobId&&!operation.cancelled)for(const entry of hairResultCacheRef.current.values())if(entry.jobId===operation.jobId)entry.confirmed=true;
    }
    else if(operation?.jobId&&!operation.settled){
-    if(operation.serverCompleted&&!operation.cancelled&&!operation.qualityRejected){
-     // Never destroy a completed AI image on a client-side render, mask,
-     // hydration or network-read error. The user can retry the SAME wallet-
-     // scoped submission with no new AI generation or credit reservation.
-     console.warn('Preserving completed AI job after local delivery failure',operation.jobId);
-     // The next click must refetch this same completed provider result rather
-     // than replaying a failed local postprocessing promise from the cache.
+    if((operation.serverCompleted||operation.awaitingResult)&&!operation.cancelled&&!operation.qualityRejected){
+     // Keep the owned job available for the same submission after a status
+     // or rendering interruption.
+     console.warn('Preserving AI job after delivery was interrupted',operation.jobId);
      portraitResultCache.clear();
-     setMsg('ตัดต่อภาพเสร็จแล้ว แต่ Studio ยังเปิดผลไม่ได้ · กดประมวลผลอีกครั้งเพื่อรับงานเดิม ไม่หักเครดิตซ้ำ');
+     setMsg(operation.serverCompleted?'ตัดต่อภาพเสร็จแล้ว กดรับผลเดิมเพื่อเปิดรูป':'ระบบยังเก็บงานนี้ไว้ กดตรวจงานเดิมเพื่อรับผล');
     }else{
      operation.cancelled=true;portraitResultCache.clear();
      // A rejected result cannot be retried via its old idempotency nonce.
