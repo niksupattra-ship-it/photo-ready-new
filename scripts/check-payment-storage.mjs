@@ -14,13 +14,69 @@ const pool={query:async(sql,params=[])=>{queries.push(sql);const result=await db
 const pg={Pool:class{constructor(){return pool}}};
 const processFixture={env:{DATABASE_URL:'postgres://localhost/isolated-test',PGSSLMODE:'disable'}};
 function load(source,names){return new Function('crypto','pg','packageFor','remaining','process','createThaiWorkAiCredits','THAI_WORK_AI_PACKAGE',source.replace(/^import .*;\n/gm,'').replace(/export /g,'')+'\nreturn {'+names.join(',')+'};')(crypto,pg,packageFor,remaining,processFixture,createThaiWorkAiCredits,THAI_WORK_AI_PACKAGE)}
-const storeNames=['newWallet','getWallet','creditPaid','reserveCredit','commitCredit','refundCredit','imageEntitlements','currentPaymentSchema','ready','reserveUsdPremiumCredit','reserveThaiAiEdit','thaiAiEditAccess','ensureWallet','reserveThaiWorkAi'];
-const store=load(paymentSource,storeNames),jobs=load(jobSource,['createAiJob','claimAiJob','completeAiJob','settleAiJobDelivery','ready']);
+const storeNames=['newWallet','getWallet','creditPaid','reserveCredit','commitCredit','refundCredit','imageEntitlements','currentPaymentSchema','ready','reserveUsdPremiumCredit','reserveThaiAiEdit','thaiAiEditAccess','ensureWallet','reserveThaiWorkAi','reserveTrialPreview','trialOptionAccess','thaiDailyOutfitAiAccess','englishDailyAiOutfitAccess'];
+const store=load(paymentSource,storeNames),jobs=load(jobSource,['createAiJob','claimAiJob','completeAiJob','settleAiJobDelivery','queueFemaleAlternateFinish','claimFemaleAlternateFinish','completeFemaleAlternateFinish','failFemaleAlternateFinish','ready']);
 let passed=0;
 async function check(name,run){await run();passed++;console.log('PASS '+name)}
 const row=async(sql,params=[])=> (await db.query(sql,params)).rows[0];
 try{
  await check('fresh schema initializes all payment and premium tables',async()=>{await store.newWallet();await jobs.ready();assert.equal(await store.currentPaymentSchema(),true);assert(await row("SELECT 1 FROM pg_class WHERE relname='premium_hair_unlocks'"))});
+ await check('free attempts share the Bangkok-day allowance across Thai and English, browser and account',async()=>{
+  const wallet='daily-account',guest='daily-guest',device='daily-device';
+  await store.ensureWallet(wallet);await store.ensureWallet(guest);
+  const first=await store.reserveTrialPreview(guest,device);
+  assert.equal(first.trialRemaining,1);
+  assert(await store.commitCredit(first.usageId));
+  assert.equal((await store.englishDailyAiOutfitAccess(wallet,device)).remaining,1);
+  const second=await store.reserveTrialPreview(wallet,device);
+  assert.equal(second.trialRemaining,0);
+  assert.equal((await store.thaiDailyOutfitAiAccess(guest,device)).dailyTrialLimitReached,true);
+  assert.equal(await store.reserveTrialPreview(guest,device),null);
+  assert.equal((await store.trialOptionAccess(wallet,'another-device')).trialRemaining,1);
+  assert(await store.refundCredit(second.usageId));
+  assert.equal((await store.trialOptionAccess(wallet,device)).trialRemaining,1);
+  await db.query("UPDATE trial_previews SET created_at=(date_trunc('day',now() AT TIME ZONE 'Asia/Bangkok') AT TIME ZONE 'Asia/Bangkok')-interval '1 second' WHERE id=$1",[first.usageId]);
+  assert.equal((await store.trialOptionAccess(wallet,device)).trialRemaining,2);
+  await db.query("INSERT INTO credit_usage(id,wallet_id,kind,status,credit_column) VALUES('old-english-slot',$1,'english-daily-ai-outfit','completed','english-daily-ai-outfit')",[wallet]);
+  assert.equal((await store.englishDailyAiOutfitAccess(wallet,device)).remaining,1);
+ });
+ await check('trial settlement releases queued cancellations and preserves attempts after processing starts',async()=>{
+  const wallet='trial-cancel',device='trial-cancel-device';
+  await store.ensureWallet(wallet);
+  const image={buffer:Buffer.from('input')};
+  for(const started of [false,true]){
+   const credit=await store.reserveTrialPreview(wallet,device);
+   const id=await jobs.createAiJob({walletId:wallet,usageId:credit.usageId,fields:{delivery_pending:true},image});
+   if(started)await jobs.claimAiJob(id);
+   assert.equal((await jobs.settleAiJobDelivery(id,wallet,'cancel')).status,200);
+   assert.equal((await store.trialOptionAccess(wallet,device)).trialRemaining,started?1:2);
+  }
+  assert.equal((await store.getWallet(wallet)).generationRemaining,0);
+ });
+ await check('alternate finishes reserve once, reuse delivered results at zero, and refund failed attempts',async()=>{
+  const wallet='trial-finish',device='trial-finish-device';
+  await store.ensureWallet(wallet);
+  const base=await store.reserveTrialPreview(wallet,device);
+  const fields={femaleFinishSingleVersion:'female-single-finish-v1',portraitMode:'female',femaleEyeStyle:'natural',downloadWorkId:'work',delivery_pending:true};
+  const id=await jobs.createAiJob({walletId:wallet,usageId:base.usageId,fields,image:{buffer:Buffer.from('input')}});
+  await jobs.claimAiJob(id);
+  await jobs.completeAiJob(id,Buffer.from('original'));
+  assert.equal((await jobs.settleAiJobDelivery(id,wallet,'confirm')).status,200);
+  const queue=finish=>jobs.queueFemaleAlternateFinish(id,wallet,finish,'original','',dbClient=>store.reserveTrialPreview(wallet,device,dbClient));
+  assert.equal((await queue('makeup')).status,202);
+  assert.equal((await queue('makeup')).status,202);
+  assert.equal(await store.reserveTrialPreview(wallet,device),null);
+  await jobs.claimFemaleAlternateFinish(id);
+  await jobs.failFemaleAlternateFinish(id,'makeup');
+  assert.equal((await store.trialOptionAccess(wallet,device)).trialRemaining,1);
+  assert.equal((await queue('makeup')).status,202);
+  await jobs.claimFemaleAlternateFinish(id);
+  assert.equal(await jobs.completeFemaleAlternateFinish(id,wallet,'makeup',Buffer.from('alternate')),true);
+  assert.equal((await queue('makeup')).status,200);
+  assert.equal((await queue('natural')).status,200);
+  assert.equal(await store.reserveTrialPreview(wallet,device),null);
+  assert.deepEqual(await row("SELECT count(*)::int AS n FROM trial_previews WHERE wallet_id=$1 AND status='completed'",[wallet]),{n:2});
+ });
  await check('download payment persists its selected image without adding or rewriting credits',async()=>{
   const out=await store.creditPaid('walletA','pi_download','download_119_v1','jobA');assert.equal(out.duplicate,false);assert.equal(out.processRemaining,0);assert.deepEqual(out.unlockedJobIds,['jobA']);assert.deepEqual(out.editableJobIds,['jobA']);
   assert.deepEqual(await row('SELECT generation_remaining,hair_remaining,full_edit_remaining FROM wallets WHERE id=$1',['walletA']),{generation_remaining:0,hair_remaining:0,full_edit_remaining:0});

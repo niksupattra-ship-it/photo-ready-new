@@ -14,11 +14,12 @@ export async function prepareYoucamPortraitInput(buffer,imageFactory=sharp){
  return imageFactory(buffer,{limitInputPixels:33554432}).rotate().resize({width:1024,height:1024,fit:'inside',withoutEnlargement:true}).flatten({background:'#ffffff'}).jpeg({quality:98}).toBuffer();
 }
 
-export function registerYoucamHairApi(app,{upload,dir,walletId,getWallet,hasPrivateTrial=verifiedPrivateTrial,fetchImpl=(...a)=>fetch(...a),wait=ms=>new Promise(r=>setTimeout(r,ms)),now=()=>Date.now(),reserveUsdPremiumCredit=null,commitCredit=null,refundCredit=null,getAiJobResult=null}){
+export function registerYoucamHairApi(app,{upload,dir,walletId,getWallet,hasPrivateTrial=verifiedPrivateTrial,fetchImpl=(...a)=>fetch(...a),wait=ms=>new Promise(r=>setTimeout(r,ms)),now=()=>Date.now(),reserveUsdPremiumCredit=null,commitCredit=null,refundCredit=null,getAiJobResult=null,readFreeTrial=null,reserveFreeTrial=null,freeTrialMessage=''}){
  const jobs=new Map(),exact=new Map(),submitting=new Set();const TTL=20*60*1000,MAX_BYTES=64*1024*1024;
- // USD Premium and the legacy Thai hairstyle package have separate ledgers.
+ // USD Premium and free trials use payment storage. Legacy Thai purchases
+ // retain their existing YouCam credits.
  const settle=async(j,success)=>{
-  if(!j.usdPremium)return settleHairAi(j.usageId,success);
+  if(!j.usdPremium&&!j.freeTrial)return settleHairAi(j.usageId,success);
   const valid=success?await commitCredit(j.usageId):await refundCredit(j.usageId);
   return success?'completed':valid?'released':'completed';
  };
@@ -40,9 +41,23 @@ export function registerYoucamHairApi(app,{upload,dir,walletId,getWallet,hasPriv
  }catch(e){await settle(j,false).catch(()=>{});j.status='failed';j.error=String(e.message||'YouCam ไม่พร้อมใช้งาน');j.updated=now();exact.delete(j.key);}};
  app.get('/api/youcam/hair/access',async(req,res)=>{try{const owner=walletId(req);if(!owner||!await getWallet(owner))return res.status(401).json({message:'กรุณาเข้าสู่ระบบใหม่'});const usd=await premiumAccess(req,owner);
   if(usd?.error)return res.status(401).json({error:'auth_required',message:'Sign in to use your Premium plan.'});
-  const a=hasPrivateTrial(req,owner)?{remaining:null,unlimited:true}:usd?{remaining:usd.usdPremiumRemaining,bucket:'premium',expiresAt:usd.usdPremiumUntil}:await hairAiAccess(owner,String(req.query.sourceJobId||''));res.set('Cache-Control','no-store').json(a)}catch(e){res.status(400).json({message:e.message})}});
+  const a=hasPrivateTrial(req,owner)?{remaining:null,unlimited:true}:usd?{remaining:usd.usdPremiumRemaining,bucket:'premium',expiresAt:usd.usdPremiumUntil}:await hairAiAccess(owner,String(req.query.sourceJobId||''));
+  if(a.bucket==='trial'&&readFreeTrial)Object.assign(a,await readFreeTrial(req,res,owner));
+  res.set('Cache-Control','no-store').json(a)}catch(e){res.status(400).json({message:e.message})}});
  app.post('/api/youcam/hair/jobs/:id/confirm',async(req,res)=>{try{const j=jobs.get(req.params.id);if(!j||j.owner!==walletId(req)||j.status!=='completed')return res.status(409).json({message:'รูปยังไม่พร้อม'});await settle(j,true);j.confirmed=true;res.json({ok:true})}catch(e){res.status(409).json({message:e.message})}});
- app.post('/api/youcam/hair/jobs/:id/cancel',async(req,res)=>{try{const j=jobs.get(req.params.id);if(!j||j.owner!==walletId(req))return res.status(404).json({message:'ไม่พบงาน'});if(!j.confirmed){const settled=await settle(j,false);if(settled==='completed'){j.confirmed=true}else{j.cancelled=true;j.status='failed';j.error='ยกเลิกแล้ว';exact.delete(j.key)}}res.json({ok:true})}catch(e){res.status(500).json({message:e.message})}});
+ app.post('/api/youcam/hair/jobs/:id/cancel',async(req,res)=>{
+  try{
+   const job=jobs.get(req.params.id);
+   if(!job||job.owner!==walletId(req))return res.status(404).json({message:'ไม่พบงาน'});
+   if(!job.confirmed&&!job.cancelled){
+    const startedTrial=job.freeTrial&&job.status!=='failed';
+    const settled=await settle(job,startedTrial);
+    if(settled==='completed'&&!startedTrial)job.confirmed=true;
+    else{job.cancelled=true;job.status='failed';job.error='ยกเลิกแล้ว';exact.delete(job.key)}
+   }
+   res.json({ok:true});
+  }catch(e){res.status(500).json({message:e.message})}
+ });
  app.post('/api/youcam/hair/jobs',upload.single('image'),async(req,res)=>{let submissionOwner=null,reservedUsage=null,started=false;try{
   prune();const owner=walletId(req);if(!owner||!await getWallet(owner))return res.status(401).json({message:'กรุณารีเฟรชหน้าแล้วลองใหม่'});
   if(submitting.has(owner))return res.status(429).json({message:'กำลังเตรียมทรงผม กรุณารอสักครู่'});submitting.add(owner);submissionOwner=owner;
@@ -54,7 +69,7 @@ export function registerYoucamHairApi(app,{upload,dir,walletId,getWallet,hasPriv
   if([...jobs.values()].filter(j=>j.status==='running').length>=8)return res.status(429).json({message:'กำลังมีผู้ใช้งาน กรุณาลองใหม่สักครู่'});
   const privateTrial=hasPrivateTrial(req,owner),usd=privateTrial?null:await premiumAccess(req,owner);
   if(usd?.error)return res.status(401).json({error:'auth_required',message:'Sign in to use Premium AI generations.'});
-  let usageId=null,usdPremium=false;
+  let usageId=null,usdPremium=false,freeTrial=false;
   if(usd){
    if(!reserveUsdPremiumCredit||!commitCredit||!refundCredit||!getAiJobResult)throw Error('Premium AI is temporarily unavailable. Please try again.');
    const source=await getAiJobResult(String(req.body.sourceJobId||''),owner);
@@ -62,10 +77,18 @@ export function registerYoucamHairApi(app,{upload,dir,walletId,getWallet,hasPriv
    const credit=await reserveUsdPremiumCredit(owner,'hairstyle');
    if(!credit.usageId)return res.status(402).json({error:'usd_premium_credits_exhausted',message:'Your Premium AI generations are exhausted or the 30-day access has ended.'});
    usageId=credit.usageId;usdPremium=true;
-  }else if(!privateTrial)usageId=await reserveHairAi(owner,String(req.body.sourceJobId||''));
+  }else if(!privateTrial){
+   const sourceJobId=String(req.body.sourceJobId||'');
+   const access=await hairAiAccess(owner,sourceJobId);
+   if(access.bucket==='trial'&&reserveFreeTrial){
+    const credit=await reserveFreeTrial(req,res,owner);
+    if(!credit)return res.status(402).json({error:'daily_trial_limit',message:freeTrialMessage});
+    usageId=credit.usageId;freeTrial=true;
+   }else usageId=await reserveHairAi(owner,sourceJobId);
+  }
   if(!usageId&&!privateTrial)return res.status(402).json({error:'hair_credit_required',message:'เครดิตเปลี่ยนทรงผม AI หมดแล้ว กรุณาเติมเครดิต · ทรงที่ไม่ใช้ AI ยังเลือกได้'});
-  reservedUsage=usageId;const j={usageId,usdPremium,id:randomUUID(),owner,key,status:'running',progress:5,updated:now()};jobs.set(j.id,j);exact.set(key,j.id);res.status(202).json({jobId:j.id,status:j.status,progress:j.progress});started=true;void work(j,input,ref,token);
- }catch(e){if(reservedUsage&&!started)await (String(reservedUsage).startsWith('use_')&&refundCredit?refundCredit(reservedUsage):settleHairAi(reservedUsage,false)).catch(()=>{});if(!res.headersSent)res.status(400).json({message:e.message||'เตรียมภาพไม่สำเร็จ'});}finally{if(submissionOwner)submitting.delete(submissionOwner)}});
+  reservedUsage=usageId;const j={usageId,usdPremium,freeTrial,id:randomUUID(),owner,key,status:'running',progress:5,updated:now()};jobs.set(j.id,j);exact.set(key,j.id);res.status(202).json({jobId:j.id,status:j.status,progress:j.progress});started=true;void work(j,input,ref,token);
+ }catch(e){if(reservedUsage&&!started)await (/^(use_|trial_)/.test(reservedUsage)&&refundCredit?refundCredit(reservedUsage):settleHairAi(reservedUsage,false)).catch(()=>{});if(!res.headersSent)res.status(400).json({message:e.message||'เตรียมภาพไม่สำเร็จ'});}finally{if(submissionOwner)submitting.delete(submissionOwner)}});
  app.get('/api/youcam/hair/jobs/:id',(req,res)=>{prune();const j=jobs.get(req.params.id);if(!j||j.owner!==walletId(req))return res.status(404).json({message:'ไม่พบงาน YouCam กรุณาเลือกทรงใหม่'});res.set('Cache-Control','no-store').json({jobId:j.id,status:j.status,progress:j.progress,...(j.error?{message:j.error}:{})});});
  app.get('/api/youcam/hair/jobs/:id/image',(req,res)=>{prune();const j=jobs.get(req.params.id);if(!j||j.owner!==walletId(req)||j.status!=='completed')return res.status(404).json({message:'รูปยังไม่พร้อม'});res.set('Cache-Control','no-store').type('png').send(j.png);});
 }
