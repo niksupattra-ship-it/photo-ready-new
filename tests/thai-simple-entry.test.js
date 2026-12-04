@@ -93,7 +93,7 @@ test('completed Thai AI on mobile and desktop stays on redesigned result unless 
 test('approved mockup is responsive on desktop and mobile, and upload gets a review step',async()=>{
  const ui=await read('src/thai-mobile-journey.jsx'),css=await read('src/thai-mobile-journey.css');
  const home=await read('src/idprom-simple-home.jsx'),homeCss=await read('src/idprom-simple-flow.css');
- for(const phrase of ['thai-mobile-upload-review','thai-mobile-selection-grid','thai-mobile-result-grid','thai-mobile-step-overline','thai-mobile-hair-gallery'])assert(ui.includes(phrase),phrase);
+ for(const phrase of ['thai-mobile-upload-review','thai-mobile-selection-grid','thai-mobile-result-grid','thai-mobile-step-overline','thai-mobile-result-hair-strip'])assert(ui.includes(phrase),phrase);
  assert(css.includes('grid-template-columns:minmax(240px,340px) minmax(0,1fr)'),'Desktop selection is a split page');
  assert(css.includes('@media(max-width:720px)'),'Mobile selection stacks without an unreadable desktop layout');
  assert(home.includes('idprom-simple-hero')&&home.includes('รับไฟล์ทันทีหลังชำระเงินสำเร็จ'));

@@ -44,7 +44,10 @@ with sync_playwright() as pw:
     p.evaluate('__easyHairSeed',mode);p.wait_for_function('window.__easyHairState?.ready&&__easyHairState.sourceReady');enter_easy_mode(p);expect(p.locator('.thai-mobile-flow')).to_be_visible();assert p.evaluate('__easyHairState.suit')==''
     p.wait_for_function("""()=>{__easyHairState.captureTrialCard();return Boolean(document.querySelector('.trial-photo-cards button'))}""")
     if width<600:p.locator('.thai-mobile-flow').get_by_role('button',name='ทรงผม',exact=True).click()
-    gallery=p.locator('.thai-mobile-result-hair-choices');expect(gallery).to_be_visible();target='ทรงผม 15' if mode=='female' else 'ทรงผม 33';gallery.get_by_role('button',name=target,exact=True).click()
+    gallery=p.locator('.thai-mobile-result-hair-choices');expect(gallery).to_be_visible()
+    strip=gallery.get_by_role('group',name='ลองเปลี่ยนทรงผม',exact=True)
+    assert strip.evaluate('el=>el.scrollWidth>el.clientWidth&&new Set([...el.children].map(tile=>tile.offsetTop)).size===1')
+    target='ทรงผม 15' if mode=='female' else 'ทรงผม 33';strip.get_by_role('button',name=target,exact=True).click()
     create=p.get_by_role('button',name='สร้างรูปทรงนี้',exact=True);expect(create).to_be_enabled();assert p.evaluate('__easyHair.calls.length')==0;create.click();p.wait_for_function('__easyHair.calls.length===1&&__easyHairState.ready')
     call=p.evaluate('__easyHair.calls[0]');assert call['original'] and call['mode']==mode and call['template']==p.evaluate('__easyHair.template'),call;assert call['hair']==('seedream-15' if mode=='female' else 'seedream-33');assert call['options']['creditKind']=='hairstyle'
     second_job=p.evaluate('__easyHairState.head.jobId')
