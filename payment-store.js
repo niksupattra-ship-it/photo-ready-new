@@ -127,6 +127,7 @@ function shape(id,row){
  const active=Boolean(until&&Number.isFinite(until.getTime())&&until.getTime()>Date.now());
  return {walletId:id,processRemaining:count,generationRemaining:count,hairRemaining:count,downloadRemaining:count,
   thaiAutoRemaining:Math.max(0,Number(row?.thai_auto_remaining||0)),
+  ...(typeof row?.has_thai_auto_credits==='boolean'?{hasThaiAutoCredits:row.has_thai_auto_credits}:{}),
   usdPremiumPurchased:Boolean(row?.usd_premium_cycle),usdPremiumActive:active,
   usdPremiumRemaining:active?Math.max(0,Number(row?.usd_premium_remaining||0)):0,
   usdPremiumUntil:until&&Number.isFinite(until.getTime())?until.toISOString():null};
@@ -156,7 +157,10 @@ async function reconcileCurrentFullEdit(walletId,attempt=0){
 }
 export async function imageEntitlements(id){await reconcileCurrentFullEdit(id);const {rows}=await pool.query('SELECT job_id,full_edit FROM paid_image_unlocks WHERE wallet_id=$1',[id]);return {unlockedJobIds:rows.map(r=>r.job_id),editableJobIds:rows.filter(r=>r.full_edit).map(r=>r.job_id)}}
 export async function newWallet(){await ready();const id='wal_'+crypto.randomBytes(24).toString('hex');await pool.query('INSERT INTO wallets(id,credits,generation_remaining,hair_remaining) VALUES($1,0,0,0)',[id]);return {...shape(id,{}),unlockedJobIds:[],editableJobIds:[]}}
-export async function getWallet(id){if(!id)return null;await ready();const {rows}=await pool.query('SELECT generation_remaining,hair_remaining,thai_auto_remaining,usd_premium_remaining,usd_premium_expires_at,usd_premium_cycle FROM wallets WHERE id=$1',[id]);return rows[0]?{...shape(id,rows[0]),...await imageEntitlements(id)}:null}
+const walletCountersSql=`SELECT generation_remaining,hair_remaining,thai_auto_remaining,usd_premium_remaining,usd_premium_expires_at,usd_premium_cycle,
+ (thai_auto_remaining>0 OR EXISTS(SELECT 1 FROM credit_usage WHERE wallet_id=$1 AND credit_column='thai_auto_remaining' AND status IN ('reserved','completed'))) AS has_thai_auto_credits
+ FROM wallets WHERE id=$1`;
+export async function getWallet(id){if(!id)return null;await ready();const {rows}=await pool.query(walletCountersSql,[id]);return rows[0]?{...shape(id,rows[0]),...await imageEntitlements(id)}:null}
 export async function ensureWallet(id){await ready();await pool.query('INSERT INTO wallets(id,credits,generation_remaining,hair_remaining) VALUES($1,0,0,0) ON CONFLICT(id) DO NOTHING',[id]);return getWallet(id)}
 export async function creditPaid(walletId,sessionId,packageId='149',jobId=''){
  await ready();const p=packageFor(packageId),workEdits=thaiWorkEditQuantity(packageId);if(workEdits)await thaiWorkAi.ready();if(p.requiresImage&&!jobId)throw Error('image_required');if(p.accountEdits&&jobId)throw Error('unexpected_photo');
@@ -266,16 +270,21 @@ export async function reserveCredit(walletId,kind){
  }catch(e){await c.query('ROLLBACK');throw e}finally{c.release()}
 }
 
-export async function reserveThaiAccountCredit(walletId,kind){
+async function takeThaiAccountCredit(db,walletId,kind){
+ const {rows:[wallet]}=await db.query('UPDATE wallets SET thai_auto_remaining=thai_auto_remaining-1 WHERE id=$1 AND thai_auto_remaining>0 RETURNING generation_remaining,hair_remaining,thai_auto_remaining',[walletId]);
+ if(!wallet)return null;
+ const id='use_ta_'+crypto.randomBytes(18).toString('hex');
+ await db.query("INSERT INTO credit_usage(id,wallet_id,kind,status,credit_column,full_edit_output) VALUES($1,$2,$3,'reserved','thai_auto_remaining',true)",[id,walletId,kind]);
+ return {usageId:id,trialPreview:false,...shape(walletId,wallet),hasThaiAutoCredits:true};
+}
+export async function reserveThaiAccountCredit(walletId,kind,transaction=null){
+ if(transaction)return takeThaiAccountCredit(transaction,walletId,kind);
  await ready();const c=await pool.connect();
  try{
   await c.query('BEGIN');
-  const {rows:[wallet]}=await c.query('UPDATE wallets SET thai_auto_remaining=thai_auto_remaining-1 WHERE id=$1 AND thai_auto_remaining>0 RETURNING generation_remaining,hair_remaining,thai_auto_remaining',[walletId]);
-  if(!wallet){await c.query('ROLLBACK');return null}
-  const id='use_ta_'+crypto.randomBytes(18).toString('hex');
-  await c.query("INSERT INTO credit_usage(id,wallet_id,kind,status,credit_column,full_edit_output) VALUES($1,$2,$3,'reserved','thai_auto_remaining',true)",[id,walletId,kind]);
+  const credit=await takeThaiAccountCredit(c,walletId,kind);
   await c.query('COMMIT');
-  return {usageId:id,trialPreview:false,...shape(walletId,wallet)};
+  return credit;
  }catch(error){await c.query('ROLLBACK');throw error}finally{c.release()}
 }
 
@@ -454,7 +463,7 @@ async function readTrialOptionAccess(reader,walletId,fingerprint){
 export async function getWalletBalance(id,fingerprint){
  if(!id)return null;
  const reader=balanceReader();let wallet;
- try{wallet=await reader.query('SELECT generation_remaining,hair_remaining,thai_auto_remaining,usd_premium_remaining,usd_premium_expires_at,usd_premium_cycle FROM wallets WHERE id=$1',[id])}
+ try{wallet=await reader.query(walletCountersSql,[id])}
  catch(error){error.balanceStage='wallet_counter';throw error}
  if(!wallet.rows[0])return null;
  let trial;

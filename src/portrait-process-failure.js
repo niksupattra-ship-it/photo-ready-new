@@ -30,6 +30,9 @@ export function describePortraitFailure(error,english=false){
  if(code==='thai_work_ai_exhausted'||code==='thai_work_ai_expired'){
   return make('thai_work_ai_exhausted','Automatic edits unavailable','You can still place an outfit manually in Studio.','สิทธิ์ตัดต่ออัตโนมัติของรูปนี้หมดแล้ว','ยังวางชุดและปรับรูปด้วยมือในสตูดิโอได้');
  }
+ if(code==='thai_account_ai_exhausted'){
+  return make(code,'No automatic edit credits remaining','You can still place an outfit manually in Studio.','เครดิตตัดต่ออัตโนมัติหมดแล้ว','ยังวางชุดและปรับรูปด้วยมือในสตูดิโอได้');
+ }
  if(code==='daily_trial_limit'||code==='english_ai_daily_limit'){
   return make('daily_trial_limit','Daily free trials used','Both free trials have been used today. The allowance resets at midnight in Thailand.',THAI_DAILY_TRIAL_MESSAGE,'');
  }

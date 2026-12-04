@@ -197,7 +197,7 @@ export function paintScene(ctx,layers,assets,activeId=null,damage=null){
  if(damage){ctx.beginPath();ctx.rect(damage.x,damage.y,damage.w,damage.h);ctx.clip()}
  ctx.clearRect(0,0,ctx.canvas.width,ctx.canvas.height);ctx.drawImage(cache.under,0,0);ctx.drawImage(cache.active,0,0);ctx.drawImage(cache.over,0,0);ctx.restore();
 }
-export function StudioEditor({onLoadCleanOutput,onDownloadProblem,onDownloadSignIn,onCheckoutPreview,onReceiveImage,onPurchased,initialLayers,initialEasy=false,initialGender=null,accountScope='',downloadUnlockSignal=null,initialDownloadChoice=null,initialDownloadOpen=false,onSelectSuit,onMeasureSuitFace,onMeasurePortraitHead,onPrepareEnglishOutfitClip,onBalanceHead,onLogout,onNewSource,templates:catalogTemplates=[],collarPins=[],chestPins=[],ribbons=[],backgrounds=[],maleHair=[],femaleHair=[],paidHairAccess=false,premiumHairCreditAvailable=false,trialHairRemaining=0,onChangeHair,onLocalPortraitFinish,onRestorePortraitFinish,onHairAiAccess,onPrepareHairOverlay,canReuseHair=()=>false,onMakeup,placement,onProcessPhoto,onPrepareSourceDownload,onBeforeProcess,onReadProcessBalance,onCheckEnglishOutfitAi,onCheckThaiOutfitAi,processing=false,processProgress={},onCancelProcess,onFinishProcess,isProcessCancelled=()=>false,processRemaining=0,paidRemaining,trialRemaining,trialUnlocked=false,hasCredits=trialUnlocked,allOptionsAvailable=false,paidOutputIds=[],paidWarningOutputIds=[],editableOutputIds=[],fullCatalog=false,freeTemplatePaths=[],purchaseSnapshotRef,initialSourcePhoto=null,editingPurchasedImage=false,savedWorkUnlocked=false,onSaveWork,onPurchasedEdit,forceFullStudioRevision=0,openingPurchasedWork=false,onCaptureTrialPhoto,trialPhotoSwitchLocked=false,onModeChange,onPurchasedEditorReady,memberMenu=null,accountSaveNotice,onOpenProject,onOpenSavedWorks,onVerifyOutput,onUseDownloadCredit,onOpenRights,onRequestUnlock,onClose}){
+export function StudioEditor({onLoadCleanOutput,onDownloadProblem,onDownloadSignIn,onCheckoutPreview,onReceiveImage,onPurchased,initialLayers,initialEasy=false,initialGender=null,accountScope='',downloadUnlockSignal=null,initialDownloadChoice=null,initialDownloadOpen=false,onSelectSuit,onMeasureSuitFace,onMeasurePortraitHead,onPrepareEnglishOutfitClip,onBalanceHead,onLogout,onNewSource,templates:catalogTemplates=[],collarPins=[],chestPins=[],ribbons=[],backgrounds=[],maleHair=[],femaleHair=[],paidHairAccess=false,premiumHairCreditAvailable=false,trialHairRemaining=0,onChangeHair,onLocalPortraitFinish,onRestorePortraitFinish,onHairAiAccess,onPrepareHairOverlay,canReuseHair=()=>false,onMakeup,placement,onProcessPhoto,onPrepareSourceDownload,onBeforeProcess,onReadProcessBalance,onCheckEnglishOutfitAi,onCheckThaiOutfitAi,processing=false,processProgress={},onCancelProcess,onFinishProcess,isProcessCancelled=()=>false,processRemaining=0,paidRemaining,trialRemaining,trialUnlocked=false,hasCredits=trialUnlocked,allOptionsAvailable=false,paidOutputIds=[],paidWarningOutputIds=[],editableOutputIds=[],fullCatalog=false,freeTemplatePaths=[],purchaseSnapshotRef,initialSourcePhoto=null,editingPurchasedImage=false,savedWorkUnlocked=false,onSaveWork,onPurchasedEdit,forceFullStudioRevision=0,openingPurchasedWork=false,onCaptureTrialPhoto,trialPhotoSwitchLocked=false,onModeChange,onPurchasedEditorReady,memberMenu=null,accountSaveNotice,onOpenProject,onOpenSavedWorks,onVerifyOutput,onUseDownloadCredit,onOpenRights,onRequestUnlock,onThaiWorkBalance,onClose}){
  const englishFlow=englishPreviewEnabled();
  const templates=useMemo(()=>englishFlow?catalogTemplates:orderThaiFemaleSuits(catalogTemplates),[englishFlow,catalogTemplates]);
  const [easyMode,setEasyMode]=useState(initialEasy&&!englishFlow);
@@ -1737,18 +1737,33 @@ export function StudioEditor({onLoadCleanOutput,onDownloadProblem,onDownloadSign
  };
  const activeEditJob=outputHeads(layers)[0]?.jobId;
  const [workEditBalance,setWorkEditBalance]=useState(null);
+ const lastAutomaticBalance=useRef(null);
  const outfitAccessRef=useRef(onCheckThaiOutfitAi);
  outfitAccessRef.current=onCheckThaiOutfitAi;
  useEffect(()=>{
-  if(englishFlow||easyMode||processActive||!activeEditJob||!outfitAccessRef.current)return;
+  if(englishFlow||processActive||assetBusy||!activeEditJob||!outfitAccessRef.current)return;
   let current=true;
   outfitAccessRef.current(activeEditJob).then(access=>{
-   if(current)setWorkEditBalance(access.paid?{jobId:activeEditJob,remaining:access.remaining}:null);
-  }).catch(()=>{if(current)setWorkEditBalance(null)});
+   if(!current)return;
+   const workCredits=access.paid&&access.automaticEdits>0;
+   const accountCredits=access.accountCredits===true;
+   const balance=workCredits||accountCredits?{
+    accountScope,jobId:activeEditJob,remaining:access.remaining,
+    key:workCredits?access.workId:'account',
+    error:workCredits?'thai_work_ai_exhausted':'thai_account_ai_exhausted'
+   }:null;
+   const previous=lastAutomaticBalance.current;
+   if(balance?.remaining===0&&balance.key&&previous?.key===balance.key&&previous.accountScope===accountScope&&previous.remaining>0){
+    setPortraitProcessError(describePortraitFailure({code:balance.error}));
+   }
+   lastAutomaticBalance.current=balance;
+   setWorkEditBalance(balance);
+   onThaiWorkBalance?.(workCredits?balance:null);
+  }).catch(()=>{if(current){setWorkEditBalance(null);onThaiWorkBalance?.(null)}});
   return()=>{current=false};
- },[englishFlow,easyMode,processActive,activeEditJob,accountScope,downloadUnlockSignal?.id]);
- const workEditExhausted=!englishFlow&&!easyMode&&workEditBalance?.jobId===activeEditJob&&workEditBalance?.remaining===0;
- const showWorkEditLimit=()=>setPortraitProcessError(describePortraitFailure({code:'thai_work_ai_exhausted'},englishFlow));
+ },[englishFlow,processActive,assetBusy,activeEditJob,accountScope,downloadUnlockSignal?.id,onThaiWorkBalance]);
+ const workEditExhausted=!englishFlow&&workEditBalance?.accountScope===accountScope&&workEditBalance.jobId===activeEditJob&&workEditBalance.remaining===0;
+ const showWorkEditLimit=()=>setPortraitProcessError(describePortraitFailure({code:workEditBalance.error},englishFlow));
  const processPhoto=async(options={})=>{
   if(basicFreeHairOnly){setStatus(THAI_BASIC_AI_MESSAGE);return}
   if(englishFlow&&!options.explicitCreate){setEnglishStep('setup');return}
@@ -2053,7 +2068,7 @@ export function StudioEditor({onLoadCleanOutput,onDownloadProblem,onDownloadSign
   const freeFinishChange=appearanceKind==='makeup'&&mode==='female'&&head.femaleFinishSingleVersion===FEMALE_SINGLE_FINISH_VERSION&&(head.hairId||'')===(id||'')&&currentFinish!==finish;
   if(!reused&&!freeFinishChange&&typeof onBeforeProcess==='function'){
    try{if(!await checkProcessCredits()){processRequestRef.current=false;return}}
-   catch(e){processRequestRef.current=false;if(['daily_trial_limit','english_ai_daily_limit','thai_work_ai_exhausted','thai_work_ai_expired'].includes(e.code)){const details=describePortraitFailure(e,englishFlow);setStatus(details.message);setPortraitProcessError(details)}else appearanceFailure(appearanceKind,e.message||'ตรวจสอบเครดิตไม่สำเร็จ กรุณาลองใหม่');return}
+   catch(e){processRequestRef.current=false;if(['daily_trial_limit','english_ai_daily_limit','thai_work_ai_exhausted','thai_work_ai_expired','thai_account_ai_exhausted'].includes(e.code)){const details=describePortraitFailure(e,englishFlow);setStatus(details.message);setPortraitProcessError(details)}else appearanceFailure(appearanceKind,e.message||'ตรวจสอบเครดิตไม่สำเร็จ กรุณาลองใหม่');return}
    if(!mounted.current){processRequestRef.current=false;return}
   }
   setAssetBusy(true);setStatus(reused?'กำลังแสดงภาพที่เคยสร้างไว้…':appearanceKind==='makeup'?'กำลังสร้างภาพ'+(finish!=='natural'?'แต่งหน้า':'ไม่แต่งหน้า')+'…':'กำลังเปลี่ยนทรงผม ปรับผิว และเก็บขอบ…');
@@ -2101,7 +2116,7 @@ export function StudioEditor({onLoadCleanOutput,onDownloadProblem,onDownloadSign
    stagedResult?.rollback?.();
    if(!localFinish||localCurrent())await hydrate(previous).catch(()=>{});
    if(!reused)await onFinishProcess?.(false).catch(()=>{});
-   if(!englishFlow&&['daily_trial_limit','thai_work_ai_exhausted','thai_work_ai_expired'].includes(e.code)){
+   if(!englishFlow&&['daily_trial_limit','thai_work_ai_exhausted','thai_work_ai_expired','thai_account_ai_exhausted'].includes(e.code)){
     const details=describePortraitFailure(e);
     setStatus(details.message);setPortraitProcessError(details);
    }else if(!englishFlow&&e.code==='trial_unavailable'){

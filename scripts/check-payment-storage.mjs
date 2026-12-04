@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
-import {createThaiWorkAiCredits,grantThaiPhotoOffer,THAI_WORK_AI_PACKAGE} from '../thai-work-ai-credits.js';
+import {createThaiWorkAiCredits,grantThaiAccountCredits,grantThaiPhotoOffer,THAI_WORK_AI_PACKAGE} from '../thai-work-ai-credits.js';
 import {readFile} from 'node:fs/promises';
 import {PACKAGES,packageFor,remaining,THAI_WORK_AUTO5_PACKAGE,thaiWorkEditQuantity} from '../package-rules.js';
 
@@ -13,8 +13,8 @@ const jobSource=await readFile(new URL('../job-store.js',import.meta.url),'utf8'
 const pool={query:async(sql,params=[])=>{queries.push(sql);const result=await db.query(sql,params);return {...result,rowCount:result.rowCount??result.affectedRows??result.rows.length}},connect:async()=>({...pool,release(){}})};
 const pg={Pool:class{constructor(){return pool}}};
 const processFixture={env:{DATABASE_URL:'postgres://localhost/isolated-test',PGSSLMODE:'disable'}};
-function load(source,names){return new Function('crypto','pg','packageFor','remaining','process','createThaiWorkAiCredits','grantThaiPhotoOffer','THAI_WORK_AI_PACKAGE','THAI_WORK_AUTO5_PACKAGE','thaiWorkEditQuantity',source.replace(/^import .*;\n/gm,'').replace(/export /g,'')+'\nreturn {'+names.join(',')+'};')(crypto,pg,packageFor,remaining,processFixture,createThaiWorkAiCredits,grantThaiPhotoOffer,THAI_WORK_AI_PACKAGE,THAI_WORK_AUTO5_PACKAGE,thaiWorkEditQuantity)}
-const storeNames=['newWallet','getWallet','creditPaid','reserveCredit','commitCredit','refundCredit','imageEntitlements','currentPaymentSchema','ready','reserveUsdPremiumCredit','reserveThaiAiEdit','thaiAiEditAccess','ensureWallet','reserveThaiWorkAi','reserveTrialPreview','trialOptionAccess','thaiDailyOutfitAiAccess','englishDailyAiOutfitAccess'];
+function load(source,names){return new Function('crypto','pg','packageFor','remaining','process','createThaiWorkAiCredits','grantThaiAccountCredits','grantThaiPhotoOffer','THAI_WORK_AI_PACKAGE','THAI_WORK_AUTO5_PACKAGE','thaiWorkEditQuantity',source.replace(/^import .*;\n/gm,'').replace(/export /g,'')+'\nreturn {'+names.join(',')+'};')(crypto,pg,packageFor,remaining,processFixture,createThaiWorkAiCredits,grantThaiAccountCredits,grantThaiPhotoOffer,THAI_WORK_AI_PACKAGE,THAI_WORK_AUTO5_PACKAGE,thaiWorkEditQuantity)}
+const storeNames=['newWallet','getWallet','creditPaid','reserveCredit','commitCredit','refundCredit','imageEntitlements','currentPaymentSchema','ready','reserveUsdPremiumCredit','reserveThaiAiEdit','thaiAiEditAccess','ensureWallet','reserveThaiWorkAi','reserveThaiAccountCredit','reserveTrialPreview','trialOptionAccess','thaiDailyOutfitAiAccess','englishDailyAiOutfitAccess'];
 const store=load(paymentSource,storeNames),jobs=load(jobSource,['createAiJob','claimAiJob','completeAiJob','settleAiJobDelivery','queueFemaleAlternateFinish','claimFemaleAlternateFinish','completeFemaleAlternateFinish','failFemaleAlternateFinish','ready']);
 let passed=0;
 async function check(name,run){await run();passed++;console.log('PASS '+name)}
@@ -52,6 +52,33 @@ try{
    assert.equal((await store.trialOptionAccess(wallet,device)).trialRemaining,started?1:2);
   }
   assert.equal((await store.getWallet(wallet)).generationRemaining,0);
+ });
+ await check('five paid Thai account edits share one balance; cancelled images and failed alternates return to that balance',async()=>{
+  const wallet='thai-auto5',image={buffer:Buffer.from('portrait')};
+  const fields={femaleFinishSingleVersion:'female-single-finish-v1',portraitMode:'female',femaleEyeStyle:'natural',downloadWorkId:'work',delivery_pending:true};
+  await store.ensureWallet(wallet);
+  await grantThaiAccountCredits(db,wallet,5);
+  const cancelled=await store.reserveThaiAccountCredit(wallet,'hairstyle');
+  const cancelledId=await jobs.createAiJob({walletId:wallet,usageId:cancelled.usageId,fields,image});
+  assert.equal((await jobs.settleAiJobDelivery(cancelledId,wallet,'cancel')).status,200);
+  assert.equal((await jobs.settleAiJobDelivery(cancelledId,wallet,'cancel')).status,200);
+  assert.deepEqual(await row('SELECT thai_auto_remaining,generation_remaining,hair_remaining,full_edit_remaining FROM wallets WHERE id=$1',[wallet]),{thai_auto_remaining:5,generation_remaining:0,hair_remaining:0,full_edit_remaining:0});
+  const first=await store.reserveThaiAccountCredit(wallet,'ai-finish');
+  const id=await jobs.createAiJob({walletId:wallet,usageId:first.usageId,fields,image});
+  await jobs.claimAiJob(id);await jobs.completeAiJob(id,Buffer.from('original'));
+  assert.equal((await jobs.settleAiJobDelivery(id,wallet,'confirm')).status,200);
+  const queue=()=>jobs.queueFemaleAlternateFinish(id,wallet,'makeup','original','',null,dbClient=>store.reserveThaiAccountCredit(wallet,'ai-finish',dbClient));
+  assert.equal((await queue()).status,202);assert.equal((await queue()).status,202);
+  assert.equal((await store.getWallet(wallet)).thaiAutoRemaining,3);
+  await jobs.claimFemaleAlternateFinish(id);await jobs.failFemaleAlternateFinish(id,'makeup');
+  assert.equal((await store.getWallet(wallet)).thaiAutoRemaining,4);
+  assert.equal((await queue()).status,202);await jobs.claimFemaleAlternateFinish(id);
+  assert(await jobs.completeFemaleAlternateFinish(id,wallet,'makeup',Buffer.from('alternate')));
+  for(let n=2;n>=0;n--){const credit=await store.reserveThaiAccountCredit(wallet,'hairstyle');assert.equal(credit.thaiAutoRemaining,n);assert(await store.commitCredit(credit.usageId))}
+  const remaining=await store.getWallet(wallet);
+  assert.equal(remaining.thaiAutoRemaining,0);assert.equal(remaining.hasThaiAutoCredits,true);
+  assert.equal(await store.reserveThaiAccountCredit(wallet,'hairstyle'),null);
+  assert.equal((await queue()).status,200);
  });
  await check('alternate finishes reserve once, reuse delivered results at zero, and refund failed attempts',async()=>{
   const wallet='trial-finish',device='trial-finish-device';
