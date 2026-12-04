@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 export const THAI_WORK_AI_PACKAGE='download_159_work_ai10_v3';
-// A paid bundle belongs to one immutable original-photo work, never the wallet balance.
+// Historical grants retain their original work ledger and expiry. The account
+// adapter can reserve from that ledger for a different original without migration.
 export function createThaiWorkAiCredits(pool,{prepare=async()=>{}}={}){
  let initialized;
  const ready=()=>initialized||(initialized=(async()=>{
@@ -39,7 +40,7 @@ export function createThaiWorkAiCredits(pool,{prepare=async()=>{}}={}){
    const used=await c.query("SELECT COUNT(*)::int AS used FROM credit_usage WHERE wallet_id=$1 AND thai_work_id=$2 AND kind='thai-work-ai10' AND status IN ('reserved','completed')",[wallet,work]);
    const remaining=quantity-Number(used.rows[0]?.used||0);
    if(remaining<1){await c.query('COMMIT');return {owned:true,error:'thai_work_ai_exhausted'}}
-   await c.query(`INSERT INTO credit_usage(id,wallet_id,kind,status,credit_column,full_edit_output,thai_work_id) VALUES($1,$2,'thai-work-ai10','reserved','thai-work-ai10',false,$3)
+   await c.query(`INSERT INTO credit_usage(id,wallet_id,kind,status,credit_column,full_edit_output,thai_work_id) VALUES($1,$2,'thai-work-ai10','reserved','thai-work-ai10',true,$3)
     ON CONFLICT(id) DO UPDATE SET status='reserved',refunded_at=NULL WHERE credit_usage.status='refunded'`,[id,wallet,work]);
    await c.query('COMMIT');return {owned:true,remaining:remaining-1,credit:{usageId:id,trialPreview:false,generationRemaining:0,hairRemaining:0}};
   }catch(e){await c.query('ROLLBACK');throw e}finally{c.release()}
@@ -54,7 +55,19 @@ export function createThaiWorkAiCredits(pool,{prepare=async()=>{}}={}){
    FROM thai_work_ai_grants WHERE wallet_id=$1 AND work_id=$2`,[wallet,work]);
   return {owned:row.grants>0,remaining:Math.max(0,Number(row.remaining)),automaticEdits:Number(row.package_limit||0)};
  };
- return {ready,grant,reserve,eligible,access};
+ const availableWorks=async(wallet,db=pool)=>{
+  if(db===pool)await ready();const {rows}=await db.query(`SELECT g.work_id,min(g.expires_at) AS expires_at,
+   GREATEST(0,sum(g.quantity)-(SELECT count(*) FROM credit_usage u WHERE u.wallet_id=$1 AND u.thai_work_id=g.work_id AND u.kind='thai-work-ai10' AND u.status IN ('reserved','completed')))::int AS remaining
+   FROM thai_work_ai_grants g WHERE g.wallet_id=$1 AND g.expires_at>clock_timestamp() GROUP BY g.work_id ORDER BY min(g.expires_at),g.work_id`,[wallet]);return rows;
+ };
+ const accountAccess=async(wallet,db=pool)=>({remaining:(await availableWorks(wallet,db)).reduce((n,row)=>n+row.remaining,0)});
+ const reserveAny=async(wallet,key='',authenticated=true)=>{
+  const works=await availableWorks(wallet);
+  if(!authenticated&&works.some(row=>row.remaining>0))return {owned:true,error:'auth_required'};
+  for(const row of works){if(row.remaining<1)continue;const credit=await reserve(wallet,row.work_id,key,authenticated);if(credit.credit)return credit;if(credit.error==='auth_required')return credit}
+  return {owned:false};
+ };
+ return {ready,grant,reserve,reserveAny,accountAccess,eligible,access};
 }
 
 // Both payment settlement and current promo codes use the same transaction.

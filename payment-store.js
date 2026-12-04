@@ -8,6 +8,8 @@ const pool=new Pool({connectionTimeoutMillis:5000,connectionString:process.env.D
 const thaiWorkAi=createThaiWorkAiCredits(pool,{prepare:()=>ready()});
 export const thaiWorkAiPurchaseAllowed=(wallet,work)=>thaiWorkAi.eligible(wallet,work);
 export const prepareThaiWorkAi=()=>thaiWorkAi.ready();
+export const reserveAvailableThaiWorkAi=(wallet,key,authenticated)=>thaiWorkAi.reserveAny(wallet,key,authenticated);
+export const availableThaiWorkAi=wallet=>thaiWorkAi.accountAccess(wallet);
 export const reserveThaiWorkAi=(wallet,work,key,authenticated)=>thaiWorkAi.reserve(wallet,work,key,authenticated);
 export const thaiWorkAiAccess=(wallet,work)=>thaiWorkAi.access(wallet,work);
 // Balance display must not queue behind schema migration or entitlement repair.
@@ -154,7 +156,7 @@ async function reconcileCurrentFullEdit(walletId,attempt=0){
 }
 export async function imageEntitlements(id){await reconcileCurrentFullEdit(id);const {rows}=await pool.query('SELECT job_id,full_edit FROM paid_image_unlocks WHERE wallet_id=$1',[id]);return {unlockedJobIds:rows.map(r=>r.job_id),editableJobIds:rows.filter(r=>r.full_edit).map(r=>r.job_id)}}
 export async function newWallet(){await ready();const id='wal_'+crypto.randomBytes(24).toString('hex');await pool.query('INSERT INTO wallets(id,credits,generation_remaining,hair_remaining) VALUES($1,0,0,0)',[id]);return {...shape(id,{}),unlockedJobIds:[],editableJobIds:[]}}
-export async function getWallet(id){if(!id)return null;await ready();const {rows}=await pool.query('SELECT generation_remaining,hair_remaining,usd_premium_remaining,usd_premium_expires_at,usd_premium_cycle FROM wallets WHERE id=$1',[id]);return rows[0]?{...shape(id,rows[0]),...await imageEntitlements(id)}:null}
+export async function getWallet(id){if(!id)return null;await ready();const {rows}=await pool.query('SELECT generation_remaining,hair_remaining,usd_premium_remaining,usd_premium_expires_at,usd_premium_cycle FROM wallets WHERE id=$1',[id]);return rows[0]?{...shape(id,rows[0]),automaticRemaining:remaining(rows[0])+(await thaiWorkAi.accountAccess(id)).remaining,...await imageEntitlements(id)}:null}
 export async function ensureWallet(id){await ready();await pool.query('INSERT INTO wallets(id,credits,generation_remaining,hair_remaining) VALUES($1,0,0,0) ON CONFLICT(id) DO NOTHING',[id]);return getWallet(id)}
 export async function creditPaid(walletId,sessionId,packageId='149',jobId=''){
  await ready();const p=packageFor(packageId),workEdits=thaiWorkEditQuantity(packageId);if(workEdits)await thaiWorkAi.ready();if(p.requiresImage&&!jobId)throw Error('image_required');
@@ -189,7 +191,7 @@ export async function creditPaid(walletId,sessionId,packageId='149',jobId=''){
    if(p.usdPremium)await c.query("UPDATE wallets SET usd_premium_remaining=20,usd_premium_expires_at=clock_timestamp()+interval '30 days',usd_premium_cycle=$2 WHERE id=$1",[walletId,sessionId]);
    if(p.fullEdit&&(p.g+p.h)>0)await c.query('UPDATE wallets SET full_edit_remaining=full_edit_remaining+$2 WHERE id=$1',[walletId,p.g+p.h]);
    await c.query('UPDATE wallets SET generation_remaining=generation_remaining+$2,hair_remaining=hair_remaining+$3 WHERE id=$1',[walletId,p.g,p.h]);
-   if(!currentThaiPhotoOffer&&!overlap&&jobId&&(['download_159_hair_v1','download_159_ai10_v2',THAI_WORK_AI_PACKAGE].includes(packageId)||p.usdPremium))await c.query('INSERT INTO premium_hair_unlocks(wallet_id,job_id) VALUES($1,$2) ON CONFLICT DO NOTHING',[walletId,jobId]);
+   if(!currentThaiPhotoOffer&&!overlap&&jobId&&(['download_159_hair_v1','download_159_ai10_v2',THAI_WORK_AI_PACKAGE].includes(packageId)||p.usdPremium||p.walletCredits))await c.query('INSERT INTO premium_hair_unlocks(wallet_id,job_id) VALUES($1,$2) ON CONFLICT DO NOTHING',[walletId,jobId]);
    if(!currentThaiPhotoOffer&&!overlap&&jobId)await c.query(p.currency==='usd'?
     "INSERT INTO paid_image_unlocks(wallet_id,job_id,full_edit,created_at,photo_only) SELECT $1,j.id,$3,j.created_at,$4 FROM ai_jobs j WHERE j.id=$2 AND j.wallet_id=$1 AND j.status='completed' ON CONFLICT(wallet_id,job_id) DO UPDATE SET full_edit=paid_image_unlocks.full_edit OR EXCLUDED.full_edit,photo_only=false":
     'INSERT INTO paid_image_unlocks(wallet_id,job_id,full_edit,photo_only) VALUES($1,$2,$3,$4) ON CONFLICT(wallet_id,job_id) DO UPDATE SET full_edit=paid_image_unlocks.full_edit OR EXCLUDED.full_edit,photo_only=paid_image_unlocks.photo_only AND EXCLUDED.photo_only,created_at=CASE WHEN paid_image_unlocks.photo_only AND NOT paid_image_unlocks.full_edit AND NOT EXCLUDED.photo_only THEN EXCLUDED.created_at ELSE paid_image_unlocks.created_at END',[walletId,jobId,Boolean(p.fullEdit),Boolean(p.photoOnly)]);
@@ -199,7 +201,7 @@ export async function creditPaid(walletId,sessionId,packageId='149',jobId=''){
   result={duplicate:!ins.rowCount,...(receipt.rows[0]?{overlap:receipt.rows[0].overlap,refundStatus:receipt.rows[0].refund_status,refundId:receipt.rows[0].refund_id}:{}),...shape(walletId,w.rows[0])};
  }catch(e){await c.query('ROLLBACK');throw e}finally{c.release()}
  // Release the transaction connection before querying the pool again.
- return {...result,...await imageEntitlements(walletId)};
+ return {...result,automaticRemaining:Number(result.processRemaining??0)+(await thaiWorkAi.accountAccess(walletId)).remaining,...await imageEntitlements(walletId)};
 }
 export async function recordDownloadRefund(sessionId,status,refundId='',errorCode=''){
  if(!['pending','succeeded','failed','canceled'].includes(status))throw Error('invalid_refund_status');
@@ -444,7 +446,7 @@ export async function getWalletBalance(id,fingerprint){
  let trial;
  try{trial=await readTrialOptionAccess(reader,id,fingerprint)}
  catch(error){error.balanceStage='trial_policy';throw error}
- return {...shape(id,wallet.rows[0]),...trial};
+ return {...shape(id,wallet.rows[0]),...trial,automaticRemaining:remaining(wallet.rows[0])+(await thaiWorkAi.accountAccess(id,reader)).remaining};
 }
 
 

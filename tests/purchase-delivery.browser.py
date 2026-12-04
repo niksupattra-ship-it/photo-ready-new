@@ -33,7 +33,7 @@ class Case:
    self.p.route('**/src/studio-editor.jsx*',trial_instrument)
 
  def wallet(self):return {'walletId':'wallet_fixture','processRemaining':0,'trialRemaining':0,'canSave':False,'unlockedJobIds':['job_fixture']if self.paid else[],'editableJobIds':['job_fixture']if self.paid else[]}
- def payment(self):return {'paymentIntentId':'pi_fixture','walletId':'wallet_fixture','jobId':'job_fixture','packageId':self.pkg,'amount':int(self.pkg),'status':'succeeded'if self.paid else('requires_action'if self.started else'canceled'),'ok':self.paid,'expiresAt':1999999999,'qrImage':'data:image/png;base64,'+base64.b64encode(PNG).decode()}
+ def payment(self):return {'paymentIntentId':'pi_fixture','walletId':'wallet_fixture','jobId':'job_fixture','packageId':self.pkg,'packageKey':'credits_159_auto5_v1' if self.pkg=='159' else 'download_99_photo_only_v2','amount':int(self.pkg),'status':'succeeded'if self.paid else('requires_action'if self.started else'canceled'),'ok':self.paid,'expiresAt':1999999999,'qrImage':'data:image/png;base64,'+base64.b64encode(PNG).decode()}
  def api(self,r):
   path=r.request.url.split(BASE)[-1];method=r.request.method;self.calls.append((method,path));status=200
   if path.startswith('/api/auth/'):
@@ -77,7 +77,7 @@ class Case:
   download=p.get_by_role('dialog',name='ดาวน์โหลดรูป',exact=True);download.get_by_label('ขนาดรูป',exact=True).select_option('original');download.locator('.en-download-primary').click()
   offers=p.locator('.paired-offers');offers.wait_for();offers.locator('img[alt="รูปที่จะซื้อ"]').wait_for()
   for amount in (['99'] if self.pkg=='99' else ['99','159']):assert offers.get_by_role('radio',name='โปร '+amount+' บาท',exact=True).is_visible()
-  if self.pkg=='99':assert offers.get_by_role('radio',name='โปร 159 บาท',exact=True).count()==0
+  assert offers.get_by_role('radio',name='โปร 159 บาท',exact=True).is_visible()
   if self.guest:p.evaluate("localStorage.removeItem('idprom_auth_token')")
   offers.get_by_role('radio',name='โปร '+self.pkg+' บาท',exact=True).check();offers.locator('.idprom-thai-checkout-next').click()
   if self.guest:

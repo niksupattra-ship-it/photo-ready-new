@@ -7,7 +7,7 @@ function OfferDiamond(){return <svg className="offer-diamond" viewBox="0 0 40 34
 
 const OFFERS=[
  {price:'99',name:'รับรูปที่เลือก',features:'ดาวน์โหลดเฉพาะรูปนี้ ไม่มีลายน้ำ'},
- {price:'159',name:'ตัดต่ออัตโนมัติ 5 ครั้ง สำหรับรูปนี้',features:'ทุกชุดและทุกทรงผม · สำหรับต้นฉบับเดิมภายใน 7 วัน · วางชุดเองได้ในสตูดิโอ'}
+ {price:'159',name:'เครดิตตัดต่ออัตโนมัติ 5 ครั้ง',features:'เปลี่ยนรูปต้นฉบับได้ · ทุกชุดและทุกทรงผม · ใช้ได้ทั้งโหมดง่ายและสตูดิโอ'}
 ];
 function EnglishOffers({preview,payBusy,payMsg,hasTrial,startCheckout,onBackToPhoto,premiumState={},diamondHairOffer=false}){
  const ready=Boolean(hasTrial)&&!payBusy;
@@ -63,20 +63,20 @@ export function PackageOffers({preview,payBusy,payMsg,hasTrial,workEditsOnly=fal
  const [selected,setSelected]=useState(workEditsOnly||diamondHairOffer&&studioMode?'159':'99');
  useEffect(()=>{setSelected(workEditsOnly||diamondHairOffer&&studioMode?'159':'99')},[workEditsOnly,diamondHairOffer,studioMode]);
  if(english)return <EnglishOffers preview={preview} payBusy={payBusy} payMsg={payMsg} hasTrial={hasTrial} startCheckout={startCheckout} onBackToPhoto={onBackToPhoto} premiumState={premiumState} diamondHairOffer={diamondHairOffer}/>;
- const disabled=payBusy||!hasTrial;
+ const disabled=payBusy||(!hasTrial&&selected==='99');
  const premiumCredits=Math.max(0,Math.floor(Number(premiumCreditBalance)||0)),credits=Math.max(0,Math.floor(Number(creditBalance)||0))+premiumCredits;
  const usePremium=isAuthenticated&&premiumCredits>0;
  const showMessage=payMsg&&!['สร้างและปรับแต่งฟรี','เลือกแพ็กเกจเพื่อ'].some(p=>payMsg.startsWith(p));
  const choose=price=>{setSelected(price);startCheckout(price)};
  return <div className="idprom-ready-offer paired-offers">
-  <header className="offer-step"><span aria-hidden="true">6</span><h2>{workEditsOnly?'ตัดต่ออัตโนมัติสำหรับรูปต้นฉบับนี้':'เลือกรูปแบบรับภาพ'}</h2></header>
+  <header className="offer-step"><span aria-hidden="true">6</span><h2>{workEditsOnly?'เครดิตตัดต่ออัตโนมัติ':'เลือกรูปแบบรับภาพ'}</h2></header>
   <div className="offer-choice-layout">
    <figure className="offer-preview">{preview?<img src={preview} alt={workEditsOnly?'รูปต้นฉบับสำหรับตัดต่อ':'รูปที่จะซื้อ'}/>:<span>รูปที่เลือก</span>}{onOpenCode&&!workEditsOnly&&<figcaption><button type="button" className="offer-code-entry" disabled={payBusy} onClick={onOpenCode}>ใส่โค้ด</button></figcaption>}</figure>
    <div className="offer-selection">
    <div className="offer-pair" role="radiogroup" aria-label="เลือกแพ็กเกจ">
-    {OFFERS.filter(offer=>workEditsOnly?offer.price==='159':studioMode||offer.price==='99').map(offer=><section key={offer.price} className={'offer-card'+(offer.price==='159'?' premium':'')+(selected===offer.price?' selected':'')} aria-label={offer.name+' '+offer.price+' บาท'}>
-     <label className="offer-choice-label"><input type="radio" name="photo-package" value={offer.price} checked={selected===offer.price} disabled={disabled} onChange={()=>setSelected(offer.price)} aria-label={'โปร '+offer.price+' บาท'}/><span className="offer-copy"><span className="offer-price">{offer.price} <small>บาท</small>{offer.price==='159'&&<OfferDiamond/>}</span><strong className="offer-name">{offer.name}</strong><span className="offer-features">{offer.features.split(' · ').filter(Boolean).map(feature=><span key={feature}>{feature}</span>)}</span></span></label>
-     <button type="button" className="ready-pay" disabled={disabled} onClick={()=>choose(offer.price)}>{payBusy?'กำลังเตรียม…':'เลือกโปร '+offer.price+' บาท'}</button>
+    {OFFERS.filter(offer=>!workEditsOnly||offer.price==='159').map(offer=><section key={offer.price} className={'offer-card'+(offer.price==='159'?' premium':'')+(selected===offer.price?' selected':'')} aria-label={offer.name+' '+offer.price+' บาท'}>
+     <label className="offer-choice-label"><input type="radio" name="photo-package" value={offer.price} checked={selected===offer.price} disabled={payBusy||!hasTrial&&offer.price==='99'} onChange={()=>setSelected(offer.price)} aria-label={'โปร '+offer.price+' บาท'}/><span className="offer-copy"><span className="offer-price">{offer.price} <small>บาท</small>{offer.price==='159'&&<OfferDiamond/>}</span><strong className="offer-name">{offer.name}</strong><span className="offer-features">{offer.features.split(' · ').filter(Boolean).map(feature=><span key={feature}>{feature}</span>)}</span></span></label>
+     <button type="button" className="ready-pay" disabled={payBusy||!hasTrial&&offer.price==='99'} onClick={()=>choose(offer.price)}>{payBusy?'กำลังเตรียม…':'เลือกโปร '+offer.price+' บาท'}</button>
      {offer.price==='99'&&<button type="button" className="single-photo-back" disabled={disabled} onClick={()=>onBackToPhoto?.('99')}>← ย้อนกลับไปแก้ไขรูปนี้</button>}
     {!studioMode&&offer.price==='99'&&<button type="button" className="single-photo-back" disabled={payBusy} onClick={()=>onOpenStudio?.()}>ปลดล็อกใช้งานมากขึ้น ไปที่สตูดิโอ →</button>}
     </section>)}
@@ -86,8 +86,8 @@ export function PackageOffers({preview,payBusy,payMsg,hasTrial,workEditsOnly=fal
     </div>
    </div>
   </div>
-  {workEditsOnly&&<p className="ready-message">ใช้ตัดต่ออัตโนมัติรวม 5 ครั้ง รวมการสร้างรูปครั้งแรก สำหรับต้นฉบับนี้ภายใน 7 วัน</p>}
-  <div className="offer-image-scope"><span className="offer-scope-label"><span aria-hidden="true">ⓘ</span> สำหรับงานนี้เท่านั้น</span>{!hasTrial&&<span className="offer-scope-guidance">กรุณาปรับแต่งรูปให้พร้อมดาวน์โหลดก่อนชำระเงิน</span>}</div>
+  {workEditsOnly&&<p className="ready-message">ได้รับเครดิตบัญชี 5 ครั้ง รวมการสร้างรูปครั้งแรก เปลี่ยนรูปต้นฉบับได้ทั้งโหมดง่ายและสตูดิโอ</p>}
+  <div className="offer-image-scope"><span className="offer-scope-label"><span aria-hidden="true">ⓘ</span> {workEditsOnly?'เครดิตใช้กับรูปต้นฉบับอื่นได้':'โปร 99 สำหรับรูปที่เลือก · โปร 159 รับเครดิตบัญชี'}</span>{!hasTrial&&<span className="offer-scope-guidance">โปร 99 ต้องมีรูปสำเร็จ · โปร 159 ซื้อเครดิตเพื่อเริ่มสร้างได้เลย</span>}</div>
   {!workEditsOnly&&isAuthenticated&&credits>0&&<div className="ready-credit"><span>สิทธิ์คงเหลือ {credits} งาน</span><button type="button" disabled={disabled} onClick={()=>onUseCredit({premium:usePremium})}>ใช้ 1 สิทธิ์{usePremium?'โปร 159':''}รับรูปนี้</button></div>}
   {showMessage&&<p role="status" className="ready-message">{payMsg}</p>}
   <ServiceTermsLink/>

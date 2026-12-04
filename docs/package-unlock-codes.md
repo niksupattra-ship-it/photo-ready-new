@@ -2,7 +2,7 @@
 
 ## Current offers (2026-12-04)
 
-The displayed Thai offers are **99 baht: download only the selected photo without a watermark** (`download_99_photo_only_v2`) and **159 baht: five automatic edits for the same original photo within seven days, all outfits and hairstyles, with manual outfit placement in Studio** (`download_159_work_auto5_v1`). Current codes carry the corresponding `packageKey` and follow the same rights as a confirmed payment. The 99 offer does not include AI edits or unlock other generated photos. Manual placement and repeat downloads do not consume an automatic edit.
+The displayed Thai offers are **99 baht: download only the selected photo without a watermark** (`download_99_photo_only_v2`) and **159 baht: five account-wide automatic editing credits, usable on different originals in Easy and Studio** (`credits_159_auto5_v1`). Buying these credits does not require a completed portrait. Existing issued codes retain their original `packageKey` and benefits; they are not silently converted into the new wallet product. Active historical work grants can supply account-wide edits without changing their quantities or expiry. The 99 offer does not include AI edits or unlock other generated photos. Manual placement and repeat downloads do not consume an automatic edit.
 
 ## Historical batches and compatibility
 

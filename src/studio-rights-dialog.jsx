@@ -2,7 +2,7 @@ import React,{useEffect,useRef,useState} from 'react';
 import {hasWalletBalance} from './wallet-refresh.js';
 export function rightsSummary(data,unlimited=false){
  const count=value=>Math.max(0,Math.floor(Number(value)||0));
- return {credits:unlimited||(data.ownerAccess===true&&data.unlimitedDownloads===true)?'∞':count(data.processRemaining??data.generationRemaining)+count(data.premiumDownloadRemaining),trial:unlimited||data.ownerAccess===true?'∞':count(data.trialRemaining)};
+ return {credits:unlimited||(data.ownerAccess===true&&data.unlimitedDownloads===true)?'∞':count(data.automaticRemaining??data.processRemaining??data.generationRemaining)+count(data.premiumDownloadRemaining),trial:unlimited||data.ownerAccess===true?'∞':count(data.trialRemaining)};
 }
 export function StudioRightsDialog({request,headers,onRights,onClose,onPackages,onCode,unlimited=false,initialData=null,refresh=null,accountScope=''}){
  const [data,setData]=useState(()=>hasWalletBalance(initialData)?initialData:null),[loading,setLoading]=useState(true),[error,setError]=useState(''),[revision,setRevision]=useState(0);
@@ -10,9 +10,9 @@ export function StudioRightsDialog({request,headers,onRights,onClose,onPackages,
  useEffect(()=>{const previous=document.activeElement;panel.current?.querySelector('button')?.focus();return()=>previous?.focus?.()},[]);
  // An authoritative payment/usage update can arrive while a read is pending.
  // Adopt its scoped balance without starting another request on each render.
- useEffect(()=>{if(hasWalletBalance(initialData))setData(initialData)},[accountScope,initialData?.processRemaining,initialData?.generationRemaining,initialData?.premiumDownloadRemaining,initialData?.trialRemaining,initialData?.trialAvailable,initialData?.hasPurchased,initialData?.ownerAccess,initialData?.unlimitedDownloads]);
+ useEffect(()=>{if(hasWalletBalance(initialData))setData(initialData)},[accountScope,initialData?.automaticRemaining,initialData?.processRemaining,initialData?.generationRemaining,initialData?.premiumDownloadRemaining,initialData?.trialRemaining,initialData?.trialAvailable,initialData?.hasPurchased,initialData?.ownerAccess,initialData?.unlimitedDownloads]);
  useEffect(()=>{let cancelled=false;setData(hasWalletBalance(initialData)?initialData:null);setLoading(true);setError('');
-  const version=value=>JSON.stringify([value?.walletId??'',value?.processRemaining??value?.generationRemaining??null,value?.premiumDownloadRemaining??0,value?.trialRemaining??null,value?.trialAvailable??null,value?.hasPurchased??null,value?.ownerAccess===true,value?.unlimitedDownloads===true]);
+  const version=value=>JSON.stringify([value?.walletId??'',value?.automaticRemaining??null,value?.processRemaining??value?.generationRemaining??null,value?.premiumDownloadRemaining??0,value?.trialRemaining??null,value?.trialAvailable??null,value?.hasPurchased??null,value?.ownerAccess===true,value?.unlimitedDownloads===true]);
   const requestedVersion=version(callbacks.current.initialData),current=()=>!cancelled&&version(callbacks.current.initialData)===requestedVersion;
   (async()=>{
   try{const c=callbacks.current;let next;

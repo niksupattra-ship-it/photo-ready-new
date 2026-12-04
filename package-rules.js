@@ -1,7 +1,9 @@
 // Versioned IDs preserve the rights of payments created before these offers.
+export const THAI_ACCOUNT_CREDITS_PACKAGE='credits_159_auto5_v1';
 export const THAI_PHOTO_ONLY_PACKAGE='download_99_photo_only_v2';
 export const THAI_WORK_AUTO5_PACKAGE='download_159_work_auto5_v1';
 export const PACKAGES=Object.freeze({
+ [THAI_ACCOUNT_CREDITS_PACKAGE]:{price:159,g:5,h:0,name:'เครดิตตัดต่ออัตโนมัติ 5 ครั้ง · เปลี่ยนรูปต้นฉบับได้',requiresImage:false,fullEdit:true,walletCredits:true},
  [THAI_PHOTO_ONLY_PACKAGE]:{price:99,g:0,h:0,name:'รับรูปที่เลือก ไม่มีลายน้ำ',requiresImage:true,fullEdit:false,photoOnly:true},
  [THAI_WORK_AUTO5_PACKAGE]:{price:159,g:0,h:0,name:'ตัดต่ออัตโนมัติ 5 ครั้ง · ทุกชุดและทุกทรงผม',requiresImage:true,fullEdit:true,workEdits:5},
  'download_159_work_ai10_v3':{price:159,g:0,h:0,name:'ตัดต่ออัตโนมัติ 10 ครั้ง สำหรับรูปนี้',requiresImage:true,fullEdit:true,workAi10:true},
@@ -32,10 +34,11 @@ export function packageFor(id){const p=PACKAGES[String(id)];if(!p)throw Error('i
 // reservations and receipts still resolve through packageFor, never this alias.
 export const THAI_BASIC_CHECKOUT_IDS=[THAI_PHOTO_ONLY_PACKAGE,'download_99_v1','download_89_v1','download_119_v1'];
 export const THAI_WORK_CHECKOUT_IDS=[THAI_WORK_AUTO5_PACKAGE,'download_159_work_ai10_v3'];
-export const THAI_CHECKOUT_IDS=[...THAI_BASIC_CHECKOUT_IDS,...THAI_WORK_CHECKOUT_IDS,'download_159_ai10_v2','download_159_hair_v1'];
+export const THAI_CHECKOUT_IDS=[THAI_ACCOUNT_CREDITS_PACKAGE,...THAI_BASIC_CHECKOUT_IDS,...THAI_WORK_CHECKOUT_IDS,'download_159_ai10_v2','download_159_hair_v1'];
 export function checkoutPackage(id){
  const value=String(id);
- const key=['159','download_159_hair_v1',...THAI_WORK_CHECKOUT_IDS].includes(value)?THAI_WORK_AUTO5_PACKAGE
+ const key=['159',THAI_ACCOUNT_CREDITS_PACKAGE].includes(value)?THAI_ACCOUNT_CREDITS_PACKAGE
+  :['download_159_hair_v1',...THAI_WORK_CHECKOUT_IDS].includes(value)?THAI_WORK_AUTO5_PACKAGE
   :['99','89','119',...THAI_BASIC_CHECKOUT_IDS].includes(value)?THAI_PHOTO_ONLY_PACKAGE:null;
  if(!key)throw Error('invalid_package');
  return {id:key,...packageFor(key)};
@@ -43,5 +46,4 @@ export function checkoutPackage(id){
 export const thaiWorkEditQuantity=id=>PACKAGES[id]?.workEdits||(PACKAGES[id]?.workAi10?10:0);
 export function remaining(row){return Number(row?.generation_remaining||0)+Number(row?.hair_remaining||0);}
 
-
-
+export const thaiAccountCreditQuantity=id=>PACKAGES[id]?.walletCredits?PACKAGES[id].g:0;

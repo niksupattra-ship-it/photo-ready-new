@@ -159,7 +159,7 @@ export async function settleAiJobDelivery(id,walletId,action){
   if(u?.status==='reserved'){
    if(action==='confirm'){
     await c.query(trial?"UPDATE trial_previews SET status='completed',completed_at=now() WHERE id=$1":"UPDATE credit_usage SET status='completed',completed_at=now() WHERE id=$1",[j.usage_id]);
-    if(u.credit_column==='usd_premium_remaining'){
+    if(u.full_edit_output){
      await c.query('INSERT INTO paid_image_unlocks(wallet_id,job_id,full_edit,created_at) VALUES($1,$2,true,$3) ON CONFLICT(wallet_id,job_id) DO UPDATE SET full_edit=true',[walletId,id,j.created_at]);
      await c.query('INSERT INTO premium_hair_unlocks(wallet_id,job_id) VALUES($1,$2) ON CONFLICT DO NOTHING',[walletId,id]);
     }

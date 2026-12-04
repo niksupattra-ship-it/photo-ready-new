@@ -14,7 +14,7 @@ const pool={query:async(sql,params=[])=>{queries.push(sql);const result=await db
 const pg={Pool:class{constructor(){return pool}}};
 const processFixture={env:{DATABASE_URL:'postgres://localhost/isolated-test',PGSSLMODE:'disable'}};
 function load(source,names){return new Function('crypto','pg','packageFor','remaining','process','createThaiWorkAiCredits','grantThaiPhotoOffer','THAI_WORK_AI_PACKAGE','THAI_WORK_AUTO5_PACKAGE','thaiWorkEditQuantity',source.replace(/^import .*;\n/gm,'').replace(/export /g,'')+'\nreturn {'+names.join(',')+'};')(crypto,pg,packageFor,remaining,processFixture,createThaiWorkAiCredits,grantThaiPhotoOffer,THAI_WORK_AI_PACKAGE,THAI_WORK_AUTO5_PACKAGE,thaiWorkEditQuantity)}
-const storeNames=['newWallet','getWallet','creditPaid','reserveCredit','commitCredit','refundCredit','imageEntitlements','currentPaymentSchema','ready','reserveUsdPremiumCredit','reserveThaiAiEdit','thaiAiEditAccess','ensureWallet','reserveThaiWorkAi','reserveTrialPreview','trialOptionAccess','thaiDailyOutfitAiAccess','englishDailyAiOutfitAccess'];
+const storeNames=['reserveAvailableThaiWorkAi','availableThaiWorkAi','newWallet','getWallet','creditPaid','reserveCredit','commitCredit','refundCredit','imageEntitlements','currentPaymentSchema','ready','reserveUsdPremiumCredit','reserveThaiAiEdit','thaiAiEditAccess','ensureWallet','reserveThaiWorkAi','reserveTrialPreview','trialOptionAccess','thaiDailyOutfitAiAccess','englishDailyAiOutfitAccess'];
 const store=load(paymentSource,storeNames),jobs=load(jobSource,['createAiJob','claimAiJob','completeAiJob','settleAiJobDelivery','queueFemaleAlternateFinish','claimFemaleAlternateFinish','completeFemaleAlternateFinish','failFemaleAlternateFinish','ready']);
 let passed=0;
 async function check(name,run){await run();passed++;console.log('PASS '+name)}
@@ -177,6 +177,8 @@ try{
   assert.equal((await store.reserveThaiWorkAi(wallet,work,'eleventh')).error,'thai_work_ai_exhausted');
   assert.equal(await store.refundCredit(uses[0]),true);assert.equal(await store.refundCredit(uses[0]),false);
   const recovered=await store.reserveThaiWorkAi(wallet,work,'operation_0');assert.equal(recovered.credit.usageId,uses[0]);
+  const pooledJob=await jobs.createAiJob({walletId:wallet,usageId:uses[0],fields:{downloadWorkId:'a-different-original',delivery_pending:true},image:{buffer:Buffer.from('new-original')}});await jobs.claimAiJob(pooledJob);await jobs.completeAiJob(pooledJob,Buffer.from('new-paid-result'));
+  assert.equal((await jobs.settleAiJobDelivery(pooledJob,wallet,'confirm')).ok,true);assert((await store.imageEntitlements(wallet)).editableJobIds.includes(pooledJob));
   await store.commitCredit(uses[0]);assert.equal(await store.refundCredit(uses[0]),false);
   await db.query("UPDATE thai_work_ai_grants SET expires_at=clock_timestamp()-interval '1 second' WHERE wallet_id=$1",[wallet]);
   assert.equal((await store.reserveThaiWorkAi(wallet,work,'after-expiry')).error,'thai_work_ai_expired');
@@ -197,6 +199,19 @@ try{
   assert.equal((await store.thaiAiEditAccess(wallet)).dailyRemaining,2);
   const daily=await store.reserveThaiAiEdit(wallet,'ai-finish');assert(daily.trialPreview);assert.equal(await store.refundCredit(daily.usageId),true);assert.equal((await store.thaiAiEditAccess(wallet)).dailyRemaining,2);
   assert.equal((await store.getWallet(wallet)).processRemaining,0,'Refunding a free slot must not add paid credits');
+ });
+ await check('account five-credit outputs grant clean delivery once, failure refunds once and a new original uses the same balance',async()=>{
+  const wallet='new-account-five';for(let i=0;i<3;i++)await store.creditPaid(wallet,'pi_new_account_five','credits_159_auto5_v1');
+  assert.equal((await store.getWallet(wallet)).processRemaining,5);
+  for(let i=0;i<5;i++){
+   const use=await store.reserveCredit(wallet,i%2?'hairstyle':'ai-finish');assert(use?.usageId);
+   const id=await jobs.createAiJob({walletId:wallet,usageId:use.usageId,fields:{downloadWorkId:'different-original-'+i,delivery_pending:true},image:{buffer:Buffer.from('original-'+i)}});
+   await jobs.claimAiJob(id);await jobs.completeAiJob(id,Buffer.from('delivered-'+i));
+   assert.equal((await jobs.settleAiJobDelivery(id,wallet,'confirm')).ok,true);assert.equal((await jobs.settleAiJobDelivery(id,wallet,'confirm')).ok,true);
+   assert((await store.imageEntitlements(wallet)).editableJobIds.includes(id));assert.equal((await row('SELECT count(*)::int AS n FROM premium_hair_unlocks WHERE wallet_id=$1 AND job_id=$2',[wallet,id])).n,1);
+  }
+  assert.equal(await store.reserveCredit(wallet,'ai-finish'),null);
+  await store.creditPaid(wallet,'pi_new_account_topup','credits_159_auto5_v1');const use=await store.reserveCredit(wallet,'ai-finish');assert.equal(await store.refundCredit(use.usageId),true);assert.equal(await store.refundCredit(use.usageId),false);assert.equal((await store.getWallet(wallet)).processRemaining,5);
  });
 }finally{await db.close()}
 console.log(JSON.stringify({passed,scope:'Actual payment/job SQL against isolated in-memory PostgreSQL; repeated delivery, rollback, all frozen packages, lifecycle, migration and lock ordering. No production connections or writes. Single-session engine does not reproduce real concurrent PostgreSQL scheduling.'}));
