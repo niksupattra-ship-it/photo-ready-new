@@ -6,3 +6,6 @@ export function publicAssetHeaders(res,file){
  const contentAddressedImage=/[\\/]assets[\\/](?:[^\\/]+[\\/])*[^\\/]+\.[a-f0-9]{12}\.(?:webp|png|jpg|avif)$/.test(file);
  if(built||contentAddressedImage)res.setHeader('Cache-Control','public, max-age=31536000, immutable');
 }
+
+// Apply before any customer API or token-based receipt route.
+export function privateResponseHeaders(_req,res,next){res.set('Cache-Control','private, no-store');res.vary('Authorization');res.vary('X-Wallet-Id');next()}

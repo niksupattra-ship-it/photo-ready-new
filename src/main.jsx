@@ -45,7 +45,6 @@ import {ENGLISH_MAKEUP_LIGHT_LOCK_VERSION} from '../english-makeup-light-policy.
 import {measureUniformAnchors,planPortraitUniformFit} from './portrait-uniform-fit.js';
 import {expandPortraitHairProtection} from './portrait-hair-protection.js';
 import {boundPortraitNeckAlpha} from './portrait-neck-boundary.js';
-import {LanguageSwitch} from './language-switch.jsx';
 import {startEnglishPreview,outfitsForLanguage,englishPreviewEnabled,defaultPortraitBackground} from './english-preview.js';
 import {uniformMatchesSearch} from './uniform-search.js';
 import {PurchaseReceipt,PurchasedPhotos,PurchaseSummary} from './purchase-delivery.jsx';
@@ -6685,7 +6684,7 @@ optionTool==='pins'?<><div className="tool-choice-tabs ribbon-panel-tabs desktop
  </section></main>
 }
 startEnglishPreview();
-createRoot(document.getElementById('root')).render(<><App/><PasswordReset/><ServiceTermsLink footer/><LanguageSwitch/></>);
+createRoot(document.getElementById('root')).render(<><App/><PasswordReset/><ServiceTermsLink footer/></>);
 
 
 

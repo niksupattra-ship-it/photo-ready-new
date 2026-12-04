@@ -34,7 +34,7 @@ function authorization({basic=true,bundle={owned:false}}={}){
 }
 test('actual server blocks new garments, diamond hair and full reprocessing before free AI reservation, including language spoofing',async()=>{
  for(const [body,kind] of [[{},'ai-finish'],[{neckOutfitReferencePath:'new.png'},'hairstyle'],[{hairId:'seedream-40'},'hairstyle'],[{neckOutfitReferencePath:'new.png',interfaceLanguage:'en'},'hairstyle']]){
-  const {request,res,events}=authorization();assert.equal(await request(body,kind),null);assert.equal(res.statusCode,403);assert.equal(res.body.error,'thai_basic_free_hair_only');assert(!events.some(e=>e[0]==='trial'));
+  const {request,res,events}=authorization();assert.equal(await request(body,kind),null);assert.equal(res.statusCode,body.interfaceLanguage==='en'?410:403);assert.equal(res.body.error,body.interfaceLanguage==='en'?'feature_retired':'thai_basic_free_hair_only');assert(!events.some(e=>e[0]==='trial'));
  }
  for(const hairId of [...THAI_FREE_FEMALE_HAIR_IDS,...THAI_FREE_MALE_HAIR_IDS]){
   const {request,res}=authorization();const credit=await request({hairId});assert(credit.usageId.startsWith('free_'));assert.equal(res.statusCode,200);
