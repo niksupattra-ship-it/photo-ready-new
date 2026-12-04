@@ -847,7 +847,6 @@ app.post('/api/images/:id/suits',async(req,res)=>{res.set('Cache-Control','no-st
  const wid=walletId(req),policy=accountPolicy(req);
  if(await walletHasAccount(wid)&&req.accountUser?.wallet_id!==wid)return res.status(401).json({error:'auth_required',message:'กรุณาเข้าสู่ระบบบัญชีที่เป็นเจ้าของรูป'});
 
- await prepareThaiWorkAi();
  res.json(await policy.suits(wid,req.params.id,templates,req.get('X-IDPROM-Saved-Work')||'',req.body?.currentTemplate||''));
 }catch(e){res.status(e.status||503).json({message:e.message||'ตรวจสอบชุดไม่สำเร็จ กรุณาลองใหม่'})}});
 app.post('/api/images/:id/unlock',async(req,res)=>{res.set('Cache-Control','no-store');try{

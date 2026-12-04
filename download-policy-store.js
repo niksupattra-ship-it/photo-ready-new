@@ -2,9 +2,10 @@ import crypto from 'node:crypto';
 import {provenOriginalInput} from './portrait-upload.js';
 import pg from 'pg';
 import {getSavedWorkRetentionPolicy} from './saved-work-store.js';
+import {prepareThaiWorkAi} from './payment-store.js';
 // Credits stay in their original columns and ledger. Their new use is one
 // download unlock per work; no balance rewrite or destructive migration.
-export function createDownloadPolicy(pool,{prepareSavedWorks=async()=>{}}={}){
+export function createDownloadPolicy(pool,{prepareSavedWorks=async()=>{},prepareWorkEdits=async()=>{}}={}){
  let initialized;
  const ready=()=>initialized||(initialized=(async()=>{
   await prepareSavedWorks();
@@ -149,7 +150,7 @@ export function createDownloadPolicy(pool,{prepareSavedWorks=async()=>{}}={}){
   async scopeForJob(wallet,job){await ready();await ownedJob(wallet,job);const q=await pool.query('SELECT work_id FROM download_work_jobs WHERE wallet_id=$1 AND job_id=$2',[wallet,job]);return q.rows[0]?.work_id||'job:'+job},
   async suits(wallet,job,templates=[],savedWorkId='',currentTemplate=''){
    if(currentTemplate&&(typeof currentTemplate!=='string'||currentTemplate.length>500||!currentTemplate.startsWith('/')))throw Object.assign(Error('ชุดไม่ถูกต้อง'),{status:400});
-   await ready();await ownedJob(wallet,job);
+   await ready();await ownedJob(wallet,job);await prepareWorkEdits();
    const work=await pool.query(`SELECT 1 FROM thai_work_ai_grants g JOIN download_work_jobs m ON m.work_id=g.work_id AND m.wallet_id=g.wallet_id
     WHERE m.job_id=$1 AND m.wallet_id=$2 AND g.quantity=5 LIMIT 1`,[job,wallet]);
    if(work.rowCount)return {limited:false,choices:[]};
@@ -254,6 +255,6 @@ export function createDownloadPolicy(pool,{prepareSavedWorks=async()=>{}}={}){
  };
 }
 const pool=new pg.Pool({connectionString:process.env.DATABASE_URL,connectionTimeoutMillis:5000,ssl:process.env.DATABASE_URL?.includes('localhost')?false:{rejectUnauthorized:false}});
-export const downloadPolicy=createDownloadPolicy(pool,{prepareSavedWorks:getSavedWorkRetentionPolicy});
+export const downloadPolicy=createDownloadPolicy(pool,{prepareSavedWorks:getSavedWorkRetentionPolicy,prepareWorkEdits:prepareThaiWorkAi});
 
 
