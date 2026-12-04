@@ -86,9 +86,9 @@ class Case:
    p.wait_for_function('window.__trialLimitAudit?.ready()')
    results=p.evaluate('window.__trialLimitAudit.addResults()')
    assert results==['job_fixture','job_latest'],results
-   cards=p.get_by_role('region',name='รูปทดลองที่สร้างแล้ว',exact=True)
-   cards.get_by_role('button',name='ดูรูปทดลองที่ 2',exact=True).wait_for()
-   cards.get_by_role('button',name='ดูรูปทดลองที่ 1',exact=True).click()
+   cards=p.get_by_role('region',name='รูปที่สร้างแล้ว',exact=True)
+   cards.get_by_role('button',name='ดูรูปที่ 2',exact=True).wait_for()
+   cards.get_by_role('button',name='ดูรูปที่ 1',exact=True).click()
   if os.environ.get('PURCHASE_TRIAL_LIMIT')=='1':
    p.wait_for_function('window.__trialLimitAudit')
    p.evaluate('window.__trialLimitAudit.limit(true)')

@@ -6450,17 +6450,18 @@ const selectionScope=liveLegacyWarningScope(),sequence=++photoPickSequenceRef.cu
  };
  const captureTrialPhotoOutput=(jobId,selectedHair)=>{
   const source=firstUploadedPhotoRef.current,edit=editCache.current;
-  if(!source||!edit?.master||!edit.lock||jobId!==currentOutputJobRef.current||!currentOutputTrialRef.current)return null;
-  const scope=walletScope(authToken(),currentWalletId()),downloadWorkId=source.idpromDownloadWorkId;
-  const {idpromCanonicalInput:canonicalInput,idpromMaleLabSource:maleLabSource,idpromFemaleEyeStyle:finish,idpromPortraitMode:mode}=source;
+  if(jobId!==currentOutputJobRef.current||studioPhotoTransactionRef.current)return null;
+  const isTrial=currentOutputTrialRef.current;
+  const scope=walletScope(authToken(),currentWalletId()),downloadWorkId=source?.idpromDownloadWorkId;
+  const {idpromCanonicalInput:canonicalInput,idpromMaleLabSource:maleLabSource,idpromFemaleEyeStyle:finish,idpromPortraitMode:mode}=source||{};
   const makeupAnchor=initialFemaleMakeupRef.current,initialMaster=initialProcessedMasterRef.current;
   const canRestore=({allowSourceChange=false}={})=>scope===walletScope(authToken(),currentWalletId())&&(allowSourceChange||source===firstUploadedPhotoRef.current)&&!studioPhotoTransactionRef.current&&!checkoutBusyRef.current&&!qrPaymentRef.current&&!checkoutReturnRef.current;
   return {canRestore,restore({allowSourceChange=false}={}){
    if(allowSourceChange&&source!==firstUploadedPhotoRef.current){firstUploadedPhotoRef.current=source;setF(source)}
-   Object.assign(source,{idpromDownloadWorkId:downloadWorkId,idpromCanonicalInput:canonicalInput,idpromMaleLabSource:maleLabSource,idpromFemaleEyeStyle:finish,idpromPortraitMode:mode});
+   if(source)Object.assign(source,{idpromDownloadWorkId:downloadWorkId,idpromCanonicalInput:canonicalInput,idpromMaleLabSource:maleLabSource,idpromFemaleEyeStyle:finish,idpromPortraitMode:mode});
    editCache.current=edit;initialFemaleMakeupRef.current=makeupAnchor;initialProcessedMasterRef.current=initialMaster;
-   currentOutputJobRef.current=jobId;currentOutputTrialRef.current=true;studioTrialRef.current=true;currentOutputOwnerRef.current={jobId,walletId:currentWalletId()};
-   setOutputJobId(jobId);setTrialPreview(true);setHairId(selectedHair||'');
+   currentOutputJobRef.current=jobId;currentOutputTrialRef.current=isTrial;studioTrialRef.current=isTrial;currentOutputOwnerRef.current={jobId,walletId:currentWalletId()};
+   setOutputJobId(jobId);setTrialPreview(isTrial);setHairId(selectedHair||'');
    setCheckoutPreview(null);setPackageCodeSourcePending(false);restoredCheckoutRef.current=null;
    preparedHairBaseRef.current=null;cleanHairBaseRef.current=null;initialStyledHairRef.current=null;lastHairDonorRef.current=null;
   }};

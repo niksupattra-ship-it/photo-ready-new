@@ -6,6 +6,7 @@ from urllib.parse import urlparse
 from playwright.sync_api import sync_playwright,expect
 from studio_navigation import enter_easy_mode
 BASE=os.environ.get('EASY_HAIR_BASE','http://127.0.0.1:5247')
+PAID=os.environ.get('EASY_HAIR_PAID')=='1'
 OUT=pathlib.Path('/tmp/easy-hair-current-outfit');OUT.mkdir(exist_ok=True)
 results=[]
 with sync_playwright() as pw:
@@ -33,6 +34,9 @@ with sync_playwright() as pw:
     provider='const processStudioPhoto = async (file, template, selectedHair = "", portraitMode, requestedFinish, generationOptions = {}) => {';assert provider in body
     stub='''if(window.__easyHair){const f=window.__easyHair;f.calls.push({hair:selectedHair,mode:portraitMode,finish:file.idpromFemaleEyeStyle,template,original:file===f.original,options:generationOptions});if(f.calls.length>1)throw Object.assign(Error('Daily limit'),{status:402,code:'daily_trial_limit',idpromProcessStage:'submit_job'});return {layer:{name:'หัว · คอ · ผม',kind:'head',source:f.latest,restrictedTrial:true,jobId:'job-'+selectedHair,hairId:selectedHair,portraitMode,femaleEyeStyle:file.idpromFemaleEyeStyle,portraitComposition:ENGLISH_BODY_PORTRAIT_VERSION,portraitFramingVersion:'seedream-lab-native-frame-v1',generatedOutfitTemplate:template,sourceFrame:{x:0,y:0,w:900,h:1200}},placement:f.placement,commit:()=>{editCache.current={master:f.latest,lock:f.placement};currentOutputJobRef.current='job-'+selectedHair;setOutputJobId('job-'+selectedHair)}};}
 '''
+    if PAID:
+     stub=stub.replace('restrictedTrial:true','restrictedTrial:false,outputUnlocked:true')
+     stub=stub.replace("currentOutputJobRef.current='job-'+selectedHair", "currentOutputTrialRef.current=false;studioTrialRef.current=false;currentOutputJobRef.current='job-'+selectedHair")
     r.fulfill(response=response,body=body.replace(provider,provider+stub,1))
    p.route('**/src/main.jsx*',app)
    def editor(r):
@@ -42,16 +46,31 @@ with sync_playwright() as pw:
     p.goto(BASE,wait_until='domcontentloaded');p.wait_for_function('window.__easyHairSeed')
     offers=p.get_by_role('dialog',name='แพ็กเกจ IDพร้อม',exact=True)
     p.evaluate('__easyHairSeed',mode);p.wait_for_function('window.__easyHairState?.ready&&__easyHairState.sourceReady');enter_easy_mode(p);expect(p.locator('.thai-mobile-flow')).to_be_visible();assert p.evaluate('__easyHairState.suit')==''
-    p.wait_for_function("""()=>{__easyHairState.captureTrialCard();return Boolean(document.querySelector('.trial-photo-cards button'))}""")
+    cards=p.get_by_role('region',name='รูปที่สร้างแล้ว')
+    expect(cards.get_by_role('button',name='ดูรูปที่ 1',exact=True)).to_be_in_viewport()
     if width<600:p.locator('.thai-mobile-flow').get_by_role('button',name='ทรงผม',exact=True).click()
     gallery=p.locator('.thai-mobile-result-hair-choices');expect(gallery).to_be_visible()
     strip=gallery.get_by_role('group',name='ลองเปลี่ยนทรงผม',exact=True)
     assert strip.evaluate('el=>el.scrollWidth>el.clientWidth&&new Set([...el.children].map(tile=>tile.offsetTop)).size===1')
     target='ทรงผม 15' if mode=='female' else 'ทรงผม 33';strip.get_by_role('button',name=target,exact=True).click()
-    create=p.get_by_role('button',name='สร้างรูปทรงนี้',exact=True);expect(create).to_be_enabled();assert p.evaluate('__easyHair.calls.length')==0;create.click();p.wait_for_function('__easyHair.calls.length===1&&__easyHairState.ready')
+    create=p.get_by_role('button',name='สร้างรูปทรงนี้',exact=True);expect(create).to_be_enabled()
+    expect(cards).to_be_in_viewport()
+    assert p.evaluate('__easyHair.calls.length')==0;create.click();p.wait_for_function('__easyHair.calls.length===1&&__easyHairState.ready')
     call=p.evaluate('__easyHair.calls[0]');assert call['original'] and call['mode']==mode and call['template']==p.evaluate('__easyHair.template'),call;assert call['hair']==('seedream-15' if mode=='female' else 'seedream-33');assert call['options']['creditKind']=='hairstyle'
     second_job=p.evaluate('__easyHairState.head.jobId')
     assert second_job=='job-'+call['hair']
+    previous=cards.get_by_role('button',name='ดูรูปที่ 1',exact=True)
+    latest=cards.get_by_role('button',name='ดูรูปที่ 2',exact=True)
+    expect(latest).to_have_attribute('aria-pressed','true')
+    if PAID:
+     assert p.evaluate('__easyHairState.head.restrictedTrial') is False
+     p.get_by_role('button',name='ปรับในสตู' if width<600 else 'ปรับแต่งในสตูดิโอ',exact=False).click()
+     expect(p.locator('.thai-mobile-flow')).to_have_count(0)
+     expect(latest).to_be_in_viewport()
+     previous.click();p.wait_for_function("__easyHair.job()==='job-result'")
+     latest.click();p.wait_for_function('id=>__easyHair.job()===id&&__easyHairState.head.jobId===id',arg=second_job)
+     enter_easy_mode(p);expect(latest).to_be_in_viewport()
+     assert p.evaluate('__easyHair.calls.length')==1
     if width<600:p.locator('.thai-mobile-flow').get_by_role('button',name='ทรงผม',exact=True).click()
     alternate='ผมรวบเรียบ' if mode=='female' else 'ทรงผม 34'
     gallery.get_by_role('button',name=alternate,exact=True).click()
