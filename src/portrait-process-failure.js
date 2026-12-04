@@ -25,6 +25,9 @@ export function describePortraitFailure(error,english=false){
  if(status===429||code==='ACTIVE_AI_JOB'){
   return make('active_ai_job','A photo is already processing','Finish or cancel the previous AI job before starting another.','มีงาน AI กำลังประมวลผล','รอให้งานเดิมเสร็จหรือยกเลิกก่อน แล้วจึงสร้างภาพใหม่');
  }
+ if(code==='thai_work_ai_exhausted'||code==='thai_work_ai_expired'){
+  return make('thai_work_ai_exhausted','Automatic edits unavailable','You can still place an outfit manually in Studio.','สิทธิ์ตัดต่ออัตโนมัติของรูปนี้หมดแล้ว','ยังวางชุดและปรับรูปด้วยมือในสตูดิโอได้');
+ }
  if(code==='daily_trial_limit'||code==='english_ai_daily_limit'){
   return make('daily_trial_limit','Daily free trials used','Both free trials have been used today. The allowance resets at midnight in Thailand.','ทดลองฟรีครบ 2 ครั้งแล้ว','สิทธิ์ทดลองใช้ฟรีจะเริ่มใหม่ตอนเที่ยงคืนตามเวลาไทย');
  }

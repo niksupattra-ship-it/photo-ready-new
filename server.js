@@ -51,7 +51,7 @@ import crypto from "crypto";
 import sharp from "sharp";
 import {editHairstyle,providerStatus} from "./hairstyle-engine/index.js";
 import { fileURLToPath } from "url";
-import {newWallet,getWallet,getWalletBalance,ensureWallet,creditPaid,recordDownloadRefund,pendingDownloadRefunds,redeemPromo199,redeemPromoPackage,reserveCredit,reserveUsdPremiumCredit,reserveTrialPreview,englishDailyAiOutfitAccess,thaiWorkAiPurchaseAllowed,prepareThaiWorkAi,reserveThaiWorkAi,thaiDailyOutfitAiAccess,commitCredit,refundCredit,walletHistory,imageEntitlements,creditOutputFullEdit,trialOptionAccess} from "./payment-store.js";
+import {newWallet,getWallet,getWalletBalance,ensureWallet,creditPaid,recordDownloadRefund,pendingDownloadRefunds,redeemPromo199,redeemPromoPackage,reserveCredit,reserveUsdPremiumCredit,reserveTrialPreview,englishDailyAiOutfitAccess,thaiWorkAiPurchaseAllowed,prepareThaiWorkAi,reserveThaiWorkAi,thaiWorkAiAccess,thaiDailyOutfitAiAccess,commitCredit,refundCredit,walletHistory,imageEntitlements,creditOutputFullEdit,trialOptionAccess} from "./payment-store.js";
 import {createAiJob,getAiJobBySubmission,createSourceDownloadJob,claimAiJob,touchAiJob,completeAiJob,failAiJob,getAiJob,getAiJobResult,getAiJobEditContext,getAiJobsAccess,queuedAiJobs,claimTrialImage,settleAiJobDelivery,claimEnglishProportionCorrection,finishEnglishProportionCorrection,failEnglishProportionCorrection,queueFemaleAlternateFinish,claimFemaleAlternateFinish,touchFemaleAlternateFinish,completeFemaleAlternateFinish,failFemaleAlternateFinish,queuedFemaleAlternateFinishes} from "./job-store.js";
 import {checkoutPackage,packageFor} from './package-rules.js';
 import {registerUser,loginUser,authUser,walletHasAccount,createPasswordReset,resetPassword} from "./auth-store.js";
@@ -165,7 +165,7 @@ app.post("/api/payments/confirm",async(req,res)=>{
     if(!wid||!sessionId)return res.status(400).json({error:"payment_confirmation_required"});
     const session=await stripeGet(`checkout/sessions/${encodeURIComponent(sessionId)}`);
     const out=await paymentApi.settleSession(session,wid);
-    res.json({ok:true,...out,jobId:String(session.metadata?.job_id||'')});
+  res.json({ok:true,...out,packageKey:session.metadata?.package_id,jobId:String(session.metadata?.job_id||'')});
   }catch(e){console.error("Stripe confirm:",e);const status=e.status||500;res.status(status).json({error:status<500?e.message:"payment_confirm_failed",message:e.message||"ตรวจสอบการชำระเงินไม่สำเร็จ"})}
 });
 app.post("/api/wallet",async(req,res)=>{const current=walletId(req);const w=current&&await getWallet(current)||await newWallet();res.json({...w,...await trialOptionAccess(w.walletId,trialDeviceFingerprint(req,res,w.walletId)),...await accountPolicy(req).summary(w.walletId)})});
@@ -236,7 +236,7 @@ app.post('/api/payments/english-checkout',async(req,res)=>{
  }
 });
 app.post('/api/payments/checkout',(req,res)=>paymentApi.checkout(req,res));
-paymentApi=registerPromptpayApi(app,{validateWorkAiPurchase:thaiWorkAiPurchaseAllowed,stripePost,stripeGet,ensureWallet,getAiJobResult,creditPaid,recordDownloadRefund,pendingDownloadRefunds,appUrl:APP_URL,scopeForJob:(wid,id)=>downloadPolicy.scopeForJob(wid,id),walletRights:getWallet,isUnlocked:(wid,id)=>downloadPolicy.allowed(wid,id),isPremium:(wid,id)=>downloadPolicy.premiumHair(wid,id)});
+paymentApi=registerPromptpayApi(app,{validateWorkAiPurchase:thaiWorkAiPurchaseAllowed,hasWorkAiPurchase:async(wallet,work)=>(await thaiWorkAiAccess(wallet,work)).owned,stripePost,stripeGet,ensureWallet,getAiJobResult,creditPaid,recordDownloadRefund,pendingDownloadRefunds,appUrl:APP_URL,scopeForJob:(wid,id)=>downloadPolicy.scopeForJob(wid,id),walletRights:getWallet,isUnlocked:(wid,id)=>downloadPolicy.allowed(wid,id),isPremium:(wid,id)=>downloadPolicy.premiumHair(wid,id)});
 setInterval(()=>{void paymentApi.retryReconciliations().catch(error=>console.warn('IDPROM payment reconciliation:',error.code||'storage_unavailable'))},60000).unref();
 // Trial identity is a signed, first-party browser cookie, independent of IP.
 // Paid requests bypass this entirely; existing wallet IDs and balances stay intact.
@@ -295,18 +295,23 @@ async function requireCredit(req,res,kind){
      return {usageId:'free_'+crypto.randomBytes(18).toString('hex'),trialPreview:true,generationRemaining:0,hairRemaining:0};
     }
    }
-   if(!englishRequest&&req.body?.neckOutfitReferencePath&&isThaiPremiumJobSuit(req.body.neckOutfitReferencePath)&&!await accountPolicy(req).canGeneratePremiumHair(wid,String(req.body?.downloadWorkId||''))){res.status(403).json({error:'premium_suit_required',message:'สมัครโปร 159 บาทเพื่อปลดล็อกชุดสมัครงานเพิ่มเติม'});return null}
    // English Studio's two free styles per gender are different from Thai's.
    // Use the SAME source of truth as the English picker, including subsequent
    // changes to a completed portrait. Do not run the Thai premium-hair check.
    if(englishRequest&&chosen&&!isEnglishStudioFreeHair(chosen.id,chosen.gender)&&!englishWallet?.usdPremiumActive){
     res.status(403).json({error:'premium_hair_required',message:'Choose a 30-day package to unlock Diamond hairstyles.'});return null;
    }
-   if(!englishRequest&&chosen&&((chosen.gender==='female'&&!THAI_FREE_FEMALE_HAIR_IDS.includes(chosen.id))||(chosen.gender==='male'&&!THAI_FREE_MALE_HAIR_IDS.includes(chosen.id)))&&!await accountPolicy(req).canGeneratePremiumHair(wid,String(req.body?.downloadWorkId||''))){res.status(403).json({error:'premium_hair_required',message:'ทรงเพชรปลดล็อกด้วยโปร 159 บาท หรือใช้ได้ขณะที่ยังมีสิทธิ์ดาวน์โหลดโปร 159 เหลืออยู่'});return null}
    // Keep the previous paid-source editing policy for historical Thai packages.
    if(!englishRequest&&req.body?.downloadWorkId&&uploaded?.buffer){
     const paidWork=await downloadPolicy.paidWorkForSource(wid,uploaded.buffer,req.files?.originalSource?.[0]?.buffer||null);
-    if(paidWork===req.body.downloadWorkId)return {usageId:'free_'+crypto.randomBytes(18).toString('hex'),trialPreview:true,generationRemaining:0,hairRemaining:0};
+    if(paidWork===req.body.downloadWorkId){
+     const premiumHair=chosen&&!(chosen.gender==='female'?THAI_FREE_FEMALE_HAIR_IDS:THAI_FREE_MALE_HAIR_IDS).includes(chosen.id);
+     const premiumSuit=isThaiPremiumJobSuit(req.body.neckOutfitReferencePath);
+     if((premiumHair||premiumSuit)&&!await accountPolicy(req).canGeneratePremiumHair(wid,paidWork)){
+      res.status(403).json({error:premiumHair?'premium_hair_required':'premium_suit_required',message:'เลือกโปร 159 บาทเพื่อปลดล็อกชุดและทรงผมเพิ่มเติม'});return null;
+     }
+     return {usageId:'free_'+crypto.randomBytes(18).toString('hex'),trialPreview:true,generationRemaining:0,hairRemaining:0};
+    }
    }
    // Purchased English Premium continues using its existing 20-credit cycle.
    const premiumWallet=englishWallet||await getWallet(wid);
@@ -336,6 +341,15 @@ registerYoucamHairApi(app,{
  upload,dir,walletId,getWallet,hasPrivateTrial,getAiJobResult,reserveUsdPremiumCredit,commitCredit,refundCredit,
  readFreeTrial:(req,res,wid)=>thaiDailyOutfitAiAccess(wid,trialDeviceFingerprint(req,res,wid)),
  reserveFreeTrial:(req,res,wid)=>reserveTrialPreview(wid,trialDeviceFingerprint(req,res,wid)),
+ photoEditAccess:async(req,wid,jobId,reserve)=>{
+  const scope=await downloadPolicy.scopeForJob(wid,jobId);
+  const work=await thaiWorkAiAccess(wid,scope);
+  if(work.automaticEdits===5){
+   if(!reserve)return {remaining:work.remaining,bucket:'paid'};
+   return reserveThaiWorkAi(wid,scope,'',req.accountUser?.wallet_id===wid);
+  }
+  return await downloadPolicy.photoOnly(wid,jobId)?{trial:true}:null;
+ },
  freeTrialMessage:THAI_DAILY_TRIAL_MESSAGE
 });
 registerSourceDownloadApi(app,{upload,walletId,ensureWallet,metadata:buffer=>sharp(buffer).metadata(),createSourceDownloadJob,downloadPolicy});
@@ -495,8 +509,12 @@ app.get('/api/thai-outfit-ai/access',async(req,res)=>{
   const wid=walletId(req);
   if(!wid)return res.status(403).set('Cache-Control','no-store').json({allowed:false,remaining:0});
   const jobId=String(req.query.jobId||'');
-  const paid=/^job_[a-f0-9]{36}$/.test(jobId)&&(await downloadPolicy.allowedJobs(wid,[jobId]));
-  if(paid||hasPrivateTrial(req,wid))return res.set('Cache-Control','private, no-store').json({allowed:true,remaining:null});
+  if(hasPrivateTrial(req,wid))return res.set('Cache-Control','private, no-store').json({allowed:true,remaining:null});
+  if(/^job_[a-f0-9]{36}$/.test(jobId)&&await downloadPolicy.allowedJobs(wid,[jobId])){
+   const work=await thaiWorkAiAccess(wid,await downloadPolicy.scopeForJob(wid,jobId));
+   if(work.owned)return res.set('Cache-Control','private, no-store').json({allowed:work.remaining>0,paid:true,remaining:work.remaining,automaticEdits:work.automaticEdits});
+   if(!await downloadPolicy.photoOnly(wid,jobId))return res.set('Cache-Control','private, no-store').json({allowed:true,remaining:null});
+  }
   return res.set('Cache-Control','private, no-store').json(await thaiDailyOutfitAiAccess(wid,trialDeviceFingerprint(req,res,wid)));
  }catch(error){console.warn('Thai outfit quota unavailable',error.code||'unavailable');return res.status(503).set('Cache-Control','no-store').json({allowed:false,remaining:0})}
 });
@@ -702,7 +720,9 @@ async function runFemaleAlternateFinish(id){
   if(!claimed)return;
   const fields=claimed.fields||{},wid=claimed.wallet_id;
   finish=fields.alternateFinish;
-  if(fields.interfaceLanguage!=='en'){const access=await reserveThaiWorkAi(wid,fields.downloadWorkId,'finish:'+id+':'+finish);if(access.owned){if(!access.credit)throw Error(access.error);finishCredit=access.credit}else if(await downloadPolicy.basicThaiAiWork(wid,fields.downloadWorkId))throw Error('thai_basic_free_hair_only')}
+  const access=await reserveThaiWorkAi(wid,fields.downloadWorkId,'finish:'+id+':'+finish);
+  if(access.owned){if(!access.credit)throw Error(access.error);finishCredit=access.credit}
+  else if(fields.interfaceLanguage!=='en'&&await downloadPolicy.basicThaiAiWork(wid,fields.downloadWorkId))throw Error('thai_basic_free_hair_only');
   if(!['natural','makeup'].includes(finish)||fields.femaleFinishSingleVersion!==FEMALE_SINGLE_FINISH_VERSION)throw Error('Invalid alternate finish');
   heartbeat=setInterval(()=>{void touchFemaleAlternateFinish(id).catch(()=>{})},30000);heartbeat.unref?.();
   let result;
@@ -758,7 +778,7 @@ app.post('/api/ai-jobs/:id/finish',async(req,res)=>{
    const access=await reserveThaiWorkAi(wid,work,'',false);
    if(access.owned)return res.status(401).json({error:'auth_required'});
   }
-  const free=!paid&&!wallet?.usdPremiumPurchased&&!hasPrivateTrial(req,wid);
+  const free=(!paid||await downloadPolicy.photoOnly(wid,id))&&!wallet?.usdPremiumPurchased&&!hasPrivateTrial(req,wid);
   const fingerprint=free?trialDeviceFingerprint(req,res,wid):null;
   const reserve=free?db=>reserveTrialPreview(wid,fingerprint,db):null;
   const result=await queueFemaleAlternateFinish(id,wid,finish,hair,outfit,reserve);
@@ -818,14 +838,16 @@ app.get('/api/images/:id/rights',async(req,res)=>{res.set('Cache-Control','no-st
  const wid=walletId(req),policy=accountPolicy(req),options={savedWorkId:req.get('X-IDPROM-Saved-Work')||''},unlocked=await policy.allowed(wid,req.params.id,options);
  // Account-wide owner/private access is not a paid grant for this work.
  const paidDownload=await downloadPolicy.allowed(wid,req.params.id,options);
- const basic=await downloadPolicy.basicThaiAiWork(wid,await downloadPolicy.scopeForJob(wid,req.params.id));
- res.json({unlocked,fullEdit:unlocked,premiumHair:await policy.premiumHair(wid,req.params.id),paidDownload,basicFreeHairOnly:Boolean(basic),basicAiOutfitTemplates:basic?.templates||[]});
+ const work=await downloadPolicy.scopeForJob(wid,req.params.id);
+ const [basic,photoOnly]=await Promise.all([downloadPolicy.basicThaiAiWork(wid,work),paidDownload&&downloadPolicy.photoOnly?.(wid,req.params.id)]);
+ res.json({unlocked,fullEdit:unlocked&&!photoOnly,premiumHair:await policy.premiumHair(wid,req.params.id),paidDownload,...(photoOnly?{photoOnly:true}:{}),basicFreeHairOnly:Boolean(basic),basicAiOutfitTemplates:basic?.templates||[]});
 }catch(e){res.status(e.status||503).json({error:'output_rights_unavailable'})}});
 app.post('/api/images/:id/suits',async(req,res)=>{res.set('Cache-Control','no-store');try{
  const templates=Array.isArray(req.body?.templates)?req.body.templates:[];if(templates.length>2)return res.status(400).json({message:'ข้อมูลชุดไม่ถูกต้อง'});
  const wid=walletId(req),policy=accountPolicy(req);
  if(await walletHasAccount(wid)&&req.accountUser?.wallet_id!==wid)return res.status(401).json({error:'auth_required',message:'กรุณาเข้าสู่ระบบบัญชีที่เป็นเจ้าของรูป'});
 
+ await prepareThaiWorkAi();
  res.json(await policy.suits(wid,req.params.id,templates,req.get('X-IDPROM-Saved-Work')||'',req.body?.currentTemplate||''));
 }catch(e){res.status(e.status||503).json({message:e.message||'ตรวจสอบชุดไม่สำเร็จ กรุณาลองใหม่'})}});
 app.post('/api/images/:id/unlock',async(req,res)=>{res.set('Cache-Control','no-store');try{

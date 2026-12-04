@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import pg from 'pg';
+import {THAI_BASIC_CHECKOUT_IDS,THAI_CHECKOUT_IDS,THAI_WORK_CHECKOUT_IDS} from './package-rules.js';
 
 // The first request is committed before contacting Stripe. Every replica can
 // recover an interrupted creation using its exact key and frozen parameters.
@@ -34,7 +35,7 @@ export function createPromptpayIntentStore(pool,{prepare=async()=>{}}={}){
     // A stale client can retry an old basic checkout after the price cutover.
     // Keep its exact historical reservation/key even when its public alias now
     // resolves to 99; never create a second charge for the same basic attempt.
-    const replayPackages=['download_99_v1','download_89_v1'].includes(packageId)?['download_99_v1','download_89_v1','download_119_v1']:[packageId];
+    const replayPackages=THAI_BASIC_CHECKOUT_IDS.includes(packageId)?THAI_BASIC_CHECKOUT_IDS:THAI_WORK_CHECKOUT_IDS.includes(packageId)?THAI_WORK_CHECKOUT_IDS:[packageId];
     const replay=await c.query('SELECT * FROM promptpay_work_intents WHERE wallet_id=$1 AND package_id=ANY($2::text[]) AND attempt_key=$3 ORDER BY created_at,id LIMIT 1',[walletId,replayPackages,attempt]);
     if(replay.rows[0]){if(replay.rows[0].work_scope!==scope)throw Error('payment_attempt_mismatch');return replay.rows[0]}
     const active=await c.query('SELECT * FROM promptpay_work_intents WHERE wallet_id=$1 AND work_scope=$2 AND active',[walletId,scope]);
@@ -56,10 +57,10 @@ export function createPromptpayIntentStore(pool,{prepare=async()=>{}}={}){
    // Unbound rows need their original creation/recovery path, never this poller.
    return (await pool.query(`WITH pending AS (
     SELECT id FROM promptpay_work_intents WHERE active AND intent_id IS NOT NULL
-     AND package_id IN ('download_99_v1','download_89_v1','download_119_v1','download_159_hair_v1','download_159_ai10_v2','download_159_work_ai10_v3')
+     AND package_id=ANY($1::text[])
     ORDER BY updated_at,id LIMIT 10 FOR UPDATE SKIP LOCKED
    ) UPDATE promptpay_work_intents r SET updated_at=clock_timestamp()
-    FROM pending p WHERE r.id=p.id RETURNING r.*`)).rows;
+    FROM pending p WHERE r.id=p.id RETURNING r.*`,[THAI_CHECKOUT_IDS])).rows;
   },
   async queueReconcile(walletId,scope,jobId,paidId){await ready();await pool.query('INSERT INTO promptpay_work_reconciliation(wallet_id,work_scope,job_id,paid_id) VALUES($1,$2,$3,$4) ON CONFLICT(wallet_id,work_scope) DO UPDATE SET job_id=EXCLUDED.job_id,paid_id=EXCLUDED.paid_id,pending=true,error_code=NULL,updated_at=now()',[walletId,scope,jobId,paidId])},
   async pendingReconciliations(){await ready();return (await pool.query('SELECT * FROM promptpay_work_reconciliation WHERE pending ORDER BY updated_at LIMIT 10')).rows},

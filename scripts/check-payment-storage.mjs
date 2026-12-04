@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import {createThaiWorkAiCredits,THAI_WORK_AI_PACKAGE} from '../thai-work-ai-credits.js';
 import {readFile} from 'node:fs/promises';
-import {PACKAGES,packageFor,remaining} from '../package-rules.js';
+import {PACKAGES,packageFor,remaining,THAI_WORK_AUTO5_PACKAGE,thaiWorkEditQuantity} from '../package-rules.js';
 
 // Optional test dependency only: PGLITE_MODULE may point to a temporary install.
 // All SQL executes in an in-memory PostgreSQL engine; DATABASE_URL is ignored.
@@ -13,7 +13,7 @@ const jobSource=await readFile(new URL('../job-store.js',import.meta.url),'utf8'
 const pool={query:async(sql,params=[])=>{queries.push(sql);const result=await db.query(sql,params);return {...result,rowCount:result.rowCount??result.affectedRows??result.rows.length}},connect:async()=>({...pool,release(){}})};
 const pg={Pool:class{constructor(){return pool}}};
 const processFixture={env:{DATABASE_URL:'postgres://localhost/isolated-test',PGSSLMODE:'disable'}};
-function load(source,names){return new Function('crypto','pg','packageFor','remaining','process','createThaiWorkAiCredits','THAI_WORK_AI_PACKAGE',source.replace(/^import .*;\n/gm,'').replace(/export /g,'')+'\nreturn {'+names.join(',')+'};')(crypto,pg,packageFor,remaining,processFixture,createThaiWorkAiCredits,THAI_WORK_AI_PACKAGE)}
+function load(source,names){return new Function('crypto','pg','packageFor','remaining','process','createThaiWorkAiCredits','THAI_WORK_AI_PACKAGE','THAI_WORK_AUTO5_PACKAGE','thaiWorkEditQuantity',source.replace(/^import .*;\n/gm,'').replace(/export /g,'')+'\nreturn {'+names.join(',')+'};')(crypto,pg,packageFor,remaining,processFixture,createThaiWorkAiCredits,THAI_WORK_AI_PACKAGE,THAI_WORK_AUTO5_PACKAGE,thaiWorkEditQuantity)}
 const storeNames=['newWallet','getWallet','creditPaid','reserveCredit','commitCredit','refundCredit','imageEntitlements','currentPaymentSchema','ready','reserveUsdPremiumCredit','reserveThaiAiEdit','thaiAiEditAccess','ensureWallet','reserveThaiWorkAi','reserveTrialPreview','trialOptionAccess','thaiDailyOutfitAiAccess','englishDailyAiOutfitAccess'];
 const store=load(paymentSource,storeNames),jobs=load(jobSource,['createAiJob','claimAiJob','completeAiJob','settleAiJobDelivery','queueFemaleAlternateFinish','claimFemaleAlternateFinish','completeFemaleAlternateFinish','failFemaleAlternateFinish','ready']);
 let passed=0;
@@ -92,12 +92,12 @@ try{
  });
  await check('all historical package grants retain original generation/hair/full-edit quantities',async()=>{
   for(const [id,offer] of Object.entries(PACKAGES)){
-   const wallet='historical_'+id,job=offer.currency==='usd'||offer.workAi10?'historical_job_'+id:'legacy_job';
-   if(offer.currency==='usd'||offer.workAi10){
+   const wallet='historical_'+id,job=offer.currency==='usd'||thaiWorkEditQuantity(id)?'historical_job_'+id:'legacy_job';
+   if(offer.currency==='usd'||thaiWorkEditQuantity(id)){
     await db.query('INSERT INTO wallets(id) VALUES($1)',[wallet]);
     await db.query("INSERT INTO ai_jobs(id,wallet_id,usage_id,status,image,result) VALUES($1,$2,'free_fixture','completed','input','output')",[job,wallet]);
    }
-   if(offer.workAi10){
+   if(thaiWorkEditQuantity(id)){
     await db.query('CREATE TABLE IF NOT EXISTS download_works(id text PRIMARY KEY,wallet_id text NOT NULL)');await db.query('CREATE TABLE IF NOT EXISTS download_work_jobs(job_id text PRIMARY KEY,work_id text NOT NULL,wallet_id text NOT NULL)');const work='work_'+id;await db.query('INSERT INTO download_works(id,wallet_id) VALUES($1,$2)',[work,wallet]);await db.query('INSERT INTO download_work_jobs(job_id,work_id,wallet_id) VALUES($1,$2,$3)',[job,work,wallet]);
    }
    await store.creditPaid(wallet,'cs_'+id,id,offer.requiresImage?job:'');

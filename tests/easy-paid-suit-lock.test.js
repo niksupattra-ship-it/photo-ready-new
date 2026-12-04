@@ -7,9 +7,9 @@ const editor=await readFile(new URL('../src/studio-editor.jsx',import.meta.url),
 const line=prefix=>{const found=editor.split('\n').find(value=>value.trim().startsWith(prefix));assert(found,prefix);return found.trim()};
 const a=editor.indexOf(' const selectAsset=async('),b=editor.indexOf('  const target=',a);
 assert(a>=0&&b>a);
-function selection({easyMode=true,englishFlow=false,pro=false,currentWorkPro=false,otherWorkPro=false,limited=false,suitChoices=[],suitChoiceLimit=3}={}){
+function selection({thaiTrialChoices=false,easyMode=true,englishFlow=false,pro=false,currentWorkPro=false,otherWorkPro=false,limited=false,suitChoices=[],suitChoiceLimit=3}={}){
  const events=[];
- const env={governmentResult:false,suitPolicy:{limited,choices:suitChoices},suitChoiceLimit,easyMode,englishFlow,isThaiPremiumJobSuit,premiumHairCreditAvailable:pro,
+ const env={thaiTrialChoices,governmentResult:false,suitPolicy:{limited,choices:suitChoices},suitChoiceLimit,easyMode,englishFlow,isThaiPremiumJobSuit,premiumHairCreditAvailable:pro,
   layers:[{kind:'head',jobId:'current-work'}],layerKind:l=>l.kind,
   verifiedJobs:{...(currentWorkPro?{'current-work':{premiumHair:true}}:{}),...(otherWorkPro?{'other-work':{premiumHair:true}}:{})},
   ready:true,processActive:false,comparing:false,assetBusy:false,suitRequestRef:{current:null},thaiOutfitAiDraft:{stage:'existing-draft'},
@@ -30,12 +30,12 @@ test('actual Easy selection rejects paid suits before clearing drafts, changing 
  }
 });
 
-test('the actual policy keeps the selected two free suits per gender and unlocks only current Pro or retained current-work rights',async()=>{
+test('current trial and paid work can use expanded outfit choices',async()=>{
  for(const template of [...THAI_FREE_FEMALE_SUIT_PATHS,...THAI_FREE_MALE_SUIT_PATHS,'/assets/government-uniforms/female-operational.png']){
   const {run}=selection();assert.equal(await run('suit',{template}),'allowed');
  }
  const template='/assets/job-uniforms/female-job-taupe-cream-blouse.png';
- for(const entitlement of [{pro:true},{currentWorkPro:true}]){
+ for(const entitlement of [{thaiTrialChoices:true},{pro:true},{currentWorkPro:true}]){
   const {run}=selection(entitlement);assert.equal(await run('suit',{template}),'allowed');
  }
  const other=selection({otherWorkPro:true});assert.equal(await other.run('suit',{template}),undefined);

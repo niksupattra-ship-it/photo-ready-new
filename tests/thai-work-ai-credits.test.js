@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createThaiWorkAiCredits,THAI_WORK_AI_PACKAGE} from '../thai-work-ai-credits.js';
-import {checkoutPackage,packageFor} from '../package-rules.js';
+import {checkoutPackage,packageFor,THAI_WORK_AUTO5_PACKAGE,thaiWorkEditQuantity} from '../package-rules.js';
 function fixture(){
  const grants=new Map(),usage=new Map();let tail=Promise.resolve();
  const pool={connect:async()=>{let unlock;return {release(){},async query(sql,args=[]){
@@ -28,18 +28,18 @@ test('same alternate-finish operation is idempotent and expired seven-day grants
  const a=await policy.reserve('w','p','finish:job:makeup'),b=await policy.reserve('w','p','finish:job:makeup');assert.equal(a.credit.usageId,b.credit.usageId);assert.equal(usage.size,1);
  grants.set('w|p',[{quantity:10,active:false}]);assert.equal((await policy.reserve('w','p')).error,'thai_work_ai_expired');assert.equal(usage.size,1);
 });
-test('new purchase is per-photo AI10, keeps receipt definitions and completed-photo requirement',()=>{
- const offer=checkoutPackage('159');assert.equal(offer.id,THAI_WORK_AI_PACKAGE);assert.equal(offer.requiresImage,true);assert.equal(offer.name,'ใช้ AI 10 ครั้ง สำหรับรูปนี้');assert.equal(offer.g+offer.h,0);
- assert.equal(checkoutPackage('download_159_hair_v1').id,'download_159_hair_v1');assert.equal(packageFor('download_159_ai10_v2').g,10);
+test('new purchase grants five edits per photo and keeps ten edits for the frozen receipt',()=>{
+ const offer=checkoutPackage('159');assert.equal(offer.id,THAI_WORK_AUTO5_PACKAGE);assert.equal(offer.requiresImage,true);assert.equal(offer.workEdits,5);assert.equal(offer.g+offer.h,0);assert.equal(thaiWorkEditQuantity(THAI_WORK_AI_PACKAGE),10);
+ assert.equal(checkoutPackage('download_159_hair_v1').id,THAI_WORK_AUTO5_PACKAGE);assert.equal(packageFor('download_159_hair_v1').name,'รับรูปนี้ + ทรงผม');assert.equal(packageFor('download_159_ai10_v2').g,10);
 });
 test('actual server charges all new AI processing on the paid work before the free path, never across originals',async()=>{
  const {readFile}=await import('node:fs/promises');const server=await readFile(new URL('../server.js',import.meta.url),'utf8');
- const {policy,grants}=fixture();grants.set('wallet|photo',[{quantity:10,active:true}]);
+ const {policy,grants}=fixture();grants.set('wallet|photo',[{quantity:5,active:true}]);
  const a=server.indexOf('async function requireCredit(req,res,kind){'),b=server.indexOf('\nconst upload=multer(',a);
  const deps={walletId:()=> 'wallet',isPrivateOwner:()=>false,downloadHairAllowed:()=>true,PRODUCTION_HAIR_CATALOG:[],getWallet:async()=>({}),reserveThaiWorkAi:policy.reserve,accountPolicy:()=>{throw Error('Paid bundle must not fall through to another credit path')}};
  const run=Function('deps','with(deps){'+server.slice(a,b)+';return requireCredit}')(deps);
  let status=200;const res={status(n){status=n;return this},json(){return this}};
- for(let i=0;i<10;i++){const credit=await run({accountUser:{wallet_id:'wallet'},body:{downloadWorkId:'photo',interfaceLanguage:'th'},get:()=>''},res,i%2?'hairstyle':'ai-finish');assert(credit.usageId.startsWith('ai10_'));assert.equal(credit.trialPreview,false)}
+ for(let i=0;i<5;i++){const credit=await run({accountUser:{wallet_id:'wallet'},body:{downloadWorkId:'photo',interfaceLanguage:'th'},get:()=>''},res,i%2?'hairstyle':'ai-finish');assert(credit.usageId.startsWith('ai10_'));assert.equal(credit.trialPreview,false)}
  assert.equal(await run({accountUser:{wallet_id:'wallet'},body:{downloadWorkId:'photo',interfaceLanguage:'th'},get:()=>''},res,'ai-finish'),null);assert.equal(status,402);
  assert(server.indexOf('if(existing)return res.status(202)',server.indexOf('const submissionId='))<server.indexOf('creditUse=await requireCredit',server.indexOf('const submissionId=')));
  const store=await readFile(new URL('../payment-store.js',import.meta.url),'utf8'),jobs=await readFile(new URL('../job-store.js',import.meta.url),'utf8');

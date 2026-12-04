@@ -18,6 +18,7 @@ const job=async(id,wallet='new',usage='free_fixture',status='completed')=>query(
 let store,policy;
 try{
  await db.exec(`CREATE TABLE wallets(id text PRIMARY KEY,credits int NOT NULL DEFAULT 0,generation_remaining int NOT NULL DEFAULT 0,hair_remaining int NOT NULL DEFAULT 0,full_edit_remaining int NOT NULL DEFAULT 0);
+ CREATE TABLE thai_work_ai_grants(wallet_id text,work_id text,quantity int);
  CREATE TABLE payments(session_id text PRIMARY KEY,wallet_id text NOT NULL);
  CREATE TABLE promo_redemptions(code text PRIMARY KEY,wallet_id text NOT NULL);
  CREATE TABLE paid_image_unlocks(wallet_id text NOT NULL,job_id text NOT NULL,full_edit boolean NOT NULL DEFAULT false,PRIMARY KEY(wallet_id,job_id));
@@ -157,7 +158,6 @@ try{
  });
  await check('89 free-hair restriction belongs only to the paid photo and yields to its AI10 upgrade',async()=>{
   await query("ALTER TABLE ai_jobs ADD COLUMN fields jsonb NOT NULL DEFAULT '{}'::jsonb");
-  await query('CREATE TABLE thai_work_ai_grants(wallet_id text,work_id text)');
   const work=await policy.beginWork('new',Buffer.from('basic89'));
   await job('basic89');await policy.attach('new',work,'basic89');
   await query("UPDATE ai_jobs SET fields=$1 WHERE id='basic89'",[{neckOutfitReferencePath:'/paid.png'}]);
@@ -171,7 +171,7 @@ try{
   await query("UPDATE download_payment_receipts SET refund_status='succeeded' WHERE session_id='basic89-receipt'");
   assert.equal(await policy.basicThaiAiWork('new',work),null);
   await query("UPDATE download_payment_receipts SET refund_status='not_required' WHERE session_id='basic89-receipt'");
-  await query("INSERT INTO thai_work_ai_grants VALUES('new',$1)",[work]);
+  await query("INSERT INTO thai_work_ai_grants VALUES('new',$1,10)",[work]);
   assert.equal(await policy.basicThaiAiWork('new',work),null);
  });
  await check('saved-work ownership, three-work quota, immutable 45 days and expired tombstones remain enforced',async()=>{

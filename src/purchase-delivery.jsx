@@ -47,7 +47,7 @@ export function PurchaseReceipt(props){return <EnglishPurchaseReceipt {...props}
 function EnglishPurchaseReceipt({receipt,onClose,onPrepareSize,onAutomaticDownload,onNewPhoto}){
  const surface=useRef(null);
  const [noticeDismissed,setNoticeDismissed]=useState(false);
- const notice=receipt.showWorkAi10Notice&&!noticeDismissed&&<WorkAi10Notice onAcknowledge={()=>{
+ const notice=receipt.showWorkAi10Notice&&!noticeDismissed&&<WorkAi10Notice count={receipt.workEditCount||10} onAcknowledge={()=>{
   setNoticeDismissed(true);
   surface.current?.querySelector('.en-download-primary')?.focus();
  }}/>;
@@ -124,7 +124,7 @@ export function PurchasedPhotos({request,headers,onClose,onOpen,onEdit,onPreload
       <span>{english?remaining+' '+(remaining===1?'day':'days')+' remaining':'เหลือเวลาเก็บอีก '+remaining+' วัน'}</span>
      </div>
      <div className="purchased-photo-actions">
-      {onEdit&&<button type="button" className="purchase-secondary" disabled={!!busy} onClick={()=>edit(item)}><DeliveryIcon kind="open"/>{busy===item.id?t('กำลังเปิด…','Opening…'):t('เปิดแก้ไขรูป','Edit Photo')}</button>}
+      {onEdit&&!item.photoOnly&&<button type="button" className="purchase-secondary" disabled={!!busy} onClick={()=>edit(item)}><DeliveryIcon kind="open"/>{busy===item.id?t('กำลังเปิด…','Opening…'):t('เปิดแก้ไขรูป','Edit Photo')}</button>}
       <button type="button" className="purchase-primary" disabled={!!busy} onClick={()=>open(item)}><DeliveryIcon kind="download"/>{busy===item.id?t('กำลังเปิด…','Opening…'):t('รับรูป','Download')}</button>
      </div>
     </article>

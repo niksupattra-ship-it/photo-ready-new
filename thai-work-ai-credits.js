@@ -6,17 +6,22 @@ export function createThaiWorkAiCredits(pool,{prepare=async()=>{}}={}){
  const ready=()=>initialized||(initialized=(async()=>{
   await prepare();const c=await pool.connect();try{
    await c.query('BEGIN');await c.query("SET LOCAL lock_timeout='5s'");await c.query('SELECT pg_advisory_xact_lock(714269061)');
-   await c.query('CREATE TABLE IF NOT EXISTS thai_work_ai_grants(payment_id text PRIMARY KEY,wallet_id text NOT NULL,work_id text NOT NULL,quantity integer NOT NULL CHECK(quantity=10),expires_at timestamptz NOT NULL)');
+   await c.query('CREATE TABLE IF NOT EXISTS thai_work_ai_grants(payment_id text PRIMARY KEY,wallet_id text NOT NULL,work_id text NOT NULL,quantity integer NOT NULL,expires_at timestamptz NOT NULL)');
+   const constraint=await c.query("SELECT 1 FROM pg_constraint WHERE conrelid='thai_work_ai_grants'::regclass AND conname='thai_work_ai_grants_quantity_v2'");
+   if(!constraint.rowCount){
+    await c.query('ALTER TABLE thai_work_ai_grants DROP CONSTRAINT IF EXISTS thai_work_ai_grants_quantity_check');
+    await c.query('ALTER TABLE thai_work_ai_grants ADD CONSTRAINT thai_work_ai_grants_quantity_v2 CHECK(quantity IN (5,10))');
+   }
    await c.query('CREATE INDEX IF NOT EXISTS thai_work_ai_grants_work_idx ON thai_work_ai_grants(wallet_id,work_id)');
    await c.query('ALTER TABLE credit_usage ADD COLUMN IF NOT EXISTS thai_work_id text');
    await c.query('CREATE INDEX IF NOT EXISTS credit_usage_thai_work_idx ON credit_usage(wallet_id,thai_work_id) WHERE thai_work_id IS NOT NULL');
    await c.query('COMMIT');
   }catch(e){await c.query('ROLLBACK');throw e}finally{c.release()}
  })().catch(e=>{initialized=null;throw e}));
- const grant=async(db,wallet,job,payment)=>{
+ const grant=async(db,wallet,job,payment,quantity=10)=>{
   const r=await db.query(`INSERT INTO thai_work_ai_grants(payment_id,wallet_id,work_id,quantity,expires_at)
-   SELECT $3,w.wallet_id,w.id,10,COALESCE((SELECT min(p.created_at) FROM paid_image_unlocks p JOIN download_work_jobs peer ON peer.job_id=p.job_id AND peer.wallet_id=p.wallet_id WHERE peer.wallet_id=w.wallet_id AND peer.work_id=w.id),(SELECT created_at FROM payments WHERE session_id=$3),clock_timestamp())+interval '7 days' FROM download_works w JOIN download_work_jobs m ON m.work_id=w.id AND m.wallet_id=w.wallet_id JOIN ai_jobs j ON j.id=m.job_id AND j.wallet_id=w.wallet_id
-   WHERE w.wallet_id=$1 AND j.id=$2 AND j.status='completed' ON CONFLICT(payment_id) DO NOTHING RETURNING work_id`,[wallet,job,payment]);
+   SELECT $3,w.wallet_id,w.id,$4,COALESCE((SELECT min(p.created_at) FROM paid_image_unlocks p JOIN download_work_jobs peer ON peer.job_id=p.job_id AND peer.wallet_id=p.wallet_id WHERE peer.wallet_id=w.wallet_id AND peer.work_id=w.id AND ($4=10 OR p.full_edit OR NOT COALESCE((to_jsonb(p)->>'photo_only')::boolean,false))),(SELECT created_at FROM payments WHERE session_id=$3),clock_timestamp())+interval '7 days' FROM download_works w JOIN download_work_jobs m ON m.work_id=w.id AND m.wallet_id=w.wallet_id JOIN ai_jobs j ON j.id=m.job_id AND j.wallet_id=w.wallet_id
+   WHERE w.wallet_id=$1 AND j.id=$2 AND j.status='completed' ON CONFLICT(payment_id) DO NOTHING RETURNING work_id`,[wallet,job,payment,quantity]);
   if(!r.rowCount){const old=await db.query('SELECT work_id FROM thai_work_ai_grants WHERE payment_id=$1 AND wallet_id=$2',[payment,wallet]);if(!old.rowCount)throw Error('completed_photo_required')}
  };
  const reserve=async(wallet,work,key='',authenticated=true)=>{
@@ -39,6 +44,15 @@ export function createThaiWorkAiCredits(pool,{prepare=async()=>{}}={}){
    await c.query('COMMIT');return {owned:true,remaining:remaining-1,credit:{usageId:id,trialPreview:false,generationRemaining:0,hairRemaining:0}};
   }catch(e){await c.query('ROLLBACK');throw e}finally{c.release()}
  };
- const eligible=async(wallet,work)=>{await ready();const r=await pool.query("SELECT 1 FROM download_works w WHERE w.wallet_id=$1 AND w.id=$2 AND COALESCE((SELECT min(p.created_at) FROM paid_image_unlocks p JOIN download_work_jobs peer ON peer.job_id=p.job_id AND peer.wallet_id=p.wallet_id WHERE peer.wallet_id=w.wallet_id AND peer.work_id=w.id),clock_timestamp())+interval '7 days'>clock_timestamp()",[wallet,work]);return r.rowCount>0};
- return {ready,grant,reserve,eligible};
+ const eligible=async(wallet,work)=>{await ready();const r=await pool.query(`SELECT 1 FROM download_works w WHERE w.wallet_id=$1 AND w.id=$2 AND COALESCE((SELECT min(p.created_at) FROM paid_image_unlocks p JOIN download_work_jobs peer ON peer.job_id=p.job_id AND peer.wallet_id=p.wallet_id WHERE peer.wallet_id=w.wallet_id AND peer.work_id=w.id AND (p.full_edit OR NOT COALESCE((to_jsonb(p)->>'photo_only')::boolean,false))),clock_timestamp())+interval '7 days'>clock_timestamp()`,[wallet,work]);return r.rowCount>0};
+ const access=async(wallet,work)=>{
+  if(!wallet||!work)return {owned:false,remaining:0,automaticEdits:0};
+  await ready();
+  const {rows:[row]}=await pool.query(`SELECT count(*)::int AS grants,max(quantity) AS package_limit,
+   COALESCE(sum(quantity) FILTER (WHERE expires_at>clock_timestamp()),0)
+   -(SELECT count(*) FROM credit_usage WHERE wallet_id=$1 AND thai_work_id=$2 AND kind='thai-work-ai10' AND status IN ('reserved','completed')) AS remaining
+   FROM thai_work_ai_grants WHERE wallet_id=$1 AND work_id=$2`,[wallet,work]);
+  return {owned:row.grants>0,remaining:Math.max(0,Number(row.remaining)),automaticEdits:Number(row.package_limit||0)};
+ };
+ return {ready,grant,reserve,eligible,access};
 }

@@ -1,3 +1,4 @@
+import {THAI_PHOTO_ONLY_PACKAGE,thaiWorkEditQuantity} from '../package-rules.js';
 import {planGuideEditLabFrame} from './portrait-full-frame.js';
 import {protectedPreviewMetadata} from './protected-output-contract.js';
 import {FEMALE_CURRENT_PROMPT_CACHE_KEY} from '../female-prompt-cache-key.js';
@@ -3984,9 +3985,9 @@ function App(){
    if(entry.scope!==walletScope(authToken(),currentWalletId()))return;if(!response.ok||!archive?.id||!/^\/receive\/[a-f0-9]{64}$/.test(archive.receiveUrl||''))throw Error(archive.message||'ยังเก็บลิงก์รับรูปไม่ได้ ยังดาวน์โหลดไฟล์ด้านบนได้');
    entry={...entry,archive,archiving:false,error:''};if(active())setDownloadNotice(notice=>notice?.archiveId===entry.id?null:notice);if(active()){receivePhotoRef.current=entry;if(!entry.silent)setReceivePhoto(entry)}
    const target={id:archive.id,scope:entry.scope,expiresAt:archive.expiresAt};
-   if(active())activePurchasedPhotoRef.current=target;
+   if(active())activePurchasedPhotoRef.current=archive.photoOnly?null:target;
    const snapshot=entry.editorSnapshot;
-   if(snapshot){
+   if(snapshot&&!archive.photoOnly){
     try{await persistPurchasedEditor(target,snapshot)}
     catch(error){
      console.warn('Purchased-photo editable archive unavailable',error?.message);
@@ -4012,7 +4013,8 @@ function App(){
   const jobIds=context.jobIds||[currentOutputJobRef.current],autoDownloadKey=paidPhotoDownloadKey(downloadUnlockSignal,{automatic:context.automatic,walletId:currentWalletId(),jobIds});
   const editorSnapshot=!context.archive&&studioData&&paymentStudioRef.current?paymentStudioRef.current():null;
   const entry={...context,editorSnapshot,id,receiptKey:id,scope,blob,sourceBlob:context.sourceBlob||blob,sourceName:context.name||'IDPROM-photo.png',crop:context.crop||{...DEFAULT_PHOTO_CROP},pixelScale:context.pixelScale||2,jobIds,paid:Boolean(autoDownloadKey),autoDownloadKey,autoDownloadBlob:autoDownloadKey?(context.sourceBlob||blob):null,autoDownloadName:context.name||'IDPROM-full-resolution.png',archiving:!context.archive,error:''};
-  entry.showWorkAi10Notice=context.showWorkAi10Notice===true||Boolean(autoDownloadKey&&downloadUnlockSignal?.showWorkAi10Notice);
+  entry.workEditCount=context.workEditCount||(autoDownloadKey?downloadUnlockSignal?.workEditCount:0)||0;
+  entry.showWorkAi10Notice=context.showWorkAi10Notice===true||Boolean(entry.workEditCount||autoDownloadKey&&downloadUnlockSignal?.showWorkAi10Notice);
   receivePhotoRef.current=entry;
   if(context.preparedDownload){
    entry.silent=!entry.showWorkAi10Notice;
@@ -4306,7 +4308,7 @@ function App(){
   if(right.checked===false||!right.unlocked||(options.premiumHair===true&&right.premiumHair!==true)){setPayMsg('ยังยืนยันสิทธิ์ไม่ได้ กรุณาตรวจสอบอีกครั้ง ไม่ต้องชำระซ้ำ');return false}
   if(jobId===currentOutputJobRef.current&&workScope===savedWorkOpenRequestRef.current){
    setTrialPreview(false);setAccountSaveNotice(null);
-   if(options.autoDownload!==false)setDownloadUnlockSignal({id:paymentId||jobId,jobId,...(options.showWorkAi10Notice?{showWorkAi10Notice:true}:{})});
+   if(options.autoDownload!==false)setDownloadUnlockSignal({id:paymentId||jobId,jobId,...(options.showWorkAi10Notice?{showWorkAi10Notice:true}:{}),workEditCount:options.workEditCount||0});
   }
   return true;
  };
@@ -4322,8 +4324,8 @@ function App(){
   }
   singlePhotoCheckoutScopeRef.current=null;
   if(qrPaymentRef.current&&(qrPaymentRef.current.walletId!==currentWalletId()||qrPaymentRef.current.jobId!==currentOutputJobRef.current))setQrPayment(null);
-  setPayMsg(context?.reason==='diamond-suit'?'ตัดต่ออัตโนมัติ 10 ครั้ง สำหรับรูปนี้':context?.reason==='diamond-hair'
-   ?(englishPreviewEnabled()?'Choose Premium to unlock this Diamond hairstyle.':'ตัดต่ออัตโนมัติ 10 ครั้ง สำหรับรูปนี้')
+  setPayMsg(context?.reason==='diamond-suit'?'ตัดต่ออัตโนมัติ 5 ครั้ง สำหรับรูปนี้':context?.reason==='diamond-hair'
+   ?(englishPreviewEnabled()?'Choose Premium to unlock this Diamond hairstyle.':'ตัดต่ออัตโนมัติ 5 ครั้ง สำหรับรูปนี้')
    :(englishPreviewEnabled()?'Choose a 30-day plan to unlock Diamond hairstyles and premium editing.':'สร้างและปรับแต่งฟรี ปลดล็อกงานนี้เพื่อดาวน์โหลดไม่มีลายน้ำ'));
   setBuyOpen(true);
  };
@@ -4809,7 +4811,7 @@ function App(){
  };
  // Prefer the exact local edits. If the draft is missing or cannot fit in
  // mobile memory, reopen the paid server result without generating or paying.
- const restorePaidCheckoutWork=async(jobId,{showWorkAi10Notice=false}={})=>{
+ const restorePaidCheckoutWork=async(jobId,{showWorkAi10Notice=false,workEditCount=0}={})=>{
   const scope=walletScope(authToken(),currentWalletId()),jobBefore=currentOutputJobRef.current,workBefore=savedWorkOpenRequestRef.current;
   const ensureSame=()=>{if(scope!==walletScope(authToken(),currentWalletId())||jobBefore!==currentOutputJobRef.current||workBefore!==savedWorkOpenRequestRef.current)throw Error('บัญชีหรืองานเปลี่ยนแล้ว กรุณาเปิดรูปเดิมอีกครั้ง ไม่ต้องชำระซ้ำ')};
   try{const restored=await restorePurchaseDraft({jobId});if(restored?.jobId===jobId)return restored}catch(error){ensureSame();if(error?.name==='AbortError')throw error}
@@ -4821,7 +4823,7 @@ function App(){
    const data=await listed.json();ensureSame();const item=data.items?.find(item=>item.jobIds?.includes(jobId));
    if(item){
     const response=await portraitFetch(item.imageUrl,{headers:walletHeaders(),cache:'no-store'},45000);ensureSame();
-    if(response.ok){const blob=await response.blob();ensureSame();await receivePurchasedImage(blob,{archive:item,jobIds:item.jobIds,name:'IDPROM-'+item.id+'.png',showWorkAi10Notice});return {jobId,delivered:true}}
+    if(response.ok){const blob=await response.blob();ensureSame();await receivePurchasedImage(blob,{archive:item,jobIds:item.jobIds,name:'IDPROM-'+item.id+'.png',showWorkAi10Notice,workEditCount});return {jobId,delivered:true}}
    }
   }
   const response=await portraitFetch('/api/purchased-photos/recover-work/'+encodeURIComponent(jobId),{headers:walletHeaders(),cache:'no-store'},45000);
@@ -4841,13 +4843,14 @@ function App(){
   if(!r.ok||data?.ok!==true)throw Object.assign(Error(data?.message||'กำลังรอการยืนยันการชำระเงิน ไม่ต้องชำระซ้ำ'),{retryable:![400,401,403,404].includes(r.status)});
   acceptWalletRights(data);
   const jobId=typeof data.jobId==='string'?data.jobId:currentOutputJobRef.current;
+  const workEditCount=data.paidElsewhere?0:thaiWorkEditQuantity(data.packageKey);
   if(jobId&&!currentOutputJobRef.current){
-   const recovered=await restorePaidCheckoutWork(jobId);ensureCurrent();
+   const recovered=await restorePaidCheckoutWork(jobId,{workEditCount});ensureCurrent();
    if(!recovered||recovered.jobId!==jobId)throw Error('ชำระเงินแล้ว แต่เปิดงานเดิมยังไม่สำเร็จ กรุณาตรวจสอบอีกครั้ง ไม่ต้องชำระซ้ำ');
   }
-  if(jobId&&!(await savePaidCheckout(sessionId,{jobId})))throw Error('ชำระเงินแล้ว กำลังตรวจสอบสิทธิ์ ไม่ต้องชำระซ้ำ');
+  if(jobId&&!(await savePaidCheckout(sessionId,{jobId,workEditCount})))throw Error('ชำระเงินแล้ว กำลังตรวจสอบสิทธิ์ ไม่ต้องชำระซ้ำ');
   ensureCurrent();
-  if(jobId&&jobId===currentOutputJobRef.current)setPurchaseEditing(true);
+  if(jobId&&jobId===currentOutputJobRef.current)setPurchaseEditing(data.packageKey!==THAI_PHOTO_ONLY_PACKAGE);
   analyticsPurchase(sessionId);
   try{appStorage.removeItem('idprom_usd_checkout_attempt_v1')}catch{}
   setPayMsg(jobId?(englishPreviewEnabled()?'Your photo is unlocked and ready to download.':'ปลดล็อกดาวน์โหลดงานที่ชำระแล้ว'):'เพิ่มเครดิตในบัญชีแล้ว');setBuyOpen(false);
@@ -4927,7 +4930,7 @@ function App(){
   ensureCurrent();
   if(!r.ok)throw Error(data?.message||'ยังปิดรายการเดิมไม่ได้');if(data.ok===true&&['succeeded','work_unlocked'].includes(data.status))await finishQrPayment(data,payment);else if(data.status==='canceled')clearQrPayment(payment.paymentIntentId);else throw Error('กรุณาตรวจสอบรายการเดิมก่อน');
  };
- const isWorkAi10Payment=data=>data.status==='succeeded'&&data.packageKey==='download_159_work_ai10_v3'&&!data.paidElsewhere;
+ const paidWorkEditCount=data=>data.status==='succeeded'&&!data.paidElsewhere?thaiWorkEditQuantity(data.packageKey):0;
  const finishQrPayment=async(data,expectedPayment=qrPaymentRef.current)=>{
   const payment=expectedPayment,scope=walletScope(authToken(),currentWalletId());
   const ensureCurrent=()=>{if(!payment||payment.walletId!==currentWalletId()||scope!==walletScope(authToken(),currentWalletId())||qrPaymentRef.current?.paymentIntentId!==payment.paymentIntentId)throw Error('บัญชีหรือรายการเปลี่ยนแล้ว กรุณาเปิดรายการด้วยบัญชีเดิม ไม่ต้องชำระซ้ำ')};
@@ -4938,13 +4941,13 @@ function App(){
   const pending=(async()=>{
    acceptWalletRights(data);
    await refreshWallet();ensureCurrent();let recoveredSnapshot=null;
-   const showWorkAi10Notice=isWorkAi10Payment(data);
-   if(payment.recovered&&!payment.recoveryDelivered&&payment.jobId&&!currentOutputJobRef.current){recoveredSnapshot=await restorePaidCheckoutWork(payment.jobId,{showWorkAi10Notice});ensureCurrent();if(!recoveredSnapshot)throw Error('ชำระเงินแล้ว แต่ยังเรียกรูปเดิมไม่ได้ กรุณาลองอีกครั้ง ไม่ต้องชำระซ้ำ')}
+   const workEditCount=paidWorkEditCount(data);
+   if(payment.recovered&&!payment.recoveryDelivered&&payment.jobId&&!currentOutputJobRef.current){recoveredSnapshot=await restorePaidCheckoutWork(payment.jobId,{workEditCount});ensureCurrent();if(!recoveredSnapshot)throw Error('ชำระเงินแล้ว แต่ยังเรียกรูปเดิมไม่ได้ กรุณาลองอีกครั้ง ไม่ต้องชำระซ้ำ')}
    // Historic credit-only payments have no output to unlock.
-   const unlocked=payment.jobId?await savePaidCheckout(data.paymentIntentId,{jobId:payment.jobId,showWorkAi10Notice}):true;
+   const unlocked=payment.jobId?await savePaidCheckout(data.paymentIntentId,{jobId:payment.jobId,workEditCount}):true;
    ensureCurrent();
    if(!unlocked)throw Error('ชำระเงินแล้ว กำลังตรวจสอบสิทธิ์ กรุณากดตรวจสอบการชำระเงินอีกครั้ง ไม่ต้องชำระซ้ำ');
-   if(payment.jobId===currentOutputJobRef.current)setPurchaseEditing(true);
+   if(payment.jobId===currentOutputJobRef.current)setPurchaseEditing(data.packageKey!==THAI_PHOTO_ONLY_PACKAGE);
    analyticsPurchase(data.paymentIntentId);clearQrPayment(payment.paymentIntentId);setBuyOpen(false);setPayMsg(payment.jobId?'ปลดล็อกดาวน์โหลดงานที่ชำระแล้ว':'เพิ่มเครดิตในบัญชีแล้ว');
   })();
   qrSettlementRef.current.set(key,pending);
@@ -4968,7 +4971,7 @@ function App(){
    if(!settled&&!expired&&!['requires_action','processing'].includes(data?.status))throw Error('ยังตรวจสอบสถานะรายการเดิมไม่ได้ กรุณาลองอีกครั้ง ไม่ต้องชำระซ้ำ');
    let recoveredDelivery=false;
    if(reuseCurrent){setStudioData(currentLayers);setScreen('studio')}
-   else{const restored=settled?await restorePaidCheckoutWork(stored.jobId,{showWorkAi10Notice:isWorkAi10Payment(data)}):await restorePurchaseDraft({jobId:stored.jobId});if(!restored||restored.jobId!==stored.jobId)throw Error('เปิดรูปเดิมยังไม่สำเร็จ กรุณาลองอีกครั้ง ไม่ต้องชำระซ้ำ');recoveredDelivery=restored.delivered===true}
+   else{const restored=settled?await restorePaidCheckoutWork(stored.jobId,{workEditCount:paidWorkEditCount(data)}):await restorePurchaseDraft({jobId:stored.jobId});if(!restored||restored.jobId!==stored.jobId)throw Error('เปิดรูปเดิมยังไม่สำเร็จ กรุณาลองอีกครั้ง ไม่ต้องชำระซ้ำ');recoveredDelivery=restored.delivered===true}
    if(scope!==walletScope(authToken(),currentWalletId())||(!recoveredDelivery&&currentOutputJobRef.current!==stored.jobId))throw Error('บัญชีหรืองานเปลี่ยนแล้ว กรุณาเปิดงานด้วยบัญชีที่ชำระเงินไว้ ไม่ต้องชำระซ้ำ');
    const payment={...stored,...data,walletId:stored.walletId,jobId:stored.jobId,recovered:true,recoveryDelivered:recoveredDelivery};setQrPayment(payment);
    if(settled)await finishQrPayment(data,payment);

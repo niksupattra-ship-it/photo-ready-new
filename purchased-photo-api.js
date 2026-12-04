@@ -2,6 +2,7 @@ import {editableWorksForPurchasedPhotos,getWork,validateProject} from './saved-w
 import {assertSavedProjectResources} from './src/saved-project.js';
 import {unpackSavedProjectTransfer,packSavedProjectTransfer} from './src/saved-work-transfer.js';
 import {englishPhotoDeliveryPage} from './english-photo-delivery.js';
+import {THAI_PHOTO_ONLY_PACKAGE} from './package-rules.js';
 import crypto from 'node:crypto';
 import {gzip} from 'node:zlib';
 import multer from 'multer';
@@ -11,7 +12,7 @@ export function registerPurchasedPhotoApi(app,{store,policy,getJobContext=async(
  const uploadEditor=multer({limits:{fileSize:48*1024*1024,files:1,fields:0}}).single('project');
  const headers=res=>res.set({'Cache-Control':'private, no-store','Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff','X-Robots-Tag':'noindex, nofollow'});
  const member=(req,res,next)=>{headers(res);if(!req.accountUser)return res.status(401).json({error:'auth_required',message:'กรุณาเข้าสู่ระบบเพื่อดูรูปที่ซื้อแล้ว'});next()};
- const shape=row=>({id:row.id,jobIds:row.job_ids,packageId:row.package_id,width:row.width,height:row.height,purchasedAt:row.purchased_at,createdAt:row.created_at,updatedAt:row.updated_at,expiresAt:row.expires_at,receiveUrl:'/receive/'+row.token,imageUrl:'/api/purchased-photos/'+row.id+'/image',previewUrl:'/api/purchased-photos/'+row.id+'/preview'});
+ const shape=row=>({id:row.id,jobIds:row.job_ids,packageId:row.package_id===THAI_PHOTO_ONLY_PACKAGE?'99':row.package_id,...(row.package_id===THAI_PHOTO_ONLY_PACKAGE?{photoOnly:true}:{}),width:row.width,height:row.height,purchasedAt:row.purchased_at,createdAt:row.created_at,updatedAt:row.updated_at,expiresAt:row.expires_at,receiveUrl:'/receive/'+row.token,imageUrl:'/api/purchased-photos/'+row.id+'/image',previewUrl:'/api/purchased-photos/'+row.id+'/preview'});
  const sendEditor=async(req,res,payload)=>{
   // Stored image data URLs are base64. Fast gzip removes their transport
   // overhead on the first open; local browser caching handles later opens.
@@ -71,12 +72,14 @@ export function registerPurchasedPhotoApi(app,{store,policy,getJobContext=async(
   if(!Array.isArray(ids)||!ids.length||ids.length>20||ids.some(id=>typeof id!=='string'||!/^[A-Za-z0-9_-]{1,160}$/.test(id))||!req.file)throw Object.assign(Error('ข้อมูลรูปไม่ครบ กรุณาลองใหม่'),{status:400});
   const jobIds=[...new Set(ids)],walletId=req.accountUser.wallet_id;
   if(!await policy.allowedJobs(walletId,jobIds))throw Object.assign(Error('ยังยืนยันสิทธิ์รูปนี้ไม่ได้ กรุณาตรวจสอบการชำระเงิน ไม่ต้องจ่ายซ้ำ'),{status:403});
-  const scope=await policy.scopeForJob(walletId,jobIds[0]),lineage=await policy.jobIds(walletId,jobIds[0]);
+  const photoOnly=await policy.photoOnly?.(walletId,jobIds[0]);
+  if(photoOnly&&jobIds.length!==1)throw Object.assign(Error('โปร 99 รับได้เฉพาะรูปที่เลือก'),{status:403});
+  const scope=photoOnly?'job:'+jobIds[0]:await policy.scopeForJob(walletId,jobIds[0]),lineage=photoOnly?jobIds:await policy.jobIds(walletId,jobIds[0]);
   let image,meta;
   try{image=await sharp(req.file.buffer,{limitInputPixels:33554432}).rotate().png().toBuffer();meta=await sharp(image).metadata()}catch{throw Object.assign(Error('อ่านไฟล์รูปไม่ได้ กรุณาลองเก็บลิงก์ใหม่ ยังบันทึกไฟล์ในหน้านี้ได้'),{status:400})}
   if(!meta.width||!meta.height||meta.width>8192||meta.height>8192)throw Object.assign(Error('ขนาดรูปไม่รองรับการเก็บลิงก์'),{status:400});
   const preview=await sharp(image).resize({width:180,height:220,fit:'inside',withoutEnlargement:true}).webp({quality:78}).toBuffer();
-  const packageId=await policy.premiumHair(walletId,jobIds[0])?'159':'89';
+  const packageId=photoOnly?THAI_PHOTO_ONLY_PACKAGE:await policy.premiumHair(walletId,jobIds[0])?'159':'89';
   const row=await store.put({walletId,scope,jobIds,lineage:[...new Set([...lineage,...jobIds])],packageId,image,preview,width:meta.width,height:meta.height});
   res.json({...shape(row),serverNow:new Date().toISOString()});
  }));
@@ -98,6 +101,7 @@ export function registerPurchasedPhotoApi(app,{store,policy,getJobContext=async(
  app.post('/api/purchased-photos/:id/editor',member,(req,res,next)=>uploadEditor(req,res,error=>error?res.status(413).json({message:'ข้อมูลงานแก้ไขใหญ่เกินขีดจำกัด'}):next()),handle(async(req,res)=>{
   const wallet=req.accountUser.wallet_id,row=await ownedAccess(wallet,req.params.id);
   if(!await check(accessRow(row,wallet),res))return;
+  if(row.package_id===THAI_PHOTO_ONLY_PACKAGE)return res.status(403).json({error:'photo_download_only',message:'โปร 99 ใช้รับรูปที่เลือก'});
   if(!req.file)throw Object.assign(Error('ไม่พบข้อมูลงานแก้ไข'),{status:400});
   let project;try{project=unpackSavedProjectTransfer(JSON.parse(req.file.buffer.toString('utf8')))}catch{throw Object.assign(Error('ข้อมูลเลเยอร์ไม่ถูกต้อง'),{status:400})}
   if(!matchesArchive(project,row))throw Object.assign(Error('ข้อมูลแก้ไขไม่ตรงกับรูปที่ชำระแล้ว'),{status:403});
@@ -109,6 +113,7 @@ export function registerPurchasedPhotoApi(app,{store,policy,getJobContext=async(
  app.get('/api/purchased-photos/:id/editor',member,handle(async(req,res)=>{
   const wallet=req.accountUser.wallet_id,row=await store.ownedEditor(wallet,req.params.id);
   if(!await check(row?{...row,image:row.has_image,wallet_id:wallet}:null,res))return;
+  if(row.package_id===THAI_PHOTO_ONLY_PACKAGE)return res.status(403).json({error:'photo_download_only',message:'โปร 99 ใช้รับรูปที่เลือก'});
   const staleEditor=Boolean(row.editor_project)&&!matchesArchive(row.editor_project,row);
   let project=staleEditor?null:row.editor_project,reconstructed=false;
   if(!project&&!staleEditor){
@@ -162,6 +167,7 @@ export function registerPurchasedPhotoApi(app,{store,policy,getJobContext=async(
   if(!row)throw Object.assign(Error('ไม่พบรูปที่ซื้อของบัญชีนี้'),{status:404});
   if(row.expired||!(row.has_image??row.image))throw Object.assign(Error('งานนี้พ้นระยะเก็บรูป 7 วันแล้ว'),{status:410,code:'photo_expired'});
   if(!await authorized({...row,wallet_id:wallet}))throw Object.assign(Error('ยังยืนยันสิทธิ์รูปนี้ไม่ได้ กรุณาตรวจสอบการชำระเงิน ไม่ต้องจ่ายซ้ำ'),{status:403});
+  if(row.package_id===THAI_PHOTO_ONLY_PACKAGE)return res.status(403).json({error:'photo_download_only',message:'โปร 99 ใช้รับรูปที่เลือก'});
   res.json(await nativeEditPayload(wallet,row));
  }));
  app.get('/api/purchased-photos/:id/:kind',member,handle(async(req,res)=>{
