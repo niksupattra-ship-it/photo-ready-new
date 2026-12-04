@@ -15,8 +15,8 @@ try{
  await db.query(`CREATE SCHEMA ${schema}`);await db.query(`SET search_path TO ${schema}`);
  await db.query('CREATE TABLE paid_image_unlocks(wallet_id text,job_id text,created_at timestamptz DEFAULT clock_timestamp())');
  await db.query("INSERT INTO paid_image_unlocks(wallet_id,job_id) VALUES('a','job_a'),('b','job_b'),('a','job_c')");
- const store=createPurchasedPhotoStore(db),allowed=new Set(['a:job_a','b:job_b','a:job_c']);
- const policy={allowedJobs:async(w,ids)=>ids.every(id=>allowed.has(w+':'+id)),scopeForJob:async(w,id)=>'work_'+id,jobIds:async(w,id)=>[id],premiumHair:async(w,id)=>id==='job_c'};
+ const store=createPurchasedPhotoStore(db),allowed=new Set(['a:job_a','b:job_b','a:job_c','a:credit_variant']);
+ const policy={allowedJobs:async(w,ids)=>ids.every(id=>allowed.has(w+':'+id)),scopeForJob:async(w,id)=>id==='credit_variant'?'work_job_a':'work_'+id,jobIds:async(w,id)=>[id],premiumHair:async(w,id)=>id==='job_c'};
  const app=express();app.use((req,res,next)=>{const token=req.get('Authorization');if(token==='Bearer a'||token==='Bearer b')req.accountUser={wallet_id:token.slice(-1)};next()});
  registerPurchasedPhotoApi(app,{store,policy});server=app.listen(0,'127.0.0.1');await new Promise(resolve=>server.once('listening',resolve));
  const base='http://127.0.0.1:'+server.address().port;
@@ -51,15 +51,21 @@ try{
  });
  await check('repeated downloads retain the link and expiry; changed versions group by purchased work',async()=>{
   const same=await(await upload('a')).json();assert.equal(same.id,receipt.id);assert.equal(same.receiveUrl,receipt.receiveUrl);assert.equal(same.expiresAt,receipt.expiresAt);
-  const other=await sharp(image).modulate({brightness:.9}).png().toBuffer();await upload('a',['job_a'],other);await upload('a',['job_c']);
-  const items=(await(await get('/api/purchased-photos','a')).json()).items;assert.equal(items.length,2);assert(items.some(i=>i.packageId==='159'));
+  const other=await sharp(image).modulate({brightness:.9}).png().toBuffer();const variant=await(await upload('a',['credit_variant'],other)).json();assert.notEqual(variant.id,receipt.id);await upload('a',['job_c']);
+  const items=(await(await get('/api/purchased-photos','a')).json()).items;assert.equal(items.length,2);assert(items.some(i=>i.packageId==='159'));assert.equal(items.find(i=>i.jobIds.includes('job_a')).id,receipt.id);assert(!items.some(i=>i.id===variant.id));
   assert.equal((await get(receipt.receiveUrl)).status,200);
  });
- await check('returning to an earlier size makes it the current history file without extending its link or expiry',async()=>{
+ await check('retried downloads retain the original history file and expiry',async()=>{
   const restored=await(await upload('a')).json();assert.equal(restored.id,receipt.id);assert.equal(restored.expiresAt,receipt.expiresAt);
   const items=(await(await get('/api/purchased-photos','a')).json()).items;assert.equal(items.find(item=>item.jobIds.includes('job_a')).id,receipt.id);
   await db.query('ALTER TABLE purchased_photo_files DROP COLUMN updated_at');await createPurchasedPhotoStore(db).ready();
   const row=await store.byToken(receipt.receiveUrl.split('/').pop());assert.equal(new Date(row.expires_at).toISOString(),receipt.expiresAt);assert(row.image);assert(row.updated_at);
+ });
+ await check('editor layers for a delivery are stored once and survive later writes',async()=>{
+  const first=await store.storeEditor('a',receipt.id,{layers:['original']});
+  const second=await store.storeEditor('a',receipt.id,{layers:['later']});
+  assert.equal(first.stored,true);assert.equal(second.stored,false);
+  assert.deepEqual((await store.ownedEditor('a',receipt.id)).editor_project,{layers:['original']});
  });
  await check('refund/revocation blocks existing links immediately',async()=>{
   allowed.delete('a:job_a');assert.equal((await get(receipt.receiveUrl)).status,403);assert.equal((await get(receipt.imageUrl,'a')).status,403);allowed.add('a:job_a');

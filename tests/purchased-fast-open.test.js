@@ -10,7 +10,8 @@ const image='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCA
 const pixels=Buffer.from(image.split(',')[1],'base64'),preview=Buffer.from('small-preview'),scope='dwork_'+'a'.repeat(36);
 const project={format:'idprom-studio',version:1,width:900,height:1200,layers:[{kind:'head',name:'หัว · คอ · ผม',jobId:'job-owned',source:image,sourceFrame:{x:123,y:81,w:640,h:832},x:5,y:8,scale:1.1,rotation:2,opacity:.9,visible:true,locked:false}],downloadSource:image,canonicalInput:image,downloadWorkId:scope,compareSource:image};
 const baseline={work_scope:scope,job_ids:['job-owned'],has_image:true,expired:false,editor_project:null,updated_at:'2026-11-16T01:00:00.000Z',purchased_at:'2026-11-15T01:00:00.000Z',expires_at:'2026-11-22T01:00:00.000Z',package_id:'159'};
-const calls=[],stored=new Map();
+const laterProject={...project,layers:project.layers.map(layer=>({...layer,jobId:'later-credit-job'}))};
+const calls=[],stored=new Map([['replaced',laterProject]]);
 const row=(wallet,id)=>wallet==='owner'&&id!=='missing'?{...baseline,id,...(id==='expired'?{expired:true}:{}),...(id==='purged'?{has_image:false}:{}),...(id==='revoked'?{job_ids:['revoked-job']}:{}),...(id==='stored'?{editor_project:project}:{}),...(stored.has(id)?{editor_project:stored.get(id)}:{})}:null;
 const store={
  owned:async()=>assert.fail('Wide image+preview+project reads are forbidden on these paths'),
@@ -75,4 +76,21 @@ test('saving edits reads access metadata rather than the previous editable proje
  const start=calls.length,form=new FormData();form.append('project',new Blob([JSON.stringify(project)],{type:'application/json'}),'project.json');
  const r=await fetch(origin+'/api/purchased-photos/owned/editor',{method:'POST',headers:{Authorization:'owner'},body:form});assert.equal(r.status,200);
  assert.equal(since(start,'access').length,1);assert.equal(since(start,'editor').length,0);assert.equal(since(start,'asset').length,0);assert.equal(since(start,'write').length,1);
+});
+
+test('a later credit render cannot replace the purchased editor, including for older corrupted snapshots',async()=>{
+ const form=new FormData();
+ form.append('project',new Blob([JSON.stringify(laterProject)],{type:'application/json'}),'project.json');
+ const start=calls.length;
+ const rejected=await fetch(origin+'/api/purchased-photos/stored/editor',{method:'POST',headers:{Authorization:'owner'},body:form});
+ assert.equal(rejected.status,403);
+ assert.equal(since(start,'write').length,0);
+ const response=await get('replaced');
+ assert.equal(response.status,200);
+ const restored=await response.json();
+ const snapshot=unpackSavedProjectTransfer(restored.project);
+ assert.equal(snapshot.layers[0].jobId,'job-owned');
+ assert.equal(snapshot.canonicalInput,image);
+ assert.deepEqual(since(start,'asset'),[['asset','replaced','image']]);
+ assert.equal(since(start,'native').length,0);
 });

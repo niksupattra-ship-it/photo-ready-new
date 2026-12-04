@@ -1,6 +1,6 @@
 // Local acceleration ONLY for already-owned purchased photos. The server remains
 // authoritative for ownership, paid rights, and the seven-day expiry.
-const NAME='idprom-purchased-editor-cache-v1',STORE='projects',MAX=12,CACHE_FORMAT=2;
+const NAME='idprom-purchased-editor-cache-v1',STORE='projects',MAX=12,CACHE_FORMAT=3;
 // A small RAM hot cache bypasses large IndexedDB structured-clone reads when
 // returning to a purchased edit within the same browser tab.
 const hot=new Map(),HOT_MAX=3;
