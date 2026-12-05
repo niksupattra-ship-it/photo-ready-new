@@ -1,6 +1,7 @@
 import {drawInsigniaWithContactLight} from './insignia-contact-light.js';
 import {hasProtectedOutput,initializeProtectedEdits,beginProtectedJournal,resetProtectedWarp,restoreProtectedLayer,protectedMakeupEdit,resetProtectedMakeup} from './protected-output-edits.js';
 import {refineLapelCollarFit} from './lapel-pin-clearance.js';
+import {collarPinsForUniform,isKhakiUniform} from './khaki-insignia.js';
 import {refitGovernmentInsignia} from './refit-government-insignia.js';
 import {currentGuideOutfit,femaleOutfitGuideRequest} from './portrait-guide-outfit.js';
 import {FEMALE_LAB_PROCESS_VERSION} from '../female-portrait-prompt.js';
@@ -197,7 +198,7 @@ export function paintScene(ctx,layers,assets,activeId=null,damage=null){
  if(damage){ctx.beginPath();ctx.rect(damage.x,damage.y,damage.w,damage.h);ctx.clip()}
  ctx.clearRect(0,0,ctx.canvas.width,ctx.canvas.height);ctx.drawImage(cache.under,0,0);ctx.drawImage(cache.active,0,0);ctx.drawImage(cache.over,0,0);ctx.restore();
 }
-export function StudioEditor({purchaseSourcePickerRef,onLoadCleanOutput,onDownloadProblem,onDownloadSignIn,onCheckoutPreview,onReceiveImage,onPurchased,initialLayers,initialEasy=false,initialGender=null,accountScope='',downloadUnlockSignal=null,initialDownloadChoice=null,initialDownloadOpen=false,onSelectSuit,onMeasureSuitFace,onMeasurePortraitHead,onPrepareEnglishOutfitClip,onBalanceHead,onLogout,onNewSource,templates:catalogTemplates=[],collarPins=[],chestPins=[],ribbons=[],backgrounds=[],maleHair=[],femaleHair=[],paidHairAccess=false,premiumHairCreditAvailable=false,trialHairRemaining=0,onChangeHair,onLocalPortraitFinish,onRestorePortraitFinish,onHairAiAccess,onPrepareHairOverlay,canReuseHair=()=>false,onMakeup,placement,onProcessPhoto,onPrepareSourceDownload,onBeforeProcess,onReadProcessBalance,onCheckEnglishOutfitAi,onCheckThaiOutfitAi,processing=false,processProgress={},onCancelProcess,onFinishProcess,isProcessCancelled=()=>false,processRemaining=0,paidRemaining,trialRemaining,trialUnlocked=false,hasCredits=trialUnlocked,allOptionsAvailable=false,paidOutputIds=[],paidWarningOutputIds=[],editableOutputIds=[],fullCatalog=false,freeTemplatePaths=[],purchaseSnapshotRef,initialSourcePhoto=null,editingPurchasedImage=false,savedWorkUnlocked=false,onSaveWork,onPurchasedEdit,forceFullStudioRevision=0,openingPurchasedWork=false,onCaptureTrialPhoto,trialPhotoSwitchLocked=false,onModeChange,onPurchasedEditorReady,memberMenu=null,accountSaveNotice,onOpenProject,onOpenSavedWorks,onVerifyOutput,onUseDownloadCredit,onOpenRights,onRequestUnlock,onThaiEditBalance,thaiAccountRemaining,onClose}){
+export function StudioEditor({purchaseSourcePickerRef,onLoadCleanOutput,onDownloadProblem,onDownloadSignIn,onCheckoutPreview,onReceiveImage,onPurchased,initialLayers,initialEasy=false,initialGender=null,accountScope='',downloadUnlockSignal=null,initialDownloadChoice=null,initialDownloadOpen=false,onSelectSuit,onMeasureSuitFace,onMeasurePortraitHead,onPrepareEnglishOutfitClip,onBalanceHead,onLogout,onNewSource,templates:catalogTemplates=[],collarPins:standardCollarPins=[],chestPins=[],ribbons=[],backgrounds=[],maleHair=[],femaleHair=[],paidHairAccess=false,premiumHairCreditAvailable=false,trialHairRemaining=0,onChangeHair,onLocalPortraitFinish,onRestorePortraitFinish,onHairAiAccess,onPrepareHairOverlay,canReuseHair=()=>false,onMakeup,placement,onProcessPhoto,onPrepareSourceDownload,onBeforeProcess,onReadProcessBalance,onCheckEnglishOutfitAi,onCheckThaiOutfitAi,processing=false,processProgress={},onCancelProcess,onFinishProcess,isProcessCancelled=()=>false,processRemaining=0,paidRemaining,trialRemaining,trialUnlocked=false,hasCredits=trialUnlocked,allOptionsAvailable=false,paidOutputIds=[],paidWarningOutputIds=[],editableOutputIds=[],fullCatalog=false,freeTemplatePaths=[],purchaseSnapshotRef,initialSourcePhoto=null,editingPurchasedImage=false,savedWorkUnlocked=false,onSaveWork,onPurchasedEdit,forceFullStudioRevision=0,openingPurchasedWork=false,onCaptureTrialPhoto,trialPhotoSwitchLocked=false,onModeChange,onPurchasedEditorReady,memberMenu=null,accountSaveNotice,onOpenProject,onOpenSavedWorks,onVerifyOutput,onUseDownloadCredit,onOpenRights,onRequestUnlock,onThaiEditBalance,thaiAccountRemaining,onClose}){
  const englishFlow=englishPreviewEnabled();
  const templates=useMemo(()=>englishFlow?catalogTemplates:orderThaiFemaleSuits(catalogTemplates),[englishFlow,catalogTemplates]);
  const [easyMode,setEasyMode]=useState(initialEasy&&!englishFlow);
@@ -525,8 +526,9 @@ export function StudioEditor({purchaseSourcePickerRef,onLoadCleanOutput,onDownlo
  const suitChoiceLimit=suitPolicy.limit===5?5:3;
  const currentSuit=layers.find(l=>layerKind(l)==='suit'&&l.visible!==false)?.templatePath||'';
  const governmentImageHead=outputHeads(layers).find(l=>l.kind==='head'&&l.kind!=='source-photo');
- const governmentTemplate=governmentImageHead?.generatedOutfitTemplate||currentSuit;
- const governmentTemplateInfo=templates.find(t=>t.template===governmentTemplate||t.template===currentSuit);
+ const governmentTemplate=currentSuit||governmentImageHead?.generatedOutfitTemplate;
+ const governmentTemplateInfo=templates.find(t=>t.template===governmentTemplate);
+ const collarPins=collarPinsForUniform(governmentTemplate,standardCollarPins);
  const governmentResult=!englishFlow&&Boolean(governmentImageHead)&&isGovernmentUniform(governmentTemplate,governmentTemplateInfo?.cat);
  // Parent progress renders recreate the callback. Subscribe to actual output,
  // account, outfit and unlock changes, not the callback's object identity.
@@ -1403,7 +1405,7 @@ export function StudioEditor({purchaseSourcePickerRef,onLoadCleanOutput,onDownlo
     visible:true,assetId:option.id,templatePath:option.template,suitPreviewOnly:true,
     autoSuitFitVersion:null};
    if(manualSuit)created.manualOutfitFitVersion=ENGLISH_MANUAL_OUTFIT_VERSION;
-   const next=clearSwitchedOutfitInsignia(target?previous.map(l=>l.id===target.id?created:l):[...previous,created],target?.templatePath||outputHeads(previous).find(l=>l.generatedOutfitTemplate)?.generatedOutfitTemplate,option.template);
+   const next=clearSwitchedOutfitInsignia(target?previous.map(l=>l.id===target.id?created:l):[...previous,created],selectedOutfit(previous),option.template);
    const canCommit=()=>suitRequestRef.current===request;
    const unchanged=new Set(previous.filter(l=>l.id!==target?.id).map(l=>l.id));
    const preparing=hydrate(next,unchanged,canCommit);
@@ -1532,7 +1534,7 @@ export function StudioEditor({purchaseSourcePickerRef,onLoadCleanOutput,onDownlo
   if(!head)return null;
   const suit=state.current.find(l=>layerKind(l)==='suit'&&l.visible);
   const gender=head.portraitMode||hairGender;
-  const selectedTemplate=head.generatedOutfitTemplate||suit?.templatePath||governmentTemplate||'';
+  const selectedTemplate=suit?.templatePath||head.generatedOutfitTemplate||governmentTemplate||'';
   const garment=suit?.visible&&assets.current.get(suit.id)?suit:head;
   const garmentAsset=assets.current.get(garment.id);
   const details=gender==='male'&&garment===head?state.current.filter(l=>l.realUniformDetail&&l.hairHeadId===head.id&&l.visible!==false).map(layer=>({layer,asset:assets.current.get(layer.id)})):[];
@@ -1565,7 +1567,7 @@ export function StudioEditor({purchaseSourcePickerRef,onLoadCleanOutput,onDownlo
  const refitSelectedInsigniaAfterResult=async(previousHead,nextHead)=>{
   if(!retainedGovernmentInsignia(state.current,previousHead,nextHead,{englishFlow}).length)return;
   const fit=measureEasyGovernmentInsigniaFit(nextHead);
-  const current=state.current,next=await refitGovernmentInsignia(current,previousHead,nextHead,{englishFlow,fit,options:{collar:collarPins,chest:chestPins,ribbon:ribbons},nativeAsset});
+  const current=state.current,next=await refitGovernmentInsignia(current,previousHead,nextHead,{englishFlow,fit,options:{collar:collarPinsForUniform(nextHead.generatedOutfitTemplate,standardCollarPins),chest:chestPins,ribbon:ribbons},nativeAsset});
   if(next!==current){
    if(!await hydrate(next,new Set(current.filter(layer=>next.includes(layer)).map(layer=>layer.id))))throw Error('จัดเครื่องหมายบนภาพใหม่ไม่สำเร็จ');
    setEasyInsigniaNeedsReview(Boolean(fit?.needsReview));
@@ -1586,6 +1588,7 @@ export function StudioEditor({purchaseSourcePickerRef,onLoadCleanOutput,onDownlo
     return;
    }
   }else if(hydratingRef.current)return;
+  if(kind==='collar'&&option&&!collarPins.some(pin=>pin.id===option.id))return;
   if(kind==='suit'&&!aiSetup&&suitQuotaReached(option)){setStatus(`เลือกชุดครบ ${suitChoiceLimit} ชุดแล้ว สามารถเลือกชุดเดิมที่เคยเลือกไว้ได้`);return}
   // Both editors place government insignia using the finished-photo reference fit.
   // Keep the same native dimensions, shoulder landmarks and manual corrections.
@@ -1632,13 +1635,14 @@ export function StudioEditor({purchaseSourcePickerRef,onLoadCleanOutput,onDownlo
     const defaultFrame=p?{x:p.uX/p.W*W,y:p.uY/p.H*H,w:p.uW/p.W*W,h:p.uH/p.H*H}:{x:0,y:0,w:W,h:H};
     const autoInsignia=(governmentAutoPlace||resultInsigniaDirect)&&governmentResult&&option&&['collar','chest','ribbon'].includes(kind);
     const easyFit=autoInsignia&&resultInsigniaDirect?measureEasyGovernmentInsigniaFit():null;
+    const khakiFit=!easyFit&&kind==='collar'&&isKhakiUniform(suit?.templatePath)?easyGovernmentNativeReferenceFit(suit,hairGender,W,H):null;
     if(autoInsignia&&resultInsigniaDirect)setEasyInsigniaNeedsReview(Boolean(easyFit?.needsReview));
-    const measuredFrame=easyFit?.frame||(autoInsignia&&!resultInsigniaDirect?measureGovernmentInsigniaFrame():null);
+    const measuredFrame=(easyFit||khakiFit)?.frame||(autoInsignia&&!resultInsigniaDirect?measureGovernmentInsigniaFrame():null);
     if(autoInsignia&&!measuredFrame&&!resultInsigniaDirect){setStatus('ยังตรวจตำแหน่งเครื่องหมายจากชุดในรูปนี้ได้ไม่มั่นใจ กรุณาปรับตำแหน่งใน Studio');return}
     const frame=measuredFrame||(kind==='suit'?(suit?.sourceFrame||suit?.collarFrame||restoredSuit?.sourceFrame||restoredSuit?.collarFrame||defaultFrame):(suit?.collarFrame||suit?.sourceFrame||defaultFrame));
     const path=suit?.templatePath||p?.templatePath||'';
     const female=/female-/.test(path),base=STUDIO_ACCESSORY_PLACEMENT[female?'female':'male'];
-    const preset=easyFit?.preset||(measuredFrame?governmentInsigniaPreset(measuredFrame,governmentImageHead?.portraitMode||hairGender):{...base,collar:{...base.collar,width:base.collar.width*(female?.9*.85*1.08*1.09:1)*.8,y:base.collar.y-4/frame.h,left:base.collar.left+(female?.025-2/frame.w:14/frame.w),right:base.collar.right-(female?.025-2/frame.w:14/frame.w)},chest:{...base.chest,width:base.chest.width*(female?1:.85),x:base.chest.x+(female?.035:49/frame.w),y:base.chest.y-(female?0:.02)},ribbon:{...base.ribbon,x:base.ribbon.x-(female?.055:3/frame.w),width:base.ribbon.width*(female?.95:1),top:base.ribbon.top-(female?0:.02)}});
+    const preset=(easyFit||khakiFit)?.preset||(measuredFrame?governmentInsigniaPreset(measuredFrame,governmentImageHead?.portraitMode||hairGender):{...base,collar:{...base.collar,width:base.collar.width*(female?.9*.85*1.08*1.09:1)*.8,y:base.collar.y-4/frame.h,left:base.collar.left+(female?.025-2/frame.w:14/frame.w),right:base.collar.right-(female?.025-2/frame.w:14/frame.w)},chest:{...base.chest,width:base.chest.width*(female?1:.85),x:base.chest.x+(female?.035:49/frame.w),y:base.chest.y-(female?0:.02)},ribbon:{...base.ribbon,x:base.ribbon.x-(female?.055:3/frame.w),width:base.ribbon.width*(female?.95:1),top:base.ribbon.top-(female?0:.02)}});
     if(insignia)void beginInsigniaPreview(request,kind,option,target,measuredFrame?null:suit,frame,preset,resultInsigniaDirect);
     const loading=nativeAsset(kind,option,frame,preset),native=request?await request.wait(loading):await loading;collarParts=native.collarParts;
     const nativeSuitFrame=kind==='suit'&&!englishFlow?nativeSuitAspectFrame(suit?.sourceFrame||restoredSuit?.sourceFrame||native.sourceFrame,native.source):null;
@@ -1683,7 +1687,7 @@ export function StudioEditor({purchaseSourcePickerRef,onLoadCleanOutput,onDownlo
      return {...l,source:original,realUniformDetailsVersion:null,realUniformOriginalSource:null,realUniformDetailRegions:null};
     }));
    }
-   if(kind==='suit')next=clearSwitchedOutfitInsignia(next,target?.templatePath||bodyHead?.generatedOutfitTemplate,option?.template);
+   if(kind==='suit')next=clearSwitchedOutfitInsignia(next,selectedOutfit(previous),option?.template);
    if(request&&suitRequestRef.current!==request)return;
    // Keep the provisional choice interactive until both its original PNG and
    // rights are ready. Commit once; a late response must never replace a newer
@@ -1873,8 +1877,11 @@ export function StudioEditor({purchaseSourcePickerRef,onLoadCleanOutput,onDownlo
    if(englishFlow&&head.portraitComposition===ENGLISH_BODY_PORTRAIT_VERSION&&chosenPortraitMode==='female'&&!chosenHair&&!options.generationOptions?.keepCurrentHair)head.englishAutoHairVersion=ENGLISH_AUTO_HAIR_VERSION;const anchor=oldHead||suit;if(anchor&&head.portraitComposition!==ENGLISH_BODY_PORTRAIT_VERSION)Object.assign(head,{x:anchor.x,y:anchor.y,scale:anchor.scale,rotation:anchor.rotation,opacity:oldHead?.opacity??1});head.squeezeX=1;head.squeezeY=1;
    let next=previous.filter(l=>l.id!==oldHead?.id&&l.id!==sourceLayerRef.current&&(!oldHead||l.hairHeadId!==oldHead.id)&&!(!englishFlow&&chosenPortraitMode==='female'&&(layerKind(l)==='head'||l.kind==='hair-preview'||l.hairHeadId)));
    if((chosenPortraitMode==='male'&&head.portraitFramingVersion==='seedream-lab-native-frame-v1'||!englishFlow&&chosenPortraitMode==='female')&&head.portraitComposition===ENGLISH_BODY_PORTRAIT_VERSION){Object.assign(head,{mask:null,warpSource:null,warpBaseMask:null,eraseRestoreSource:null,warpRestoreBase:null,x:0,y:0,scale:1,rotation:0,opacity:1,visible:true});}
-   next=clearSwitchedOutfitInsignia(next,oldHead?.generatedOutfitTemplate||suit?.templatePath,head.generatedOutfitTemplate||guideTemplate);
-   if(head.portraitComposition===ENGLISH_BODY_PORTRAIT_VERSION){const retained=retainedGovernmentInsignia(previous,oldHead||{generatedOutfitTemplate:suit?.templatePath},head,{englishFlow});next=[...next.filter(l=>!isGovernmentAccessory(l)).map(l=>layerKind(l)==='suit'?{...l,visible:false}:l),...retained];}
+   const previousOutfit=selectedOutfit(previous);
+   const previousInsigniaHead=isKhakiUniform(previousOutfit)||isKhakiUniform(head.generatedOutfitTemplate)
+    ?{...oldHead,generatedOutfitTemplate:previousOutfit}:oldHead;
+   next=clearSwitchedOutfitInsignia(next,previousOutfit,head.generatedOutfitTemplate||guideTemplate);
+   if(head.portraitComposition===ENGLISH_BODY_PORTRAIT_VERSION){const retained=retainedGovernmentInsignia(previous,previousInsigniaHead||{generatedOutfitTemplate:suit?.templatePath},head,{englishFlow});next=[...next.filter(l=>!isGovernmentAccessory(l)).map(l=>layerKind(l)==='suit'?{...l,visible:false}:l),...retained];}
    if(head.portraitComposition===ENGLISH_HEAD_PORTRAIT_VERSION){const p=result.placement,frame={x:p.uX,y:p.uY,w:p.uW,h:p.uH};next=next.filter(l=>!['collar','chest','ribbon'].includes(layerKind(l))).map(l=>layerKind(l)==='suit'?{...l,sourceFrame:frame,collarFrame:{...frame},x:0,y:0,scale:1,squeezeX:1,squeezeY:1,rotation:0,visible:true}:l);}
    const i=next.findIndex(l=>layerKind(l)==='suit'||isGovernmentAccessory(l));next.splice(i<0?next.length:i,0,head);
    if(head.portraitComposition!==ENGLISH_BODY_PORTRAIT_VERSION&&next.some(l=>layerKind(l)==='suit'&&l.autoSuitFitVersion))next=await refitActiveSuit(next);
@@ -1888,7 +1895,7 @@ export function StudioEditor({purchaseSourcePickerRef,onLoadCleanOutput,onDownlo
     await new Promise(resolve=>setTimeout(resolve,180));
     hydrated=await hydrate(next);
    }
-   if(hydrated){await refitSelectedInsigniaAfterResult(oldHead,head);if(isProcessCancelled()){await hydrate(previous);throw Error('ยกเลิกการประมวลผลแล้ว')}await onFinishProcess?.(true,renderAutomaticResult);result.commit?.();if(result.layer.outputUnlocked===true&&result.layer.jobId)sessionUnlockedJobs.current.add(result.layer.jobId);hairStyleMemory.current.clear();youcamHairMemory.current.clear();placementRef.current=result.placement;
+   if(hydrated){await refitSelectedInsigniaAfterResult(previousInsigniaHead,head);if(isProcessCancelled()){await hydrate(previous);throw Error('ยกเลิกการประมวลผลแล้ว')}await onFinishProcess?.(true,renderAutomaticResult);result.commit?.();if(result.layer.outputUnlocked===true&&result.layer.jobId)sessionUnlockedJobs.current.add(result.layer.jobId);hairStyleMemory.current.clear();youcamHairMemory.current.clear();placementRef.current=result.placement;
     captureTrialCard();
     if(!englishFlow&&chosenPortraitMode==='female')resetPhotoHistory();
     else if(oldHead&&!newSourcePending)rememberProcessedHistory(previous);

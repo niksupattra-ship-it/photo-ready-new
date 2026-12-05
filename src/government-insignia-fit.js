@@ -1,3 +1,4 @@
+import {isKhakiUniform,KHAKI_COLLAR_PLACEMENT} from './khaki-insignia.js';
 import {clearLapelPins} from './lapel-pin-clearance.js';
 import {measureMalePockets} from './male-uniform-seams.js';
 import {measureMaleStandingCollar,measureMaleChestLine} from './male-standing-collar.js';
@@ -92,7 +93,7 @@ export function easyGovernmentCollarType(templatePath='',gender='female'){
  // Match the actual shirt / standing collar / lapel garment selected in the catalogue.
  const path=String(templatePath||'').toLowerCase();
  if(/(?:formal-tie-suit|navy-suit|open-collar-suit)/.test(path))return 'lapel';
- if(/(?:white-shirt)/.test(path))return 'shirt';
+ if(isKhakiUniform(path)||/(?:white-shirt)/.test(path))return 'shirt';
  return gender==='female'?'lapel':'stand';
 }
 export function easyGovernmentReferencePreset(frame,gender='female',templatePath=''){
@@ -596,12 +597,14 @@ export const EASY_FEMALE_REFERENCE_INSIGNIA=Object.freeze({
 });
 export function easyGovernmentNativeReferenceFit(suit,gender='female',W=900,H=1200){
  const path=String(suit?.templatePath||'').split('?')[0];
- if(gender!=='female'||!/^\/assets\/government-uniforms\/female-(operational|senior|academic|government-employee)\.png$/.test(path)||
-  !suit?.visible||suit.warpSource||suit.suitPreviewOnly||suit.rotation||suit.neckWidth||suit.neckHeight||
+ const khaki=isKhakiUniform(path);
+ if(gender!=='female'||(!khaki&&!/^\/assets\/government-uniforms\/female-(operational|senior|academic|government-employee)\.png$/.test(path))||
+  !suit?.visible||suit.warpSource||(!khaki&&suit.suitPreviewOnly)||suit.rotation||suit.neckWidth||suit.neckHeight||
   (suit.squeezeX??1)!==1||(suit.squeezeY??1)!==1)return null;
  const source=suit.collarFrame||suit.sourceFrame,scale=suit.scale??1;
  if(!source||![source.x,source.y,source.w,source.h,scale,suit.x??0,suit.y??0].every(Number.isFinite)||source.w<=0||source.h<=0||scale<=0)return null;
  const frame={x:W/2+(suit.x||0)+(source.x-W/2)*scale,y:H/2+(suit.y||0)+(source.y-H/2)*scale,w:source.w*scale,h:source.h*scale};
- return {frame,preset:Object.fromEntries(Object.entries(EASY_FEMALE_REFERENCE_INSIGNIA).map(([k,v])=>[k,{...v}])),
-  needsReview:false,confidence:'native-reference-registered',referenceGeometryVersion:'native-female-reference-v2',calibratedTemplate:path,collarType:'lapel'};
+ const preset=Object.fromEntries(Object.entries(EASY_FEMALE_REFERENCE_INSIGNIA).map(([k,v])=>[k,{...v}]));
+ if(khaki)preset.collar={...KHAKI_COLLAR_PLACEMENT};
+ return {frame,preset,needsReview:false,confidence:'native-reference-registered',referenceGeometryVersion:'native-female-reference-v2',calibratedTemplate:path,collarType:khaki?'shirt':'lapel'};
 }
