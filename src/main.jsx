@@ -3700,7 +3700,17 @@ const RIBBON_OPTIONS=[
  {id:'2536-2539',name:'2536-2539',src:'/assets/ribbons/2536-2539.png'},
  {id:'2540-2542',name:'2540-2542',src:'/assets/ribbons/2540-2542.png'},
  {id:'2543-2547',name:'2543-2547',src:'/assets/ribbons/2543-2547.png'},
- {id:'2548-2549',name:'2548-2549',src:'/assets/ribbons/2548-2549.png'}
+ {id:'2548-2549',name:'2548-2549',src:'/assets/ribbons/2548-2549.png'},
+ {id:'ทช-ทม',name:'ทช-ทม',src:'/assets/ribbons/ทช-ทม.png'},
+ {id:'ทช',name:'ทช',src:'/assets/ribbons/ทช.png'},
+ {id:'ตช',name:'ตช',src:'/assets/ribbons/ตช.png'},
+ {id:'ทม',name:'ทม',src:'/assets/ribbons/ทม.png'},
+ {id:'ตม',name:'ตม',src:'/assets/ribbons/ตม.png'},
+ {id:'จม-ทช',name:'จม-ทช',src:'/assets/ribbons/จม-ทช.png'},
+ {id:'ทม-ตช',name:'ทม-ตช',src:'/assets/ribbons/ทม-ตช.png'},
+ {id:'บช-บม',name:'บช-บม',src:'/assets/ribbons/บช-บม.png'},
+ {id:'จช-จม',name:'จช-จม',src:'/assets/ribbons/จช-จม.png'},
+ {id:'ตช-ตม',name:'ตช-ตม',src:'/assets/ribbons/ตช-ตม.png'}
 ];
 // Match visible artwork height to PAO, preserving each emblem's native aspect ratio.
 const CHEST_PIN_OPTIONS=[
