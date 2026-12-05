@@ -1,4 +1,4 @@
-import {collarPinsForUniform,collarPinPairForUniform,isKhakiUniform,KHAKI_COLLAR_PLACEMENT} from './khaki-insignia.js';
+import {collarPinsForUniform,collarPinPairForUniform,isKhakiUniform,khakiChestCenter,KHAKI_COLLAR_PLACEMENT,KHAKI_CHEST_SIZE_SCALE} from './khaki-insignia.js';
 import {THAI_PHOTO_ONLY_PACKAGE,THAI_WORK_AUTO5_PACKAGE,THAI_ACCOUNT_AUTO5_PACKAGE,thaiWorkEditQuantity} from '../package-rules.js';
 import {planGuideEditLabFrame} from './portrait-full-frame.js';
 import {protectedPreviewMetadata} from './protected-output-contract.js';
@@ -1360,11 +1360,16 @@ async function renderAdjustedFinal(headMasterBlob,lock,adjust,collarWarp=0,neckA
   // V264: independent single chest insignia on the wearer's left breast (image right).
   if(chestPinPath){
    const chestPin=await loadImage(chestPinPath);
-   const w=lock.uW*.073*(/female-/.test(lock.templatePath||'')?1:.85)*(chestPinAdjust.scale||1);
+   const khaki=isKhakiUniform(lock.templatePath),female=/female-/.test(lock.templatePath||'');
+   const anchor=khaki?khakiChestCenter(KHAKI_COLLAR_PLACEMENT,{w:lock.uW,h:lock.uH}):{x:.28,y:.405};
+   const w=lock.uW*.073*(khaki?KHAKI_CHEST_SIZE_SCALE:female?1:.85)*(chestPinAdjust.scale||1);
    const h=w*(chestPin.naturalHeight/chestPin.naturalWidth);
-   const cx=lock.uX+lock.uW*(.28+(chestPinAdjust.x||0))+(/female-/.test(lock.templatePath||'')?0:49*lock.W/900);
-   const cy=lock.uY+lock.uH*(.405+(chestPinAdjust.y||0));
-   x.drawImage(chestPin,cx-w/2,cy-h/2,w,h);
+   const cx=lock.uX+lock.uW*(anchor.x+(chestPinAdjust.x||0))+(female?0:49*lock.W/900);
+   const cy=lock.uY+lock.uH*(anchor.y+(chestPinAdjust.y||0));
+   const bounds=khaki?await alphaBounds(chestPin,8):null;
+   const centerX=bounds?(bounds.l+bounds.w/2)/chestPin.naturalWidth:.5;
+   const centerY=bounds?(bounds.t+bounds.h/2)/chestPin.naturalHeight:.5;
+   x.drawImage(chestPin,cx-w*centerX,cy-h*centerY,w,h);
   }
   if(chestPinPath)captureStudioLayer('เข็มติดอก');
   // V126: ribbon is an independent original PNG layer, anchored to the uniform,
@@ -5747,8 +5752,10 @@ const selectionScope=liveLegacyWarningScope(),sequence=++photoPickSequenceRef.cu
    }
   }
   if(chestPinRef.current){
-   const v=chestPinAdjustRef.current,w=lock.uW*.073*(v.scale||1);
-   if(inside(lock.uX+lock.uW*(.28+(v.x||0)),lock.uY+lock.uH*(.405+(v.y||0)),w*1.6,w*2.3)){
+   const khaki=isKhakiUniform(lock.templatePath);
+   const anchor=khaki?khakiChestCenter(KHAKI_COLLAR_PLACEMENT,{w:lock.uW,h:lock.uH}):{x:.28,y:.405};
+   const v=chestPinAdjustRef.current,w=lock.uW*.073*(khaki?KHAKI_CHEST_SIZE_SCALE:1)*(v.scale||1);
+   if(inside(lock.uX+lock.uW*(anchor.x+(v.x||0)),lock.uY+lock.uH*(anchor.y+(v.y||0)),w*1.6,w*2.3)){
     setOptionTool('pins');setPinKindTab('chest');setPinPanelTab('adjust');return true;
    }
   }

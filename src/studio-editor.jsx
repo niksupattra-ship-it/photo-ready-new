@@ -1641,7 +1641,7 @@ export function StudioEditor({purchaseSourcePickerRef,onLoadCleanOutput,onDownlo
     const defaultFrame=p?{x:p.uX/p.W*W,y:p.uY/p.H*H,w:p.uW/p.W*W,h:p.uH/p.H*H}:{x:0,y:0,w:W,h:H};
     const autoInsignia=(governmentAutoPlace||resultInsigniaDirect)&&governmentResult&&option&&['collar','chest','ribbon'].includes(kind);
     const easyFit=autoInsignia&&resultInsigniaDirect?measureEasyGovernmentInsigniaFit():null;
-    const khakiFit=!easyFit&&kind==='collar'&&isKhakiUniform(suit?.templatePath)?easyGovernmentNativeReferenceFit(suit,hairGender,W,H):null;
+    const khakiFit=!easyFit&&(kind==='collar'||kind==='chest')&&isKhakiUniform(suit?.templatePath)?easyGovernmentNativeReferenceFit(suit,hairGender,W,H):null;
     if(autoInsignia&&resultInsigniaDirect)setEasyInsigniaNeedsReview(Boolean(easyFit?.needsReview));
     const measuredFrame=(easyFit||khakiFit)?.frame||(autoInsignia&&!resultInsigniaDirect?measureGovernmentInsigniaFrame():null);
     if(autoInsignia&&!measuredFrame&&!resultInsigniaDirect){setStatus('ยังตรวจตำแหน่งเครื่องหมายจากชุดในรูปนี้ได้ไม่มั่นใจ กรุณาปรับตำแหน่งใน Studio');return}
