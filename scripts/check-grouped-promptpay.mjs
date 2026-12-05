@@ -3,7 +3,7 @@ import crypto from 'node:crypto';
 import {createThaiWorkAiCredits,grantThaiPhotoOffer,THAI_WORK_AI_PACKAGE} from '../thai-work-ai-credits.js';
 import {readFile,writeFile,mkdir} from 'node:fs/promises';
 import {dirname} from 'node:path';
-import {packageFor,remaining,THAI_CHECKOUT_IDS,THAI_PHOTO_ONLY_PACKAGE,THAI_WORK_AUTO5_PACKAGE,thaiWorkEditQuantity} from '../package-rules.js';
+import {packageFor,remaining,THAI_CHECKOUT_IDS,THAI_PHOTO_ONLY_PACKAGE,THAI_WORK_AUTO5_PACKAGE,THAI_ACCOUNT_AUTO5_PACKAGE,thaiWorkEditQuantity} from '../package-rules.js';
 import {createPackageUnlockCodeStore,hashPackageUnlockCode} from '../package-unlock-code-store.js';
 import {registerPromptpayApi} from '../promptpay-api.js';
 import {verifyPaymentAmount,settleCheckout} from '../stripe-payment-validation.js';
@@ -75,7 +75,7 @@ const legacyPackage=id=>{
  const key=id==='download_159_hair_v1'?id:'download_99_v1';
  return {id:key,...packageFor(key)};
 };
-const legacyApi=new Function('crypto','packageFor','checkoutPackage','THAI_CHECKOUT_IDS','THAI_PHOTO_ONLY_PACKAGE','THAI_WORK_AUTO5_PACKAGE','thaiWorkEditQuantity','verifyPaymentAmount','settleCheckout',promptpaySource.replace(/^import .*;\n/gm,'').replace(/export /g,'')+'\nreturn registerPromptpayApi;')(crypto,packageFor,legacyPackage,THAI_CHECKOUT_IDS,THAI_PHOTO_ONLY_PACKAGE,THAI_WORK_AUTO5_PACKAGE,thaiWorkEditQuantity,verifyPaymentAmount,settleCheckout);
+const legacyApi=new Function('crypto','packageFor','checkoutPackage','THAI_CHECKOUT_IDS','THAI_PHOTO_ONLY_PACKAGE','THAI_WORK_AUTO5_PACKAGE','THAI_ACCOUNT_AUTO5_PACKAGE','thaiWorkEditQuantity','verifyPaymentAmount','settleCheckout',promptpaySource.replace(/^import .*;\n/gm,'').replace(/export /g,'')+'\nreturn registerPromptpayApi;')(crypto,packageFor,legacyPackage,THAI_CHECKOUT_IDS,THAI_PHOTO_ONLY_PACKAGE,THAI_WORK_AUTO5_PACKAGE,THAI_ACCOUNT_AUTO5_PACKAGE,thaiWorkEditQuantity,verifyPaymentAmount,settleCheckout);
 const paymentApi=legacyApi(app,apiOptions);
 routes.set('POST /api/payments/checkout',paymentApi.checkout);
 const route=async(method,path,{wallet='walletA',body={},attempt='attempt_grouped_0001',id=''}={})=>{
@@ -383,6 +383,13 @@ try{
    const g=await group('workerunbound'+channel),row=await intentStore.reserve({walletId:g.wallet,scope:g.scope,packageId:'download_89_v1',jobId:g.jobs[0],email:'fixture@invalid.test',attempt:'attempt_worker_unbound_'+channel,channel,payload:{}});
    await pool.query("UPDATE promptpay_work_intents SET created_at=now()-interval '48 hours',updated_at='2020-01-01' WHERE id=$1",[row.id]);const posts=gatewayCalls.length;await paymentApi.retryReconciliations();assert.equal(gatewayCalls.length,posts);assert.equal((await intentStore.findActive(g.wallet,g.scope)).intent_id,null);assert.equal(await policy.allowed(g.wallet,g.jobs[0]),false);
   }
+ });
+ await check('worker releases an expired QR after provider confirmation, without a returning browser',async()=>{
+  const g=await group('workerexpiredqr'),created=await create(g.jobs[0]),row=await intentStore.findByIntent(created.data.paymentIntentId);
+  const intent=intents.get(row.intent_id);intent.next_action.promptpay_display_qr_code.expires_at=Math.floor(Date.now()/1000)-1;
+  await prioritize(row.id);await paymentApi.retryReconciliations();
+  assert.equal(intent.status,'canceled');assert.equal((await intentStore.findByIntent(row.intent_id)).active,false);
+  assert.equal(await policy.allowed(g.wallet,g.jobs[0]),false);
  });
  await check('worker verifies every bound provider identity, frozen amount and owned work before granting',async()=>{
   const variants=[['id',p=>p.id='pi_other'],['wallet',p=>p.metadata.wallet_id='walletB'],['job',p=>p.metadata.job_id='foreign'],['package',p=>p.metadata.package_id='download_159_hair_v1'],['flow',p=>p.metadata.flow='other_flow'],['currency',p=>p.currency='usd'],['amount',p=>p.amount=15900],['received',p=>p.amount_received=0],['scope',null]];

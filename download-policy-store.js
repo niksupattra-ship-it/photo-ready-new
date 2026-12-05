@@ -195,20 +195,27 @@ export function createDownloadPolicy(pool,{prepareSavedWorks=async()=>{},prepare
   },
   async isLegacySaved(wallet,id){await ready();const q=await pool.query('SELECT 1 FROM download_legacy_works WHERE wallet_id=$1 AND work_id=$2',[wallet,id]);return q.rowCount>0},
   async summary(wallet){await ready();const r=await pool.query('SELECT 1 FROM download_legacy_wallets WHERE wallet_id=$1',[wallet]);return {downloadPolicy:'download-v1',canSave:r.rowCount>0}},
-  async registerSource(wallet,job,image,imageType){
+  async registerSource(wallet,job,image,imageType,trackWork){
    await ready();const c=await pool.connect();
    try{
-    await c.query('BEGIN');await c.query('SELECT pg_advisory_xact_lock(hashtext($1))',['source:'+job]);
+    await c.query('BEGIN');await c.query('SELECT id FROM wallets WHERE id=$1 FOR UPDATE',[wallet]);await c.query('SELECT pg_advisory_xact_lock(hashtext($1))',['source:'+job]);
     await ownedJob(wallet,job,c);
     const existing=await c.query('SELECT work_id FROM download_work_jobs WHERE job_id=$1 AND wallet_id=$2',[job,wallet]);
-    if(existing.rowCount){await c.query('COMMIT');return existing.rows[0].work_id}
+    if(existing.rowCount){
+     const work=existing.rows[0].work_id;
+     const hash=crypto.createHash('sha256').update(image).digest('hex');
+     await c.query('UPDATE download_works SET canonical_image=$3,canonical_type=$4 WHERE id=$1 AND wallet_id=$2 AND source_hash=$5 AND canonical_image IS NULL',[work,wallet,image,imageType,hash]);
+     await trackWork?.(c,work);
+     await c.query('COMMIT');return work;
+    }
     const id='dwork_'+crypto.randomBytes(18).toString('hex'),hash=crypto.createHash('sha256').update(image).digest('hex');
     await c.query('INSERT INTO download_works(id,wallet_id,source_hash,original_source_hash,canonical_image,canonical_type) VALUES($1,$2,$3,$3,$4,$5)',[id,wallet,hash,image,imageType]);
     await c.query('INSERT INTO download_work_jobs(job_id,work_id,wallet_id) VALUES($1,$2,$3)',[job,id,wallet]);
+    await trackWork?.(c,id);
     await c.query('COMMIT');return id;
    }catch(error){await c.query('ROLLBACK');throw error}finally{c.release()}
   },
-  async beginWork(wallet,image,requested='',savedWorkId='',originalSource=null,{imageType='image/png',originalType='image/png'}={}){
+  async beginWork(wallet,image,requested='',savedWorkId='',originalSource=null,{imageType='image/png',originalType='image/png',trackWork}={}){
    await ready();const hash=crypto.createHash('sha256').update(image).digest('hex');
    let originalHash=originalSource?.length?crypto.createHash('sha256').update(originalSource).digest('hex'):null;
    if(!requested&&!savedWorkId){
@@ -230,11 +237,17 @@ export function createDownloadPolicy(pool,{prepareSavedWorks=async()=>{},prepare
      // original is proven, pin that actual original, never an unproven image
      // supplied beside it. Later requests cannot substitute another person.
      if(!work.has_canonical){const exact=hash===work.source_hash;await c.query('UPDATE download_works SET canonical_image=$3,canonical_type=$4 WHERE id=$1 AND wallet_id=$2 AND canonical_image IS NULL',[requested,wallet,exact?image:originalSource,exact?imageType:originalType]);}
+     await trackWork?.(c,requested);
      await c.query('COMMIT');return requested;
     }catch(error){await c.query('ROLLBACK');throw error}finally{c.release()}
    }
    let legacy=null;if(savedWorkId){const saved=await pool.query('SELECT work_id FROM download_legacy_works WHERE work_id=$1 AND wallet_id=$2 AND source_hash=$3',[savedWorkId,wallet,hash]);if(saved.rowCount)legacy=savedWorkId;else throw Object.assign(Error('ต้นฉบับไม่ตรงกับงานที่บันทึก กรุณาเปิดงานเดิมอีกครั้ง'),{status:409})}
-   const id='dwork_'+crypto.randomBytes(18).toString('hex');await pool.query('INSERT INTO download_works(id,wallet_id,source_hash,legacy_work_id,original_source_hash,canonical_image,canonical_type) VALUES($1,$2,$3,$4,$5,$6,$7)',[id,wallet,hash,legacy,originalHash,image,imageType]);return id;
+   const id='dwork_'+crypto.randomBytes(18).toString('hex');
+   const insert=db=>db.query('INSERT INTO download_works(id,wallet_id,source_hash,legacy_work_id,original_source_hash,canonical_image,canonical_type) VALUES($1,$2,$3,$4,$5,$6,$7)',[id,wallet,hash,legacy,originalHash,image,imageType]);
+   if(!trackWork){await insert(pool);return id}
+   const c=await pool.connect();try{
+    await c.query('BEGIN');await insert(c);await trackWork(c,id);await c.query('COMMIT');return id;
+   }catch(error){await c.query('ROLLBACK');throw error}finally{c.release()}
   },
   async originalInputForWork(wallet,work,sha256){
    if(!/^dwork_[a-f0-9]{36}$/.test(work||'')||!/^[a-f0-9]{64}$/.test(sha256||''))return null;
@@ -242,10 +255,11 @@ export function createDownloadPolicy(pool,{prepareSavedWorks=async()=>{},prepare
    return provenOriginalInput(r.rows[0],sha256);
   },
   async inputForWork(wallet,work){await ready();const r=await pool.query('SELECT canonical_image,canonical_type FROM download_works WHERE id=$1 AND wallet_id=$2',[work,wallet]);const row=r.rows[0];if(!row?.canonical_image?.length)throw Object.assign(Error('ยังอ่านต้นฉบับของงานเดิมไม่ได้ กรุณาลองอีกครั้ง'),{status:409});return {buffer:Buffer.from(row.canonical_image),mimetype:row.canonical_type||'image/png'}},
-  async attach(wallet,work,job){await ready();const r=await pool.query('INSERT INTO download_work_jobs(job_id,work_id,wallet_id) SELECT $1,w.id,w.wallet_id FROM download_works w JOIN ai_jobs j ON j.id=$1 AND j.wallet_id=w.wallet_id WHERE w.id=$2 AND w.wallet_id=$3 RETURNING job_id',[job,work,wallet]);if(!r.rowCount)throw Object.assign(Error('ไม่พบงานของบัญชีนี้'),{status:404})},
+  async attach(wallet,work,job,db=pool){await ready();const r=await db.query('INSERT INTO download_work_jobs(job_id,work_id,wallet_id) SELECT $1,w.id,w.wallet_id FROM download_works w JOIN ai_jobs j ON j.id=$1 AND j.wallet_id=w.wallet_id WHERE w.id=$2 AND w.wallet_id=$3 AND w.canonical_image IS NOT NULL RETURNING job_id',[job,work,wallet]);if(!r.rowCount)throw Object.assign(Error('ไม่พบงานของบัญชีนี้'),{status:404})},
   async claim(source,target,job){
    await ready();const ids=await jobIds(source,job),c=await pool.connect();try{
     await c.query('BEGIN');
+    await c.query('SELECT id FROM wallets WHERE id=ANY($1::text[]) ORDER BY id FOR UPDATE',[[source,target]]);
     // Match claimTrialImage for every eligible sibling, including legacy previews.
     await c.query("UPDATE ai_jobs SET wallet_id=$3 WHERE wallet_id=$1 AND id=ANY($2::text[]) AND (usage_id LIKE 'free_%' OR usage_id LIKE 'trial_%')",[source,ids,target]);
     await c.query('UPDATE download_works SET wallet_id=$3 WHERE wallet_id=$1 AND id IN (SELECT work_id FROM download_work_jobs WHERE job_id=$2)',[source,job,target]);

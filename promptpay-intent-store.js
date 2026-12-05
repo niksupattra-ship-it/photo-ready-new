@@ -25,6 +25,8 @@ export function createPromptpayIntentStore(pool,{prepare=async()=>{}}={}){
  const transaction=async(walletId,scope,run)=>{
   await ready();const c=await pool.connect();try{
    await c.query('BEGIN');await c.query("SET LOCAL lock_timeout='5s'");await c.query("SET LOCAL statement_timeout='15s'");
+   // Serialize new payment reservations with the wallet's photo cleanup.
+   await c.query('SELECT id FROM wallets WHERE id=$1 FOR UPDATE',[walletId]);
    await c.query('SELECT pg_advisory_xact_lock(hashtext($1))',['promptpay:'+walletId+':'+scope]);
    const out=await run(c);await c.query('COMMIT');return out;
   }catch(error){await c.query('ROLLBACK');throw error}finally{c.release()}
@@ -40,6 +42,10 @@ export function createPromptpayIntentStore(pool,{prepare=async()=>{}}={}){
     if(replay.rows[0]){if(replay.rows[0].work_scope!==scope)throw Error('payment_attempt_mismatch');return replay.rows[0]}
     const active=await c.query('SELECT * FROM promptpay_work_intents WHERE wallet_id=$1 AND work_scope=$2 AND active',[walletId,scope]);
     if(active.rows[0])return active.rows[0];
+    if(jobId){
+     const photo=await c.query("SELECT 1 FROM ai_jobs WHERE id=$1 AND wallet_id=$2 AND status='completed'",[jobId,walletId]);
+     if(!photo.rowCount)throw Object.assign(Error('ไม่พบรูปที่ประมวลผลสำเร็จของบัญชีนี้'),{status:404});
+    }
     const key=crypto.createHash('sha256').update(channel==='checkout'?JSON.stringify(['idprom_checkout_v1',walletId,packageId,jobId,attempt]):'idprom_promptpay_v1'+walletId+packageId+attempt).digest('hex');
     const inserted=await c.query(`INSERT INTO promptpay_work_intents(id,wallet_id,work_scope,package_id,job_id,email,attempt_key,idempotency_key,channel,payload)
      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING *`,['pqr_'+crypto.randomBytes(18).toString('hex'),walletId,scope,packageId,jobId,email,attempt,key,channel,payload]);
