@@ -531,6 +531,26 @@
       "sha256": "ca16efd61e57476a2e7b4b55c5a3e87261a4e33937ab8698e290eb17f225268d"
     },
     {
+      "id": "male-job-black-suit-black-tie",
+      "name": "สูทชายสีดำ เสื้อเชิ้ตขาว เนกไทดำ",
+      "gender": "male",
+      "group": "job",
+      "groupName": "สมัครงาน",
+      "preview": "/assets/uniform-quick-previews/job-uniforms--male-job-black-suit-black-tie.webp",
+      "reference": "/assets/job-uniforms/male-job-black-suit-black-tie.png",
+      "sha256": "f2e7f5920c15e6a9cd932a96b06217f62ab4944c34a837822425cd460bcf8073"
+    },
+    {
+      "id": "male-job-dark-suit-open-collar",
+      "name": "สูทชายสีเข้ม เสื้อเชิ้ตขาวคอเปิด",
+      "gender": "male",
+      "group": "job",
+      "groupName": "สมัครงาน",
+      "preview": "/assets/uniform-quick-previews/job-uniforms--male-job-dark-suit-open-collar.webp",
+      "reference": "/assets/job-uniforms/male-job-dark-suit-open-collar.png",
+      "sha256": "b0bbfb6f1a73d226a923f25848b8290e56e167a27ccc0000fc7e57a3e5b15335"
+    },
+    {
       "id": "female-operational",
       "name": "ปฏิบัติงาน",
       "gender": "female",

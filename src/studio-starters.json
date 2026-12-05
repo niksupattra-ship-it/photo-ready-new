@@ -530,6 +530,26 @@
       "preview": "/assets/uniform-quick-previews/job-uniforms--male-job-midnight-black-suit-textured-silver-tie.webp",
       "sha256": "ca16efd61e57476a2e7b4b55c5a3e87261a4e33937ab8698e290eb17f225268d"
     },
+    "/assets/job-uniforms/male-job-black-suit-black-tie.png": {
+      "width": 1504,
+      "height": 1285,
+      "left": 0,
+      "top": 0,
+      "opaqueWidth": 1504,
+      "socketY": 354,
+      "preview": "/assets/uniform-quick-previews/job-uniforms--male-job-black-suit-black-tie.webp",
+      "sha256": "f2e7f5920c15e6a9cd932a96b06217f62ab4944c34a837822425cd460bcf8073"
+    },
+    "/assets/job-uniforms/male-job-dark-suit-open-collar.png": {
+      "width": 1504,
+      "height": 1285,
+      "left": 0,
+      "top": 162,
+      "opaqueWidth": 1504,
+      "socketY": 451,
+      "preview": "/assets/uniform-quick-previews/job-uniforms--male-job-dark-suit-open-collar.webp",
+      "sha256": "b0bbfb6f1a73d226a923f25848b8290e56e167a27ccc0000fc7e57a3e5b15335"
+    },
     "/assets/student-uniforms/female-01.png": {
       "width": 2048,
       "height": 1655,
