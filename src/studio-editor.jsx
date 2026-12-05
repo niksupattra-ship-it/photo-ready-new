@@ -1641,7 +1641,7 @@ export function StudioEditor({purchaseSourcePickerRef,onLoadCleanOutput,onDownlo
     const defaultFrame=p?{x:p.uX/p.W*W,y:p.uY/p.H*H,w:p.uW/p.W*W,h:p.uH/p.H*H}:{x:0,y:0,w:W,h:H};
     const autoInsignia=(governmentAutoPlace||resultInsigniaDirect)&&governmentResult&&option&&['collar','chest','ribbon'].includes(kind);
     const easyFit=autoInsignia&&resultInsigniaDirect?measureEasyGovernmentInsigniaFit():null;
-    const khakiFit=!easyFit&&(kind==='collar'||kind==='chest')&&isKhakiUniform(suit?.templatePath)?easyGovernmentNativeReferenceFit(suit,hairGender,W,H):null;
+    const khakiFit=!easyFit&&insignia&&isKhakiUniform(suit?.templatePath)?easyGovernmentNativeReferenceFit(suit,hairGender,W,H):null;
     if(autoInsignia&&resultInsigniaDirect)setEasyInsigniaNeedsReview(Boolean(easyFit?.needsReview));
     const measuredFrame=(easyFit||khakiFit)?.frame||(autoInsignia&&!resultInsigniaDirect?measureGovernmentInsigniaFrame():null);
     if(autoInsignia&&!measuredFrame&&!resultInsigniaDirect){setStatus('ยังตรวจตำแหน่งเครื่องหมายจากชุดในรูปนี้ได้ไม่มั่นใจ กรุณาปรับตำแหน่งใน Studio');return}
@@ -1649,7 +1649,9 @@ export function StudioEditor({purchaseSourcePickerRef,onLoadCleanOutput,onDownlo
     const path=suit?.templatePath||p?.templatePath||'';
     const female=/female-/.test(path),base=STUDIO_ACCESSORY_PLACEMENT[female?'female':'male'];
     const preset=(easyFit||khakiFit)?.preset||(measuredFrame?governmentInsigniaPreset(measuredFrame,governmentImageHead?.portraitMode||hairGender):{...base,collar:{...base.collar,width:base.collar.width*(female?.9*.85*1.08*1.09:1)*.8,y:base.collar.y-4/frame.h,left:base.collar.left+(female?.025-2/frame.w:14/frame.w),right:base.collar.right-(female?.025-2/frame.w:14/frame.w)},chest:{...base.chest,width:base.chest.width*(female?1:.85),x:base.chest.x+(female?.035:49/frame.w),y:base.chest.y-(female?0:.02)},ribbon:{...base.ribbon,x:base.ribbon.x-(female?.055:3/frame.w),width:base.ribbon.width*(female?.95:1),top:base.ribbon.top-(female?0:.02)}});
-    if(insignia)void beginInsigniaPreview(request,kind,option,target,measuredFrame?null:suit,frame,preset,resultInsigniaDirect);
+    const khakiRibbon=kind==='ribbon'&&isKhakiUniform(currentSuit||governmentImageHead?.generatedOutfitTemplate||path);
+    const preserveResultPlacement=resultInsigniaDirect&&!khakiRibbon;
+    if(insignia)void beginInsigniaPreview(request,kind,option,target,measuredFrame?null:suit,frame,preset,preserveResultPlacement);
     const loading=nativeAsset(kind,option,frame,preset),native=request?await request.wait(loading):await loading;collarParts=native.collarParts;
     const nativeSuitFrame=kind==='suit'&&!englishFlow?nativeSuitAspectFrame(suit?.sourceFrame||restoredSuit?.sourceFrame||native.sourceFrame,native.source):null;
     const created={...(target||fresh({name:ASSET_NAMES[kind],source:native.source})),...(kind==='suit'&&restoredSuit?restoredSuit:{}),kind,source:native.source,sourceFrame:kind==='suit'?(nativeSuitFrame||target?.sourceFrame||restoredSuit?.sourceFrame||native.sourceFrame):native.sourceFrame,
@@ -1670,7 +1672,7 @@ export function StudioEditor({purchaseSourcePickerRef,onLoadCleanOutput,onDownlo
     if(measuredFrame){
      // Preserve a correction the user actually dragged in Easy Mode if they
      // swap one rank/insignia for another of the same category.
-     const manuallyAdjusted=Boolean(resultInsigniaDirect&&target?.easyInsigniaManualPlacement);
+     const manuallyAdjusted=Boolean(preserveResultPlacement&&target?.easyInsigniaManualPlacement);
      Object.assign(created,manuallyAdjusted?governmentResultManualInsigniaPlacement(target):{x:0,y:0,scale:1,rotation:0,squeezeX:1,squeezeY:1,
       collarLeftX:0,collarLeftY:0,collarRightX:0,collarRightY:0,
       collarLeftScale:1,collarRightScale:1,easyInsigniaManualPlacement:false});

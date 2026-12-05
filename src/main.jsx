@@ -1,4 +1,4 @@
-import {collarPinsForUniform,collarPinPairForUniform,isKhakiUniform,khakiChestCenter,KHAKI_COLLAR_PLACEMENT,KHAKI_CHEST_SIZE_SCALE} from './khaki-insignia.js';
+import {collarPinsForUniform,collarPinPairForUniform,isKhakiUniform,khakiChestCenter,khakiRibbonCenter,KHAKI_COLLAR_PLACEMENT,KHAKI_CHEST_SIZE_SCALE} from './khaki-insignia.js';
 import {THAI_PHOTO_ONLY_PACKAGE,THAI_WORK_AUTO5_PACKAGE,THAI_ACCOUNT_AUTO5_PACKAGE,thaiWorkEditQuantity} from '../package-rules.js';
 import {planGuideEditLabFrame} from './portrait-full-frame.js';
 import {protectedPreviewMetadata} from './protected-output-contract.js';
@@ -1207,6 +1207,7 @@ async function applySkinBrightness(image,factor=null,skinMask=null){
 }
 
 const editorPreparedCache=new WeakMap();
+const classicKhakiRibbonCenter=lock=>khakiRibbonCenter(KHAKI_COLLAR_PLACEMENT,{w:lock.uW,h:lock.uH});
 async function renderAdjustedFinal(headMasterBlob,lock,adjust,collarWarp=0,neckAdjust={width:0,length:0},backgroundPath='/assets/background.jpg',ribbonPath=null,ribbonAdjust={x:0,y:0,scale:1},collarPinPair=null,collarPinAdjust={left:{x:0,y:0},right:{x:0,y:0}},preview=false,liveCanvas=null,collarHeight=0,chestPinPath=null,chestPinAdjust={x:0,y:0,scale:1},studioLayers=null){
  if(headMasterBlob.idpromPortraitComposition===ENGLISH_HEAD_PORTRAIT_VERSION){
   const source=await blobDataURL(headMasterBlob),factor=adjust.scale||1,w=lock.headW*lock.scale*factor,h=lock.headH*lock.scale*factor,frame={x:lock.hX+lock.headW*lock.scale*(1-factor)/2+(adjust.x||0)*900,y:lock.hY+lock.headH*lock.scale*(1-factor)/2+(adjust.y||0)*1200,w,h};
@@ -1376,13 +1377,19 @@ async function renderAdjustedFinal(headMasterBlob,lock,adjust,collarWarp=0,neckA
   // never baked into the AI head or moved with head adjustments.
   if(ribbonPath && (lock.templatePath==='/assets/uniform.png'||/\/government-uniforms\//.test(lock.templatePath||''))){
    const ribbon=await loadImage(ribbonPath);
-   const isInterior=/\/government-uniforms\/interior-/.test(lock.templatePath||'');
    const ribbonWidth=lock.uW*.205*(ribbonAdjust.scale||1);
    const ribbonHeight=ribbonWidth*(ribbon.naturalHeight/ribbon.naturalWidth);
-   // Anchor above the pocket flap (the previous .70/.54 landed on the pocket).
-   const centerX=lock.uX+lock.uW*(.73+(ribbonAdjust.x||0))-(/female-/.test(lock.templatePath||'')?0:3*lock.W/900);
-   const topY=lock.uY+lock.uH*(.495+(ribbonAdjust.y||0));
-   x.drawImage(ribbon,centerX-ribbonWidth/2,topY,ribbonWidth,ribbonHeight);
+   if(isKhakiUniform(lock.templatePath)){
+    const anchor=classicKhakiRibbonCenter(lock),a=await alphaBounds(ribbon,8);
+    const centerX=lock.uX+lock.uW*(anchor.x+(ribbonAdjust.x||0));
+    const centerY=lock.uY+lock.uH*(anchor.centerY+(ribbonAdjust.y||0));
+    x.drawImage(ribbon,centerX-ribbonWidth*(a.l+a.w/2)/ribbon.naturalWidth,
+     centerY-ribbonHeight*(a.t+a.h/2)/ribbon.naturalHeight,ribbonWidth,ribbonHeight);
+   }else{
+    const centerX=lock.uX+lock.uW*(.73+(ribbonAdjust.x||0))-(/female-/.test(lock.templatePath||'')?0:3*lock.W/900);
+    const topY=lock.uY+lock.uH*(.495+(ribbonAdjust.y||0));
+    x.drawImage(ribbon,centerX-ribbonWidth/2,topY,ribbonWidth,ribbonHeight);
+   }
   }
   if(studioLayers){if(ribbonPath)captureStudioLayer('แพรแถบ');return studioLayers;}
   if(preview&&liveCanvas){
@@ -5761,7 +5768,8 @@ const selectionScope=liveLegacyWarningScope(),sequence=++photoPickSequenceRef.cu
   }
   if(ribbonRef.current){
    const v=ribbonAdjustRef.current,w=lock.uW*.205*(v.scale||1);
-   if(inside(lock.uX+lock.uW*(.73+(v.x||0)),lock.uY+lock.uH*(.495+(v.y||0))+w/7,w*1.2,w*.65)){
+   const anchor=isKhakiUniform(lock.templatePath)?classicKhakiRibbonCenter(lock):{x:.73,centerY:.495+w/7/lock.uH};
+   if(inside(lock.uX+lock.uW*(anchor.x+(v.x||0)),lock.uY+lock.uH*(anchor.centerY+(v.y||0)),w*1.2,w*.65)){
     if(optionTool==='ribbon')return false; // preserve the existing direct ribbon drag
     setOptionTool('ribbon');setRibbonPanelTab('adjust');return true;
    }
@@ -5808,7 +5816,8 @@ const selectionScope=liveLegacyWarningScope(),sequence=++photoPickSequenceRef.cu
    if(!lock)return;
    const px=(e.clientX-rect.left)/rect.width*lock.W,py=(e.clientY-rect.top)/rect.height*lock.H;
    const v=ribbonAdjustRef.current,w=lock.uW*.205*v.scale,h=w*(2/7);
-   const cx=lock.uX+lock.uW*(.73+v.x),top=lock.uY+lock.uH*(.495+v.y);
+   const anchor=isKhakiUniform(lock.templatePath)?classicKhakiRibbonCenter(lock):{x:.73,centerY:.495+h/2/lock.uH};
+   const cx=lock.uX+lock.uW*(anchor.x+v.x),top=lock.uY+lock.uH*(anchor.centerY+v.y)-h/2;
    if(px<cx-w*.8||px>cx+w*.8||py<top-h||py>top+h*2){beginViewGesture(e);return}
    e.preventDefault();e.stopPropagation();e.currentTarget.setPointerCapture?.(e.pointerId);
    ribbonDragRef.current={id:e.pointerId,x:e.clientX,y:e.clientY,lastX:e.clientX,lastY:e.clientY,start:{...v}};return;
@@ -6097,15 +6106,19 @@ const selectionScope=liveLegacyWarningScope(),sequence=++photoPickSequenceRef.cu
  };
  const selectRibbon=async option=>{
   if(busy||hairBusy||downloadBusy)return;
-  const previous=ribbonRef.current,previousId=ribbonId;
+  const previous=ribbonRef.current,previousId=ribbonId,previousAdjust=ribbonAdjustRef.current;
   ribbonRef.current=option?.src||null;setRibbonId(option?.id||'');
   if(!editCache.current)return;
+  if(option&&isKhakiUniform(editCache.current.lock.templatePath)){
+   ribbonAdjustRef.current={x:0,y:0,scale:previousAdjust.scale};
+   setRibbonAdjust(ribbonAdjustRef.current);
+  }
   const seq=beginOptionRender();
   // Keep the sharp composite visible until the full-resolution ribbon render is ready.
   try{
    const out=await renderWithRibbon(editCache.current.master,editCache.current.lock,{...liveAdjustRef.current},liveCollarWarpRef.current,liveNeckAdjustRef.current,backgroundRef.current);
    finishPinRender(seq,out);
-  }catch(e){if(seq===renderSeqRef.current){ribbonRef.current=previous;setRibbonId(previousId);suppressUiError(e,'เปลี่ยนแพรแถบไม่สำเร็จ')}}
+  }catch(e){if(seq===renderSeqRef.current){ribbonRef.current=previous;setRibbonId(previousId);ribbonAdjustRef.current=previousAdjust;setRibbonAdjust(previousAdjust);suppressUiError(e,'เปลี่ยนแพรแถบไม่สำเร็จ')}}
  };
  // Pin selection keeps the current sharp image until the full composite is ready.
  // Invalidate pending previews so an older low-resolution frame cannot cover it.
