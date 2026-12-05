@@ -591,6 +591,46 @@
       "sha256": "60ef648be3b51233eb5781db74f4494315403db3326aafdbb4bd9a6c6675f229"
     },
     {
+      "id": "female-khaki-operational",
+      "name": "สีกากี ปฏิบัติงาน",
+      "gender": "female",
+      "group": "government",
+      "groupName": "ข้าราชการ",
+      "preview": "/assets/uniform-quick-previews/government-uniforms--female-khaki-operational.webp",
+      "reference": "/assets/government-uniforms/female-khaki-operational.png",
+      "sha256": "493f6086d5c38298f07340958b0e9dcedbf788ca2b8e7ddc3eda3d210eae6fd3"
+    },
+    {
+      "id": "female-khaki-academic",
+      "name": "สีกากี ปฏิบัติการ",
+      "gender": "female",
+      "group": "government",
+      "groupName": "ข้าราชการ",
+      "preview": "/assets/uniform-quick-previews/government-uniforms--female-khaki-academic.webp",
+      "reference": "/assets/government-uniforms/female-khaki-academic.png",
+      "sha256": "254be983a5d3499884e154aa17a60ac917bb5e610ec2b81fa9e91b1f1216d2df"
+    },
+    {
+      "id": "female-khaki-senior",
+      "name": "สีกากี ชำนาญการ / อาวุโส",
+      "gender": "female",
+      "group": "government",
+      "groupName": "ข้าราชการ",
+      "preview": "/assets/uniform-quick-previews/government-uniforms--female-khaki-senior.webp",
+      "reference": "/assets/government-uniforms/female-khaki-senior.png",
+      "sha256": "3d7048765f92c5f1ac8696c3f9784a53e628146654c5048c0ee38c0fe70e1edd"
+    },
+    {
+      "id": "female-khaki-employee",
+      "name": "สีกากี ลูกจ้าง",
+      "gender": "female",
+      "group": "government",
+      "groupName": "ข้าราชการ",
+      "preview": "/assets/uniform-quick-previews/government-uniforms--female-khaki-employee.webp",
+      "reference": "/assets/government-uniforms/female-khaki-employee.png",
+      "sha256": "817df450d32f5d020fd43610f516dcb5bf5facfa2c63c0237447850c1b2f1571"
+    },
+    {
       "id": "interior-01",
       "name": "ปฏิบัติงาน",
       "gender": "male",
