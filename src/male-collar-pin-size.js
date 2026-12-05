@@ -8,7 +8,7 @@ export function collarRenderCenterY(cy,frameY,preset){
  return Number.isFinite(scale)?frameY+(cy-frameY)*scale:cy;
 }
 export function collarPinSizePreset(kind,preset,gender){
- if(kind!=='collar'||!preset?.collar)return preset;
+ if(kind!=='collar'||!preset?.collar||preset.collar.fixedCenters)return preset;
  // Female image-left pin moves 5% of its remaining distance toward the neck center.
  if(gender==='female'){
   const left=preset.collar.left;
