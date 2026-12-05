@@ -769,6 +769,46 @@
       "socketY": 404,
       "preview": "/assets/uniform-quick-previews/government-uniforms--female-government-employee.webp",
       "sha256": "f0ba8a0364670db19434fb8123757e974936539daa76557a738d2915dcbedf95"
+    },
+    "/assets/government-uniforms/female-khaki-operational.png": {
+      "width": 1504,
+      "height": 1285,
+      "left": 0,
+      "top": 272,
+      "opaqueWidth": 1504,
+      "socketY": 685,
+      "preview": "/assets/uniform-quick-previews/government-uniforms--female-khaki-operational.webp",
+      "sha256": "493f6086d5c38298f07340958b0e9dcedbf788ca2b8e7ddc3eda3d210eae6fd3"
+    },
+    "/assets/government-uniforms/female-khaki-academic.png": {
+      "width": 1504,
+      "height": 1285,
+      "left": 0,
+      "top": 271,
+      "opaqueWidth": 1504,
+      "socketY": 684,
+      "preview": "/assets/uniform-quick-previews/government-uniforms--female-khaki-academic.webp",
+      "sha256": "254be983a5d3499884e154aa17a60ac917bb5e610ec2b81fa9e91b1f1216d2df"
+    },
+    "/assets/government-uniforms/female-khaki-senior.png": {
+      "width": 1504,
+      "height": 1285,
+      "left": 0,
+      "top": 271,
+      "opaqueWidth": 1504,
+      "socketY": 683,
+      "preview": "/assets/uniform-quick-previews/government-uniforms--female-khaki-senior.webp",
+      "sha256": "3d7048765f92c5f1ac8696c3f9784a53e628146654c5048c0ee38c0fe70e1edd"
+    },
+    "/assets/government-uniforms/female-khaki-employee.png": {
+      "width": 1504,
+      "height": 1285,
+      "left": 0,
+      "top": 260,
+      "opaqueWidth": 1504,
+      "socketY": 650,
+      "preview": "/assets/uniform-quick-previews/government-uniforms--female-khaki-employee.webp",
+      "sha256": "817df450d32f5d020fd43610f516dcb5bf5facfa2c63c0237447850c1b2f1571"
     }
   },
   "backgrounds": {
