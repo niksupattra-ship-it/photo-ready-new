@@ -25,7 +25,7 @@ const fixtures=[
   left:{x:224,y:376},right:{x:277,y:377},ribbon:{x:355,y:458,width:100}}
 ];
 
-test('khaki collar placement follows its reference and badge sizes match white uniforms',async()=>{
+test('khaki chest placement follows the photo reference and pin sizing is independent of ribbons',async()=>{
  const frame={x:0,y:0,w:900,h:1200};
  for(const name of ['operational','senior','academic','employee'])for(const width of [650,900]){
   const height=Math.round(width*1285/1504),left=(frame.w-width)/2,top=frame.h-height;
@@ -41,13 +41,18 @@ test('khaki collar placement follows its reference and badge sizes match white u
   near(collar.right*frame.w,left+ref.right*width,7,name+' right pin');
   near(collar.y*frame.h,top+ref.y*height,10,name+' collar height');
   near(collar.width*frame.w,ref.width*width,2,name+' visible pin width');
+  near(fitted.preset.chest.x*frame.w,left+.279*width,7,name+' chest pin x');
+  near(fitted.preset.chest.y*frame.h,top+.589*height,10,name+' chest pin y');
   const native={visible:true,sourceFrame:{x:left,y:top,w:width,h:height}};
   const khaki=easyGovernmentNativeReferenceFit({...native,templatePath});
   const white=easyGovernmentNativeReferenceFit({...native,templatePath:'/assets/government-uniforms/female-operational.png'});
-  for(const kind of ['chest','ribbon']){
-   assert.equal(khaki.preset[kind].width,white.preset[kind].width);
-   near(fitted.preset[kind].width*frame.w,white.preset[kind].width*width,9,name+' '+kind+' width');
-  }
+  assert.equal(khaki.preset.collar.width,.046*1.05);
+  assert.equal(khaki.preset.chest.width,white.preset.chest.width*.95);
+  assert.deepEqual(khaki.preset.ribbon,white.preset.ribbon);
+  near(khaki.preset.chest.x,.279,.001,name+' native chest pin x');
+  near(khaki.preset.chest.y,.589,.001,name+' native chest pin y');
+  near(fitted.preset.chest.width*frame.w,white.preset.chest.width*width*.95,3,name+' chest width');
+  near(fitted.preset.ribbon.width*frame.w,white.preset.ribbon.width*width,9,name+' ribbon width');
  }
 });
 
@@ -57,10 +62,9 @@ test('a narrow placement frame cannot shrink khaki chest pins and ribbons when f
  const fitted=fitKhakiPhotoInsignia(null,fit,900);
  const white=easyGovernmentNativeReferenceFit({visible:true,sourceFrame:fallback.frame,
   templatePath:'/assets/government-uniforms/female-operational.png'});
- for(const kind of ['chest','ribbon']){
-  assert.equal(fitted.preset[kind].x,fit.preset[kind].x);
-  near(fitted.preset[kind].width*fit.frame.w,white.preset[kind].width*white.frame.w,.01,kind+' width');
- }
+ assert.equal(fitted.preset.ribbon.x,fit.preset.ribbon.x);
+ near(fitted.preset.ribbon.width*fit.frame.w,white.preset.ribbon.width*white.frame.w,.01,'ribbon width');
+ near(fitted.preset.chest.width*fit.frame.w,white.preset.chest.width*white.frame.w*.95,.01,'chest width');
  assert.equal(fitted.preset.collar,fit.preset.collar);
 });
 
