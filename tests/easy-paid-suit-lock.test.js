@@ -12,7 +12,7 @@ function selection({thaiTrialChoices=false,easyMode=true,englishFlow=false,pro=f
  const env={thaiTrialChoices,governmentResult:false,suitPolicy:{limited,choices:suitChoices},suitChoiceLimit,easyMode,englishFlow,isThaiPremiumJobSuit,premiumHairCreditAvailable:pro,
   layers:[{kind:'head',jobId:'current-work'}],layerKind:l=>l.kind,
   verifiedJobs:{...(currentWorkPro?{'current-work':{premiumHair:true}}:{}),...(otherWorkPro?{'other-work':{premiumHair:true}}:{})},
-  ready:true,processActive:false,comparing:false,assetBusy:false,suitRequestRef:{current:null},thaiOutfitAiDraft:{stage:'existing-draft'},
+  ready:true,processActive:false,comparing:false,blockingAssetBusy:false,suitRequestRef:{current:null},hydratingRef:{current:false},processRequestRef:{current:false},thaiOutfitAiDraft:{stage:'existing-draft'},
   setStatus:message=>events.push(['status',message]),setEnglishInlineAi:()=>events.push(['inline']),
   setThaiOutfitAiDraft:()=>events.push(['draft']),setThaiPendingHair:()=>events.push(['hair']),setThaiChoiceFlow:()=>events.push(['choice']),
   trackUniformSelection:()=>events.push(['selection'])};
