@@ -4,7 +4,8 @@ import sharp from 'sharp';
 import {createHash} from 'node:crypto';
 import {
  governmentReferenceLandmarkFit,measureGovernmentShoulderGeometry,
- governmentInsigniaPreset,khakiCollarPhotoPlacement
+ easyGovernmentNativeReferenceFit,easyGovernmentPhotoFallback,
+ governmentInsigniaPreset,fitKhakiPhotoInsignia
 } from '../src/government-insignia-fit.js';
 import {KHAKI_COLLAR_PLACEMENT} from '../src/khaki-insignia.js';
 
@@ -24,20 +25,43 @@ const fixtures=[
   left:{x:224,y:376},right:{x:277,y:377},ribbon:{x:355,y:458,width:100}}
 ];
 
-test('khaki collar placement follows the reference on composed photos at two garment scales',async()=>{
+test('khaki collar placement follows its reference and badge sizes match white uniforms',async()=>{
  const frame={x:0,y:0,w:900,h:1200};
  for(const name of ['operational','senior','academic','employee'])for(const width of [650,900]){
   const height=Math.round(width*1285/1504),left=(frame.w-width)/2,top=frame.h-height;
-  const garment=await sharp(asset('female-khaki-'+name+'.png')).resize(width,height).png().toBuffer();
+  const filename='female-khaki-'+name+'.png';
+  const templatePath='/assets/government-uniforms/'+filename;
+  const garment=await sharp(asset(filename)).resize(width,height).png().toBuffer();
   const image=await pixels(sharp({create:{width:frame.w,height:frame.h,channels:4,background:'#3985ef'}})
    .composite([{input:garment,left,top}]));
-  const collar=khakiCollarPhotoPlacement(image,frame),ref=KHAKI_COLLAR_PLACEMENT;
-  assert(collar,name);
+  const fallback=easyGovernmentPhotoFallback(frame.w,frame.h,'female',templatePath);
+  const fitted=fitKhakiPhotoInsignia(image,fallback,frame.w);
+  const collar=fitted.preset.collar,ref=KHAKI_COLLAR_PLACEMENT;
   near(collar.left*frame.w,left+ref.left*width,7,name+' left pin');
   near(collar.right*frame.w,left+ref.right*width,7,name+' right pin');
   near(collar.y*frame.h,top+ref.y*height,10,name+' collar height');
   near(collar.width*frame.w,ref.width*width,2,name+' visible pin width');
+  const native={visible:true,sourceFrame:{x:left,y:top,w:width,h:height}};
+  const khaki=easyGovernmentNativeReferenceFit({...native,templatePath});
+  const white=easyGovernmentNativeReferenceFit({...native,templatePath:'/assets/government-uniforms/female-operational.png'});
+  for(const kind of ['chest','ribbon']){
+   assert.equal(khaki.preset[kind].width,white.preset[kind].width);
+   near(fitted.preset[kind].width*frame.w,white.preset[kind].width*width,9,name+' '+kind+' width');
+  }
  }
+});
+
+test('a narrow placement frame cannot shrink khaki chest pins and ribbons when fabric is unmeasurable',()=>{
+ const fallback=easyGovernmentPhotoFallback(900,1200,'female','/assets/government-uniforms/female-khaki-operational.png');
+ const fit={...fallback,frame:{x:306,y:650,w:288,h:550}};
+ const fitted=fitKhakiPhotoInsignia(null,fit,900);
+ const white=easyGovernmentNativeReferenceFit({visible:true,sourceFrame:fallback.frame,
+  templatePath:'/assets/government-uniforms/female-operational.png'});
+ for(const kind of ['chest','ribbon']){
+  assert.equal(fitted.preset[kind].x,fit.preset[kind].x);
+  near(fitted.preset[kind].width*fit.frame.w,white.preset[kind].width*white.frame.w,.01,kind+' width');
+ }
+ assert.equal(fitted.preset.collar,fit.preset.collar);
 });
 
 test('real supplied government portraits use shoulder spans and match their photographed collar/ribbon landmarks',async()=>{

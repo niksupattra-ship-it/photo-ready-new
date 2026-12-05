@@ -479,8 +479,7 @@ export function measureGovernmentShoulderGeometry(image,fabric=whiteShoulderFabr
  return {left,right,top,width:span,confidence:'shoulder-pixels',
   stable:widthSpread<=.13&&Math.abs(topLeft-topRight)<=span*.035};
 }
-export function khakiCollarPhotoPlacement(image,frame){
- const shoulder=measureGovernmentShoulderGeometry(image,khakiShoulderFabric);
+function khakiCollarPhotoPlacement(image,frame,shoulder){
  if(!shoulder?.stable)return null;
  // Register the reference pin centers and visible widths to the shoulder
  // landmarks, measured across the khaki templates at two portrait scales.
@@ -499,6 +498,18 @@ export function khakiCollarPhotoPlacement(image,frame){
  if(!onFabric(left)||!onFabric(right))return null;
  return {left:(left-frame.x)/frame.w,right:(right-frame.x)/frame.w,
   y:(y-frame.y)/frame.h,width:width/frame.w,fixedCenters:true};
+}
+export function fitKhakiPhotoInsignia(image,fit,portraitWidth){
+ const {frame,preset}=fit;
+ const shoulder=measureGovernmentShoulderGeometry(image,khakiShoulderFabric);
+ const collar=khakiCollarPhotoPlacement(image,frame,shoulder)||preset.collar;
+ // Use the same badge sizes as the white uniform at an equivalent width.
+ // A white-pixel fit can still anchor placement, but can miss the khaki shoulders.
+ const reference=shoulder?.stable?GOVERNMENT_REFERENCE_GEOMETRY:EASY_FEMALE_REFERENCE_INSIGNIA;
+ const width=(shoulder?.stable?shoulder.width:portraitWidth)/frame.w;
+ return {...fit,preset:{collar,
+  chest:{...preset.chest,width:reference.chest.width*width},
+  ribbon:{...preset.ribbon,width:reference.ribbon.width*width}}};
 }
 export function governmentReferenceLandmarkFit(image,gender='female',templatePath=''){
  const g=measureGovernmentShoulderGeometry(image);
