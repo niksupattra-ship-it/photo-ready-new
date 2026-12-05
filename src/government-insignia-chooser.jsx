@@ -10,7 +10,7 @@ export function GovernmentInsigniaChooser({collarPins=[],chestPins=[],ribbons=[]
  const options=tab==='collar'?collarPins:tab==='chest'?chestPins:tab==='ribbon'?ribbons:[];
  // Use prebuilt small WebP menu images. Preserve the original PNG files
  // and paired left/right images for actual placement and full Studio.
- const previewImage=option=>option.left||option.src||option.preview;
+ const previewImage=option=>option.previewLeft||option.left||option.src||option.preview;
  const quickPreview=option=>thumbnailMap[previewImage(option)]||previewImage(option);
  return <section className={'idprom-government-insignia'+(quickResult?' idprom-government-insignia--quick':'')} aria-label="เลือกเครื่องหมายชุดข้าราชการ">
   {!quickResult&&<header className="idprom-government-insignia-head">
@@ -34,7 +34,7 @@ export function GovernmentInsigniaChooser({collarPins=[],chestPins=[],ribbons=[]
        fetchPriority={quickResult&&i<3?'high':'auto'}
        width="56" height="56" decoding="async" alt=""
        onError={quickResult?e=>{const fallback=previewImage(option);if(e.currentTarget.dataset.fallback)return;e.currentTarget.dataset.fallback='1';e.currentTarget.src=fallback}:undefined}/>
-      {!quickResult&&tab==='collar'&&option.right&&<img src={option.right} loading="lazy" decoding="async" alt=""/>}
+      {!quickResult&&tab==='collar'&&option.right&&<img src={option.previewRight||option.right} loading="lazy" decoding="async" alt=""/>}
      </span>
      <span>{option.name||option.title||'เครื่องหมาย'}</span>
     </button>)}

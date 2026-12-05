@@ -128,6 +128,10 @@ export function easyGovernmentPhotoFallback(width=900,height=1200,gender='female
  const type=easyGovernmentCollarType(templatePath,gender);
  if(type==='lapel'&&gender==='male')preset.collar={left:.325,right:.675,y:.554,width:.055};
  if(type==='shirt')preset.collar={left:.370,right:.630,y:.554,width:.052};
+ if(isKhakiUniform(templatePath)){
+  // The catalogue shirts use a 1504 × 1285 canvas registered at the portrait base.
+  preset.collar={...KHAKI_COLLAR_PLACEMENT,y:1-(1-KHAKI_COLLAR_PLACEMENT.y)*(width*1285/1504)/height};
+ }
  // With no measured jacket, preserve the approval reference's natural
  // proportions rather than shrinking the ribbon to 12% and the pins to 3.8%.
  // These are still editable and always flagged for review.
@@ -368,7 +372,7 @@ export function balanceEasyGovernmentBadgeSizes(fit){
  // Registered garment positions already use independently sized native PNG art.
  if(fit.calibratedTemplate)return fit;
  const p=fit.preset;
- const collar={...p.collar,width:clamp(p.collar.width*.67,.031,.050)};
+ const collar=p.collar.fixedCenters?p.collar:{...p.collar,width:clamp(p.collar.width*.67,.031,.050)};
  const chest={...p.chest,width:clamp(p.chest.width*1.45,.092,.116)};
  const ribbon={...p.ribbon,width:clamp(p.ribbon.width*1.47,.285,.335)};
  // Keep each FULL badge footprint on its own half of the chest. Width
@@ -387,7 +391,10 @@ export const GOVERNMENT_REFERENCE_GEOMETRY=Object.freeze({
  chest:{x:.2005,down:.3179,width:.07365},
  ribbon:{x:.7881,down:.2868,width:.2242}
 });
-export function measureGovernmentShoulderGeometry(image){
+const whiteShoulderFabric=(r,g,b)=>r>166&&g>166&&b>166&&Math.max(r,g,b)-Math.min(r,g,b)<55;
+const khakiShoulderFabric=(r,g,b)=>r>=119&&r-g>=7&&r-g<=34&&g-b>=4&&g-b<=25;
+
+export function measureGovernmentShoulderGeometry(image,fabric=whiteShoulderFabric){
  const {width:w,height:h,data}=image||{};
  if(!Number.isFinite(w)||!Number.isFinite(h)||w<160||h<200||
     !data||data.length<w*h*4)return null;
@@ -395,8 +402,7 @@ export function measureGovernmentShoulderGeometry(image){
   x=Math.round(x);y=Math.round(y);
   if(x<0||x>=w||y<0||y>=h)return false;
   const k=(y*w+x)*4,r=data[k],g=data[k+1],b=data[k+2];
-  return data[k+3]>190 && r>166 && g>166 && b>166 &&
-   Math.max(r,g,b)-Math.min(r,g,b)<55;
+  return data[k+3]>190&&fabric(r,g,b);
  };
  // White fabric cannot be separated from a flat white background by colour.
  // Transparent template exteriors do not pass this check; opaque white-wall
@@ -472,6 +478,27 @@ export function measureGovernmentShoulderGeometry(image){
  const widthSpread=(Math.max(...near.map(r=>r.span))-Math.min(...near.map(r=>r.span)))/span;
  return {left,right,top,width:span,confidence:'shoulder-pixels',
   stable:widthSpread<=.13&&Math.abs(topLeft-topRight)<=span*.035};
+}
+export function khakiCollarPhotoPlacement(image,frame){
+ const shoulder=measureGovernmentShoulderGeometry(image,khakiShoulderFabric);
+ if(!shoulder?.stable)return null;
+ // Register the reference pin centers and visible widths to the shoulder
+ // landmarks, measured across the khaki templates at two portrait scales.
+ const left=shoulder.left+shoulder.width*.295,right=shoulder.left+shoulder.width*.715;
+ const y=shoulder.top+shoulder.width*.135,width=shoulder.width*.052;
+ const onFabric=(cx)=>{
+  let hits=0;
+  for(const dx of [-.4,0,.4])for(const dy of [-.6,0,.6]){
+   const x=Math.round(cx+width*dx),py=Math.round(y+width*dy);
+   if(x<0||x>=image.width||py<0||py>=image.height)continue;
+   const k=(py*image.width+x)*4,d=image.data;
+   if(d[k+3]>190&&khakiShoulderFabric(d[k],d[k+1],d[k+2]))hits++;
+  }
+  return hits>=6;
+ };
+ if(!onFabric(left)||!onFabric(right))return null;
+ return {left:(left-frame.x)/frame.w,right:(right-frame.x)/frame.w,
+  y:(y-frame.y)/frame.h,width:width/frame.w,fixedCenters:true};
 }
 export function governmentReferenceLandmarkFit(image,gender='female',templatePath=''){
  const g=measureGovernmentShoulderGeometry(image);

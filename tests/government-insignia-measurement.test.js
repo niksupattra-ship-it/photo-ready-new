@@ -4,8 +4,9 @@ import sharp from 'sharp';
 import {createHash} from 'node:crypto';
 import {
  governmentReferenceLandmarkFit,measureGovernmentShoulderGeometry,
- governmentInsigniaPreset
+ governmentInsigniaPreset,khakiCollarPhotoPlacement
 } from '../src/government-insignia-fit.js';
+import {KHAKI_COLLAR_PLACEMENT} from '../src/khaki-insignia.js';
 
 const asset=name=>new URL('../public/assets/government-uniforms/'+name,import.meta.url).pathname;
 const digest=bytes=>createHash('sha256').update(bytes).digest('hex');
@@ -22,6 +23,22 @@ const fixtures=[
  {file:'male-government-employee-example.jpg',gender:'male',template:'male-government-employee.png',
   left:{x:224,y:376},right:{x:277,y:377},ribbon:{x:355,y:458,width:100}}
 ];
+
+test('khaki collar placement follows the reference on composed photos at two garment scales',async()=>{
+ const frame={x:0,y:0,w:900,h:1200};
+ for(const name of ['operational','senior','academic','employee'])for(const width of [650,900]){
+  const height=Math.round(width*1285/1504),left=(frame.w-width)/2,top=frame.h-height;
+  const garment=await sharp(asset('female-khaki-'+name+'.png')).resize(width,height).png().toBuffer();
+  const image=await pixels(sharp({create:{width:frame.w,height:frame.h,channels:4,background:'#3985ef'}})
+   .composite([{input:garment,left,top}]));
+  const collar=khakiCollarPhotoPlacement(image,frame),ref=KHAKI_COLLAR_PLACEMENT;
+  assert(collar,name);
+  near(collar.left*frame.w,left+ref.left*width,7,name+' left pin');
+  near(collar.right*frame.w,left+ref.right*width,7,name+' right pin');
+  near(collar.y*frame.h,top+ref.y*height,10,name+' collar height');
+  near(collar.width*frame.w,ref.width*width,2,name+' visible pin width');
+ }
+});
 
 test('real supplied government portraits use shoulder spans and match their photographed collar/ribbon landmarks',async()=>{
  for(const fixture of fixtures)for(const size of [{width:500,height:681},{width:900,height:1200}]){
