@@ -10,7 +10,7 @@ export const collarPinsForUniform=(template,standardPins)=>isKhakiUniform(templa
 
 // Visible pin bounds in garment coordinates, registered to the lapel tips
 // and the base of the V-neck in the supplied collar reference.
-export const KHAKI_COLLAR_SIZE_SCALE=1.05*1.05;
+export const KHAKI_COLLAR_SIZE_SCALE=1.05*1.05*1.10;
 export const KHAKI_CHEST_SIZE_SCALE=.95*.95;
 export const KHAKI_COLLAR_PLACEMENT=Object.freeze({left:.316,right:.687,y:.451,width:.046*KHAKI_COLLAR_SIZE_SCALE,fixedCenters:true});
 
