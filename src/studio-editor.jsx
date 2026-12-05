@@ -84,7 +84,7 @@ import React,{useEffect,useRef,useState,useMemo,useLayoutEffect} from 'react';
 import './studio-editor.css'
 import './studio-redesign.css';
 import {STUDIO_ACCESSORY_PLACEMENT} from './studio-accessory-placement.js';
-import {isGovernmentUniform,detectWhiteGovernmentJacket,governmentInsigniaPreset,easyGovernmentInsigniaFit,easyGovernmentPhotoFallback,governmentPngTemplatePlacement,balanceEasyGovernmentBadgeSizes,governmentReferenceLandmarkFit,khakiCollarPhotoPlacement,easyGovernmentNativeReferenceFit} from './government-insignia-fit.js';
+import {isGovernmentUniform,detectWhiteGovernmentJacket,governmentInsigniaPreset,easyGovernmentInsigniaFit,easyGovernmentPhotoFallback,governmentPngTemplatePlacement,balanceEasyGovernmentBadgeSizes,governmentReferenceLandmarkFit,fitKhakiPhotoInsignia,easyGovernmentNativeReferenceFit} from './government-insignia-fit.js';
 import {governmentResultInsigniaSignature,sameGovernmentResultInsigniaSignature} from './government-result-insignia-cache.js';
 import {governmentResultManualInsigniaPlacement} from './government-result-insignia-placement.js';
 import {GovernmentInsigniaChooser} from './government-insignia-chooser.jsx';
@@ -1541,7 +1541,8 @@ export function StudioEditor({purchaseSourcePickerRef,onLoadCleanOutput,onDownlo
   const signature=governmentResultInsigniaSignature({head,suit,garment,gender,template:selectedTemplate,asset:garmentAsset,details});
   if(sameGovernmentResultInsigniaSignature(easyGovernmentInsigniaFitRef.current?.signature,signature))return easyGovernmentInsigniaFitRef.current.fit;
   const sampled=canvas();
-  let fit=null;
+  let fit=null,khakiPixels=null;
+  const khaki=isKhakiUniform(selectedTemplate);
   // Always measure the finished photo first. The sample includes the garment
   // pixels, but never already-added badges, so changing badge selections
   // cannot change the garment landmarks.
@@ -1553,12 +1554,7 @@ export function StudioEditor({purchaseSourcePickerRef,onLoadCleanOutput,onDownlo
    fit=easyGovernmentNativeReferenceFit(suit,gender,W,H);
    if(!fit){
     fit=governmentReferenceLandmarkFit(pixels,gender,selectedTemplate);
-    if(isKhakiUniform(selectedTemplate)){
-     const fallback=easyGovernmentPhotoFallback(W,H,gender,selectedTemplate);
-     fit=fit||fallback;
-     const collar=khakiCollarPhotoPlacement(pixels,fit.frame);
-     if(collar)fit={...fit,preset:{...fit.preset,collar}};
-    }
+    if(khaki)khakiPixels=pixels;
    }
    fit=refineLapelCollarFit(pixels,fit,{inwardShift:gender==='female'?.18:0});
   }catch(error){console.warn('Government shoulder geometry unavailable',error?.message)}
@@ -1570,6 +1566,7 @@ export function StudioEditor({purchaseSourcePickerRef,onLoadCleanOutput,onDownlo
   // rather than claiming that a fixed coordinate is detected from the image.
   if(!fit)fit=easyGovernmentPhotoFallback(W,H,gender,selectedTemplate);
   if(fit?.referenceGeometryVersion!=='reference-shoulder-v1')fit=balanceEasyGovernmentBadgeSizes(fit);
+  if(khaki&&!fit.calibratedTemplate)fit=fitKhakiPhotoInsignia(khakiPixels,fit,W);
   easyGovernmentInsigniaFitRef.current={signature,fit};
   return fit;
  };
