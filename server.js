@@ -45,6 +45,8 @@ import {createPurchasedPhotoStore} from './purchased-photo-store.js';
 import {registerPurchasedPhotoApi} from './purchased-photo-api.js';
 import {registerSourceDownloadApi} from './source-download-api.js';
 import {startSavedWorkRetentionCleanup} from './saved-work-retention-worker.js';
+import {createUnpaidPhotoStore,photoVisitId} from './unpaid-photo-store.js';
+import {promptpayIntentStore} from './promptpay-intent-store.js';
 import express from "express";
 import multer from "multer";
 import path from "path";
@@ -332,8 +334,9 @@ const upload=multer({
   limits:PORTRAIT_UPLOAD_LIMITS
 });
 const privateGenerationAccess=(req,wid)=>(isPrivateOwner(req,wid)||req.get('X-IDPROM-Private-Trial')==='1')&&hasPrivateTrial(req,wid);
-registerYoucamHairApi(app,{
+const youcamHairJobs=registerYoucamHairApi(app,{
  upload,dir,walletId,getWallet,hasPrivateTrial:privateGenerationAccess,getAiJobResult,reserveUsdPremiumCredit,commitCredit,refundCredit,
+ beginPhotoVisit,activePhotoVisits:ids=>unpaidPhotoStore.activeVisits(ids),
  readFreeTrial:(req,res,wid)=>thaiDailyOutfitAiAccess(wid,trialDeviceFingerprint(req,res,wid)),
  reserveFreeTrial:(req,res,wid)=>reserveTrialPreview(wid,trialDeviceFingerprint(req,res,wid)),
  photoEditAccess:async(req,wid,jobId,reserve)=>{
@@ -354,7 +357,7 @@ registerYoucamHairApi(app,{
  },
  freeTrialMessage:THAI_DAILY_TRIAL_MESSAGE
 });
-registerSourceDownloadApi(app,{upload,walletId,ensureWallet,metadata:buffer=>sharp(buffer).metadata(),createSourceDownloadJob,downloadPolicy});
+registerSourceDownloadApi(app,{upload,walletId,ensureWallet,metadata:buffer=>sharp(buffer).metadata(),createSourceDownloadJob,downloadPolicy,trackPhotoVisit});
 
 // V77: zero-per-image-cost portrait matting after AI using MODNet + ONNX Runtime WebAssembly.
 // Uses onnxruntime-web instead of the native onnxruntime-node package so container builds do not need native NuGet binaries.
@@ -696,7 +699,8 @@ app.post('/api/ai-jobs',(req,res,next)=>{
   creditUse=await requireCredit(req,res,creditKind);
   if(!creditUse){logStage('rejected',{status:res.statusCode});return}
   logStage('persist_job');
-  const downloadWorkId=await downloadPolicy.beginWork(walletId(req),image.buffer,String(req.body?.downloadWorkId||''),req.get('X-IDPROM-Saved-Work')||'',originalSource?.buffer||null,{imageType:image.mimetype,originalType:originalSource?.mimetype||image.mimetype});
+  const trackWork=await trackPhotoVisit(req);
+  const downloadWorkId=await downloadPolicy.beginWork(walletId(req),image.buffer,String(req.body?.downloadWorkId||''),req.get('X-IDPROM-Saved-Work')||'',originalSource?.buffer||null,{imageType:image.mimetype,originalType:originalSource?.mimetype||image.mimetype,trackWork});
   // beginWork verifies the immutable raw-source hash and wallet ownership first.
   // Original-AI jobs then use those proven original bytes, even for an older
   // work whose separate canonical input was previously levelled or encoded.
@@ -714,8 +718,8 @@ app.post('/api/ai-jobs',(req,res,next)=>{
     delete fields.faceIdentityBox;delete fields.englishHairFit;
    }
   const jobImage={...image,buffer:pinned.buffer,mimetype:pinned.mimetype,originalname:'portrait-input'+(pinned.mimetype==='image/jpeg'?'.jpg':pinned.mimetype==='image/webp'?'.webp':'.png')};
-  const id=await createAiJob({walletId:walletId(req),usageId:creditUse.usageId,fields,image:jobImage,mask});
-  createdJobId=id;await downloadPolicy.attach(walletId(req),downloadWorkId,id);
+  const id=await createAiJob({walletId:walletId(req),usageId:creditUse.usageId,fields,image:jobImage,mask,attachWork:(db,job)=>downloadPolicy.attach(walletId(req),downloadWorkId,job,db)});
+  createdJobId=id;
   res.status(202).json({downloadWorkId,jobId:id,status:'queued',generationRemaining:Number(creditUse.generationRemaining||0),hairRemaining:Number(creditUse.hairRemaining||0),trialPreview:Boolean(creditUse.trialPreview)});
   logStage('queued',{jobId:id});setImmediate(()=>runAiJob(id));
  }catch(e){
@@ -854,7 +858,13 @@ app.post('/api/ai-jobs/:id/proportions',async(req,res)=>{
   res.set('Cache-Control','no-store').json({ok:true});
  }catch(error){if(claimed)await failEnglishProportionCorrection(req.params.id,wid).catch(()=>{});console.error('English proportion correction:',req.params.id,error.message);res.status(error.status===400?400:502).json({error:'proportion_correction_failed'})}
 });
-app.get('/api/ai-jobs/:id',async(req,res)=>{try{const j=await getAiJob(req.params.id,walletId(req));if(!j)return res.status(404).json({error:'job_not_found'});res.json(j)}catch(e){res.status(500).json({error:'job_status_failed'})}});
+app.get('/api/ai-jobs/:id',async(req,res)=>{try{
+ const wid=walletId(req),j=await getAiJob(req.params.id,wid);
+ if(!j)return res.status(404).json({error:'job_not_found'});
+ const visit=photoVisitId(req.get('X-IDPROM-Photo-Visit'));
+ if(visit)await unpaidPhotoStore.trackJob(visit,wid,req.params.id).catch(error=>console.warn('Photo visit link will retry',{code:error.code||'storage_unavailable'}));
+ res.json(j);
+}catch(e){res.status(500).json({error:'job_status_failed'})}});
 app.get('/api/ai-jobs/:id/result',async(req,res)=>{res.set('Cache-Control','private, no-store').set('Vary','Authorization, X-Wallet-Id');try{
  const wid=walletId(req);
  if(await walletHasAccount(wid)&&req.accountUser?.wallet_id!==wid)return res.status(401).send('กรุณาเข้าสู่ระบบบัญชีที่เป็นเจ้าของรูป');
@@ -926,6 +936,35 @@ const purchasedPhotoPool=new pg.Pool({max:2,connectionTimeoutMillis:5000,stateme
 purchasedPhotoPool.on('error',()=>console.warn('Purchased photo storage unavailable'));
 const purchasedPhotoStore=createPurchasedPhotoStore(purchasedPhotoPool);
 registerPurchasedPhotoApi(app,{store:purchasedPhotoStore,policy:downloadPolicy,getJobContext:getAiJobEditContext,automaticOutput:thaiAutoFiveOutput,replacementGrant:thaiWorkReplacementGrant});
+const unpaidPhotoStore=createUnpaidPhotoStore(purchasedPhotoPool,{prepare:()=>Promise.all([
+ downloadPolicy.ready(),purchasedPhotoStore.ready(),promptpayIntentStore.ready(),packageUnlockCodeStore.ready()
+])});
+async function beginPhotoVisit(req){
+ const visit=photoVisitId(req.get('X-IDPROM-Photo-Visit'));
+ if(visit)await unpaidPhotoStore.heartbeat(visit);
+ return visit;
+}
+async function trackPhotoVisit(req){
+ const visit=await beginPhotoVisit(req);
+ if(visit)return (db,scope)=>unpaidPhotoStore.track(visit,scope,db);
+}
+app.post('/api/photo-visit',async(req,res)=>{
+ const visit=photoVisitId(req.body?.visit),action=req.body?.action;
+ if(!visit||!['stay','leave'].includes(action))return res.sendStatus(400);
+ try{
+  if(action==='leave'){
+   await unpaidPhotoStore.close(visit);
+   await youcamHairJobs.discardAbandonedTrials(visit);
+  }
+  else await unpaidPhotoStore.heartbeat(visit);
+  res.sendStatus(204);
+ }catch(error){console.warn('Photo visit storage unavailable',{code:error.code||'storage_unavailable'});res.sendStatus(503)}
+});
+const sweepUnpaidPhotos=()=>Promise.all([unpaidPhotoStore.sweep(),youcamHairJobs.discardAbandonedTrials()]).then(([count])=>{
+ if(count)console.info('Unpaid photo data removed',{count});
+}).catch(error=>console.warn('Unpaid photo cleanup will retry',{code:error.code||'cleanup_failed'}));
+setTimeout(sweepUnpaidPhotos,15000).unref();
+setInterval(sweepUnpaidPhotos,10000).unref();
 const purgePurchasedPhotos=()=>purchasedPhotoStore.purge().catch(()=>console.warn('Purchased photo cleanup will retry'));
 setTimeout(purgePurchasedPhotos,10000).unref();
 setInterval(purgePurchasedPhotos,60*60*1000).unref();

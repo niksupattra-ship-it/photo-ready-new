@@ -58,8 +58,8 @@ test('actual production submission validates reused originals before reservation
  };
  const env={usesFemaleExactPrompt,FEMALE_CURRENT_PROMPT_CACHE_KEY,app,crypto:{randomBytes:await import('node:crypto').then(m=>m.randomBytes)},preparePortraitUpload,downloadPolicy:policy,recoverPortraitWork,isOriginalPortraitAiRequest,validateOriginalPortraitUpload,validateProductionPortrait,
   upload:multer({storage:multer.memoryStorage(),limits:{fileSize:20*1024*1024,files:2,fields:20,parts:24}}),walletId:req=>req.get('X-Wallet-Id'),getAiJobResult:async()=>null,loadCurrentHairReference:async()=>{},
-  requireCredit:async()=>{events.push('reserve');return {usageId:'test-usage'}},refundCredit:async()=>events.push('refund'),
-  createAiJob:async job=>{assert.deepEqual(job.image.buffer,png);assert.equal(job.fields.reuseOriginalSource,undefined);events.push('create');return 'job_'+'a'.repeat(36)},failAiJob:async()=>events.push('fail'),
+  requireCredit:async()=>{events.push('reserve');return {usageId:'test-usage'}},refundCredit:async()=>events.push('refund'),trackPhotoVisit:async()=>undefined,
+  createAiJob:async job=>{assert.deepEqual(job.image.buffer,png);assert.equal(job.fields.reuseOriginalSource,undefined);events.push('create');const id='job_'+'a'.repeat(36);await job.attachWork({},id);return id},failAiJob:async()=>events.push('fail'),
   setImmediate:run=>run(),runAiJob:()=>events.push('run'),console:{info(){},warn(){},error(){}}
  };
  Function('env','with(env){'+source.slice(start,end)+'}')(env);

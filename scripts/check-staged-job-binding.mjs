@@ -114,7 +114,7 @@ try{
 }finally{await db.close()}
 
 await check('actual bounded multer accepts two files plus eleven fields and rejects excess fields or files',async()=>{
- const uploadStart=serverSource.indexOf('const upload=multer({'),uploadEnd=serverSource.indexOf('\nregisterYoucamHairApi',uploadStart);assert(uploadStart>=0&&uploadEnd>uploadStart);
+ const uploadStart=serverSource.indexOf('const upload=multer({'),uploadEnd=serverSource.indexOf('\nconst youcamHairJobs=registerYoucamHairApi',uploadStart);assert(uploadStart>=0&&uploadEnd>uploadStart);
  const upload=new Function('multer',serverSource.slice(uploadStart,uploadEnd)+'\nreturn upload')(multer);
  const middleware=upload.fields([{name:'image',maxCount:1},{name:'mask',maxCount:1},{name:'originalSource',maxCount:1}]);
  const app=express();app.post('/',(req,res)=>middleware(req,res,error=>res.status(error?400:200).json(error?{error:error.code}:{fields:Object.keys(req.body).length,files:Object.keys(req.files).length,evidence:req.body.studioSkinEvidence})));

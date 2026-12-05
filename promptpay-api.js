@@ -156,8 +156,8 @@ export function registerPromptpayApi(app,{validateWorkAiPurchase=async()=>true,h
   try{
    const checkout=row.channel==='checkout';
    if(!CURRENT.has(row.package_id)||!row.intent_id||(!checkout&&row.channel!=='promptpay')||!(checkout?/^cs_[A-Za-z0-9_]+$/:/^pi_[A-Za-z0-9]+$/).test(row.intent_id))throw Error('payment_reservation_mismatch');
-   // Read the existing provider object only. Polling must never create a new
-   // charge or cancel an unpaid/processing payment while the browser is away.
+   // A live QR and any processing payment remain available after departure.
+   // Only an already expired QR can be canceled by this recovery worker.
    const payment=await stripeGet((checkout?'checkout/sessions/':'payment_intents/')+row.intent_id);
    const amount=checkout?payment?.amount_total:payment?.amount;
    if(payment?.id!==row.intent_id||payment.metadata?.wallet_id!==row.wallet_id||(payment.metadata?.job_id||'')!==row.job_id||payment.metadata?.package_id!==row.package_id||payment.currency!=='thb'||!Number.isSafeInteger(amount)||amount!==packageFor(row.package_id).price*100||(checkout?payment.mode!=='payment':payment.metadata?.flow!==FLOW)||await paymentScope(row.wallet_id,row.job_id,row.package_id)!==row.work_scope)throw Error('payment_reservation_mismatch');
@@ -165,6 +165,11 @@ export function registerPromptpayApi(app,{validateWorkAiPurchase=async()=>true,h
     const out=checkout?await settleSession(payment,row.wallet_id):await settlePromptpay(payment,creditPaid,settlementOptions);
     await closeGranted(row,payment.id,out);
    }else{
+    const expires=payment.next_action?.promptpay_display_qr_code?.expires_at;
+    if(!checkout&&payment.status==='requires_action'&&expires>0&&expires*1000<=Date.now()){
+     await resolve(payment,{row});
+     return;
+    }
     await intentStore.bind(row.id,{id:payment.id,status:payment.status});
     if(checkout?payment.status==='expired':payment.status==='canceled')await intentStore.close(row.id,payment.id);
    }

@@ -29,7 +29,7 @@ export async function getAiJobBySubmission(walletId,submissionId){
  const {rows}=await pool.query("SELECT id,status,usage_id,fields->>'downloadWorkId' AS download_work_id FROM ai_jobs WHERE wallet_id=$1 AND fields->>'submissionId'=$2 ORDER BY created_at DESC LIMIT 1",[walletId,submissionId]);
  return rows[0]?{id:rows[0].id,status:rows[0].status,downloadWorkId:rows[0].download_work_id||'',trialPreview:/^(trial_|free_)/.test(String(rows[0].usage_id||''))}:null;
 }
-export async function createAiJob({walletId,usageId,fields,image,mask}){
+export async function createAiJob({walletId,usageId,fields,image,mask,attachWork}){
  await ready();const id='job_'+crypto.randomBytes(18).toString('hex'),c=await pool.connect();
  try{await c.query('BEGIN');await c.query('SELECT id FROM wallets WHERE id=$1 FOR UPDATE',[walletId]);
   // Serialize the lookup with creation under the wallet lock. Even two
@@ -42,22 +42,24 @@ export async function createAiJob({walletId,usageId,fields,image,mask}){
   const active=await c.query("SELECT id FROM ai_jobs WHERE wallet_id=$1 AND status IN ('queued','processing') LIMIT 1",[walletId]);
   if(active.rowCount)throw Object.assign(Error('กรุณารอให้ภาพก่อนหน้าสร้างเสร็จก่อน'),{status:429,code:'active_ai_job',activeJobId:active.rows[0].id});
   await c.query(`INSERT INTO ai_jobs(id,wallet_id,usage_id,status,fields,image,image_name,image_type,mask,mask_name,mask_type) VALUES($1,$2,$3,'queued',$4,$5,$6,$7,$8,$9,$10)`,[id,walletId,usageId,fields||{},image.buffer,image.originalname||'image.png',image.mimetype||'image/png',mask?.buffer||null,mask?.originalname||null,mask?.mimetype||null]);
+  await attachWork?.(c,id);
   await c.query('COMMIT');return id;
  }catch(e){await c.query('ROLLBACK');throw e}finally{c.release()}
 }
 
-export async function createSourceDownloadJob({walletId,key,image}){
+export async function createSourceDownloadJob({walletId,key,image,trackJob}){
  await ready();
  const id='job_'+crypto.createHash('sha256').update(JSON.stringify([walletId,key])).digest('hex').slice(0,36);
  const hash=crypto.createHash('sha256').update(image.buffer).digest('hex'),c=await pool.connect();
  try{
-  await c.query('BEGIN');await c.query('SELECT pg_advisory_xact_lock(hashtext($1))',[id]);
+  await c.query('BEGIN');await c.query('SELECT id FROM wallets WHERE id=$1 FOR UPDATE',[walletId]);await c.query('SELECT pg_advisory_xact_lock(hashtext($1))',[id]);
   const existing=await c.query('SELECT wallet_id,fields FROM ai_jobs WHERE id=$1',[id]);
   if(existing.rowCount){
    if(existing.rows[0].wallet_id!==walletId||existing.rows[0].fields?.source_hash!==hash)throw Object.assign(Error('รูปเปลี่ยนแล้ว กรุณาเพิ่มรูปใหม่ก่อนดาวน์โหลด'),{status:409});
   }else{
    await c.query(`INSERT INTO ai_jobs(id,wallet_id,usage_id,status,fields,image,image_name,image_type,result) VALUES($1,$2,$3,'completed',$4,'\\x'::bytea,$5,$6,$7)`,[id,walletId,'free_source_'+id,{source_only:true,source_hash:hash,delivery_confirmed:true},image.originalname||'portrait.png',image.mimetype,image.buffer]);
   }
+  await trackJob?.(c,'job:'+id);
   await c.query('COMMIT');return id;
  }catch(error){await c.query('ROLLBACK');throw error}finally{c.release()}
 }

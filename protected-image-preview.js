@@ -4,8 +4,7 @@ import {readFileSync} from 'node:fs';
 import {PREVIEW_WATERMARK_STYLE as STYLE} from './src/preview-watermark-style.js';
 
 export {PROTECTED_OUTPUT_VERSION as PROTECTED_PREVIEW_VERSION} from './src/protected-output-contract.js';
-const cache=new Map(),MAX_BYTES=32*1024*1024;
-let bytes=0;
+const inFlight=new Map();
 // Pre-shaped outlines of the original Thai wording: no runtime font dependency.
 const word=readFileSync(new URL('./preview-watermark-text.svg',import.meta.url),'utf8');
 const viewBox=word.match(/viewBox="0 0 ([\d.]+) ([\d.]+)"/);
@@ -23,18 +22,13 @@ function originalWatermark(width,height){
 // geometry contract. Clean results remain unchanged in storage and AI inputs.
 export async function protectedImagePreview(input){
  const key=createHash('sha256').update(input).digest('hex');
- const hit=cache.get(key);if(hit){cache.delete(key);cache.set(key,hit);return hit.promise}
- const entry={size:0,promise:null};
- entry.promise=(async()=>{
+ const pending=inFlight.get(key);if(pending)return pending;
+ const render=(async()=>{
   const {width,height}=await sharp(input,{limitInputPixels:33554432}).metadata();
   if(!width||!height)throw Error('invalid_preview_image');
   const svg=originalWatermark(width,height);
-  const png=await sharp(input,{limitInputPixels:33554432}).ensureAlpha().composite([{input:svg,blend:'atop'}]).png().toBuffer();
-  entry.size=png.length;
-  if(cache.get(key)===entry){bytes+=entry.size;while(bytes>MAX_BYTES&&cache.size){const oldest=cache.keys().next().value,removed=cache.get(oldest);cache.delete(oldest);bytes-=removed.size}}
-  return png;
- })().catch(error=>{if(cache.get(key)===entry)cache.delete(key);throw error});
- cache.set(key,entry);
- while(cache.size>32){const oldest=cache.keys().next().value,removed=cache.get(oldest);cache.delete(oldest);bytes-=removed.size}
- return entry.promise;
+  return sharp(input,{limitInputPixels:33554432}).ensureAlpha().composite([{input:svg,blend:'atop'}]).png().toBuffer();
+ })().finally(()=>inFlight.delete(key));
+ inFlight.set(key,render);
+ return render;
 }
