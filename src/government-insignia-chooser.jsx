@@ -1,12 +1,39 @@
-import React,{useState} from 'react';
+import React,{useEffect,useState} from 'react';
+import {cleanNameplateText,KHAKI_NAMEPLATE_TEXT_LIMIT} from './khaki-nameplate.js';
 import thumbnailMap from './studio-thumbnail-map.json';
 import './government-insignia-chooser.css';
 
+export function KhakiNameplateForm({value,onApply,busy=false}){
+ const savedName=value?.name||'',savedPosition=value?.position||'';
+ const [name,setName]=useState(savedName),[position,setPosition]=useState(savedPosition),[error,setError]=useState('');
+ useEffect(()=>{setName(savedName);setPosition(savedPosition);setError('')},[savedName,savedPosition]);
+ const apply=event=>{
+  event.preventDefault();
+  const nextName=cleanNameplateText(name),nextPosition=cleanNameplateText(position);
+  if(!nextName)return;
+  setError(onApply({name:nextName,position:nextPosition})||'');
+ };
+ const remove=()=>{
+  const error=onApply(null);
+  if(error){setError(error);return}
+  setName('');setPosition('');setError('');
+ };
+ return <form className="idprom-khaki-nameplate" aria-label="แก้ไขป้ายชื่อ" onSubmit={apply}>
+  <label>ชื่อ<input type="text" autoComplete="off" maxLength={KHAKI_NAMEPLATE_TEXT_LIMIT} value={name} onChange={e=>{setName(e.target.value);setError('')}} disabled={busy}/></label>
+  <label>ตำแหน่ง (ไม่บังคับ)<input type="text" autoComplete="off" maxLength={KHAKI_NAMEPLATE_TEXT_LIMIT} value={position} onChange={e=>{setPosition(e.target.value);setError('')}} disabled={busy}/></label>
+  {error&&<p role="alert">{error}</p>}
+  <div>
+   <button type="submit" disabled={busy||!cleanNameplateText(name)}>ตกลง</button>
+   {value&&<button type="button" disabled={busy} onClick={remove}>ล้างข้อความ</button>}
+  </div>
+ </form>;
+}
+
 // This panel uses the existing Studio asset library and its undo/export path.
 // It never creates an AI job or chooses a civil-service rank for the customer.
-export function GovernmentInsigniaChooser({collarPins=[],chestPins=[],ribbons=[],selected={},busy=false,onChoose,onClose,quickResult=false,placementReview=false,onRealDetails=null,realDetailsActive=false}){
+export function GovernmentInsigniaChooser({collarPins=[],chestPins=[],ribbons=[],selected={},busy=false,onChoose,onClose,quickResult=false,placementReview=false,onRealDetails=null,realDetailsActive=false,nameplate=null}){
  const [tab,setTab]=useState('collar');
- const tabs=[['collar','ปกคอ'],['chest','เข็มติดอก'],['ribbon','แพรแถบ'],...(onRealDetails?[['details','กระดุม/บ่า']]:[])];
+ const tabs=[['collar','ปกคอ'],['chest','เข็มติดอก'],['ribbon','แพรแถบ'],...(onRealDetails?[['details','กระดุม/บ่า']]:[]),...(nameplate?[['nameplate','ป้ายชื่อ']]:[])];
  const options=tab==='collar'?collarPins:tab==='chest'?chestPins:tab==='ribbon'?ribbons:[];
  // Use prebuilt small WebP menu images. Preserve the original PNG files
  // and paired left/right images for actual placement and full Studio.
@@ -20,7 +47,7 @@ export function GovernmentInsigniaChooser({collarPins=[],chestPins=[],ribbons=[]
   <nav className="idprom-government-insignia-tabs" aria-label="ประเภทเครื่องหมาย">
    {tabs.map(([id,label])=><button type="button" key={id} className={tab===id?'selected':''} aria-pressed={tab===id} onClick={()=>setTab(id)}>{label}</button>)}
   </nav>
-  {tab==='details'?<div className="idprom-government-real-details">
+  {tab==='nameplate'&&nameplate?<KhakiNameplateForm key={nameplate.id} {...nameplate} busy={busy}/>:tab==='details'?<div className="idprom-government-real-details">
    <button type="button" disabled={busy} onClick={onRealDetails}>{realDetailsActive?'ใช้รายละเอียดภาพ AI เดิม':'วางกระดุมและบ่าจากชุดจริง'}</button>
   </div>:<>
    <div className="idprom-government-insignia-options">

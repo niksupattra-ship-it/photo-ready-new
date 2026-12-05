@@ -8,6 +8,7 @@ import {
  governmentInsigniaPreset,fitKhakiPhotoInsignia
 } from '../src/government-insignia-fit.js';
 import {KHAKI_COLLAR_PLACEMENT} from '../src/khaki-insignia.js';
+import {findKhakiNameplate} from '../src/khaki-nameplate.js';
 
 const asset=name=>new URL('../public/assets/government-uniforms/'+name,import.meta.url).pathname;
 const digest=bytes=>createHash('sha256').update(bytes).digest('hex');
@@ -46,7 +47,7 @@ test('khaki pins follow the photo reference and ribbons sit above the pocket lev
   const native={visible:true,sourceFrame:{x:left,y:top,w:width,h:height}};
   const khaki=easyGovernmentNativeReferenceFit({...native,templatePath});
   const white=easyGovernmentNativeReferenceFit({...native,templatePath:'/assets/government-uniforms/female-operational.png'});
-  assert.equal(khaki.preset.collar.width,.046*(1.05*1.05));
+  assert.equal(khaki.preset.collar.width,.046*(1.05*1.05*1.10));
   assert.equal(khaki.preset.chest.width,white.preset.chest.width*(.95*.95));
   assert.equal(khaki.preset.ribbon.width,white.preset.ribbon.width);
   near(khaki.preset.ribbon.x,.720,.001,name+' native pocket center');
@@ -58,6 +59,27 @@ test('khaki pins follow the photo reference and ribbons sit above the pocket lev
   near(fitted.preset.ribbon.x*frame.w,left+.720*width,7,name+' photo pocket center');
   near(fitted.preset.ribbon.centerY*frame.h,top+.662*height,3,name+' photo nameplate level');
  }
+});
+
+test('the existing khaki nameplate is found on each native garment and on the finished photo',async()=>{
+ for(const garment of ['operational','academic','senior','employee']){
+  const file=asset('female-khaki-'+garment+'.png');
+  const native=await pixels(sharp(file).resize({width:600}));
+  const plate=findKhakiNameplate(native,true);
+  assert.ok(plate,garment);
+  near((plate.x+plate.w/2)/native.width,garment==='employee'?.297:.279,.005,garment+' native center x');
+  near((plate.y+plate.h/2)/native.height,.662,.004,garment+' native center y');
+  const width=360,height=Math.round(width*1285/1504),left=105,top=420;
+  const uniform=await sharp(file).resize(width,height).png().toBuffer();
+  const photo=await pixels(sharp({create:{width:600,height:800,channels:4,background:'#3985ef'}})
+   .composite([{input:uniform,left,top}]));
+  const finished=findKhakiNameplate(photo);
+  assert.ok(finished,garment);
+  near(finished.x,left+plate.x/native.width*width,2,garment+' photo left');
+  near(finished.y,top+plate.y/native.height*height,2,garment+' photo top');
+ }
+ const blank=await pixels(sharp({create:{width:600,height:800,channels:4,background:'#b49d85'}}));
+ assert.equal(findKhakiNameplate(blank),null);
 });
 
 test('a narrow placement frame cannot shrink khaki chest pins and ribbons when fabric is unmeasurable',()=>{

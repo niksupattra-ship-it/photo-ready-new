@@ -34,3 +34,12 @@
 .idprom-government-real-details button{padding:12px;border:1px solid #b99aef;border-radius:10px;background:#f2ebff;color:#593080;font:inherit;cursor:pointer}
 .idprom-government-real-details button:disabled{opacity:.55;cursor:wait}
 .idprom-government-real-details p{font-size:12px;line-height:1.5;margin:0;color:#695779}
+
+.idprom-khaki-nameplate{display:grid;gap:10px;padding:10px;color:#302059;background:#fff;border-radius:12px}
+.idprom-khaki-nameplate label{display:grid;gap:4px;font-size:13px;font-weight:600}
+.idprom-khaki-nameplate input{box-sizing:border-box;width:100%;min-width:0;min-height:40px;padding:8px 10px;border:1px solid #dfd5ee;border-radius:8px;background:#fff;color:#25213f;font:inherit;font-size:16px}
+.idprom-khaki-nameplate div{display:flex;flex-wrap:wrap;gap:8px}
+.idprom-khaki-nameplate button{min-height:40px;padding:8px 14px;border:1px solid #dfd5ee;border-radius:8px;background:#f7f5fc;color:#513a79;font:inherit;font-size:13px;cursor:pointer}
+.idprom-khaki-nameplate button[type=submit]{background:#7547ce;border-color:#7547ce;color:#fff}
+.idprom-khaki-nameplate button:disabled{opacity:.55;cursor:default}
+.idprom-khaki-nameplate p{margin:0;color:#9c2039;font-size:13px}
