@@ -420,3 +420,16 @@ test('all four khaki templates balance intact face scale against the visible gar
  assert.equal(await isKhakiGuideOutfit(other,'/assets/government-uniforms/female-operational.png'),false);
  assert(khakiGuideFaceScale({span:600,measuredWidth:150,measuredHeight:210,cropWidth:160,cropHeight:220})>1);
 });
+
+
+test('female selected hair guide ignores all original ear-side source pixels on a non-khaki outfit',async()=>{
+ const {createCurrentFemaleGuide}=await import('../female-current-composite.js');
+ const outfit=await asset('government-uniforms/female-operational.png');
+ const points=[];
+ for(const [i,id]of FEMALE_FACE_OUTLINE.entries()){const a=2*Math.PI*i/FEMALE_FACE_OUTLINE.length;points[id]={x:.5+.22*Math.sin(a),y:.475-.275*Math.cos(a)};}
+ for(const [id,x,y]of [[33,.35,.4],[263,.65,.4],[1,.5,.55],[152,.5,.75],[234,.28,.5],[454,.72,.5]])points[id]={x,y};
+ const options={files:{person:[{buffer:person}],outfit:[{buffer:outfit}],hair:[{buffer:hair}]},fields:{femalePreplacedFace:JSON.stringify(captureFemaleFaceEvidence(points,480,640))}};
+ const baseline=await createCurrentFemaleGuide(options);
+ const sourcePatch=await sharp({create:{width:480,height:640,channels:4,background:'#725044'}}).png().toBuffer();
+ assert.deepEqual(await createCurrentFemaleGuide(options,undefined,undefined,undefined,undefined,undefined,{earSource:sourcePatch}),baseline);
+});
