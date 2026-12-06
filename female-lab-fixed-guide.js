@@ -12,6 +12,34 @@ import {measureUniformAnchors} from './src/portrait-uniform-fit.js';
 // coordinate system; never change the production guide or either AI prompt.
 const W=768,H=1024;
 export const LAB_GUIDE_RENDER_SCALE=2;
+const JOB_OUTFIT_GUIDE_REFERENCES=new Map([
+ ['female-job-white-button-up-shirt.png','female-white-shirt.png'],
+ ['female-job-navy-blazer-white-button-up.png','female-job-navy-notch-white-shirt.png'],
+ ['female-job-black-blazer-white-open-collar.png','female-job-navy-white-collar.png'],
+ ['male-job-black-blazer-white-shirt.png','male-job-dark-suit-open-collar.png'],
+]);
+const jobOutfitAnchors=new Map();
+const jobOutfitAsset=name=>readFile(new URL('./public/assets/job-uniforms/'+name,import.meta.url));
+
+async function jobOutfitGuideReference(outfit,{templatePath,uploadName}){
+ const prefix='/assets/job-uniforms/';
+ if(templatePath&&(typeof templatePath!=='string'||!templatePath.startsWith(prefix)))return null;
+ const name=templatePath?templatePath.slice(prefix.length):uploadName;
+ const reference=JOB_OUTFIT_GUIDE_REFERENCES.get(name);
+ if(!reference)return null;
+ // The lab also accepts arbitrary uploads. Match both the name and bytes.
+ if(!templatePath){
+  const stock=await jobOutfitAsset(name);
+  if(!outfit.equals(stock))return null;
+ }
+ if(!jobOutfitAnchors.has(reference)){
+  const anchors=jobOutfitAsset(reference).then(createFemaleGarmentLayout)
+   .then(layout=>({centerX:layout.centerX,shoulderSpan:layout.shoulderSpan,chinY:femaleLabChinPlacement(layout)}))
+   .catch(error=>{jobOutfitAnchors.delete(reference);throw error;});
+  jobOutfitAnchors.set(reference,anchors);
+ }
+ return jobOutfitAnchors.get(reference);
+}
 let referencePromise;
 async function reference(){
  if(!referencePromise)referencePromise=(async()=>{
@@ -20,14 +48,14 @@ async function reference(){
  })().catch(e=>{referencePromise=null;throw e;});
  return referencePromise;
 }
-export async function fixedLabFacePlacement(face,layout,{legacy=false,headScale=1}={}){
+export async function fixedLabFacePlacement(face,layout,{legacy=false,headScale=1,faceSpan=layout.shoulderSpan}={}){
  const span=layout.shoulderSpan,cx=layout.centerX;
  const previous=await sharp(face).resize({width:Math.round(span*.35),height:Math.round(span*.465),fit:'inside'}).png().toBuffer();
  const priorSize=await sharp(previous).metadata();
  let chin=femaleLabChinPlacement(layout);
  const from=femaleLabChinPlacement({...layout,innerCollarSeatY:null});
  if(chin>from)chin=guardCollarRegistration({garmentAlpha:await sharp(layout.nativeForeground).extractChannel(3).raw().toBuffer(),faceAlpha:await sharp(previous).extractChannel(3).raw().toBuffer(),faceWidth:priorSize.width,faceHeight:priorSize.height,w:W,h:H,cx,from,to:chin});
- const placed=legacy?previous:await sharp(face).resize({width:Math.round(span*.32*headScale),height:Math.round(span*.43*headScale),fit:'inside'}).png().toBuffer();
+ const placed=legacy?previous:await sharp(face).resize({width:Math.round(faceSpan*.32*headScale),height:Math.round(faceSpan*.43*headScale),fit:'inside'}).png().toBuffer();
  const {width,height}=await sharp(placed).metadata();
  return {placed,width,height,left:Math.round(cx-width/2),top:Math.round(chin-height),chin,cx,span};
 }
@@ -73,6 +101,27 @@ async function renderNativeGarment(outfit,layout,ratio){
  if(iw<=0||ih<=0)throw Error('Invalid native garment layout');
  const visible=await sharp(resized).extract({left:sx,top:sy,width:iw,height:ih}).png().toBuffer();
  return sharp({create:{width:W*ratio,height:H*ratio,channels:4,background:'#00000000'}}).composite([{input:visible,left:dx,top:dy}]).png().toBuffer();
+}
+// Register the new garment's real collar seat to the old guide. Bound the
+// uniform scale by the available space so the original fabric stays inside it.
+async function alignJobGuideGarment(outfit,layout,reference){
+ const {data}=await sharp(layout.nativeForeground).ensureAlpha().raw().toBuffer({resolveWithObject:true});
+ const {bounds}=measureUniformAnchors(data,W,H);
+ const from=femaleLabChinPlacement(layout),to=reference.chinY;
+ const scale=Math.min(
+  reference.shoulderSpan/layout.shoulderSpan,
+  (reference.centerX-8)/(layout.centerX-bounds.l),
+  (W-8-reference.centerX)/(bounds.r+1-layout.centerX),
+  (H-8-to)/(bounds.b+1-from)
+ );
+ const y=value=>value==null?value:to+(value-from)*scale;
+ const aligned={
+  ...layout,centerX:reference.centerX,shoulderSpan:layout.shoulderSpan*scale,
+  shoulderTopY:y(layout.shoulderTopY),collarTopY:y(layout.collarTopY),
+  neckSeatY:y(layout.neckSeatY),innerCollarSeatY:y(layout.innerCollarSeatY)
+ };
+ aligned.nativeForeground=await renderNativeGarment(outfit,aligned,1);
+ return aligned;
 }
 async function renderRegisteredGarment(outfit,layout,garment,ratio){
  if(ratio===1)return {input:garment.visible,left:garment.left,top:garment.top};
@@ -257,12 +306,16 @@ export function raiseGuideHeadForNeck(target,rise=0){
  const dy=Math.max(0,Math.min(Math.floor(target.top),Math.round(target.height*rise)));
  return {...target,top:target.top-dy,chin:target.chin-dy};
 }
-export async function createFixedFemaleLabBase(outfit,face,hair=null,evidence=null,renderScale=LAB_GUIDE_RENDER_SCALE,headScale=1,hairScale=1,hairLift=.082,guideHeadMultiplier=1,hairDownOffset=0,neckRise=0,neckColourFace=face,hairFitter=fitLabHairBehindFace,{fillNeck=true,earSource=null}={}){
+export async function createFixedFemaleLabBase(outfit,face,hair=null,evidence=null,renderScale=LAB_GUIDE_RENDER_SCALE,headScale=1,hairScale=1,hairLift=.082,guideHeadMultiplier=1,hairDownOffset=0,neckRise=0,neckColourFace=face,hairFitter=fitLabHairBehindFace,{fillNeck=true,earSource=null,templatePath,uploadName}={}){
  if(![1,LAB_GUIDE_RENDER_SCALE].includes(renderScale))throw Error('Invalid guide render scale');
  const canonical=await reference();
  const adaptive=renderScale===2&&headScale===1.045&&hairLift===.162;
- const layoutForGuide=adaptive?await createFemaleGarmentLayout(outfit):canonical.layout;
- let target=await fixedLabFacePlacement(face,layoutForGuide,{headScale});
+ const [nativeLayout,previousAnchors]=adaptive
+  ?await Promise.all([createFemaleGarmentLayout(outfit),jobOutfitGuideReference(outfit,{templatePath,uploadName})])
+  :[canonical.layout,null];
+ const layoutForGuide=previousAnchors?await alignJobGuideGarment(outfit,nativeLayout,previousAnchors):nativeLayout;
+ const faceSpan=previousAnchors?.shoulderSpan??layoutForGuide.shoulderSpan;
+ let target=await fixedLabFacePlacement(face,layoutForGuide,{headScale,faceSpan});
  if(adaptive&&evidence){
   // Register the intact crop using its measured landmark geometry, not the crop rectangle alone.
   const g=femaleFaceCropGeometry(evidence),at=id=>g.polygon[FEMALE_FACE_OUTLINE.indexOf(id)];
@@ -270,7 +323,7 @@ export async function createFixedFemaleLabBase(outfit,face,hair=null,evidence=nu
   const span=layoutForGuide.shoulderSpan;
   const measuredWidth=(b.x-a.x)*g.q,measuredHeight=(j.y-f.y)*g.q;
   if(measuredWidth>0&&measuredHeight>0){
-   const scale=Math.min(span*.34/measuredWidth,span*.45/measuredHeight,span*.37/g.width,span*.48/g.height);
+   const scale=Math.min(faceSpan*.34/measuredWidth,faceSpan*.45/measuredHeight,faceSpan*.37/g.width,faceSpan*.48/g.height);
    const placed=await sharp(face).resize({width:Math.max(1,Math.round(g.width*scale)),height:Math.max(1,Math.round(g.height*scale)),fit:'inside'}).png().toBuffer();
    const {width,height}=await sharp(placed).metadata();
    const chinX=((j.x-g.minX)*g.q+3)*width/g.width;
