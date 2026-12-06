@@ -15,7 +15,7 @@ import {THAI_SOFT_EYE_MAKEUP_VERSION} from '../thai-soft-eye-makeup.js';
 import {THAI_FEMALE_HEAD_SIZE_VERSION,THAI_FEMALE_HEAD_SCALE,usesThaiFrontalPose,isKnownThaiHeadVersion} from '../thai-female-head-size.js';
 import {THAI_BODY_GEOMETRY_VERSION,parseThaiBodyReference} from '../thai-body-geometry-policy.js';
 import {thaiBodyGeometry,checkNewThaiBodyGeometry} from './thai-body-geometry.js';
-import {orderThaiFemaleSuits} from '../thai-female-suit-policy.js';
+import {orderThaiFemaleSuits,THAI_FREE_FEMALE_SUIT_PATHS,THAI_FREE_MALE_SUIT_PATHS} from '../thai-female-suit-policy.js';
 import {THAI_COLLARLESS_VERSION} from '../thai-collarless-version.js';
 import {THAI_REAR_HAIR_SHORT_NECK_VERSION} from '../thai-rear-hair-short-neck.js';
 import {THAI_REAL_FACE_VERSION} from '../thai-real-face-policy.js';
@@ -3813,6 +3813,10 @@ const PRIORITY_PREMIUM_FEMALE_HAIR_IDS=['seedream-42','seedream-16','seedream-23
 const REMOVED_FEMALE_HAIR_IDS=new Set(['seedream-81','hair-21','hair-25','seedream-19','seedream-01','seedream-38','hair-26','seedream-25','seedream-27']);
 const STUDIO_FEMALE_HAIR_OPTIONS=[...BASIC_FEMALE_HAIR_IDS.map(id=>HAIR_OPTIONS.find(h=>h.id===id)).filter(Boolean),...PRIORITY_PREMIUM_FEMALE_HAIR_IDS.map(id=>HAIR_OPTIONS.find(h=>h.id===id)).filter(Boolean),...HAIR_OPTIONS.filter(h=>!BASIC_FEMALE_HAIR_IDS.includes(h.id)&&!PRIORITY_PREMIUM_FEMALE_HAIR_IDS.includes(h.id))].filter(h=>!REMOVED_FEMALE_HAIR_IDS.has(h.id));
 const JOB_UNIFORMS=[
+ {id:'male-job-black-blazer-white-shirt',title:'สูทชายสีดำ เชิ้ตขาวไม่ผูกเนกไท',titleEn:'Men’s black blazer with white shirt',img:'/assets/uniform-quick-previews/job-uniforms--male-job-black-blazer-white-shirt.webp',template:'/assets/job-uniforms/male-job-black-blazer-white-shirt.png',cat:'job',gender:'male',jobPickerOrder:1},
+ {id:'female-job-white-button-up-shirt',title:'เสื้อเชิ้ตหญิงสีขาว',titleEn:'Women’s white button-up shirt',img:'/assets/uniform-quick-previews/job-uniforms--female-job-white-button-up-shirt.webp',template:'/assets/job-uniforms/female-job-white-button-up-shirt.png',cat:'job',gender:'female',jobPickerOrder:2},
+ {id:'female-job-navy-blazer-white-button-up',title:'สูทหญิงกรมท่า เชิ้ตขาวติดกระดุม',titleEn:'Women’s navy blazer with white button-up shirt',img:'/assets/uniform-quick-previews/job-uniforms--female-job-navy-blazer-white-button-up.webp',template:'/assets/job-uniforms/female-job-navy-blazer-white-button-up.png',cat:'job',gender:'female',jobPickerOrder:3},
+ {id:'female-job-black-blazer-white-open-collar',title:'สูทหญิงสีดำ เชิ้ตขาวคอเปิด',titleEn:'Women’s black blazer with white open-collar shirt',img:'/assets/uniform-quick-previews/job-uniforms--female-job-black-blazer-white-open-collar.webp',template:'/assets/job-uniforms/female-job-black-blazer-white-open-collar.png',cat:'job',gender:'female',jobPickerOrder:4},
  {id:'female-job-ivory-bow-blouse',title:'เสื้อหญิงไอวอรีผูกโบ',titleEn:"Women’s ivory bow-neck blouse",img:'/assets/uniform-quick-previews/job-uniforms--female-job-ivory-bow-blouse.webp',template:'/assets/job-uniforms/female-job-ivory-bow-blouse.png',cat:'job',gender:'female',searchKeywords:'cream ivory bow neck tie blouse women female เสื้อสีครีม โบว์ ผูกโบ'},
  {id:'female-job-light-pink-tweed-pearl-trim',title:'แจ็กเก็ตหญิงทวีดชมพูอ่อนขอบครีม กระดุมมุก',titleEn:"Women’s light pink tweed jacket with cream trim and pearl buttons",img:'/assets/uniform-quick-previews/job-uniforms--female-job-light-pink-tweed-pearl-trim.webp',template:'/assets/job-uniforms/female-job-light-pink-tweed-pearl-trim.png',cat:'job',gender:'female',searchKeywords:'light pink tweed cream trim pearl buttons women female แจ็คเก็ต ทวีต สีชมพู คอกลม'},
  {id:'female-job-navy-suit-gathered-cream-blouse',title:'สูทหญิงกรมท่า เสื้อในครีมคอจีบ',titleEn:"Women’s navy suit with gathered cream blouse",img:'/assets/uniform-quick-previews/job-uniforms--female-job-navy-suit-gathered-cream-blouse.webp',template:'/assets/job-uniforms/female-job-navy-suit-gathered-cream-blouse.png',cat:'job',gender:'female',searchKeywords:'navy dark blue suit blazer cream gathered blouse women female สีน้ำเงินเข้ม เสื้อคอจีบ ปกแหลม'},
@@ -3916,7 +3920,10 @@ const UNIFORM_GROUPS=outfitsForLanguage([
  {id:'gown',name:'ชุดครุย',items:GOWN_UNIFORMS.map(item=>({...item,name:item.title,preview:item.img}))},
  {id:'student',name:'นักศึกษา',items:STUDENT_UNIFORMS.map(item=>({...item,name:item.title,preview:item.img,template:item.template}))},
 ]);
-const FREE_TEMPLATE_PATHS=UNIFORM_GROUPS.flatMap(group=>{const seen=new Set();return group.items.filter(item=>{const key=(item.cat||group.id)+'/'+item.gender;if(seen.has(key))return false;seen.add(key);return true}).map(item=>item.template)});
+const FREE_TEMPLATE_PATHS=UNIFORM_GROUPS.flatMap(group=>{
+ if(group.id==='job')return [THAI_FREE_FEMALE_SUIT_PATHS[0],THAI_FREE_MALE_SUIT_PATHS[0]];
+ const seen=new Set();return group.items.filter(item=>{const key=(item.cat||group.id)+'/'+item.gender;if(seen.has(key))return false;seen.add(key);return true}).map(item=>item.template);
+});
 function analyticsUniformSelection(template,surface='process'){try{const option=UNIFORM_GROUPS.flatMap(group=>group.items).find(item=>item.template===template);if(option)analyticsSelection({kind:'uniform',id:option.id,name:option.title||option.name,gender:option.gender,category:option.cat,provider:'uniform',stage:'select',mode:'new',surface})}catch{}}
 function normalizedRights(data){return {...(Number.isFinite(Number(data.thaiAutoRemaining))?{thaiAutoRemaining:Number(data.thaiAutoRemaining)}:{}),freeGeneration:data.freeGeneration===true,canSave:data.canSave===true,ownerAccess:data.ownerAccess===true,unlimitedDownloads:data.ownerAccess===true&&data.unlimitedDownloads===true,allFeatures:data.ownerAccess===true&&data.allFeatures===true,downloadRemaining:Math.max(0,Math.floor(Number(data.processRemaining??data.generationRemaining??data.downloadRemaining)||0))+Math.max(0,Math.floor(Number(data.premiumDownloadRemaining)||0)),premiumDownloadRemaining:Math.max(0,Math.floor(Number(data.premiumDownloadRemaining)||0)),...(Number.isFinite(Number(data.trialRemaining))?{trialRemaining:Number(data.trialRemaining)}:{}),...(typeof data.hasPurchased==='boolean'?{hasPurchased:data.hasPurchased}:{}),...(typeof data.trialAvailable==='boolean'?{trialAvailable:data.trialAvailable}:{}),generationRemaining:Number(data.processRemaining??data.generationRemaining??0),hairRemaining:Number(data.processRemaining??data.hairRemaining??0),...(Array.isArray(data.unlockedJobIds)?{unlockedJobIds:data.unlockedJobIds}:{}),...(Array.isArray(data.editableJobIds)?{editableJobIds:data.editableJobIds}:{})}}
 const GOVERNMENT_FINANCE_TEMPLATE=FEMALE_GOVERNMENT_UNIFORMS[0].img;
@@ -6429,7 +6436,7 @@ const selectionScope=liveLegacyWarningScope(),sequence=++photoPickSequenceRef.cu
   if((screen!=='studio'&&!landingPhotoPendingRef.current)||studioData)return;
   const entryEasy=studioOriginRef.current?.easy??Boolean(studioOriginRef.current?.starter);
   const group=UNIFORM_GROUPS.find(g=>g.items.some(i=>i.template===activeUniformTemplate));
-  const starterTemplate=allOptionsAvailable||FREE_TEMPLATE_PATHS.includes(activeUniformTemplate)?activeUniformTemplate:(group?.items[0]?.template||FREE_TEMPLATE_PATHS[0]);
+  const starterTemplate=allOptionsAvailable||FREE_TEMPLATE_PATHS.includes(activeUniformTemplate)?activeUniformTemplate:(group?.items.find(item=>FREE_TEMPLATE_PATHS.includes(item.template))?.template||FREE_TEMPLATE_PATHS[0]);
   let cancelled=false;const preparation=new AbortController();setStudioBusy(true);setStudioEntryFailed(false);setMsg('');
   (async()=>{try{
    const backdrop=defaultPortraitBackground();
@@ -6783,7 +6790,7 @@ const selectionScope=liveLegacyWarningScope(),sequence=++photoPickSequenceRef.cu
  if(showHome){
   const rows=[
    {id:'popular',title:'ตัวเลือกยอดนิยม 🔥',cards:[
-    {...JOB_UNIFORMS[2],title:'สูทสมัครงาน'},
+    {...JOB_UNIFORMS.find(item=>item.id==='male-job-charcoal-patterned-tie'),title:'สูทสมัครงาน'},
     {title:'ข้าราชการ',img:'/assets/government-uniforms/female-operational-example.jpg',cat:'government',uniform:true},
     {...STUDENT_UNIFORMS[0],title:'นักศึกษา'},
     {title:'ชุดครุย',img:'/assets/hairstyle-previews/hair-20.png',cat:'gown'}]},
