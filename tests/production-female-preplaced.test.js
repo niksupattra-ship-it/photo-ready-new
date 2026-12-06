@@ -152,7 +152,7 @@ test('current male live outfit matches the lab guide, both model requests and fi
  const {englishTemplateBodyFinishForGender}=await import('../english-template-body-policy.js');
  const {productionLabResult}=await import('../female-production-lab.js');
  const {compositeFemaleLabBackground}=await import('../female-lab-output.js');
- const outfitPath='/assets/job-uniforms/male-job-navy-three-piece-burgundy-tie.png',hair=await readFile(root+'public/assets/catalogue-hair-guides/v1/seedream-33.png'),outfit=await readFile(root+'public'+outfitPath);
+ const outfitPath='/assets/job-uniforms/male-job-navy-three-piece-burgundy-tie.png',hair=await readFile(root+'public/assets/seedream-hairstyles/references/33.png'),outfit=await readFile(root+'public'+outfitPath);
  const f={portraitMode:'male',femaleEyeStyle:'natural',interfaceLanguage:'en',portraitComposition:'en-outfit-body-v1',englishStudioFinishVersion:englishTemplateBodyFinishForGender('male'),neckOutfitReferencePath:outfitPath,maleLabProcessVersion:MALE_LAB_PROCESS_VERSION,hairId:'seedream-33',hairReferenceVersion:'picker-hair-v1',femalePreplacedFace:JSON.stringify(evidence)};
  const guide=await createCurrentMaleGuide({files:{person:[input],outfit:[{buffer:outfit}],hair:[{buffer:hair}]},fields:f});
  const expected=await currentMaleCompositePayload({files:{guide:[{buffer:guide}]}});

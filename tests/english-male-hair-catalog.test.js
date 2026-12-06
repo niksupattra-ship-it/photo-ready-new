@@ -7,6 +7,8 @@ import {ENGLISH_MALE_HAIR_CATALOG,RETIRED_ENGLISH_MALE_HAIR_CATALOG} from '../en
 import {PRODUCTION_HAIR_CATALOG,THAI_FREE_MALE_HAIR_IDS,productionHair,selectedHairDesign,selectedHairInstruction,downloadHairAllowed} from '../hairstyle-catalog.js';
 import {HAIR_REFERENCE_VERSION,catalogueHairInstruction} from '../catalogue-hair-policy.js';
 import {loadCatalogueHairGuide} from '../catalogue-hair-guide.js';
+import {maleTrialHairReference} from '../male-trial-catalogue.js';
+import {prepareMaleReferenceHair} from '../male-reference-hair.js';
 import {englishSelectedHairReference} from '../english-selected-hair.js';
 import {processProductionPortrait,validateProductionPortrait} from '../production-portrait-pipeline.js';
 import {ENGLISH_TEMPLATE_BODY_FINISH_VERSION} from '../english-template-body-policy.js';
@@ -17,12 +19,15 @@ const image=await sharp({create:{width:96,height:128,channels:4,background:'#b99
 const matte=await sharp(image).extend({top:2,bottom:2,left:2,right:2,background:{r:0,g:0,b:0,alpha:0}}).png().toBuffer();
 const fields={interfaceLanguage:'en',portraitComposition:'en-outfit-body-v1',englishStudioFinishVersion:ENGLISH_TEMPLATE_BODY_FINISH_VERSION,portraitMode:'male',femaleEyeStyle:'natural',hairReferenceVersion:HAIR_REFERENCE_VERSION,neckOutfitReferencePath:'/assets/job-uniforms/male-job-navy-three-piece-burgundy-tie.png'};
 
-test('eight current shared male choices retain the approved preview and segmented guide bindings in both locales',async()=>{
+test('eight current shared male choices retain the approved previews and use their corresponding reference PNGs in both locales',async()=>{
  assert.deepEqual(ENGLISH_MALE_HAIR_CATALOG.filter(h=>!h.hidden).map(hair=>hair.id),[28,29,30,31,32,33,34,37].map(n=>'seedream-'+n));
  for(const hair of ENGLISH_MALE_HAIR_CATALOG.filter(h=>!h.hidden)){
   assert.equal(hair.sharedMale,true);assert.equal(hair.gender,'male');assert.equal(productionHair(hair.id),hair);assert(downloadHairAllowed(hair.id));
   const entry=manifest.entries[hair.id],preview=await readFile(root+'public'+hair.src),guide=await loadCatalogueHairGuide(hair.id,root);
-  assert.equal(entry.preview,hair.src);assert.equal(entry.previewSha256,hash(preview));assert.equal(entry.guideSha256,hash(guide));assert((await sharp(guide).metadata()).hasAlpha,'guide remains a segmented PNG');
+  assert.equal(entry.preview,hair.src);assert.equal(entry.previewSha256,hash(preview));
+  const source=await readFile(root+'public/assets/seedream-hairstyles/references/'+hair.file);
+  assert.deepEqual(guide,(await prepareMaleReferenceHair(source,maleTrialHairReference(source).brow)).input);
+  assert((await sharp(guide).metadata()).hasAlpha,'guide remains a segmented PNG');
  }
 });
 

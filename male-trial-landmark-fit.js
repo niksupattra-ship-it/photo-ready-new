@@ -1,7 +1,8 @@
 import sharp from 'sharp';
 import {measureLabHair,labHeadAnchors,fitLabHairBehindFace} from './female-lab-fixed-guide.js';
 import {femaleFaceCropGeometry} from './female-preplaced-face-contract.js';
-import {maleTrialHairCalibration} from './male-trial-catalogue.js';
+import {maleTrialHairReference} from './male-trial-catalogue.js';
+import {prepareMaleReferenceHair} from './male-reference-hair.js';
 
 // A least-squares similarity transform: one scale, one rotation, one translation.
 // Every point contributes; no independent X/Y stretch or blanket enlargement.
@@ -51,17 +52,20 @@ export function keepHairOffEyes(fit,data,width,height,eyeSamples,maxLift,source,
 }
 
 export async function fitMaleLandmarkHair(hair,target,evidence,renderScale=1,hairScale=1){
- const measured=await measureLabHair(hair);if(!measured)throw Error('ไม่พบขอบทรงผมใน PNG');
- measured.calibration??=await maleTrialHairCalibration(hair);
+ const reference=maleTrialHairReference(hair);
+ const measured=reference?await prepareMaleReferenceHair(hair,reference.brow):await measureLabHair(hair);
+ if(!measured)throw Error('ไม่พบขอบทรงผมใน PNG');
+ const calibration=reference?.calibration||measured.calibration;
+ const sourceHair=reference?measured.input:hair;
  const head=labHeadAnchors(target,evidence),foreheadGap=Math.max(1,Math.round(target.height*.015));
- if(!measured.calibration){
+ if(!calibration){
   // Keep the proven extraction for custom uploads that lack template anchors.
   const layer=await fitLabHairBehindFace(hair,target,evidence,renderScale,hairScale,.015);
   if(!layer)throw Error('วางทรงผมไม่สำเร็จ');
   const size=await sharp(layer.input).metadata();
   return {...layer,fitReport:{q:size.width/(measured.bounds.right-measured.bounds.left+1)/renderScale,foreheadGap,method:'custom-reference',sideFillPixels:0}};
  }
- const source=[measured.calibration.forehead,measured.calibration.left,measured.calibration.right];
+ const source=[calibration.forehead,calibration.left,calibration.right];
  const destination=[{x:head.forehead.x,y:head.forehead.y-foreheadGap},head.left,head.right];
  const baseFit=fitUniformLandmarks(source,destination);
  const pivot={x:head.forehead.x,y:head.forehead.y-foreheadGap};
@@ -73,9 +77,9 @@ export async function fitMaleLandmarkHair(hair,target,evidence,renderScale=1,hai
  const angle=Math.atan2(fit.b,fit.a)*180/Math.PI;
  if(Math.abs(angle)>15||fit.q*measured.info.width>768*3)throw Error('รูปหน้าไม่ตรงพอสำหรับจัดไกด์ กรุณาใช้รูปหน้าตรง');
  const {a,b,tx,ty}=fit;
- // Only an internally generated SVG embeds the original raster. Empty regions
+ // Keep the selected PNG's hair in its calibrated source coordinates. Empty regions
  // remain transparent; the compositor's existing white background shows through.
- const svg=Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${768*renderScale}" height="${1024*renderScale}" viewBox="0 0 768 1024"><image width="${measured.info.width}" height="${measured.info.height}" transform="matrix(${a} ${b} ${-b} ${a} ${tx} ${ty})" xlink:href="data:image/png;base64,${hair.toString('base64')}"/></svg>`);
+ const svg=Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${768*renderScale}" height="${1024*renderScale}" viewBox="0 0 768 1024"><image width="${measured.info.width}" height="${measured.info.height}" transform="matrix(${a} ${b} ${-b} ${a} ${tx} ${ty})" xlink:href="data:image/png;base64,${sourceHair.toString('base64')}"/></svg>`);
  const input=await sharp(svg,{unlimited:true}).png().toBuffer();
  return {input,left:0,top:0,fitReport:{...fit,angle,foreheadGap,method:'forehead-temples',sideFillPixels:0}};
 }

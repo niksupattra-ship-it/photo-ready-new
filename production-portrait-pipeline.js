@@ -67,6 +67,7 @@ import {selectedHairBoundaryInstruction} from './hair-neck-boundary.js';
 import {compactHairIdentityCanvas,COMPACT_IDENTITY_CANVAS_INSTRUCTION} from './compact-hair-identity-canvas.js';
 import {thaiCompactHairReference,THAI_COMPACT_HAIR_REFERENCE_CONTEXT} from './thai-compact-hair-reference.js';
 import {loadCatalogueHairGuide} from './catalogue-hair-guide.js';
+import {maleTrialHairForId} from './male-trial-catalogue.js';
 import {usesEnglishStudioFinish,validateEnglishStudioFinish} from './english-studio-finish-policy.js';
 import {englishNaturalStudioSkin,ENGLISH_SCALP_ATTACHMENT_POLICY} from './female-portrait-prompt.js';
 import {parseEnglishHairFit,createEnglishHairFitGuide} from './english-hair-fit-guide.js';
@@ -301,8 +302,9 @@ export async function processProductionPortrait({input,fields,root,removeBackgro
   prompt+='\nFEMALE DEFAULT HAIRSTYLE — FULLY GATHERED: No hairstyle-reference image is supplied. The no-hairstyle-selected option REQUIRES neatly gathered, short-looking compact hair with both ears and the full neck exposed, regardless of whether Image 1 has long or short hair. Image 1 anchors the person, natural hair colour, hairline and parting where compatible with this gathering; it does NOT require retaining loose source lengths, fringe over the face, source volume or the source hairstyle. Keep the existing cosmetic finish, anatomy, neckline cutout and ear-jewellery removal requirements.\n';
  }
  const pickerGuide=Boolean(chosen?.id?.startsWith('seedream-')&&fields.hairReferenceVersion===HAIR_REFERENCE_VERSION);
- const reference=chosen&&!pickerGuide&&!chosen.promptOnly?await readFile(chosen.referenceDirectory==='hair'?path.join(root,'public','assets','hair',chosen.file):path.join(root,'public','assets','seedream-hairstyles','references',chosen.file)):null;
- let hair=pickerGuide?await loadCatalogueHairGuide(chosen.id,root):reference&&chosen?.referenceDirectory==='hair'?await prepareFreePngReference(reference,chosen.id):reference&&bounded&&!chosen.hidden?await prepareCatalogueHairOnly(reference,chosen.id,root):reference;
+ const catalogueGuide=pickerGuide||Boolean(maleTrialHairForId(chosen?.id));
+ const reference=chosen&&!catalogueGuide&&!chosen.promptOnly?await readFile(chosen.referenceDirectory==='hair'?path.join(root,'public','assets','hair',chosen.file):path.join(root,'public','assets','seedream-hairstyles','references',chosen.file)):null;
+ let hair=catalogueGuide?await loadCatalogueHairGuide(chosen.id,root):reference&&chosen?.referenceDirectory==='hair'?await prepareFreePngReference(reference,chosen.id):reference&&bounded&&!chosen.hidden?await prepareCatalogueHairOnly(reference,chosen.id,root):reference;
  const explicitIdentityBox=parsePortraitIdentityBox(fields.faceIdentityBox);
  const identityBox=explicitIdentityBox||(continuousSkin?studioReferenceIdentityBox(parseStudioSkinRequest(fields,selected.gender)):null);
  const identity=pickerGuide&&explicitIdentityBox?await portraitIdentityCrop(input,explicitIdentityBox):preparedMakeup?await sharp(input.buffer,{limitInputPixels:33554432}).rotate().resize({width:1024,height:1024,fit:'inside',withoutEnlargement:true}).png().toBuffer():await portraitIdentityCrop(portrait,identityBox);
@@ -587,7 +589,7 @@ async function processEnglishStudioPortrait({input,fields,root,removeBackground,
   if(isThaiOutfitAi(fields)&&fields.thaiOutfitAppearanceVersion!=='th-full-outfit-english-renderer-v6'&&keepCurrentHair&&!currentHair)return sharp(input.buffer).rotate().resize({width:1024,height:1536,fit:'inside',withoutEnlargement:true}).png().toBuffer();
   if(keepCurrentHair&&currentHair)return sharp(currentHair,{limitInputPixels:33554432}).resize({width:1024,height:1024,fit:'inside',withoutEnlargement:true}).flatten({background:'#356bd8'}).png().toBuffer();
   if(!chosen)return null;
-  if(chosen.id.startsWith('seedream-')&&fields.hairReferenceVersion===HAIR_REFERENCE_VERSION)return loadCatalogueHairGuide(chosen.id,root);
+  if(maleTrialHairForId(chosen.id)||chosen.id.startsWith('seedream-')&&fields.hairReferenceVersion===HAIR_REFERENCE_VERSION)return loadCatalogueHairGuide(chosen.id,root);
   const buffer=await readFile(chosen.referenceDirectory==='hair'?path.join(root,'public/assets/hair',chosen.file):path.join(root,'public/assets/seedream-hairstyles/references',chosen.file));
   return chosen.referenceDirectory==='hair'?prepareFreePngReference(buffer,chosen.id):buffer;
  })();
