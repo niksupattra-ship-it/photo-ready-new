@@ -6441,8 +6441,14 @@ const selectionScope=liveLegacyWarningScope(),sequence=++photoPickSequenceRef.cu
   const ensureCurrent=()=>{if(!isCurrent()||scope!==walletScope(authToken(),currentWalletId())||work!==savedWorkOpenRequestRef.current)throw Error('บัญชีหรือรูปเปลี่ยนแล้ว กรุณาดาวน์โหลดรูปปัจจุบันอีกครั้ง')};
   file.idpromSourceDownloadKey ||= crypto.randomUUID();
   const body=new FormData();body.append('image',file);
-  const r=await portraitFetch('/api/source-downloads',{method:'POST',headers:{...walletHeaders(),'X-IDPROM-Source-Key':file.idpromSourceDownloadKey},body},30000),data=await r.json();
-  ensureCurrent();if(!r.ok||!data.jobId||!data.downloadWorkId)throw Error(data.message||'ยังเตรียมรูปดาวน์โหลดไม่สำเร็จ กรุณาลองใหม่');
+  const submit=()=>portraitFetch('/api/source-downloads',{method:'POST',headers:{...walletHeaders(),'X-IDPROM-Source-Key':file.idpromSourceDownloadKey},body},30000);
+  let r=await submit(),data=await r.json();
+  ensureCurrent();
+  if(r.status===410&&data.error==='photo_expired'){
+   file.idpromSourceDownloadKey=crypto.randomUUID();
+   r=await submit();data=await r.json();ensureCurrent();
+  }
+  if(!r.ok||!data.jobId||!data.downloadWorkId)throw Error(data.message||'ยังเตรียมรูปดาวน์โหลดไม่สำเร็จ กรุณาลองใหม่');
   if(!file.idpromReplacementAnchor||file.idpromDownloadWorkId)file.idpromDownloadWorkId=data.downloadWorkId;firstUploadedPhotoRef.current=file;setF(file);
   currentOutputJobRef.current=data.jobId;currentOutputTrialRef.current=true;studioTrialRef.current=true;
   setOutputJobId(data.jobId);setTrialPreview(true);setPackageCodeSourcePending(false);

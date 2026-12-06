@@ -17,9 +17,10 @@ export function createDownloadPolicy(pool,{prepareSavedWorks=async()=>{},prepare
    await c.query(`CREATE TABLE IF NOT EXISTS download_legacy_wallets(wallet_id text PRIMARY KEY)`);
    await c.query(`CREATE TABLE IF NOT EXISTS download_legacy_works(work_id text PRIMARY KEY,wallet_id text NOT NULL,job_ids text[] NOT NULL,source_hash text)`);
    await c.query(`CREATE TABLE IF NOT EXISTS download_works(id text PRIMARY KEY,wallet_id text NOT NULL,source_hash text NOT NULL,legacy_work_id text,created_at timestamptz NOT NULL DEFAULT now())`);
-   const {rows:sourceColumns}=await c.query("SELECT attname FROM pg_attribute WHERE attrelid=to_regclass('download_works') AND attname IN ('original_source_hash','canonical_image','canonical_type') AND NOT attisdropped");
+   const {rows:sourceColumns}=await c.query("SELECT attname FROM pg_attribute WHERE attrelid=to_regclass('download_works') AND attname IN ('original_source_hash','canonical_image','canonical_type','photo_used_at') AND NOT attisdropped");
    if(!sourceColumns.some(column=>column.attname==='original_source_hash'))await c.query('ALTER TABLE download_works ADD COLUMN IF NOT EXISTS original_source_hash text');
    if(!sourceColumns.some(column=>column.attname==='canonical_image')||!sourceColumns.some(column=>column.attname==='canonical_type'))await c.query('ALTER TABLE download_works ADD COLUMN IF NOT EXISTS canonical_image bytea,ADD COLUMN IF NOT EXISTS canonical_type text');
+   if(!sourceColumns.some(column=>column.attname==='photo_used_at'))await c.query('ALTER TABLE download_works ADD COLUMN IF NOT EXISTS photo_used_at timestamptz');
    await c.query('CREATE INDEX IF NOT EXISTS download_works_source_idx ON download_works(wallet_id,source_hash)');
    await c.query('CREATE INDEX IF NOT EXISTS download_works_original_source_idx ON download_works(wallet_id,original_source_hash) WHERE original_source_hash IS NOT NULL');
    await c.query(`CREATE TABLE IF NOT EXISTS download_work_jobs(job_id text PRIMARY KEY,work_id text NOT NULL REFERENCES download_works(id),wallet_id text NOT NULL)`);
@@ -229,7 +230,8 @@ export function createDownloadPolicy(pool,{prepareSavedWorks=async()=>{},prepare
      // Existing canonical proof can be pinned as-is. When only the frozen raw
      // original is proven, pin that actual original, never an unproven image
      // supplied beside it. Later requests cannot substitute another person.
-     if(!work.has_canonical){const exact=hash===work.source_hash;await c.query('UPDATE download_works SET canonical_image=$3,canonical_type=$4 WHERE id=$1 AND wallet_id=$2 AND canonical_image IS NULL',[requested,wallet,exact?image:originalSource,exact?imageType:originalType]);}
+     if(!work.has_canonical){const exact=hash===work.source_hash;await c.query('UPDATE download_works SET canonical_image=$3,canonical_type=$4,photo_used_at=clock_timestamp() WHERE id=$1 AND wallet_id=$2 AND canonical_image IS NULL',[requested,wallet,exact?image:originalSource,exact?imageType:originalType]);}
+     else await c.query('UPDATE download_works SET photo_used_at=clock_timestamp() WHERE id=$1 AND wallet_id=$2',[requested,wallet]);
      await c.query('COMMIT');return requested;
     }catch(error){await c.query('ROLLBACK');throw error}finally{c.release()}
    }
@@ -241,7 +243,7 @@ export function createDownloadPolicy(pool,{prepareSavedWorks=async()=>{},prepare
    await ready();const r=await pool.query('SELECT canonical_image,canonical_type,original_source_hash FROM download_works WHERE id=$1 AND wallet_id=$2',[work,wallet]);
    return provenOriginalInput(r.rows[0],sha256);
   },
-  async inputForWork(wallet,work){await ready();const r=await pool.query('SELECT canonical_image,canonical_type FROM download_works WHERE id=$1 AND wallet_id=$2',[work,wallet]);const row=r.rows[0];if(!row?.canonical_image?.length)throw Object.assign(Error('ยังอ่านต้นฉบับของงานเดิมไม่ได้ กรุณาลองอีกครั้ง'),{status:409});return {buffer:Buffer.from(row.canonical_image),mimetype:row.canonical_type||'image/png'}},
+  async inputForWork(wallet,work){await ready();const r=await pool.query('UPDATE download_works SET photo_used_at=clock_timestamp() WHERE id=$1 AND wallet_id=$2 AND canonical_image IS NOT NULL RETURNING canonical_image,canonical_type',[work,wallet]);const row=r.rows[0];if(!row?.canonical_image?.length)throw Object.assign(Error('ยังอ่านต้นฉบับของงานเดิมไม่ได้ กรุณาเพิ่มรูปต้นฉบับแล้วลองอีกครั้ง'),{status:409});return {buffer:Buffer.from(row.canonical_image),mimetype:row.canonical_type||'image/png'}},
   async attach(wallet,work,job){await ready();const r=await pool.query('INSERT INTO download_work_jobs(job_id,work_id,wallet_id) SELECT $1,w.id,w.wallet_id FROM download_works w JOIN ai_jobs j ON j.id=$1 AND j.wallet_id=w.wallet_id WHERE w.id=$2 AND w.wallet_id=$3 RETURNING job_id',[job,work,wallet]);if(!r.rowCount)throw Object.assign(Error('ไม่พบงานของบัญชีนี้'),{status:404})},
   async claim(source,target,job){
    await ready();const ids=await jobIds(source,job),c=await pool.connect();try{

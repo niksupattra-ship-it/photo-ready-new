@@ -174,7 +174,7 @@ export function registerPromptpayApi(app,{validateWorkAiPurchase=async()=>true,h
   res.set('Cache-Control','no-store');const user=req.accountUser;if(!user)return res.status(401).json({error:'auth_required',message:'กรุณาเข้าสู่ระบบใหม่'});
   const offer=checkoutPackage(req.body?.packageId),jobId=String(req.body?.jobId||'');
   if(offer.accountEdits&&jobId)return res.status(400).json({error:'unexpected_photo'});
-  const job=jobId&&await getAiJobResult(jobId,user.wallet_id);if(offer.requiresImage&&(!job||job.status!=='completed'))return res.status(400).json({error:'image_required',message:'กรุณาสร้างรูปให้สำเร็จก่อนปลดล็อกดาวน์โหลด'});
+  const job=jobId&&await getAiJobResult(jobId,user.wallet_id);if(job?.photoExpired)return res.status(410).json({error:'photo_expired',message:'รูปนี้หมดอายุแล้ว กรุณาสร้างหรือเพิ่มรูปใหม่ก่อนชำระเงิน'});if(offer.requiresImage&&(!job||job.status!=='completed'))return res.status(400).json({error:'image_required',message:'กรุณาสร้างรูปให้สำเร็จก่อนปลดล็อกดาวน์โหลด'});
   const scope=await paymentScope(user.wallet_id,jobId,offer.id);if(thaiWorkEditQuantity(offer.id)&&(scope.startsWith('job:')||!await validateWorkAiPurchase(user.wallet_id,scope)))return res.status(409).json({error:'photo_work_required',message:'กรุณาเปิดรูปหน้าตรงให้พร้อมในสตูดิโอก่อน'});await ensureWallet(user.wallet_id);
   const attempt=String(req.get('X-Checkout-Attempt')||'');if(!/^[A-Za-z0-9_-]{16,80}$/.test(attempt))return res.status(400).json({error:'invalid_attempt'});
   const exactPhoto=offer.photoOnly||req.body?.exactPhoto===true;
@@ -214,7 +214,7 @@ export function registerPromptpayApi(app,{validateWorkAiPurchase=async()=>true,h
   }
   if(!out.ok&&!out.qrImage&&!['processing','canceled'].includes(out.status))throw Error('qr_unavailable');
   res.json(out);
- }catch(e){console.error('IDPROM checkout: QR create',e);if(e.message==='payment_recovery_required')return res.status(409).json({error:'payment_recovery_required',message:'ยังยืนยันรายการเดิมไม่ได้ กรุณาติดต่อเจ้าหน้าที่เพื่อตรวจสอบรายการ ไม่ต้องชำระเงินซ้ำ'});res.status(e.message==='payment_not_owned'?403:400).json({error:'promptpay_create_failed',message:'สร้าง QR ไม่สำเร็จ กรุณาลองอีกครั้ง'})}});
+ }catch(e){console.error('IDPROM checkout: QR create',e);if(e.status===410)return res.status(410).json({error:'photo_expired',message:'รูปนี้หมดอายุแล้ว กรุณาสร้างหรือเพิ่มรูปใหม่ก่อนชำระเงิน'});if(e.message==='payment_recovery_required')return res.status(409).json({error:'payment_recovery_required',message:'ยังยืนยันรายการเดิมไม่ได้ กรุณาติดต่อเจ้าหน้าที่เพื่อตรวจสอบรายการ ไม่ต้องชำระเงินซ้ำ'});res.status(e.message==='payment_not_owned'?403:400).json({error:'promptpay_create_failed',message:'สร้าง QR ไม่สำเร็จ กรุณาลองอีกครั้ง'})}});
  app.get('/api/payments/promptpay/:id',async(req,res)=>{try{
   res.set('Cache-Control','no-store');const found=await locate(await owned(req));
   const out=await resolve(found.intent,{row:found.row});
@@ -260,5 +260,5 @@ export function registerPromptpayApi(app,{validateWorkAiPurchase=async()=>true,h
   if(session.payment_status==='paid'){const out=await closeGranted(row,session.id,await settleSession(session));return res.json({ok:true,status:'succeeded',...out,jobId:row.job_id,packageKey:row.package_id})}
   if(session.status==='expired'){await intentStore.close(row.id,session.id);return res.status(409).json({error:'payment_expired',message:'รายการเดิมหมดอายุแล้ว กรุณาเริ่มรายการใหม่'})}
   res.json({url:session.url,packageId:publicPackageId(row.package_id),packageKey:row.package_id,jobId:row.job_id,workId:scope});
- }catch(error){console.error('Stripe checkout:',error);if(error.message==='payment_recovery_required')return res.status(409).json({error:'payment_recovery_required',message:'ยังยืนยันรายการเดิมไม่ได้ กรุณาติดต่อเจ้าหน้าที่เพื่อตรวจสอบรายการ ไม่ต้องชำระเงินซ้ำ'});res.status(400).json({error:'checkout_failed',message:'สร้างรายการชำระเงินไม่สำเร็จ กรุณาลองอีกครั้ง'})}}};
+ }catch(error){console.error('Stripe checkout:',error);if(error.status===410)return res.status(410).json({error:'photo_expired',message:'รูปนี้หมดอายุแล้ว กรุณาสร้างหรือเพิ่มรูปใหม่ก่อนชำระเงิน'});if(error.message==='payment_recovery_required')return res.status(409).json({error:'payment_recovery_required',message:'ยังยืนยันรายการเดิมไม่ได้ กรุณาติดต่อเจ้าหน้าที่เพื่อตรวจสอบรายการ ไม่ต้องชำระเงินซ้ำ'});res.status(400).json({error:'checkout_failed',message:'สร้างรายการชำระเงินไม่สำเร็จ กรุณาลองอีกครั้ง'})}}};
 }

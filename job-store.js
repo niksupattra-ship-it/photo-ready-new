@@ -7,7 +7,7 @@ const pool=new Pool({connectionTimeoutMillis:10000,statement_timeout:20000,conne
 let readyPromise;
 async function ready(){
  if(!readyPromise)readyPromise=(async()=>{
-  const {rows:[schema]}=await pool.query("SELECT EXISTS(SELECT 1 FROM pg_attribute WHERE attrelid=to_regclass('ai_jobs') AND attname='result_makeup' AND NOT attisdropped) AS current");
+  const {rows:[schema]}=await pool.query("SELECT count(*)=2 AS current FROM pg_attribute WHERE attrelid=to_regclass('ai_jobs') AND attname IN ('result_makeup','photo_used_at') AND NOT attisdropped");
   if(schema?.current)return;
   await pool.query(`CREATE TABLE IF NOT EXISTS ai_jobs (
    id text PRIMARY KEY, wallet_id text NOT NULL, usage_id text NOT NULL,
@@ -17,9 +17,15 @@ async function ready(){
    mask bytea, mask_name text, mask_type text,
    result bytea, error text, created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now()
   )`);
-  await pool.query('ALTER TABLE ai_jobs ADD COLUMN IF NOT EXISTS result_makeup bytea');
+  await pool.query('ALTER TABLE ai_jobs ADD COLUMN IF NOT EXISTS result_makeup bytea, ADD COLUMN IF NOT EXISTS photo_used_at timestamptz');
  })().catch(e=>{readyPromise=null;throw e});
  return readyPromise;
+}
+export const prepareAiJobStorage=ready;
+
+export async function recordAiPhotoUse(id,walletId){
+ await ready();
+ await pool.query("UPDATE ai_jobs SET photo_used_at=clock_timestamp() WHERE id=$1 AND wallet_id=$2 AND status='completed' AND result IS NOT NULL",[id,walletId]);
 }
 // A nonce belongs to one wallet submission; it is not a new credit or output.
 // The owner can recover the same job after the upload response is lost.
@@ -52,9 +58,11 @@ export async function createSourceDownloadJob({walletId,key,image}){
  const hash=crypto.createHash('sha256').update(image.buffer).digest('hex'),c=await pool.connect();
  try{
   await c.query('BEGIN');await c.query('SELECT pg_advisory_xact_lock(hashtext($1))',[id]);
-  const existing=await c.query('SELECT wallet_id,fields FROM ai_jobs WHERE id=$1',[id]);
+  const existing=await c.query('SELECT wallet_id,fields FROM ai_jobs WHERE id=$1 FOR UPDATE',[id]);
   if(existing.rowCount){
    if(existing.rows[0].wallet_id!==walletId||existing.rows[0].fields?.source_hash!==hash)throw Object.assign(Error('รูปเปลี่ยนแล้ว กรุณาเพิ่มรูปใหม่ก่อนดาวน์โหลด'),{status:409});
+   if(existing.rows[0].fields?.photoExpired)throw Object.assign(Error('รูปนี้หมดอายุแล้ว กรุณาเพิ่มรูปอีกครั้ง'),{status:410,code:'photo_expired'});
+   await c.query("UPDATE ai_jobs SET photo_used_at=clock_timestamp() WHERE id=$1 AND wallet_id=$2",[id,walletId]);
   }else{
    await c.query(`INSERT INTO ai_jobs(id,wallet_id,usage_id,status,fields,image,image_name,image_type,result) VALUES($1,$2,$3,'completed',$4,'\\x'::bytea,$5,$6,$7)`,[id,walletId,'free_source_'+id,{source_only:true,source_hash:hash,delivery_confirmed:true},image.originalname||'portrait.png',image.mimetype,image.buffer]);
   }
@@ -139,8 +147,8 @@ export async function queuedFemaleAlternateFinishes(){
  const {rows}=await pool.query("SELECT id FROM ai_jobs WHERE status='completed' AND fields->>'femaleFinishSingleVersion'='female-single-finish-v1' AND fields->>'alternateFinishStatus'='queued' ORDER BY updated_at ASC LIMIT 12");
  return rows.map(x=>x.id);
 }
-export async function getAiJob(id,walletId){await ready();const {rows}=await pool.query(`SELECT id,status,error,created_at,updated_at,fields->>'processing_stage' AS stage,fields->>'studioSkinVersion' AS "studioSkinVersion",fields->>'femaleEyeStyle' AS "femaleEyeStyle",fields->>'portraitMode' AS "portraitMode",fields->>'maleLabProcessVersion' AS "maleLabProcessVersion",fields->>'portraitComposition' AS "portraitComposition",fields->>'englishStudioFinishVersion' AS "englishStudioFinishVersion",fields->>'thaiPortraitPolishVersion' AS "thaiPortraitPolishVersion",fields->>'thaiRealFaceVersion' AS "thaiRealFaceVersion",fields->>'thaiFemaleHeadSizeVersion' AS "thaiFemaleHeadSizeVersion",fields->>'thaiBodyGeometryVersion' AS "thaiBodyGeometryVersion",fields->>'thaiBodyReference' AS "thaiBodyReference",fields->>'proportion_correction' AS "proportionCorrection",fields->>'naturalFinishVersion' AS "naturalFinishVersion",fields->>'femaleFinishSingleVersion' AS "femaleFinishSingleVersion",fields->>'alternateFinish' AS "alternateFinish",fields->>'alternateFinishStatus' AS "alternateFinishStatus",fields->>'makeupPolicyVersion' AS "makeupPolicyVersion",fields->>'femalePromptCacheKey' AS "femalePromptCacheKey",fields->>'alternateMakeupPolicyVersion' AS "alternateMakeupPolicyVersion",(result_makeup IS NOT NULL AND NOT (fields ? 'femaleFinishSingleVersion')) AS "hasMakeupVariant",(result IS NOT NULL) AS has_result FROM ai_jobs WHERE id=$1 AND wallet_id=$2`,[id,walletId]);return sanitizedAiJob(rows[0])}
-export async function getAiJobResult(id,walletId,includeMakeup=false){await ready();const {rows}=await pool.query(`SELECT status,result,${includeMakeup?'result_makeup':'NULL AS result_makeup'},error,usage_id,fields->>'femaleFinishSingleVersion' AS "femaleFinishSingleVersion",fields->>'femaleEyeStyle' AS "femaleEyeStyle",fields->>'alternateFinish' AS "alternateFinish",fields->>'alternateFinishStatus' AS "alternateFinishStatus" FROM ai_jobs WHERE id=$1 AND wallet_id=$2`,[id,walletId]);return sanitizedAiJob(rows[0])}
+export async function getAiJob(id,walletId){await ready();const {rows}=await pool.query(`SELECT id,status,error,created_at,updated_at,fields->>'processing_stage' AS stage,fields->>'studioSkinVersion' AS "studioSkinVersion",fields->>'femaleEyeStyle' AS "femaleEyeStyle",fields->>'portraitMode' AS "portraitMode",fields->>'maleLabProcessVersion' AS "maleLabProcessVersion",fields->>'portraitComposition' AS "portraitComposition",fields->>'englishStudioFinishVersion' AS "englishStudioFinishVersion",fields->>'thaiPortraitPolishVersion' AS "thaiPortraitPolishVersion",fields->>'thaiRealFaceVersion' AS "thaiRealFaceVersion",fields->>'thaiFemaleHeadSizeVersion' AS "thaiFemaleHeadSizeVersion",fields->>'thaiBodyGeometryVersion' AS "thaiBodyGeometryVersion",fields->>'thaiBodyReference' AS "thaiBodyReference",fields->>'proportion_correction' AS "proportionCorrection",fields->>'naturalFinishVersion' AS "naturalFinishVersion",fields->>'femaleFinishSingleVersion' AS "femaleFinishSingleVersion",fields->>'alternateFinish' AS "alternateFinish",fields->>'alternateFinishStatus' AS "alternateFinishStatus",(fields ? 'photoExpired') AS "photoExpired",fields->>'makeupPolicyVersion' AS "makeupPolicyVersion",fields->>'femalePromptCacheKey' AS "femalePromptCacheKey",fields->>'alternateMakeupPolicyVersion' AS "alternateMakeupPolicyVersion",(result_makeup IS NOT NULL AND NOT (fields ? 'femaleFinishSingleVersion')) AS "hasMakeupVariant",(result IS NOT NULL) AS has_result FROM ai_jobs WHERE id=$1 AND wallet_id=$2`,[id,walletId]);return sanitizedAiJob(rows[0])}
+export async function getAiJobResult(id,walletId,includeMakeup=false){await ready();const {rows}=await pool.query(`SELECT status,result,${includeMakeup?'result_makeup':'NULL AS result_makeup'},error,usage_id,fields->>'femaleFinishSingleVersion' AS "femaleFinishSingleVersion",fields->>'femaleEyeStyle' AS "femaleEyeStyle",fields->>'alternateFinish' AS "alternateFinish",fields->>'alternateFinishStatus' AS "alternateFinishStatus",(fields ? 'photoExpired') AS "photoExpired" FROM ai_jobs WHERE id=$1 AND wallet_id=$2`,[id,walletId]);return sanitizedAiJob(rows[0])}
 // Editor recovery reads only the owner's native completed result and metadata.
 // Generation inputs are discarded on completion; canonical input proof belongs
 // to download_works rather than a rendered or cropped delivery PNG.

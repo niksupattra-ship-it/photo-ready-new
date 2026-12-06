@@ -80,7 +80,7 @@ export function createPremiumDownloadCredits(pool,{prepare=async()=>{},batches=[
     await c.query('BEGIN');
     const lock=await c.query('SELECT id FROM wallets WHERE id=$1 FOR UPDATE',[wallet]);
     if(!lock.rowCount)throw missingJob();
-    const owned=await c.query("SELECT id FROM ai_jobs WHERE id=$1 AND wallet_id=$2 AND status='completed' FOR SHARE",[job,wallet]);
+    const owned=await c.query("SELECT id FROM ai_jobs j WHERE id=$1 AND wallet_id=$2 AND status='completed' AND NOT COALESCE(to_jsonb(j)->'fields' ? 'photoExpired',false) FOR SHARE",[job,wallet]);
     if(!owned.rowCount)throw missingJob();
     const mapping=await c.query(`SELECT m.work_id,w.id AS owned_work_id FROM download_work_jobs m
      LEFT JOIN download_works w ON w.id=m.work_id AND w.wallet_id=m.wallet_id AND m.wallet_id=$2
