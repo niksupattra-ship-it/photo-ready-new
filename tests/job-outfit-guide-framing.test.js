@@ -1,0 +1,47 @@
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import test from 'node:test';
+import sharp from 'sharp';
+import {captureFemaleFaceEvidence,FEMALE_FACE_OUTLINE} from '../female-preplaced-face-contract.js';
+import {createCurrentFemaleGuide} from '../female-current-composite.js';
+import {createCurrentMaleGuide} from '../male-current-composite.js';
+
+const outfits=[
+ ['female-job-white-button-up-shirt.png','female-white-shirt.png'],
+ ['female-job-navy-blazer-white-button-up.png','female-job-navy-notch-white-shirt.png'],
+ ['female-job-black-blazer-white-open-collar.png','female-job-navy-white-collar.png'],
+ ['male-job-black-blazer-white-shirt.png','male-job-dark-suit-open-collar.png'],
+];
+const asset=file=>readFile(new URL('../public/assets/'+file,import.meta.url));
+const face=[];
+for(const [i,id] of FEMALE_FACE_OUTLINE.entries()){
+ const angle=2*Math.PI*i/FEMALE_FACE_OUTLINE.length;
+ face[id]={x:.5+.22*Math.sin(angle),y:.475-.275*Math.cos(angle)};
+}
+for(const [id,x,y] of [[33,.35,.4],[263,.65,.4],[1,.5,.55],[152,.5,.75],[234,.28,.5],[454,.72,.5]])face[id]={x,y};
+const femalePreplacedFace=JSON.stringify(captureFemaleFaceEvidence(face,480,640));
+const person=await sharp({create:{width:480,height:640,channels:3,background:'#ab806c'}}).png().toBuffer();
+
+for(const [added,existing] of outfits){
+ test(added+' matches the existing head and hair placement using the selected garment',async()=>{
+  const [outfit,reference]=await Promise.all([asset('job-uniforms/'+added),asset('job-uniforms/'+existing)]);
+  const male=added.startsWith('male-');
+  const render=male?createCurrentMaleGuide:createCurrentFemaleGuide;
+  const guide=(garment,hair,template='',originalname='')=>render({
+   files:{person:[{buffer:person}],outfit:[{buffer:garment,originalname}],hair:[{buffer:hair}]},
+   fields:{femalePreplacedFace,...(template?{neckOutfitReferencePath:'/assets/job-uniforms/'+template}:{})}
+  });
+  const section=(buffer,area)=>sharp(buffer).extract({left:0,width:1536,...area}).raw().toBuffer();
+  const head={top:0,height:880},torso={top:1450,height:450};
+  for(const [i,file] of (male?['male-hairstyles/references/82.png','male-hairstyles/references/33.png']:['seedream-hairstyles/references/5.png','seedream-hairstyles/references/80.png']).entries()){
+   const hair=await asset(file);
+   const [newGuide,oldGuide]=await Promise.all([guide(outfit,hair,added),guide(reference,hair,existing)]);
+   assert((await section(newGuide,head)).equals(await section(oldGuide,head)),'the same selected hair follows the same face position and scale');
+   assert(!(await section(newGuide,torso)).equals(await section(oldGuide,torso)),'the selected new garment remains in the guide');
+   if(i===0){
+    assert((await guide(outfit,hair,'',added)).equals(newGuide),'stock lab and production guide pixels match');
+    assert((await guide(reference,hair,'',added)).equals(oldGuide),'an unrelated upload with a stock filename keeps its own placement');
+   }
+  }
+ });
+}

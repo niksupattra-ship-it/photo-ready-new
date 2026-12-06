@@ -8,7 +8,7 @@ export async function createCurrentFemaleGuide({files,fields},guideHeadMultiplie
  const person=files?.person?.[0]?.buffer,outfit=files?.outfit?.[0]?.buffer,hair=files?.hair?.[0]?.buffer;
  if(!person?.length||!outfit?.length)throw Error('Missing composite references');
  const face=files?.face?.[0]?.buffer||await prepareFemaleFace(person,fields?.femalePreplacedFace);
- return createFixedFemaleLabBase(outfit,face,hair||null,fields?.femalePreplacedFace,2,1.045,hairScaleMultiplier,.162,guideHeadMultiplier,hairDownOffset,neckRise,face,hairFitter,guideOptions);
+ return createFixedFemaleLabBase(outfit,face,hair||null,fields?.femalePreplacedFace,2,1.045,hairScaleMultiplier,.162,guideHeadMultiplier,hairDownOffset,neckRise,face,hairFitter,{...guideOptions,templatePath:fields?.neckOutfitReferencePath,uploadName:files?.outfit?.[0]?.originalname});
 }
 const fromGuide=female55LabPayloadFrom(()=>{throw Error('Missing complete guide');},FEMALE_55_LAB_PROMPT);
 export async function currentFemaleCompositePayload(options){
