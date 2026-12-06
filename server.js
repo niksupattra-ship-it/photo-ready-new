@@ -4,6 +4,7 @@ import {femaleBytesHash} from './female-request-proof.js';
 import {protectedImagePreview,PROTECTED_PREVIEW_VERSION} from './protected-image-preview.js';
 import {FEMALE_CURRENT_PROMPT_CACHE_KEY} from './female-prompt-cache-key.js';
 import {usesFemaleExactPrompt} from './female-portrait-prompt.js';
+import {requireCurrentStudioComposite} from './current-studio-composite-policy.js';
 import {registerSeedreamProLab} from './seedream-pro-lab.js';
 import {registerFemaleProductionLab} from './female-production-lab.js';
 import {registerApimartLab} from './apimart-lab.js';
@@ -672,6 +673,9 @@ app.post('/api/ai-jobs',(req,res,next)=>{
    const existing=await getAiJobBySubmission(walletId(req),submissionId);
    if(existing)return res.status(202).set('Cache-Control','private, no-store').json({jobId:existing.id,status:existing.status,downloadWorkId:existing.downloadWorkId||'',trialPreview:existing.trialPreview,recovered:true});
   }
+  // Existing submission IDs above can recover their own saved result. New
+  // hair/outfit jobs must use the current composite protocol before any credit.
+  try{requireCurrentStudioComposite(req.body)}catch(error){return res.status(400).json({error:'current_composite_required',message:error.message})}
   const creditKind=req.body?.creditKind==='hairstyle'?'hairstyle':'ai-finish';
   req.body.downloadWorkId=await recoverPortraitWork(downloadPolicy,walletId(req),req.body);
   await loadCurrentHairReference(req.body,walletId(req),getAiJobResult);
