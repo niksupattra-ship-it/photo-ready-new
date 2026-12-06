@@ -1,3 +1,4 @@
+import {RUNWAY_MALE_FLASH_PROMPT} from './runway-portrait-prompts.js';
 // Browser-safe shared male composite contract. Both lab and live AI outfit use these exact prompts.
 export const MALE_LAB_PROCESS_VERSION='male-composite55-flash50-guide95-v1';
 export const MALE_LAB_PROMPT=`Use the single supplied composite guide to produce one realistic ID photograph. Preserve the original lighting, exposure, colors, and highlights throughout the image.
@@ -23,7 +24,7 @@ Make the existing neckline sit naturally against the neck while preserving its e
 Retain every visible garment detail, the original proportions, framing, and background.
 ABSOLUTE GARMENT SOURCE LOCK: Only the currently selected garment visible in the supplied guide is authorized. Preserve its exact original design, geometry, color, lighting, fabric texture, and all existing details. Never carry over any collar pin, badge, ribbon bar, medal, nameplate, shoulder insignia, embroidery, button or other accessory from an earlier outfit. Preserve the exact number, shape, size and position of existing garment details. Keep every undecorated collar, lapel, pocket and chest area undecorated. Never infer or complete uniform decorations based on convention. Do not add, remove, redraw, or modify any part of the supplied garment.
 Return one finished photograph.`;
-export const MALE_LAB_FLASH_PROMPT=`Transform the supplied portrait into exactly ONE authentic, professionally photographed and expertly retouched studio ID photograph.
+export const MALE_LAB_FLASH_PREVIOUS_PROMPT=`Transform the supplied portrait into exactly ONE authentic, professionally photographed and expertly retouched studio ID photograph.
 
 Perform photographic retouching only, not facial regeneration.
 
@@ -126,6 +127,7 @@ The result must not look patchy, unevenly whitened, overexposed, AI-generated, d
 Before returning the image, check both sides independently. No rear scalp hair may remain visible between the bottom of either earlobe and the collar. The original front hairline and garment details must match the supplied portrait.
 
 Return exactly ONE finished photograph.`;
+export const MALE_LAB_FLASH_PROMPT=RUNWAY_MALE_FLASH_PROMPT;
 export const MALE_LAB_GUIDE_SCALE=1.027425;
 // Leave a small opening above the face instead of lowering hair into the forehead.
 // The shared .162 crown lift minus .142 raises only the hair by 2% of face height.
@@ -137,5 +139,5 @@ export const MALE_GUIDE_REVISION='male-reference-png-ear-crown-coverage-v22-exte
 // Change result reuse when the prompt changes while preserving the lookup key
 // of a submitted job that may still be finishing.
 export const maleLabCacheRevision=(enabled,gender,{forSubmission=false}={})=>gender!=='male'?[]:enabled
- ?[MALE_LAB_PROCESS_VERSION,MALE_GUIDE_REVISION,'male-55-temples-ears-neck-v4','male-lab-live-parity-v4-flash-rear-hair',...(forSubmission?[]:['male-55-garment-source-lock-v1'])]
+ ?[MALE_LAB_PROCESS_VERSION,MALE_GUIDE_REVISION,'male-55-temples-ears-neck-v4','male-lab-live-parity-v4-flash-rear-hair',...(forSubmission?[]:['male-55-garment-source-lock-v1','male-flash-high-key-v1'])]
  :[MALE_GUIDE_REVISION];
