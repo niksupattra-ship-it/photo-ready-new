@@ -7,27 +7,41 @@ import {maleForeheadBrowEvidence} from '../female-reference-evidence-client.js';
 import {BROW_IDS} from '../male-lab-forehead-pixels.js';
 import {createExperimentalMaleGuide} from '../male-lab-forehead-guide.js';
 import {createCurrentMaleGuide,currentMaleCompositePayload} from '../male-current-composite.js';
-import {maleTrialCatalogue,maleTrialHairCalibration} from '../male-trial-catalogue.js';
+import {maleTrialCatalogue,maleTrialHairReference} from '../male-trial-catalogue.js';
+import {prepareMaleReferenceHair} from '../male-reference-hair.js';
 
-test('male production and trial share the eight approved styles with clean PNG guides and leaves the shared catalogue unchanged',async()=>{
+test('male production and trial share the eight approved styles from the original reference PNGs and leaves the shared catalogue unchanged',async()=>{
  const shared=await readFile(new URL('../public/seedream-pro-lab-catalogue.json',import.meta.url));
  const catalogue=await maleTrialCatalogue();
  assert.deepEqual(catalogue.hairs.map(item=>item.id),[28,29,30,31,32,33,34,37].map(id=>'seedream-'+id));
  assert.deepEqual(catalogue.outfits,JSON.parse(shared).outfits);
  for(const item of catalogue.hairs){
+  assert.equal(item.reference,'/assets/seedream-hairstyles/references/'+item.id.slice(9)+'.png');
   const bytes=await readFile(new URL('../public'+item.reference,import.meta.url));
   const {createHash}=await import('node:crypto');
   assert.equal(createHash('sha256').update(bytes).digest('hex'),item.sha256);
   assert.equal(item.preview,'/assets/seedream-hairstyles/previews/'+item.id.slice(9)+'.webp');
   const {data,info}=await sharp(bytes).ensureAlpha().raw().toBuffer({resolveWithObject:true});
-  assert.equal(data[3],0,'reference background must be transparent');
-  if(item.id!=='seedream-36'){
-   const calibration=await maleTrialHairCalibration(bytes);assert(calibration);
-   for(const point of Object.values(calibration)){assert(point.x>0&&point.x<info.width);assert(point.y>0&&point.y<info.height);}
+  assert.equal(data[3],0,'reference canvas should be transparent outside the portrait');
+  const {calibration,brow}=maleTrialHairReference(bytes);
+  for(const point of Object.values(calibration)){assert(point.x>0&&point.x<info.width);assert(point.y>0&&point.y<info.height);}
+  const cleaned=await prepareMaleReferenceHair(bytes,brow);
+  assert.equal(cleaned.info.width,info.width);
+  assert.equal(cleaned.info.height,info.height);
+  let removed=0,visible=0;
+  for(let i=0;i<data.length;i+=4){
+   if(cleaned.data[i]!==data[i]||cleaned.data[i+1]!==data[i+1]||cleaned.data[i+2]!==data[i+2])assert.fail('Source hair colours changed');
+   if(data[i+3]>cleaned.data[i+3])removed++;
+   if(cleaned.data[i+3]>160)visible++;
+  }
+  assert(removed>0&&visible>1000,item.id);
+  if(brow){
+   const [left,top,right,bottom]=brow;
+   for(let y=top;y<=bottom;y++)for(let x=left;x<=right;x++)assert.equal(cleaned.data[(y*info.width+x)*4+3],0);
   }
  }
  assert.deepEqual(await readFile(new URL('../public/seedream-pro-lab-catalogue.json',import.meta.url)),shared);
- assert.equal(await maleTrialHairCalibration(Buffer.from('custom upload')),null);
+ assert.equal(maleTrialHairReference(Buffer.from('custom upload')),null);
  const html=await readFile(new URL('../public/male-production-lab.html',import.meta.url),'utf8');
  assert(html.includes('data-catalogue-url="/api/male-production-lab/catalogue"'));
 });

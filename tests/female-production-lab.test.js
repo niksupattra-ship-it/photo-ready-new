@@ -216,14 +216,14 @@ test('male lab sends only 5.5 result to male Flash with separate prompt and matt
 });
 
 
-test('current male guides retain the approved registration for all eight segmented references',async()=>{
+test('current male guides retain the approved registration for all eight source references',async()=>{
  const {createCurrentMaleGuide}=await import('../male-current-composite.js');
  const {createExperimentalMaleGuide}=await import('../male-lab-forehead-guide.js');
  const {fitMaleLandmarkHair}=await import('../male-trial-landmark-fit.js');
  const {MALE_LAB_GUIDE_SCALE}=await import('../male-lab-contract.js');
  const outfit=await asset('government-uniforms/interior-02.png');
  for(const id of [28,29,30,31,32,33,34,37]){
-  const hair=await asset('catalogue-hair-guides/v1/seedream-'+id+'.png');
+  const hair=await asset('seedream-hairstyles/references/'+id+'.png');
   const options={files:{person:[{buffer:person}],outfit:[{buffer:outfit}],hair:[{buffer:hair}]},fields};
   const male=await createCurrentMaleGuide(options);
   const shared=await createExperimentalMaleGuide(options,{guideHeadMultiplier:MALE_LAB_GUIDE_SCALE*.97,hairScale:.95/.97,hairDownOffset:.142,fillNeck:false,hairFitter:fitMaleLandmarkHair});
@@ -305,7 +305,7 @@ test('male paid pipeline and lab submit byte-identical catalogue guides and prov
  const {seedreamReviewPayload}=await import('../seedream-review-transport.js');
  const {fileURLToPath}=await import('node:url');
  const root=fileURLToPath(new URL('..',import.meta.url));
- const outfitPath='/assets/government-uniforms/interior-02.png',outfit=await asset('government-uniforms/interior-02.png'),hair=await asset('catalogue-hair-guides/v1/seedream-33.png');
+ const outfitPath='/assets/government-uniforms/interior-02.png',outfit=await asset('government-uniforms/interior-02.png'),hair=await asset('seedream-hairstyles/references/33.png');
  const guide=await createCurrentMaleGuide({files:{person:[{buffer:person}],outfit:[{buffer:outfit}],hair:[{buffer:hair}]},fields});
  const lab=await currentMaleCompositePayload({files:{guide:[{buffer:guide}]}});
  for(const languageFields of [{thaiOutfitAiVersion:'th-full-outfit-ai-v1'},{interfaceLanguage:'en'}]){
