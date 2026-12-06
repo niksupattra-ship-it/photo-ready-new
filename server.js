@@ -22,6 +22,7 @@ import {readFile} from 'node:fs/promises';
 import {preparePortraitUpload} from './portrait-upload.js';
 import {PRODUCTION_HAIR_CATALOG,isTrialHairAllowed,downloadHairAllowed,THAI_FREE_FEMALE_HAIR_IDS,THAI_FREE_MALE_HAIR_IDS,FIRST_GENERATION_FEMALE_HAIR} from './hairstyle-catalog.js';
 import {THAI_DAILY_TRIAL_MESSAGE} from './thai-daily-trial-copy.js';
+import {trialRequestIdentity} from './trial-request-identity.js';
 import {isEnglishStudioFreeHair} from './src/english-studio-hair-policy.js';
 import {processProductionPortrait,validateProductionPortrait} from './production-portrait-pipeline.js';
 import {requestReviewSeedream} from './seedream-review-transport.js';
@@ -212,30 +213,13 @@ registerPackageUnlockCodeApi(app,{store:packageUnlockCodeStore,authUser});
 app.post('/api/payments/checkout',(req,res)=>paymentApi.checkout(req,res));
 paymentApi=registerPromptpayApi(app,{validateWorkAiPurchase:thaiWorkAiPurchaseAllowed,hasWorkAiPurchase:async(wallet,work)=>(await thaiWorkAiAccess(wallet,work)).owned,stripePost,stripeGet,ensureWallet,getAiJobResult,creditPaid,recordDownloadRefund,pendingDownloadRefunds,appUrl:APP_URL,scopeForJob:(wid,id)=>downloadPolicy.scopeForJob(wid,id),walletRights:getWallet,isUnlocked:(wid,id)=>downloadPolicy.allowed(wid,id),isPremium:(wid,id)=>downloadPolicy.premiumHair(wid,id)});
 setInterval(()=>{void paymentApi.retryReconciliations().catch(error=>console.warn('IDPROM payment reconciliation:',error.code||'storage_unavailable'))},60000).unref();
-// Trial identity is a signed, first-party browser cookie, independent of IP.
-// Paid requests bypass this entirely; existing wallet IDs and balances stay intact.
+// All public free generation paths share the signed browser and network quota.
 function trialDeviceFingerprint(req,res,wid){
-  const secret=process.env.TRIAL_DEVICE_SECRET||process.env.STRIPE_WEBHOOK_SECRET||process.env.STRIPE_SECRET_KEY;
-  if(!secret)return null; // Fail closed for free trials only.
-  const cookieName='idprom_trial_device';
-  const sign=id=>crypto.createHmac('sha256',secret).update('idprom-trial-cookie-v1:'+id).digest('hex');
-  const cookie=String(req.get('cookie')||'').split(';').map(v=>v.trim()).find(v=>v.startsWith(cookieName+'='));
-  const value=cookie?cookie.slice(cookieName.length+1):'';
-  const match=/^([a-f0-9]{64})\.([a-f0-9]{64})$/.exec(value);
-  let deviceId;
-  if(match){
-    const expected=Buffer.from(sign(match[1]),'hex'),actual=Buffer.from(match[2],'hex');
-    if(crypto.timingSafeEqual(expected,actual))deviceId=match[1];
-  }
-  if(!deviceId){
-    // Deterministic for the initial wallet: simultaneous first requests share an ID.
-    deviceId=crypto.createHmac('sha256',secret).update('idprom-trial-device-v1:'+wid).digest('hex');
-  }
-  res.cookie(cookieName,deviceId+'.'+sign(deviceId),{
-    httpOnly:true,sameSite:'lax',secure:req.secure||APP_URL.startsWith('https://'),
-    path:'/',maxAge:10*365*24*60*60*1000
+  return trialRequestIdentity(req,res,wid,{
+    secret:process.env.TRIAL_DEVICE_SECRET||process.env.STRIPE_WEBHOOK_SECRET||process.env.STRIPE_SECRET_KEY,
+    onRailway:Boolean(process.env.RAILWAY_ENVIRONMENT_ID),
+    secure:req.secure||APP_URL.startsWith('https://')
   });
-  return 'device_v1_'+crypto.createHash('sha256').update(deviceId).digest('hex');
 }
 async function requireCredit(req,res,kind){
   if(req.body?.interfaceLanguage==='en'){res.status(410).json({error:'feature_retired',message:'กรุณารีเฟรชเพื่อใช้งานเว็บภาษาไทย'});return null}

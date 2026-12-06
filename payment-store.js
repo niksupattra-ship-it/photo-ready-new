@@ -292,7 +292,7 @@ export async function reserveThaiAccountCredit(walletId,kind,transaction=null){
 }
 
 const DAILY_TRIAL_LIMIT=2;
-export async function englishDailyAiOutfitAccess(walletId,fingerprint){
+export async function englishDailyAiOutfitAccess(walletId,identity){
  if(!walletId)return {allowed:false,remaining:0};
  await ready();
  const {rows:wallets}=await pool.query('SELECT usd_premium_cycle,usd_premium_remaining,usd_premium_expires_at FROM wallets WHERE id=$1',[walletId]);
@@ -303,13 +303,13 @@ export async function englishDailyAiOutfitAccess(walletId,fingerprint){
   const remaining=active?Math.max(0,Number(w.usd_premium_remaining||0)):0;
   return {allowed:remaining>0,remaining,paid:true};
  }
- return {...await thaiDailyOutfitAiAccess(walletId,fingerprint),paid:false};
+ return {...await thaiDailyOutfitAiAccess(walletId,identity),paid:false};
 }
 
-export async function thaiDailyOutfitAiAccess(walletId,fingerprint){
- if(!walletId||!fingerprint)return {allowed:false,remaining:0};
+export async function thaiDailyOutfitAiAccess(walletId,identity){
+ if(!walletId||!identity)return {allowed:false,remaining:0};
  await ready();
- const trial=await readDailyTrial(pool,walletId,fingerprint);
+ const trial=await readDailyTrial(pool,walletId,identity);
  return {allowed:trial.remaining>0,remaining:trial.remaining,dailyTrialLimitReached:trial.remaining===0};
 }
 
@@ -345,39 +345,47 @@ export async function reserveThaiAiEdit(walletId,kind){
  }catch(error){await c.query('ROLLBACK');throw error}finally{c.release()}
 }
 
-async function readDailyTrial(db,walletId,fingerprint){
+async function readDailyTrial(db,walletId,identity){
+ const {fingerprint=identity,networkKey=null}=identity;
  const {rows:[row]}=await db.query(`WITH local_day AS (
   SELECT (statement_timestamp() AT TIME ZONE 'Asia/Bangkok')::date AS today
  ) SELECT statement_timestamp()::text AS reserved_at,
-  (SELECT count(*) FROM trial_previews,local_day WHERE (wallet_id=$1 OR fingerprint=$2)
-    AND (created_at AT TIME ZONE 'Asia/Bangkok')::date=today)
-  +(SELECT count(*) FROM credit_usage,local_day WHERE wallet_id=$1
-    AND kind IN ('english-daily-ai-outfit','thai-daily-outfit-ai','thai-daily-ai-edit')
-    AND status IN ('reserved','completed') AND (created_at AT TIME ZONE 'Asia/Bangkok')::date=today) AS used,
+  GREATEST(
+   (SELECT count(*) FROM trial_previews,local_day WHERE (wallet_id=$1 OR fingerprint=$2)
+     AND (created_at AT TIME ZONE 'Asia/Bangkok')::date=today)
+   +(SELECT count(*) FROM credit_usage,local_day WHERE wallet_id=$1
+     AND kind IN ('english-daily-ai-outfit','thai-daily-outfit-ai','thai-daily-ai-edit')
+     AND status IN ('reserved','completed') AND (created_at AT TIME ZONE 'Asia/Bangkok')::date=today),
+   (SELECT count(*) FROM trial_daily_devices,local_day WHERE device_key=$3 AND trial_day=today)
+  ) AS used,
   EXISTS(SELECT 1 FROM trial_previews,local_day WHERE fingerprint=$2 AND trial_slot=1
-    AND (created_at AT TIME ZONE 'Asia/Bangkok')::date=today) AS first_slot_used`,[walletId,fingerprint]);
+    AND (created_at AT TIME ZONE 'Asia/Bangkok')::date=today) AS first_slot_used`,[walletId,fingerprint,networkKey]);
  return {remaining:Math.max(0,DAILY_TRIAL_LIMIT-Number(row.used)),slot:row.first_slot_used?2:1,reservedAt:row.reserved_at};
 }
 
-// The wallet row and signed-device lock serialize requests sharing either ID.
+// The wallet, signed device and network locks serialize all shared trial slots.
 // A caller providing a DB client already holds the wallet lock in its transaction.
-async function reserveDailyTrial(db,walletId,fingerprint){
+async function reserveDailyTrial(db,walletId,identity){
+ const {fingerprint=identity,networkKey}=identity;
  await db.query('SELECT pg_advisory_xact_lock(hashtext($1))',['trial-device:'+fingerprint]);
- const trial=await readDailyTrial(db,walletId,fingerprint);
+ if(networkKey)await db.query('SELECT pg_advisory_xact_lock(hashtext($1))',['trial-network:'+networkKey]);
+ const trial=await readDailyTrial(db,walletId,identity);
  if(trial.remaining<1)return null;
  const usageId='trial_'+crypto.randomBytes(18).toString('hex');
  await db.query("INSERT INTO trial_previews(id,wallet_id,fingerprint,status,trial_slot,created_at) VALUES($1,$2,$3,'reserved',$4,$5)",[usageId,walletId,fingerprint,trial.slot,trial.reservedAt]);
+ // The existing foreign key automatically removes network usage on refund.
+ if(networkKey)await db.query("INSERT INTO trial_daily_devices(device_key,trial_day,trial_id) VALUES($1,($2::timestamptz AT TIME ZONE 'Asia/Bangkok')::date,$3)",[networkKey,trial.reservedAt,usageId]);
  return {usageId,trialPreview:true,trialRemaining:trial.remaining-1,generationRemaining:0,hairRemaining:0};
 }
-export async function reserveTrialPreview(walletId,fingerprint,db=null){
- if(!walletId||!fingerprint)return null;
- if(db)return reserveDailyTrial(db,walletId,fingerprint);
+export async function reserveTrialPreview(walletId,identity,db=null){
+ if(!walletId||!identity)return null;
+ if(db)return reserveDailyTrial(db,walletId,identity);
  await ready();
  const client=await pool.connect();
  try{
   await client.query('BEGIN');
   const wallet=await client.query('SELECT id FROM wallets WHERE id=$1 FOR UPDATE',[walletId]);
-  const credit=wallet.rowCount?await reserveDailyTrial(client,walletId,fingerprint):null;
+  const credit=wallet.rowCount?await reserveDailyTrial(client,walletId,identity):null;
   await client.query('COMMIT');
   return credit;
  }catch(error){await client.query('ROLLBACK');throw error}finally{client.release()}
