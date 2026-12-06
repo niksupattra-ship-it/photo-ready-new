@@ -385,7 +385,7 @@ test('all four khaki templates balance intact face scale against the visible gar
   assert(await isKhakiGuideOutfit(outfit,path));assert(await isKhakiGuideOutfit(outfit));
   const layout=await createFemaleGarmentLayout(outfit);
   const garment=await sharp(layout.nativeForeground).ensureAlpha().raw().toBuffer({resolveWithObject:true});
-  const span=Math.max(layout.shoulderSpan,measureUniformAnchors(garment.data,garment.info.width,garment.info.height).bounds.w*.94);
+  const span=Math.min(layout.shoulderSpan,measureUniformAnchors(garment.data,garment.info.width,garment.info.height).shoulderWidth);
   let priorBottom=null;
   for(const [halfX,halfY] of [[.18,.30],[.22,.275],[.27,.24]]){
    const points=[];
@@ -399,8 +399,10 @@ test('all four khaki templates balance intact face scale against the visible gar
    let target;const png=await createCurrentFemaleGuide(options,undefined,undefined,undefined,undefined,async(...args)=>{target=args[1];return fitLabHairBehindFace(...args)});
    const scaleX=target.width/g.width,scaleY=target.height/g.height;
    assert(Math.abs(scaleX-scaleY)<=Math.max(1/g.width,1/g.height)+.006,'intact crop must use a single scale');
-   assert(Math.sqrt(w*scaleX*h*scaleY)/span>=.35,filename+' head is too small');
-   assert(w*scaleX/span<=.41&&h*scaleY/span<=.58,filename+' head exceeds guide envelope');
+   const expected=khakiGuideFaceScale({span,measuredWidth:w,measuredHeight:h,cropWidth:g.width,cropHeight:g.height});
+   assert(scaleX<=expected+1/g.width+.006,filename+' head must fit actual shoulder-based scale');
+   assert(w*scaleX/span<=.35&&h*scaleY/span<=.47,filename+' head exceeds reduced shoulder envelope');
+   assert(scaleX>=expected*.90,filename+' must not shrink unrelated to shoulder fit');
    assert(target.top>=0&&target.left>=0&&target.left+target.width<=768,filename+' head stays in frame');
    const bottom=await sharp(png).extract({left:0,top:1650,width:1536,height:398}).raw().toBuffer();
    if(priorBottom)assert.deepEqual(bottom,priorBottom,'shirt framing remains fixed across uploads');
@@ -408,6 +410,8 @@ test('all four khaki templates balance intact face scale against the visible gar
    if(halfX===.22){
     const lab=await createCurrentFemaleGuide({...options,fields:{femalePreplacedFace:fields.femalePreplacedFace}});
     assert.deepEqual(png,lab,'stock upload and production catalogue have identical guide pixels');
+    const withSourceHair=await createCurrentFemaleGuide(options,undefined,undefined,undefined,undefined,undefined,{earSource:person});
+    assert.deepEqual(withSourceHair,png,'khaki must never composite source ear-side pixels or original hair');
    }
   }
  }
