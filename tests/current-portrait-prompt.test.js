@@ -14,7 +14,12 @@ test('current female prompt, cache identity and male generator retain their appr
  assert.notEqual(FEMALE_CURRENT_PROMPT_CACHE_KEY,'female-prompt-9db379cf89c33b35');
  assert.notEqual(FEMALE_CURRENT_PROMPT_CACHE_KEY,'female-prompt-4685021441c27773','The replaced Flash prompt must not reuse its previous cache identity');
  const {PRODUCTION_LAB_FLASH_PROMPT}=await import('../female-lab-flash-prompt.js');
- assert.equal(hash(PRODUCTION_LAB_FLASH_PROMPT),'fe77f36c7fb49e04b8c527c79e9db84fa9b4d0001822762daefb8a9a39573397','Use the exact latest lab Flash prompt');
+ assert.equal(hash(PRODUCTION_LAB_FLASH_PROMPT),'98eed4e23cca894fcae4ef5b7c4f60f86baaaeddce8c04e192a234ec8c1a1954','Keep the unchanged legacy APIMart Flash prompt');
+ const {RUNWAY_FEMALE_FLASH_PROMPT,RUNWAY_FEMALE_FLASH_ROSY_SOURCE,RUNWAY_MALE_FLASH_PROMPT}=await import('../runway-portrait-prompts.js');
+ assert.equal(RUNWAY_FEMALE_FLASH_PROMPT.length,3929);
+ assert.equal(RUNWAY_FEMALE_FLASH_ROSY_SOURCE.length,4202);
+ assert(RUNWAY_FEMALE_FLASH_PROMPT.endsWith('Return exactly ONE realistic, professionally retouched studio ID portrait.'));
+ assert(RUNWAY_MALE_FLASH_PROMPT.length<=4000);
  const male=await readFile(new URL('../male-portrait-prompt.js',import.meta.url),'utf8');
  const originalMale=male.slice(male.indexOf("import {isThaiOutfitAi}"),male.indexOf('\n// Current English male templates')).trimEnd()+'\n';
  assert.equal(hash(originalMale),'61a4540d9d555ea9685fa2dba72d28b9219fee0c3c0d3330cfaa19d0a955c1a8');

@@ -11,46 +11,7 @@ export async function buildProLabCatalogue(){
  const root=new URL('..',import.meta.url),source=await readFile(new URL('src/main.jsx',root),'utf8');
  const array=name=>{const block=source.match(new RegExp('const '+name+'=\\[[\\s\\S]*?\\n\\];'))?.[0];if(!block)throw Error('Missing catalogue '+name);return Function(block+';return '+name)();};
  const groups=[['JOB_UNIFORMS','job','สมัครงาน'],['FEMALE_GOVERNMENT_UNIFORMS','government','ข้าราชการ'],['INTERIOR_UNIFORMS','government','ข้าราชการ'],['GOWN_UNIFORMS','gown','ชุดครุย'],['STUDENT_UNIFORMS','student','นักศึกษา']];
- // The four recently removed outfits are available only in the experimental catalogue.
- // Keep the live picker declarations and generated live preview maps unchanged.
- const outfits=[
-  {
-    "id": "male-job-black-blazer-white-shirt",
-    "name": "สูทชายสีดำ เชิ้ตขาวไม่ผูกเนกไท",
-    "gender": "male",
-    "group": "job",
-    "groupName": "สมัครงาน",
-    "preview": "/assets/uniform-quick-previews/job-uniforms--male-job-black-blazer-white-shirt.webp",
-    "reference": "/assets/job-uniforms/male-job-black-blazer-white-shirt.png"
-  },
-  {
-    "id": "female-job-white-button-up-shirt",
-    "name": "เสื้อเชิ้ตหญิงสีขาว",
-    "gender": "female",
-    "group": "job",
-    "groupName": "สมัครงาน",
-    "preview": "/assets/uniform-quick-previews/job-uniforms--female-job-white-button-up-shirt.webp",
-    "reference": "/assets/job-uniforms/female-job-white-button-up-shirt.png"
-  },
-  {
-    "id": "female-job-navy-blazer-white-button-up",
-    "name": "สูทหญิงกรมท่า เชิ้ตขาวติดกระดุม",
-    "gender": "female",
-    "group": "job",
-    "groupName": "สมัครงาน",
-    "preview": "/assets/uniform-quick-previews/job-uniforms--female-job-navy-blazer-white-button-up.webp",
-    "reference": "/assets/job-uniforms/female-job-navy-blazer-white-button-up.png"
-  },
-  {
-    "id": "female-job-black-blazer-white-open-collar",
-    "name": "สูทหญิงสีดำ เชิ้ตขาวคอเปิด",
-    "gender": "female",
-    "group": "job",
-    "groupName": "สมัครงาน",
-    "preview": "/assets/uniform-quick-previews/job-uniforms--female-job-black-blazer-white-open-collar.webp",
-    "reference": "/assets/job-uniforms/female-job-black-blazer-white-open-collar.png"
-  }
-];
+ const outfits=[];
  for(const [name,group,groupName]of groups){let items=array(name);if(group==='job')items=orderThaiFemaleSuits(items);for(const item of items)outfits.push({id:item.id,name:item.title||item.name,gender:item.gender||(name==='FEMALE_GOVERNMENT_UNIFORMS'?'female':name==='INTERIOR_UNIFORMS'?'male':'all'),group,groupName,preview:item.preview||item.img,reference:item.template||item.img});}
  const start=source.indexOf('const BASIC_MALE_HAIR_IDS='),end=source.indexOf('const JOB_UNIFORMS=',start);
  if(start<0||end<start)throw Error('Missing visible hair selection');

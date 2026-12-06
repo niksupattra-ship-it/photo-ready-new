@@ -1,5 +1,5 @@
 import multer from 'multer';
-import {RUNWAY_FEMALE_FLASH_PROMPT,requestRunwayFemaleImage} from './runway-female-lab-transport.js';
+import {RUNWAY_FEMALE_FLASH_PROMPT,RUNWAY_MALE_FLASH_PROMPT,requestRunwayFemaleImage} from './runway-female-lab-transport.js';
 import {createHash} from 'node:crypto';
 import {femaleRequestProof,logFemaleRequestProof} from './female-request-proof.js';
 
@@ -11,12 +11,13 @@ import {proLabPayload} from './seedream-pro-lab.js';
 const endpoint='https://ark.ap-southeast.bytepluses.com/api/v3/images/generations';
 
 // Separate BYOK experiment: never touches production prompts, wallet or matting.
-export function registerFemaleLabTransport(app,{fetchImpl=fetch,timeoutMs=240000,ttlMs=600000,route='/api/seedream-pro-lab',payloadFor=proLabPayload,extraFiles=[],fieldLimit=4,flashFinish=false,flashPrompt=PRODUCTION_LAB_FLASH_PROMPT,processResult=async png=>png,runwayFemaleOwner=null,runwayGenerate=requestRunwayFemaleImage}={}){
+export function registerFemaleLabTransport(app,{fetchImpl=fetch,timeoutMs=240000,ttlMs=600000,route='/api/seedream-pro-lab',payloadFor=proLabPayload,extraFiles=[],fieldLimit=4,flashFinish=false,flashPrompt=PRODUCTION_LAB_FLASH_PROMPT,processResult=async png=>png,runwayFemaleOwner=null,runwayMaleOwner=null,runwayGenerate=requestRunwayFemaleImage}={}){
  const jobs=new Map();
- const runway=route==='/api/female-production-lab'&&typeof runwayFemaleOwner==='function';
+ const runwayOwner=route==='/api/female-production-lab'?runwayFemaleOwner:route==='/api/male-production-lab'?runwayMaleOwner:null;
+ const runway=typeof runwayOwner==='function';
  if(runway){
-  flashPrompt=RUNWAY_FEMALE_FLASH_PROMPT;
-  app.use(route,(req,res,next)=>{if(!runwayFemaleOwner(req))return res.status(403).json({error:'เข้าสู่ระบบด้วยบัญชีเจ้าของเว็บไซต์ก่อนทดลอง Runway'});next();});
+  flashPrompt=route==='/api/male-production-lab'?RUNWAY_MALE_FLASH_PROMPT:RUNWAY_FEMALE_FLASH_PROMPT;
+  app.use(route,(req,res,next)=>{if(!runwayOwner(req))return res.status(403).json({error:'เข้าสู่ระบบด้วยบัญชีเจ้าของเว็บไซต์ก่อนทดลอง Runway'});next();});
  }
  const compositeOnly=['/api/female-production-lab','/api/female-guide-edit-lab','/api/male-production-lab'].includes(route);
  const flashEnabled=flashFinish===true&&compositeOnly;
@@ -62,7 +63,7 @@ export function registerFemaleLabTransport(app,{fetchImpl=fetch,timeoutMs=240000
      job.phase='postprocess';
      job.png=await processResult(edited,{files:req.files,fields:req.body,payload});
      job.flashStatus='success';
-     console.info('Runway female lab complete:',JSON.stringify({requestId:id,providerCalls:2}));
+     console.info('Runway portrait lab complete:',JSON.stringify({route,requestId:id,providerCalls:2}));
      return;
     }
     if(route==='/api/male-production-lab'){
