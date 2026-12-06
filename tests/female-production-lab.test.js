@@ -183,15 +183,34 @@ test('base and latest Flash preserve garment/framing while permitting the owner-
 });
 
 
-test('female shared guide retains the approved 100.611504% registration and explicit scale overrides',async()=>{
+test('current female guide scales the head and hair 3% and raises the chin 2% of head height',async()=>{
  const {createCurrentFemaleGuide}=await import('../female-current-composite.js');
  const outfit=await asset('government-uniforms/female-operational.png');
  const options={files:{person:[{buffer:person}],outfit:[{buffer:outfit}],hair:[{buffer:hair}]},fields};
- const female=await createCurrentFemaleGuide(options),baseline=await createCurrentFemaleGuide(options,1),male=await createCurrentFemaleGuide(options,.95),explicit=await createCurrentFemaleGuide(options,1.00611504);
- assert.equal(createHash('sha256').update(female).digest('hex'),createHash('sha256').update(explicit).digest('hex'));assert.notDeepEqual(female,baseline);assert.notDeepEqual(male,baseline);
- for(const png of [female,baseline,male]){const {width,height}=await sharp(png).metadata();assert.equal(width,1536);assert.equal(height,2048);}
+ const render=async (scale,rise)=>{
+  let face,hairLayer;
+  const png=await createCurrentFemaleGuide(options,scale,undefined,undefined,rise,async (...args)=>{
+   face=args[1];
+   hairLayer=await fitLabHairBehindFace(...args);
+   return hairLayer;
+  });
+  return {png,face,hair:await sharp(hairLayer.input).metadata(),hairTop:hairLayer.top};
+ };
+ const previousScale=1.00611504;
+ const previous=await render(previousScale,0),scaled=await render(previousScale*1.03,0),female=await render();
+ for(const key of ['width','height']){
+  assert(Math.abs(female.face[key]-previous.face[key]*1.03)<=1.1,key);
+  assert(Math.abs(female.hair[key]-previous.hair[key]*1.03)<=4,key);
+  assert.equal(female.face[key],scaled.face[key]);
+  assert.equal(female.hair[key],scaled.hair[key]);
+ }
+ const rise=Math.round(female.face.height*.02);
+ assert.equal(female.face.chin,scaled.face.chin-rise);
+ assert.equal(female.hairTop,scaled.hairTop-rise*2);
+ assert.deepEqual(female.png,await createCurrentFemaleGuide(options,previousScale*1.03,undefined,undefined,.02));
+ for(const {png} of [previous,female]){const {width,height}=await sharp(png).metadata();assert.equal(width,1536);assert.equal(height,2048);}
  const bottom=png=>sharp(png).extract({left:0,top:1800,width:1536,height:248}).raw().toBuffer();
- assert.deepEqual(await bottom(female),await bottom(baseline));assert.deepEqual(await bottom(male),await bottom(baseline));
+ assert.deepEqual(await bottom(female.png),await bottom(previous.png));
 });
 
 
