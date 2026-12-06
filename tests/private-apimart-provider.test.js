@@ -41,6 +41,7 @@ test('Runway only replaces the validated current composite paths when explicitly
    assert.equal(portraitProviderForUsage(id,{env:{...env,IDPROM_COMPOSITE_RUNWAY:'0'},fields,apimart:a,runway}).requestPortrait,a);
   }
  }
+ for(const [rollout,fields,expected] of [['female',female,runway],['female',male,a],['male',female,a],['male',male,runway]])assert.equal(portraitProviderForUsage('paid_job',{env:{...env,IDPROM_COMPOSITE_RUNWAY:rollout},fields,apimart:a,runway}).requestPortrait,expected);
  for(const fields of [undefined,{}, {...male,keepCurrentHair:'1'}, {...female,thaiWholeHeadGuideVersion:'old'}])assert.equal(portraitProviderForUsage('paid_job',{env,fields,apimart:a,runway}).requestPortrait,a);
 });
 test('shared Runway adapter sends precisely one reference per stage, using the lab prompts',async()=>{
