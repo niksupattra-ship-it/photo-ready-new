@@ -11,16 +11,6 @@
       "sha256": "7ce6ca6e6df5fc2972cf66e4b2947090bc46a4068c9284444287b7ff44bc140e"
     },
     {
-      "id": "female-job-white-button-up-shirt",
-      "name": "เสื้อเชิ้ตหญิงสีขาว",
-      "gender": "female",
-      "group": "job",
-      "groupName": "สมัครงาน",
-      "preview": "/assets/uniform-quick-previews/job-uniforms--female-job-white-button-up-shirt.webp",
-      "reference": "/assets/job-uniforms/female-job-white-button-up-shirt.png",
-      "sha256": "df0163cfb44fffd2af5ef84d39640ca01d5444c4e0d1cd57f94996db76b507d8"
-    },
-    {
       "id": "female-job-navy-blazer-white-button-up",
       "name": "สูทหญิงกรมท่า เชิ้ตขาวติดกระดุม",
       "gender": "female",
