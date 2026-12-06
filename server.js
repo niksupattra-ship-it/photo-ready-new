@@ -6,6 +6,7 @@ import {FEMALE_CURRENT_PROMPT_CACHE_KEY} from './female-prompt-cache-key.js';
 import {usesFemaleExactPrompt} from './female-portrait-prompt.js';
 import {registerSeedreamProLab} from './seedream-pro-lab.js';
 import {registerFemaleProductionLab} from './female-production-lab.js';
+import {registerApimartLab} from './apimart-lab.js';
 import {registerFemaleGuideEditLab} from './female-guide-edit-lab.js';
 import {seedreamLabPayload} from './seedream-review-transport.js';
 import {sanitizeAiError} from './ai-error-sanitizer.js';
@@ -25,7 +26,7 @@ import {THAI_DAILY_TRIAL_MESSAGE} from './thai-daily-trial-copy.js';
 import {trialRequestIdentity} from './trial-request-identity.js';
 import {isEnglishStudioFreeHair} from './src/english-studio-hair-policy.js';
 import {processProductionPortrait,validateProductionPortrait} from './production-portrait-pipeline.js';
-import {requestReviewSeedream} from './seedream-review-transport.js';
+import {portraitProviderForUsage} from './private-apimart-provider.js';
 import {createMakeupRequestAudit} from './makeup-generation-audit.js';
 import {isSinglePassPortrait} from './single-pass-portrait-policy.js';
 import {FEMALE_SINGLE_FINISH_VERSION} from './female-single-finish-policy.js';
@@ -56,7 +57,7 @@ import sharp from "sharp";
 import {editHairstyle,providerStatus} from "./hairstyle-engine/index.js";
 import { fileURLToPath } from "url";
 import {newWallet,getWallet,getWalletBalance,ensureWallet,creditPaid,recordDownloadRefund,pendingDownloadRefunds,redeemPromo199,redeemPromoPackage,reserveCredit,reserveThaiAccountCredit,reserveUsdPremiumCredit,reserveTrialPreview,englishDailyAiOutfitAccess,thaiWorkAiPurchaseAllowed,prepareThaiWorkAi,reserveThaiWorkAi,thaiWorkAiAccess,thaiWorkReplacementGrant,replaceThaiWorkSource,thaiAutoFiveOutput,thaiDailyOutfitAiAccess,commitCredit,refundCredit,walletHistory,imageEntitlements,creditOutputFullEdit,trialOptionAccess} from "./payment-store.js";
-import {createAiJob,getAiJobBySubmission,createSourceDownloadJob,claimAiJob,touchAiJob,completeAiJob,failAiJob,getAiJob,getAiJobResult,getAiJobEditContext,getAiJobsAccess,queuedAiJobs,claimTrialImage,settleAiJobDelivery,exposePaidReplacement,prepareAiJobStorage,recordAiPhotoUse,claimEnglishProportionCorrection,finishEnglishProportionCorrection,failEnglishProportionCorrection,queueFemaleAlternateFinish,claimFemaleAlternateFinish,touchFemaleAlternateFinish,completeFemaleAlternateFinish,failFemaleAlternateFinish,queuedFemaleAlternateFinishes} from "./job-store.js";
+import {createAiJob,getAiJobBySubmission,createSourceDownloadJob,claimAiJob,touchAiJob,completeAiJob,failAiJob,getAiJob,getAiJobPhotoAvailability,getAiJobResult,getAiJobEditContext,getAiJobsAccess,queuedAiJobs,claimTrialImage,settleAiJobDelivery,exposePaidReplacement,prepareAiJobStorage,recordAiPhotoUse,claimEnglishProportionCorrection,finishEnglishProportionCorrection,failEnglishProportionCorrection,queueFemaleAlternateFinish,claimFemaleAlternateFinish,touchFemaleAlternateFinish,completeFemaleAlternateFinish,failFemaleAlternateFinish,queuedFemaleAlternateFinishes} from "./job-store.js";
 import {checkoutPackage,packageFor} from './package-rules.js';
 import {registerUser,loginUser,authUser,walletHasAccount,createPasswordReset,resetPassword} from "./auth-store.js";
 
@@ -211,7 +212,7 @@ app.post('/api/promo/redeem',async(req,res)=>{
 registerPackageUnlockCodeApi(app,{store:packageUnlockCodeStore,authUser});
 // New purchases are Thai-only. Existing Stripe settlement and receipt recovery remain active.
 app.post('/api/payments/checkout',(req,res)=>paymentApi.checkout(req,res));
-paymentApi=registerPromptpayApi(app,{validateWorkAiPurchase:thaiWorkAiPurchaseAllowed,hasWorkAiPurchase:async(wallet,work)=>(await thaiWorkAiAccess(wallet,work)).owned,stripePost,stripeGet,ensureWallet,getAiJobResult,creditPaid,recordDownloadRefund,pendingDownloadRefunds,appUrl:APP_URL,scopeForJob:(wid,id)=>downloadPolicy.scopeForJob(wid,id),walletRights:getWallet,isUnlocked:(wid,id)=>downloadPolicy.allowed(wid,id),isPremium:(wid,id)=>downloadPolicy.premiumHair(wid,id)});
+paymentApi=registerPromptpayApi(app,{validateWorkAiPurchase:thaiWorkAiPurchaseAllowed,hasWorkAiPurchase:async(wallet,work)=>(await thaiWorkAiAccess(wallet,work)).owned,stripePost,stripeGet,ensureWallet,getAiJobPhotoAvailability,creditPaid,recordDownloadRefund,pendingDownloadRefunds,appUrl:APP_URL,scopeForJob:(wid,id)=>downloadPolicy.scopeForJob(wid,id),walletRights:getWallet,isUnlocked:(wid,id)=>downloadPolicy.allowed(wid,id),isPremium:(wid,id)=>downloadPolicy.premiumHair(wid,id)});
 setInterval(()=>{void paymentApi.retryReconciliations().catch(error=>console.warn('IDPROM payment reconciliation:',error.code||'storage_unavailable'))},60000).unref();
 // All public free generation paths share the signed browser and network quota.
 function trialDeviceFingerprint(req,res,wid){
@@ -449,6 +450,7 @@ app.post('/api/seedream-sandbox',seedreamSandboxUpload.fields([{name:'person',ma
 
 registerSeedreamProLab(app);
 registerFemaleProductionLab(app,{removeBackground:buffer=>modnetRemoveBackground(buffer,{refine:false})});
+registerApimartLab(app,{removeBackground:buffer=>modnetRemoveBackground(buffer,{refine:false})});
 registerFemaleGuideEditLab(app,{removeBackground:buffer=>modnetRemoveBackground(buffer,{refine:false})});
 
 
@@ -535,14 +537,15 @@ const aiFinishHandler=async(req,res)=>{
   const input=req.files?.image?.[0];
   try{validateProductionPortrait(input,req.body)}catch(e){return res.status(400).send(e.message)}
   if(req.files?.mask?.length)return res.status(400).send('ขั้นตอนใหม่ไม่ใช้ mask กรุณารีเฟรชหน้าเว็บ');
-  if(!process.env.ARK_API_KEY)return res.status(500).send('ยังไม่ได้ตั้งค่า ARK_API_KEY บนเซิร์ฟเวอร์');
   if(!creditUse){creditUse=await requireCredit(req,res,req.body?.creditKind==='hairstyle'?'hairstyle':'ai-finish');if(!creditUse)return;}
+  const provider=portraitProviderForUsage(creditUse.usageId);
+  if(!provider.key)throw Object.assign(Error('ยังไม่ได้ตั้งค่า '+provider.keyName+' บนเซิร์ฟเวอร์'),{status:503});
   // Matting must be available before spending on external image generation.
   await getModnetSession();
   const currentHair=await loadCurrentHairReference(req.body,walletId(req),getAiJobResult);
   const selectedMakeup=req.body?.portraitMode==='female'&&req.body?.femaleEyeStyle==='makeup';
-  const audit=createMakeupRequestAudit(requestReviewSeedream,{requirePolicy:selectedMakeup&&isSinglePassPortrait(req.body)});
-  const data=await processProductionPortrait({input,fields:req.body,currentHair,root:dir,removeBackground:input=>modnetRemoveBackground(input,{refine:false}),onStage:req.onPortraitStage,onMakeupVariant:async png=>{req.aiMakeupVariant=png},key:process.env.ARK_API_KEY,requestPortrait:audit.requestPortrait});
+  const audit=createMakeupRequestAudit(provider.requestPortrait,{requirePolicy:selectedMakeup&&isSinglePassPortrait(req.body)});
+  const data=await processProductionPortrait({input,fields:req.body,currentHair,root:dir,removeBackground:input=>modnetRemoveBackground(input,{refine:false}),onStage:req.onPortraitStage,onMakeupVariant:async png=>{req.aiMakeupVariant=png},key:provider.key,requestPortrait:audit.requestPortrait});
   req.makeupGenerationAudit=audit.snapshot();
   if(!req.deferCreditCommit)await commitCredit(creditUse.usageId);
   res.set('Cache-Control','no-store');res.set('X-Credits-Remaining',String(creditUse.credits));
@@ -748,7 +751,9 @@ async function runFemaleAlternateFinish(id){
   if(!['natural','makeup'].includes(finish)||fields.femaleFinishSingleVersion!==FEMALE_SINGLE_FINISH_VERSION)throw Error('Invalid alternate finish');
   heartbeat=setInterval(()=>{void touchFemaleAlternateFinish(id).catch(()=>{})},30000);heartbeat.unref?.();
   let result;
-  const audit=createMakeupRequestAudit(requestReviewSeedream,{requirePolicy:finish==='makeup'&&shouldUseNaturalMasterMakeup(fields,finish)});
+  const provider=portraitProviderForUsage(claimed.usage_id);
+  if(!provider.key)throw Object.assign(Error('ยังไม่ได้ตั้งค่า '+provider.keyName),{status:503});
+  const audit=createMakeupRequestAudit(provider.requestPortrait,{requirePolicy:finish==='makeup'&&shouldUseNaturalMasterMakeup(fields,finish)});
   const legacyAiMakeup=shouldUseNaturalMasterMakeup(fields,finish);
   if(legacyAiMakeup){
    // Preserve the established makeup appearance: edit the ACTUAL completed
@@ -758,7 +763,7 @@ async function runFemaleAlternateFinish(id){
    if(naturalJob?.status!=='completed'||!naturalJob.result?.length)throw Error('Completed Natural image is unavailable; original result preserved');
    console.info('Alternate finish from completed Natural master',id,NATURAL_MASTER_MAKEUP_VERSION);
    result=await generateMakeupFromCompletedNatural({
-    natural:naturalJob.result,fields,key:process.env.ARK_API_KEY,requestPortrait:audit.requestPortrait
+    natural:naturalJob.result,fields,key:provider.key,requestPortrait:audit.requestPortrait
    });
   }else{
    // Makeup -> Natural has no Natural master. Keep the existing original-upload
@@ -773,7 +778,7 @@ async function runFemaleAlternateFinish(id){
    result=await processProductionPortrait({
     input:original,fields:nextFields,root:dir,currentHair,
     removeBackground:source=>modnetRemoveBackground(source,{refine:false}),
-    key:process.env.ARK_API_KEY,
+    key:provider.key,
     requestPortrait:audit.requestPortrait,onStage:async stage=>{console.info('Alternate finish stage',id,stage)}
    });
   }
@@ -841,7 +846,8 @@ app.post('/api/ai-jobs/:id/proportions',async(req,res)=>{
   const job=await claimEnglishProportionCorrection(req.params.id,wid);
   if(!job)return res.status(409).json({error:'correction_unavailable'});
   claimed=true;await getModnetSession();
-  const result=await correctEnglishProportions({portrait:job.result,fields:job.fields,metrics,root:dir,key:process.env.ARK_API_KEY,hasMakeup:Boolean(job.result_makeup),removeBackground:png=>modnetRemoveBackground(png,{refine:false})});
+  const provider=portraitProviderForUsage(job.usage_id);
+  const result=await correctEnglishProportions({portrait:job.result,fields:job.fields,metrics,root:dir,key:provider.key,requestPortrait:provider.requestPortrait,hasMakeup:Boolean(job.result_makeup),removeBackground:png=>modnetRemoveBackground(png,{refine:false})});
   if(!await finishEnglishProportionCorrection(req.params.id,wid,result))return res.status(409).json({error:'job_no_longer_pending'});
   res.set('Cache-Control','no-store').json({ok:true});
  }catch(error){if(claimed)await failEnglishProportionCorrection(req.params.id,wid).catch(()=>{});console.error('English proportion correction:',req.params.id,error.message);res.status(error.status===400?400:502).json({error:'proportion_correction_failed'})}
@@ -888,7 +894,8 @@ app.get('/api/images/:id/rights',async(req,res)=>{res.set('Cache-Control','no-st
  const paidDownload=await downloadPolicy.allowed(wid,req.params.id,options);
  const work=await downloadPolicy.scopeForJob(wid,req.params.id);
  const [basic,photoOnly]=await Promise.all([downloadPolicy.basicThaiAiWork(wid,work),paidDownload&&downloadPolicy.photoOnly?.(wid,req.params.id)]);
- res.json({unlocked,fullEdit:unlocked&&!photoOnly,premiumHair:await policy.premiumHair(wid,req.params.id),paidDownload,...(photoOnly?{photoOnly:true}:{}),basicFreeHairOnly:Boolean(basic),basicAiOutfitTemplates:basic?.templates||[]});
+ const photo=req.query.prepareCheckout==='1'?await getAiJobPhotoAvailability(req.params.id,wid,{recordUse:true}):null;
+ res.json({unlocked,fullEdit:unlocked&&!photoOnly,premiumHair:await policy.premiumHair(wid,req.params.id),paidDownload,...(photoOnly?{photoOnly:true}:{}),basicFreeHairOnly:Boolean(basic),basicAiOutfitTemplates:basic?.templates||[],...(req.query.prepareCheckout==='1'?{photoAvailable:photo?.status==='completed'&&photo.hasResult&&!photo.photoExpired}:{})});
 }catch(e){res.status(e.status||503).json({error:'output_rights_unavailable'})}});
 app.post('/api/images/:id/suits',async(req,res)=>{res.set('Cache-Control','no-store');try{
  const templates=Array.isArray(req.body?.templates)?req.body.templates:[];if(templates.length>2)return res.status(400).json({message:'ข้อมูลชุดไม่ถูกต้อง'});

@@ -11,12 +11,12 @@ export function downloadRightsFailure(status,serverCode){
 export function downloadReadCanRetry(status){
  return !status||[202,408,425,429,500,502,503,504].includes(status);
 }
-export async function fetchOutputRights(jobId,request,headers,{retries=0}={}){
+export async function fetchOutputRights(jobId,request,headers,{retries=0,prepareCheckout=false}={}){
  if(!jobId)return unavailableOutputRights('ไม่พบรูปที่ต้องการ กรุณาเปิดงานหรือประมวลผลรูปก่อน','missing_output');
  for(let attempt=0;attempt<=retries;attempt++){
   let status=0;
   try{
-   const r=await request('/api/images/'+encodeURIComponent(jobId)+'/rights',{headers,cache:'no-store'},7500);
+   const r=await request('/api/images/'+encodeURIComponent(jobId)+'/rights'+(prepareCheckout?'?prepareCheckout=1':''),{headers,cache:'no-store'},7500);
    status=r.status;
    if(!r.ok){
     const data=await r.json?.().catch(()=>null);

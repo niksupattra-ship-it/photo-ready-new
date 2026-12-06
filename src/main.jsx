@@ -15,7 +15,7 @@ import {THAI_SOFT_EYE_MAKEUP_VERSION} from '../thai-soft-eye-makeup.js';
 import {THAI_FEMALE_HEAD_SIZE_VERSION,THAI_FEMALE_HEAD_SCALE,usesThaiFrontalPose,isKnownThaiHeadVersion} from '../thai-female-head-size.js';
 import {THAI_BODY_GEOMETRY_VERSION,parseThaiBodyReference} from '../thai-body-geometry-policy.js';
 import {thaiBodyGeometry,checkNewThaiBodyGeometry} from './thai-body-geometry.js';
-import {orderThaiFemaleSuits} from '../thai-female-suit-policy.js';
+import {orderThaiFemaleSuits,THAI_FREE_FEMALE_SUIT_PATHS,THAI_FREE_MALE_SUIT_PATHS} from '../thai-female-suit-policy.js';
 import {THAI_COLLARLESS_VERSION} from '../thai-collarless-version.js';
 import {THAI_REAR_HAIR_SHORT_NECK_VERSION} from '../thai-rear-hair-short-neck.js';
 import {THAI_REAL_FACE_VERSION} from '../thai-real-face-policy.js';
@@ -169,7 +169,7 @@ const PRIVATE_TRIAL_KEY='idprom-private-trial-active';
 try{appStorage.removeItem(PRIVATE_TRIAL_KEY)}catch{}
 function browserTrialTraits(){try{return JSON.stringify([navigator.platform,navigator.hardwareConcurrency||0,screen.width,screen.height,screen.colorDepth,Intl.DateTimeFormat().resolvedOptions().timeZone])}catch{return 'unknown'}}
 let activeSavedDownloadWork='';
-async function verifyOutputRights(jobId,operation){return fetchOutputRights(jobId,(url,options,timeout)=>portraitFetch(url,{...options,...(operation?.readController?{signal:operation.readController.signal}:{})},timeout),operation?.headers||walletHeaders(),{retries:1})}
+async function verifyOutputRights(jobId,operation){return fetchOutputRights(jobId,(url,options,timeout)=>portraitFetch(url,{...options,...(operation?.readController?{signal:operation.readController.signal}:{})},timeout),operation?.headers||walletHeaders(),{retries:1,prepareCheckout:operation?.prepareCheckout})}
 function privateTrialRequested(){try{return appStorage.getItem(PRIVATE_TRIAL_KEY)==='1'}catch{return false}}
 function walletHeaders(){const id=currentWalletId();return {...(activeSavedDownloadWork?{'X-IDPROM-Saved-Work':activeSavedDownloadWork}:{}),'X-IDPROM-Device':browserTrialTraits(),...authHeaders(),...(id?{'X-Wallet-Id':id}:{}),...(privateTrialRequested()?{'X-IDPROM-Private-Trial':'1'}:{})}}
 function updateCreditsFromResponse(response){const value=response.headers.get('X-Rights-Remaining');if(value){try{window.dispatchEvent(new CustomEvent('idprom-rights',{detail:JSON.parse(value)}))}catch{}}}
@@ -3813,6 +3813,10 @@ const PRIORITY_PREMIUM_FEMALE_HAIR_IDS=['seedream-42','seedream-16','seedream-23
 const REMOVED_FEMALE_HAIR_IDS=new Set(['seedream-81','hair-21','hair-25','seedream-19','seedream-01','seedream-38','hair-26','seedream-25','seedream-27']);
 const STUDIO_FEMALE_HAIR_OPTIONS=[...BASIC_FEMALE_HAIR_IDS.map(id=>HAIR_OPTIONS.find(h=>h.id===id)).filter(Boolean),...PRIORITY_PREMIUM_FEMALE_HAIR_IDS.map(id=>HAIR_OPTIONS.find(h=>h.id===id)).filter(Boolean),...HAIR_OPTIONS.filter(h=>!BASIC_FEMALE_HAIR_IDS.includes(h.id)&&!PRIORITY_PREMIUM_FEMALE_HAIR_IDS.includes(h.id))].filter(h=>!REMOVED_FEMALE_HAIR_IDS.has(h.id));
 const JOB_UNIFORMS=[
+ {id:'male-job-black-blazer-white-shirt',title:'สูทชายสีดำ เชิ้ตขาวไม่ผูกเนกไท',titleEn:'Men’s black blazer with white shirt',img:'/assets/uniform-quick-previews/job-uniforms--male-job-black-blazer-white-shirt.webp',template:'/assets/job-uniforms/male-job-black-blazer-white-shirt.png',cat:'job',gender:'male',jobPickerOrder:1},
+ {id:'female-job-white-button-up-shirt',title:'เสื้อเชิ้ตหญิงสีขาว',titleEn:'Women’s white button-up shirt',img:'/assets/uniform-quick-previews/job-uniforms--female-job-white-button-up-shirt.webp',template:'/assets/job-uniforms/female-job-white-button-up-shirt.png',cat:'job',gender:'female',jobPickerOrder:2},
+ {id:'female-job-navy-blazer-white-button-up',title:'สูทหญิงกรมท่า เชิ้ตขาวติดกระดุม',titleEn:'Women’s navy blazer with white button-up shirt',img:'/assets/uniform-quick-previews/job-uniforms--female-job-navy-blazer-white-button-up.webp',template:'/assets/job-uniforms/female-job-navy-blazer-white-button-up.png',cat:'job',gender:'female',jobPickerOrder:3},
+ {id:'female-job-black-blazer-white-open-collar',title:'สูทหญิงสีดำ เชิ้ตขาวคอเปิด',titleEn:'Women’s black blazer with white open-collar shirt',img:'/assets/uniform-quick-previews/job-uniforms--female-job-black-blazer-white-open-collar.webp',template:'/assets/job-uniforms/female-job-black-blazer-white-open-collar.png',cat:'job',gender:'female',jobPickerOrder:4},
  {id:'female-job-ivory-bow-blouse',title:'เสื้อหญิงไอวอรีผูกโบ',titleEn:"Women’s ivory bow-neck blouse",img:'/assets/uniform-quick-previews/job-uniforms--female-job-ivory-bow-blouse.webp',template:'/assets/job-uniforms/female-job-ivory-bow-blouse.png',cat:'job',gender:'female',searchKeywords:'cream ivory bow neck tie blouse women female เสื้อสีครีม โบว์ ผูกโบ'},
  {id:'female-job-light-pink-tweed-pearl-trim',title:'แจ็กเก็ตหญิงทวีดชมพูอ่อนขอบครีม กระดุมมุก',titleEn:"Women’s light pink tweed jacket with cream trim and pearl buttons",img:'/assets/uniform-quick-previews/job-uniforms--female-job-light-pink-tweed-pearl-trim.webp',template:'/assets/job-uniforms/female-job-light-pink-tweed-pearl-trim.png',cat:'job',gender:'female',searchKeywords:'light pink tweed cream trim pearl buttons women female แจ็คเก็ต ทวีต สีชมพู คอกลม'},
  {id:'female-job-navy-suit-gathered-cream-blouse',title:'สูทหญิงกรมท่า เสื้อในครีมคอจีบ',titleEn:"Women’s navy suit with gathered cream blouse",img:'/assets/uniform-quick-previews/job-uniforms--female-job-navy-suit-gathered-cream-blouse.webp',template:'/assets/job-uniforms/female-job-navy-suit-gathered-cream-blouse.png',cat:'job',gender:'female',searchKeywords:'navy dark blue suit blazer cream gathered blouse women female สีน้ำเงินเข้ม เสื้อคอจีบ ปกแหลม'},
@@ -3916,7 +3920,10 @@ const UNIFORM_GROUPS=outfitsForLanguage([
  {id:'gown',name:'ชุดครุย',items:GOWN_UNIFORMS.map(item=>({...item,name:item.title,preview:item.img}))},
  {id:'student',name:'นักศึกษา',items:STUDENT_UNIFORMS.map(item=>({...item,name:item.title,preview:item.img,template:item.template}))},
 ]);
-const FREE_TEMPLATE_PATHS=UNIFORM_GROUPS.flatMap(group=>{const seen=new Set();return group.items.filter(item=>{const key=(item.cat||group.id)+'/'+item.gender;if(seen.has(key))return false;seen.add(key);return true}).map(item=>item.template)});
+const FREE_TEMPLATE_PATHS=UNIFORM_GROUPS.flatMap(group=>{
+ if(group.id==='job')return [THAI_FREE_FEMALE_SUIT_PATHS[0],THAI_FREE_MALE_SUIT_PATHS[0]];
+ const seen=new Set();return group.items.filter(item=>{const key=(item.cat||group.id)+'/'+item.gender;if(seen.has(key))return false;seen.add(key);return true}).map(item=>item.template);
+});
 function analyticsUniformSelection(template,surface='process'){try{const option=UNIFORM_GROUPS.flatMap(group=>group.items).find(item=>item.template===template);if(option)analyticsSelection({kind:'uniform',id:option.id,name:option.title||option.name,gender:option.gender,category:option.cat,provider:'uniform',stage:'select',mode:'new',surface})}catch{}}
 function normalizedRights(data){return {...(Number.isFinite(Number(data.thaiAutoRemaining))?{thaiAutoRemaining:Number(data.thaiAutoRemaining)}:{}),freeGeneration:data.freeGeneration===true,canSave:data.canSave===true,ownerAccess:data.ownerAccess===true,unlimitedDownloads:data.ownerAccess===true&&data.unlimitedDownloads===true,allFeatures:data.ownerAccess===true&&data.allFeatures===true,downloadRemaining:Math.max(0,Math.floor(Number(data.processRemaining??data.generationRemaining??data.downloadRemaining)||0))+Math.max(0,Math.floor(Number(data.premiumDownloadRemaining)||0)),premiumDownloadRemaining:Math.max(0,Math.floor(Number(data.premiumDownloadRemaining)||0)),...(Number.isFinite(Number(data.trialRemaining))?{trialRemaining:Number(data.trialRemaining)}:{}),...(typeof data.hasPurchased==='boolean'?{hasPurchased:data.hasPurchased}:{}),...(typeof data.trialAvailable==='boolean'?{trialAvailable:data.trialAvailable}:{}),generationRemaining:Number(data.processRemaining??data.generationRemaining??0),hairRemaining:Number(data.processRemaining??data.hairRemaining??0),...(Array.isArray(data.unlockedJobIds)?{unlockedJobIds:data.unlockedJobIds}:{}),...(Array.isArray(data.editableJobIds)?{editableJobIds:data.editableJobIds}:{})}}
 const GOVERNMENT_FINANCE_TEMPLATE=FEMALE_GOVERNMENT_UNIFORMS[0].img;
@@ -4414,12 +4421,12 @@ function App(){
  const cleanOutputCacheRef=useRef(new Map());
  const downloadClaimRef=useRef(claimAccountOutput);
  downloadClaimRef.current=claimAccountOutput;
- const verifyDownloadOutput=React.useCallback(async jobId=>{
+ const verifyDownloadOutput=React.useCallback(async (jobId,options)=>{
   const scope=walletScope(authToken(),currentWalletId());
   if(authClaimRef.current?.jobId===jobId&&currentOutputJobRef.current===jobId){
    try{await downloadClaimRef.current()}catch(error){return downloadRightsFailure(error.status,error.code)}
   }
-  const right=await verifyOutputRights(jobId);
+  const right=await verifyOutputRights(jobId,options);
   if(scope!==walletScope(authToken(),currentWalletId()))return downloadRightsFailure(401);
   return right;
  },[]);
@@ -4983,17 +4990,19 @@ function App(){
     }else throw Error('กำลังตรวจสอบรายการเดิม กรุณาลองอีกครั้ง ไม่ต้องชำระซ้ำ');
    }
    if(!topUp){
-    const existingRight=await verifyOutputRights(checkoutJobId);ensureCurrent();
+    const existingRight=await verifyOutputRights(checkoutJobId,{prepareCheckout:true});ensureCurrent();
     if(existingRight.checked===false)throw Error(existingRight.message||'ยังตรวจสอบสิทธิ์ไม่ได้ กรุณาลองอีกครั้ง ไม่ต้องชำระเงินซ้ำ');
     if(packageId!=='159'&&existingRight.unlocked===true){await completeAlreadyPaid();return}
+    if(existingRight.photoAvailable===false)throw Object.assign(Error('รูปที่เลือกไม่พร้อมส่ง กรุณาปิดหน้านี้แล้วกดดาวน์โหลดอีกครั้ง หากรูป AI หมดอายุให้สร้างรูปใหม่'),{code:'photo_expired'});
    }
    stage='save_draft';
    try{const pending=JSON.parse(appStorage.getItem('idprom_qr_attempt_v1')||'null');if((pending?.scope===attemptScope||(packageId==='99'&&['89','119'].some(id=>pending?.scope===JSON.stringify([checkoutWallet,id,checkoutJobId]))))&&typeof pending.id==='string'&&pending.id&&Date.now()-pending.at<3600000)attemptId=pending.id;else appStorage.setItem('idprom_qr_attempt_v1',JSON.stringify({scope:attemptScope,id:attemptId,at:Date.now()}))}catch{appStorage.setItem('idprom_qr_attempt_v1',JSON.stringify({scope:attemptScope,id:attemptId,at:Date.now()}))}
    let checkoutSnapshot;
    if(!topUp)try{checkoutSnapshot=paymentStudioRef.current?.()||null;
     if(studioData&&exactPhoto&&(!checkoutSnapshot?.layers?.some(l=>l.jobId===checkoutJobId)||checkoutSnapshot.layers.some(l=>l.jobId&&l.jobId!==checkoutJobId)))throw Object.assign(Error('กรุณาปิดหน้าชำระเงินแล้วเลือกรูปที่ต้องการอีกครั้ง'),{code:'checkout_photo_changed'});
-    await savePurchaseDraft({walletId:checkoutWallet,jobId:checkoutJobId,isTrial:checkoutTrial,workId:savedWorkIdRef.current,studio:checkoutSnapshot,originalFile:firstUploadedPhotoRef.current,canonicalInput:firstUploadedPhotoRef.current?.idpromCanonicalInput||null,downloadWorkId:firstUploadedPhotoRef.current?.idpromDownloadWorkId||null,template:activeUniformTemplate,hairId,classicMaster:editCache.current?.master||null,classicProtectedOutput:protectedPreviewMetadata(editCache.current?.master),classicLock:editCache.current?.lock||null,classicFemaleFinish:femaleFinishMetadata(editCache.current?.master)})}
-   catch(error){if(error?.code==='checkout_photo_changed')throw error;const failure=Error('ยังเปิด QR ไม่ได้ เพราะสำรองงานไม่สำเร็จ กรุณาเก็บหน้านี้ไว้ เพิ่มพื้นที่ว่างหรือใช้ Safari / Chrome แบบปกติ แล้วลองอีกครั้ง');failure.code=error?.name||'draft_save_failed';throw failure}
+    const classicMaster=checkoutSnapshot?null:editCache.current?.master;
+    await savePurchaseDraft({walletId:checkoutWallet,jobId:checkoutJobId,isTrial:checkoutTrial,workId:savedWorkIdRef.current,studio:checkoutSnapshot,originalFile:firstUploadedPhotoRef.current,canonicalInput:firstUploadedPhotoRef.current?.idpromCanonicalInput||null,downloadWorkId:firstUploadedPhotoRef.current?.idpromDownloadWorkId||null,template:activeUniformTemplate,hairId,...(classicMaster?{classicMaster,classicProtectedOutput:protectedPreviewMetadata(classicMaster),classicLock:editCache.current.lock,classicFemaleFinish:femaleFinishMetadata(classicMaster)}:{})})}
+   catch(error){if(error?.code==='checkout_photo_changed')throw error;throw Object.assign(Error('ยังเปิด QR ไม่ได้ เพราะสำรองงานไม่สำเร็จ กรุณาเก็บหน้านี้ไว้ เพิ่มพื้นที่ว่างหรือใช้ Safari / Chrome แบบปกติ แล้วลองอีกครั้ง'),{code:error?.name||'draft_save_failed',primaryCode:error?.primaryCode,backupCode:error?.backupCode})}
    ensureCurrent();
    if(!topUp)restoredCheckoutRef.current=checkoutSnapshot;
    stage='create_session';
@@ -5023,7 +5032,7 @@ function App(){
   }catch(e){
    const code=String(e.code||e.name||'checkout_failed').slice(0,80);
    analyticsEvent('idprom_checkout_error',{error_stage:stage,error_code:code,http_status:httpStatus,package_id:packageId,attempt_id:attemptId});
-   void fetch('/api/payments/checkout-diagnostic',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({attemptId,stage,code,httpStatus,packageId}),keepalive:true}).catch(()=>{});
+   void fetch('/api/payments/checkout-diagnostic',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({attemptId,stage,code,httpStatus,packageId,primaryCode:e.primaryCode,backupCode:e.backupCode}),keepalive:true}).catch(()=>{});
    if(accountScope===walletScope(authToken(),currentWalletId()))setPayMsg(e.message||'เปิดหน้าชำระเงินไม่สำเร็จ กรุณาลองอีกครั้ง');
   }finally{checkoutBusyRef.current=false;setPayBusy(false)}
  };
@@ -5036,12 +5045,13 @@ function App(){
   ensureSame();
   // If a finished delivery exists, keep the exact purchased composition and
   // offer it immediately; opening editable layers is an independent action.
-  const listed=await portraitFetch('/api/purchased-photos',{headers:walletHeaders(),cache:'no-store'},20000);ensureSame();
-  if(listed.ok){
-   const data=await listed.json();ensureSame();const item=data.items?.find(item=>item.jobIds?.includes(jobId));
+  const listed=await portraitFetch('/api/purchased-photos',{headers:walletHeaders(),cache:'no-store'},20000).catch(()=>null);ensureSame();
+  if(listed?.ok){
+   const data=await listed.json().catch(()=>null);ensureSame();const item=data?.items?.find(item=>item.jobIds?.includes(jobId));
    if(item){
-    const response=await portraitFetch(item.imageUrl,{headers:walletHeaders(),cache:'no-store'},45000);ensureSame();
-    if(response.ok){const blob=await response.blob();ensureSame();await receivePurchasedImage(blob,{archive:item,jobIds:item.jobIds,name:'IDPROM-'+item.id+'.png',showWorkAi10Notice,workEditCount});return {jobId,delivered:true}}
+    const response=await portraitFetch(item.imageUrl,{headers:walletHeaders(),cache:'no-store'},45000).catch(()=>null);ensureSame();
+    const blob=response?.ok?await response.blob().catch(()=>null):null;ensureSame();
+    if(blob?.size){await receivePurchasedImage(blob,{archive:item,jobIds:item.jobIds,name:'IDPROM-'+item.id+'.png',showWorkAi10Notice,workEditCount});return {jobId,delivered:true}}
    }
   }
   const response=await portraitFetch('/api/purchased-photos/recover-work/'+encodeURIComponent(jobId),{headers:walletHeaders(),cache:'no-store'},45000);
@@ -5063,11 +5073,12 @@ function App(){
   const jobId=typeof data.jobId==='string'?data.jobId:currentOutputJobRef.current;
   const workEditCount=data.paidElsewhere||data.overlap?0:thaiWorkEditQuantity(data.packageKey);
   if(jobId&&currentOutputJobRef.current&&currentOutputJobRef.current!==jobId)throw Object.assign(Error('รายการนี้ชำระสำหรับรูปอื่น ปิดงานที่เปิดอยู่ก่อน แล้วเปิดลิงก์รายการเดิมอีกครั้ง'),{retryable:false});
+  let recovered=null;
   if(jobId&&!currentOutputJobRef.current){
-   const recovered=await restorePaidCheckoutWork(jobId,{workEditCount});ensureCurrent();
+   recovered=await restorePaidCheckoutWork(jobId,{workEditCount});ensureCurrent();
    if(!recovered||recovered.jobId!==jobId)throw Error('ชำระเงินแล้ว แต่เปิดงานเดิมยังไม่สำเร็จ กรุณาตรวจสอบอีกครั้ง ไม่ต้องชำระซ้ำ');
   }
-  if(jobId&&!(await savePaidCheckout(sessionId,{jobId,workEditCount})))throw Error('ชำระเงินแล้ว กำลังตรวจสอบสิทธิ์ ไม่ต้องชำระซ้ำ');
+  if(jobId&&!recovered?.delivered&&!(await savePaidCheckout(sessionId,{jobId,workEditCount})))throw Error('ชำระเงินแล้ว กำลังตรวจสอบสิทธิ์ ไม่ต้องชำระซ้ำ');
   ensureCurrent();
   if(jobId&&jobId===currentOutputJobRef.current)setPurchaseEditing(data.packageKey!==THAI_PHOTO_ONLY_PACKAGE);
   analyticsPurchase(sessionId);
@@ -5183,12 +5194,13 @@ function App(){
    const workEditCount=paidWorkEditCount(data);
    if(payment.recovered&&!payment.recoveryDelivered&&payment.jobId&&!currentOutputJobRef.current){recoveredSnapshot=await restorePaidCheckoutWork(payment.jobId,{workEditCount});ensureCurrent();if(!recoveredSnapshot)throw Error('ชำระเงินแล้ว แต่ยังเรียกรูปเดิมไม่ได้ กรุณาลองอีกครั้ง ไม่ต้องชำระซ้ำ')}
    // Historic credit-only payments have no output to unlock.
-   const unlocked=payment.jobId?await savePaidCheckout(data.paymentIntentId,{jobId:payment.jobId,workEditCount}):true;
+   const archiveDelivered=payment.recoveryDelivered||recoveredSnapshot?.delivered;
+   const unlocked=!payment.jobId||archiveDelivered||await savePaidCheckout(data.paymentIntentId,{jobId:payment.jobId,workEditCount});
    ensureCurrent();
    if(!unlocked)throw Error('ชำระเงินแล้ว กำลังตรวจสอบสิทธิ์ กรุณากดตรวจสอบการชำระเงินอีกครั้ง ไม่ต้องชำระซ้ำ');
    if(payment.jobId&&payment.jobId===currentOutputJobRef.current)setPurchaseEditing(data.packageKey!==THAI_PHOTO_ONLY_PACKAGE);
    analyticsPurchase(data.paymentIntentId);
-   if(payment.jobId){setQrPayment(null);if(payment.recoveryDelivered||recoveredSnapshot?.delivered)finishArchivedCheckout([payment.jobId])}
+   if(payment.jobId){setQrPayment(null);if(archiveDelivered)finishArchivedCheckout([payment.jobId])}
    else {clearQrPayment(payment.paymentIntentId);if(data.packageKey===THAI_ACCOUNT_AUTO5_PACKAGE)setAccountSaveNotice({state:'credit-success',title:'เติมเครดิตสำเร็จ',message:'เติมเครดิตตัดต่ออัตโนมัติ 5 ครั้งแล้ว'});}
    setBuyOpen(false);setPayMsg(payment.jobId?'ปลดล็อกดาวน์โหลดงานที่ชำระแล้ว':'เพิ่มเครดิตในบัญชีแล้ว');
   })();
@@ -6424,7 +6436,7 @@ const selectionScope=liveLegacyWarningScope(),sequence=++photoPickSequenceRef.cu
   if((screen!=='studio'&&!landingPhotoPendingRef.current)||studioData)return;
   const entryEasy=studioOriginRef.current?.easy??Boolean(studioOriginRef.current?.starter);
   const group=UNIFORM_GROUPS.find(g=>g.items.some(i=>i.template===activeUniformTemplate));
-  const starterTemplate=allOptionsAvailable||FREE_TEMPLATE_PATHS.includes(activeUniformTemplate)?activeUniformTemplate:(group?.items[0]?.template||FREE_TEMPLATE_PATHS[0]);
+  const starterTemplate=allOptionsAvailable||FREE_TEMPLATE_PATHS.includes(activeUniformTemplate)?activeUniformTemplate:(group?.items.find(item=>FREE_TEMPLATE_PATHS.includes(item.template))?.template||FREE_TEMPLATE_PATHS[0]);
   let cancelled=false;const preparation=new AbortController();setStudioBusy(true);setStudioEntryFailed(false);setMsg('');
   (async()=>{try{
    const backdrop=defaultPortraitBackground();
@@ -6778,7 +6790,7 @@ const selectionScope=liveLegacyWarningScope(),sequence=++photoPickSequenceRef.cu
  if(showHome){
   const rows=[
    {id:'popular',title:'ตัวเลือกยอดนิยม 🔥',cards:[
-    {...JOB_UNIFORMS[2],title:'สูทสมัครงาน'},
+    {...JOB_UNIFORMS.find(item=>item.id==='male-job-charcoal-patterned-tie'),title:'สูทสมัครงาน'},
     {title:'ข้าราชการ',img:'/assets/government-uniforms/female-operational-example.jpg',cat:'government',uniform:true},
     {...STUDENT_UNIFORMS[0],title:'นักศึกษา'},
     {title:'ชุดครุย',img:'/assets/hairstyle-previews/hair-20.png',cat:'gown'}]},

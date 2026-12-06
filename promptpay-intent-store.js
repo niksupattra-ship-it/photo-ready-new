@@ -44,8 +44,9 @@ export function createPromptpayIntentStore(pool,{prepare=async()=>{}}={}){
      // Serialize new checkout attempts with photo cleanup. A successful
      // reservation pins the photo before Stripe can accept a payment.
      await c.query('SELECT id FROM wallets WHERE id=$1 FOR UPDATE',[walletId]);
-     const photo=await c.query("SELECT id FROM ai_jobs WHERE id=$1 AND wallet_id=$2 AND status='completed' AND result IS NOT NULL",[jobId,walletId]);
-     if(!photo.rowCount)throw Object.assign(Error('photo_expired'),{status:410});
+     const photo=await c.query(`SELECT id FROM ai_jobs WHERE id=$1 AND wallet_id=$2 AND status='completed'
+      AND NOT (fields ? 'photoExpired') AND octet_length(result)>0`,[jobId,walletId]);
+     if(!photo.rows.length)throw Object.assign(Error('photo_expired'),{status:410});
     }
     const key=crypto.createHash('sha256').update(channel==='checkout'?JSON.stringify(['idprom_checkout_v1',walletId,packageId,jobId,attempt]):'idprom_promptpay_v1'+walletId+packageId+attempt).digest('hex');
     const inserted=await c.query(`INSERT INTO promptpay_work_intents(id,wallet_id,work_scope,package_id,job_id,email,attempt_key,idempotency_key,channel,payload)
