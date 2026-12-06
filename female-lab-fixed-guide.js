@@ -54,14 +54,15 @@ export async function isKhakiGuideOutfit(outfit,templatePath){
 export function khakiGuideFaceScale({span,measuredWidth,measuredHeight,cropWidth,cropHeight,multiplier=1}){
  if(![span,measuredWidth,measuredHeight,cropWidth,cropHeight,multiplier].every(v=>Number.isFinite(v)&&v>0))throw Error('Invalid khaki face proportions');
  return Math.min(
-  Math.sqrt((span*.35/measuredWidth)*(span*.49/measuredHeight))*multiplier,
-  span*.405/measuredWidth,span*.57/measuredHeight,span*.44/cropWidth,span*.60/cropHeight
+  Math.sqrt((span*.30/measuredWidth)*(span*.43/measuredHeight))*Math.min(1,multiplier),
+  span*.34/measuredWidth,span*.46/measuredHeight,span*.36/cropWidth,span*.49/cropHeight
  );
 }
 async function placeKhakiGuideFace(face,layout,target,evidence,multiplier,neckRise){
  const raw=await sharp(layout.nativeForeground).ensureAlpha().raw().toBuffer({resolveWithObject:true});
  const uniform=measureUniformAnchors(raw.data,raw.info.width,raw.info.height);
- const span=Math.max(layout.shoulderSpan,uniform.bounds.w*.94);
+ // Measure shoulder-to-shoulder width, not the widest torso/sleeve bounds.
+ const span=Math.min(layout.shoulderSpan,uniform.shoulderWidth);
  const g=evidence?femaleFaceCropGeometry(evidence):null;
  const at=id=>g.polygon[FEMALE_FACE_OUTLINE.indexOf(id)];
  const meta=await sharp(face).metadata();
@@ -448,7 +449,10 @@ export async function createFixedFemaleLabBase(outfit,face,hair=null,evidence=nu
  const garmentLayer=await renderRegisteredGarment(outfit,layout,garment,renderScale);
  const faceImage=renderScale===1?target.placed:await sharp(face).resize({width:target.width*renderScale,height:target.height*renderScale,fit:'fill'}).png().toBuffer();
  const faceLayer={input:faceImage,left:target.left*renderScale,top:target.top*renderScale};
- const ears=earSource&&evidence?await visibleEarLayer(earSource,evidence,target,renderScale):null;
+ // A selected hairstyle authorizes only its own PNG. Never composite original
+ // ear-side source patches, which may carry residual original scalp hair.
+ // Keep the no-selected-hair path unchanged.
+ const ears=!hair&&!khaki&&earSource&&evidence?await visibleEarLayer(earSource,evidence,target,renderScale):null;
  // Lab only: composite neck, original face, selected hair, then garment.
  // The topmost garment occludes any overlapping hair; no layer moves.
  return sharp({create:{width:W*renderScale,height:H*renderScale,channels:4,background:'#ffffff'}}).composite([...(fillNeck?[{input:neck}]:[]),...(ears?[ears]:[]),faceLayer,...(hairLayer?[{input:hairLayer.input,left:hairLayer.left,top:hairLayer.top}]:[]),garmentLayer]).png().toBuffer();
