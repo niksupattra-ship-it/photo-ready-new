@@ -13,6 +13,6 @@ export function registerSourceDownloadApi(app,{upload,walletId,ensureWallet,meta
    const jobId=await createSourceDownloadJob({walletId:wallet,key,image:{...req.file,mimetype:'image/'+info.format}});
    const downloadWorkId=await downloadPolicy.registerSource(wallet,jobId,req.file.buffer,'image/'+info.format);
    res.json({jobId,downloadWorkId});
-  }catch(error){res.status(error.status||503).json({message:error.status===409?error.message:'ยังเตรียมรูปดาวน์โหลดไม่สำเร็จ กรุณาลองอีกครั้ง'});}
+  }catch(error){res.status(error.status||503).json({...(error.code==='photo_expired'?{error:error.code}:{}),message:[409,410].includes(error.status)?error.message:'ยังเตรียมรูปดาวน์โหลดไม่สำเร็จ กรุณาลองอีกครั้ง'});}
  });
 }

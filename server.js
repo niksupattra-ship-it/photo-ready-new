@@ -45,6 +45,8 @@ import {createPurchasedPhotoStore} from './purchased-photo-store.js';
 import {registerPurchasedPhotoApi} from './purchased-photo-api.js';
 import {registerSourceDownloadApi} from './source-download-api.js';
 import {startSavedWorkRetentionCleanup} from './saved-work-retention-worker.js';
+import {createPortraitRetention,startPortraitRetention} from './photo-retention.js';
+import {promptpayIntentStore} from './promptpay-intent-store.js';
 import express from "express";
 import multer from "multer";
 import path from "path";
@@ -53,7 +55,7 @@ import sharp from "sharp";
 import {editHairstyle,providerStatus} from "./hairstyle-engine/index.js";
 import { fileURLToPath } from "url";
 import {newWallet,getWallet,getWalletBalance,ensureWallet,creditPaid,recordDownloadRefund,pendingDownloadRefunds,redeemPromo199,redeemPromoPackage,reserveCredit,reserveThaiAccountCredit,reserveUsdPremiumCredit,reserveTrialPreview,englishDailyAiOutfitAccess,thaiWorkAiPurchaseAllowed,prepareThaiWorkAi,reserveThaiWorkAi,thaiWorkAiAccess,thaiWorkReplacementGrant,replaceThaiWorkSource,thaiAutoFiveOutput,thaiDailyOutfitAiAccess,commitCredit,refundCredit,walletHistory,imageEntitlements,creditOutputFullEdit,trialOptionAccess} from "./payment-store.js";
-import {createAiJob,getAiJobBySubmission,createSourceDownloadJob,claimAiJob,touchAiJob,completeAiJob,failAiJob,getAiJob,getAiJobResult,getAiJobEditContext,getAiJobsAccess,queuedAiJobs,claimTrialImage,settleAiJobDelivery,exposePaidReplacement,claimEnglishProportionCorrection,finishEnglishProportionCorrection,failEnglishProportionCorrection,queueFemaleAlternateFinish,claimFemaleAlternateFinish,touchFemaleAlternateFinish,completeFemaleAlternateFinish,failFemaleAlternateFinish,queuedFemaleAlternateFinishes} from "./job-store.js";
+import {createAiJob,getAiJobBySubmission,createSourceDownloadJob,claimAiJob,touchAiJob,completeAiJob,failAiJob,getAiJob,getAiJobResult,getAiJobEditContext,getAiJobsAccess,queuedAiJobs,claimTrialImage,settleAiJobDelivery,exposePaidReplacement,prepareAiJobStorage,recordAiPhotoUse,claimEnglishProportionCorrection,finishEnglishProportionCorrection,failEnglishProportionCorrection,queueFemaleAlternateFinish,claimFemaleAlternateFinish,touchFemaleAlternateFinish,completeFemaleAlternateFinish,failFemaleAlternateFinish,queuedFemaleAlternateFinishes} from "./job-store.js";
 import {checkoutPackage,packageFor} from './package-rules.js';
 import {registerUser,loginUser,authUser,walletHasAccount,createPasswordReset,resetPassword} from "./auth-store.js";
 
@@ -854,11 +856,13 @@ app.post('/api/ai-jobs/:id/proportions',async(req,res)=>{
   res.set('Cache-Control','no-store').json({ok:true});
  }catch(error){if(claimed)await failEnglishProportionCorrection(req.params.id,wid).catch(()=>{});console.error('English proportion correction:',req.params.id,error.message);res.status(error.status===400?400:502).json({error:'proportion_correction_failed'})}
 });
-app.get('/api/ai-jobs/:id',async(req,res)=>{try{const j=await getAiJob(req.params.id,walletId(req));if(!j)return res.status(404).json({error:'job_not_found'});res.json(j)}catch(e){res.status(500).json({error:'job_status_failed'})}});
+app.get('/api/ai-jobs/:id',async(req,res)=>{try{const j=await getAiJob(req.params.id,walletId(req));if(!j)return res.status(404).json({error:'job_not_found'});if(j.photoExpired)return res.status(410).json({error:'photo_expired',message:'รูปนี้หมดอายุแล้ว กรุณาเพิ่มรูปและเริ่มใหม่'});res.json(j)}catch(e){res.status(500).json({error:'job_status_failed'})}});
 app.get('/api/ai-jobs/:id/result',async(req,res)=>{res.set('Cache-Control','private, no-store').set('Vary','Authorization, X-Wallet-Id');try{
  const wid=walletId(req);
  if(await walletHasAccount(wid)&&req.accountUser?.wallet_id!==wid)return res.status(401).send('กรุณาเข้าสู่ระบบบัญชีที่เป็นเจ้าของรูป');
+ await recordAiPhotoUse(req.params.id,wid);
  const j=await getAiJobResult(req.params.id,wid,Boolean(req.query.finish));if(!j)return res.status(404).send('ไม่พบงาน');
+ if(j.photoExpired)return res.status(410).send('รูปนี้หมดอายุแล้ว กรุณาเพิ่มรูปและเริ่มใหม่');
  if(j.status==='failed')return res.status(409).send(j.error||'ประมวลผลไม่สำเร็จ');if(j.status!=='completed'||!j.result)return res.status(202).send('กำลังประมวลผล');
  if(req.query.finish&&!['natural','makeup'].includes(req.query.finish))return res.status(400).send('รูปแบบภาพไม่ถูกต้อง');
  let chosen=j.result;
@@ -929,6 +933,10 @@ registerPurchasedPhotoApi(app,{store:purchasedPhotoStore,policy:downloadPolicy,g
 const purgePurchasedPhotos=()=>purchasedPhotoStore.purge().catch(()=>console.warn('Purchased photo cleanup will retry'));
 setTimeout(purgePurchasedPhotos,10000).unref();
 setInterval(purgePurchasedPhotos,60*60*1000).unref();
+startPortraitRetention(createPortraitRetention(purchasedPhotoPool,{
+ prepare:()=>Promise.all([prepareAiJobStorage(),downloadPolicy.ready(),promptpayIntentStore.ready(),purchasedPhotoStore.ready()])
+}));
+
 
 // V31: return a useful response for multipart failures instead of a generic Railway upstream error.
 app.use((err,req,res,next)=>{

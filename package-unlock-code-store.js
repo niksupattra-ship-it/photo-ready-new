@@ -80,6 +80,7 @@ export function createPackageUnlockCodeStore(pool,{prepare=async()=>{},codes=[],
     let ownedWorkId;
     if(!accountTopUp){
      const job=await c.query(`SELECT id FROM ai_jobs j WHERE id=$1 AND wallet_id=$2 AND status='completed'
+      AND NOT COALESCE(to_jsonb(j)->'fields' ? 'photoExpired',false)
       AND (NOT $3::boolean OR COALESCE(to_jsonb(j)->'fields'->>'source_only','false')<>'true') FOR SHARE`,[jobId,wallet,Boolean(offer)]);
      if(!job.rowCount)throw missingJob();
      const mapping=await c.query(`SELECT w.id AS owned_work_id FROM download_work_jobs m

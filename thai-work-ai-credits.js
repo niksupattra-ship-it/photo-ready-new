@@ -141,7 +141,7 @@ export async function grantThaiPhotoOffer(db,{walletId,jobId,offer,grantId,workA
   await db.query('INSERT INTO premium_hair_unlocks(wallet_id,job_id) VALUES($1,$2) ON CONFLICT DO NOTHING',[walletId,jobId]);
  }
  const write=await db.query(`INSERT INTO paid_image_unlocks(wallet_id,job_id,full_edit,photo_only)
-  SELECT $1,j.id,$3,$4 FROM ai_jobs j WHERE j.id=$2 AND j.wallet_id=$1 AND j.status='completed'
+  SELECT $1,j.id,$3,$4 FROM ai_jobs j WHERE j.id=$2 AND j.wallet_id=$1 AND j.status='completed' AND NOT (j.fields ? 'photoExpired')
   ON CONFLICT(wallet_id,job_id) DO UPDATE SET full_edit=paid_image_unlocks.full_edit OR EXCLUDED.full_edit,
    photo_only=paid_image_unlocks.photo_only AND EXCLUDED.photo_only,
    created_at=CASE WHEN paid_image_unlocks.photo_only AND NOT paid_image_unlocks.full_edit AND NOT EXCLUDED.photo_only
