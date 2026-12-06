@@ -39,6 +39,55 @@ async function jobOutfitGuideReference(outfit,{templatePath,uploadName}){
  }
  return jobOutfitAnchors.get(reference);
 }
+// Scope the revised proportions to the four explicit khaki catalogue assets.
+// Recognize stock bytes in the upload lab even if the original filename is lost.
+const KHAKI_GUIDE_NAMES=['female-khaki-operational.png','female-khaki-academic.png','female-khaki-senior.png','female-khaki-employee.png'];
+const KHAKI_PREFIX='/assets/government-uniforms/';
+let khakiStockHashes;
+export async function isKhakiGuideOutfit(outfit,templatePath){
+ if(templatePath)return KHAKI_GUIDE_NAMES.some(name=>templatePath===KHAKI_PREFIX+name);
+ khakiStockHashes??=Promise.all(KHAKI_GUIDE_NAMES.map(async name=>createHash('sha256').update(await readFile(new URL('./public'+KHAKI_PREFIX+name,import.meta.url))).digest('hex'))).then(values=>new Set(values)).catch(error=>{khakiStockHashes=null;throw error;});
+ return (await khakiStockHashes).has(createHash('sha256').update(outfit).digest('hex'));
+}
+// Keep one scale for the intact crop. Balance measured face width and height
+// instead of letting the tighter of two old caps shrink long or wide faces.
+export function khakiGuideFaceScale({span,measuredWidth,measuredHeight,cropWidth,cropHeight,multiplier=1}){
+ if(![span,measuredWidth,measuredHeight,cropWidth,cropHeight,multiplier].every(v=>Number.isFinite(v)&&v>0))throw Error('Invalid khaki face proportions');
+ return Math.min(
+  Math.sqrt((span*.35/measuredWidth)*(span*.49/measuredHeight))*multiplier,
+  span*.405/measuredWidth,span*.57/measuredHeight,span*.44/cropWidth,span*.60/cropHeight
+ );
+}
+async function placeKhakiGuideFace(face,layout,target,evidence,multiplier,neckRise){
+ const raw=await sharp(layout.nativeForeground).ensureAlpha().raw().toBuffer({resolveWithObject:true});
+ const uniform=measureUniformAnchors(raw.data,raw.info.width,raw.info.height);
+ const span=Math.max(layout.shoulderSpan,uniform.bounds.w*.94);
+ const g=evidence?femaleFaceCropGeometry(evidence):null;
+ const at=id=>g.polygon[FEMALE_FACE_OUTLINE.indexOf(id)];
+ const meta=await sharp(face).metadata();
+ const cropWidth=g?.width??meta.width,cropHeight=g?.height??meta.height;
+ const measuredWidth=g?(at(454).x-at(234).x)*g.q:cropWidth,measuredHeight=g?(at(152).y-at(10).y)*g.q:cropHeight;
+ if(measuredWidth<=0||measuredHeight<=0)return raiseGuideHeadForNeck(target,neckRise);
+ const q=khakiGuideFaceScale({span,measuredWidth,measuredHeight,cropWidth,cropHeight,multiplier});
+ const anchorX=g?(at(152).x-g.minX)*g.q+3:cropWidth/2;
+ const anchorY=g?(at(152).y-g.minY)*g.q+3:cropHeight;
+ // Keep the registered chin and the selected garment fixed. Reserve room for
+ // the selected hair; if a crop is unusually tall or wide, reduce both axes.
+ const scale=Math.min(q,(target.chin-24)/Math.max(1,anchorY), (layout.centerX-8)/Math.max(1,anchorX),(W-layout.centerX-8)/Math.max(1,cropWidth-anchorX));
+ if(!(scale>0))return raiseGuideHeadForNeck(target,neckRise);
+ const placed=await sharp(face).resize({width:Math.max(1,Math.round(cropWidth*scale)),height:Math.max(1,Math.round(cropHeight*scale)),fit:'inside'}).png().toBuffer();
+ const {width,height}=await sharp(placed).metadata(),chinX=anchorX*width/cropWidth,chinY=anchorY*height/cropHeight;
+ const left=Math.round(layout.centerX-chinX);
+ let top=Math.round(target.chin-chinY)-Math.round(height*neckRise);
+ const alpha=await sharp(placed).extractChannel(3).raw().toBuffer();
+ const overlaps=y0=>{for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+  const xx=x+left,yy=y+y0;
+  if(xx>=0&&xx<W&&yy>=0&&yy<H&&alpha[y*width+x]>160&&raw.data[(yy*W+xx)*4+3]>96)return true;
+ }return false;};
+ while(top>0&&overlaps(top))top--;
+ if(left<0||left+width>W||top<0||top+height>H||overlaps(top))return raiseGuideHeadForNeck(target,neckRise);
+ return {...target,placed,width,height,left,top,chin:top+chinY,cx:layout.centerX,span:layout.shoulderSpan};
+}
 let referencePromise;
 async function reference(){
  if(!referencePromise)referencePromise=(async()=>{
@@ -327,14 +376,16 @@ export async function createFixedFemaleLabBase(outfit,face,hair=null,evidence=nu
  if(![1,LAB_GUIDE_RENDER_SCALE].includes(renderScale))throw Error('Invalid guide render scale');
  const canonical=await reference();
  const adaptive=renderScale===2&&headScale===1.045&&hairLift===.162;
- const [nativeLayout,previousAnchors]=adaptive
+ const khaki=await isKhakiGuideOutfit(outfit,templatePath);
+ const [nativeLayout,previousAnchors]=(adaptive||khaki)
   ?await Promise.all([createFemaleGarmentLayout(outfit),jobOutfitGuideReference(outfit,{templatePath,uploadName})])
   :[canonical.layout,null];
  const alignedLayout=previousAnchors?await alignJobGuideGarment(outfit,nativeLayout,previousAnchors,matchOutfitHead):nativeLayout;
  const layoutForGuide=matchOutfitHead?alignedLayout:nativeLayout;
  const faceSpan=matchOutfitHead&&previousAnchors?previousAnchors.shoulderSpan:layoutForGuide.shoulderSpan;
  let target=await fixedLabFacePlacement(face,layoutForGuide,{headScale,faceSpan});
- if(adaptive&&evidence){
+ if(khaki)target=await placeKhakiGuideFace(face,layoutForGuide,target,evidence,guideHeadMultiplier,neckRise);
+ else if(adaptive&&evidence){
   // Register the intact crop using its measured landmark geometry, not the crop rectangle alone.
   const g=femaleFaceCropGeometry(evidence),at=id=>g.polygon[FEMALE_FACE_OUTLINE.indexOf(id)];
   const a=at(234),b=at(454),f=at(10),j=at(152);
@@ -362,7 +413,7 @@ export async function createFixedFemaleLabBase(outfit,face,hair=null,evidence=nu
   }
  }
  // Scale the registered head around its chin/center anchor; hair registration follows the same resized face.
- if(guideHeadMultiplier!==1){
+ if(!khaki&&guideHeadMultiplier!==1){
   if(!Number.isFinite(guideHeadMultiplier)||guideHeadMultiplier<=0||guideHeadMultiplier>1.08)throw Error('Invalid guide head multiplier');
   // Keep the complete face inside the fixed canvas even for unusual source framing.
   const limits=[guideHeadMultiplier];
@@ -380,18 +431,18 @@ export async function createFixedFemaleLabBase(outfit,face,hair=null,evidence=nu
   target={...target,placed,width,height,left:guideHeadMultiplier>1?Math.max(0,Math.min(W-width,left)):left,top:guideHeadMultiplier>1?Math.max(0,Math.min(H-height,top)):top};
  }
  // The native garment remains fixed; hair registration follows the translated face.
- if(adaptive)target=raiseGuideHeadForNeck(target,neckRise);
+ if(adaptive&&!khaki)target=raiseGuideHeadForNeck(target,neckRise);
  const isCanonical=outfit.equals(canonical.outfit);
  const hairLayer=hair?await hairFitter(hair,target,evidence,renderScale,hairScale,hairLift-hairDownOffset):null;
- let layout=adaptive?alignedLayout:isCanonical?canonical.layout:await createFemaleGarmentLayout(outfit);
+ let layout=(adaptive||khaki)?alignedLayout:isCanonical?canonical.layout:await createFemaleGarmentLayout(outfit);
  if(adaptive&&previousAnchors&&!matchOutfitHead&&await coversMoreFace(layout,nativeLayout,target))layout=nativeLayout;
- const garment=(adaptive||isCanonical)?{visible:layout.nativeForeground,left:0,top:0,collar:layout.collarTopY}:await transformGarment(layout,target,await fixedLabFacePlacement(face,canonical.layout,{legacy:true}));
+ const garment=(adaptive||khaki||isCanonical)?{visible:layout.nativeForeground,left:0,top:0,collar:layout.collarTopY}:await transformGarment(layout,target,await fixedLabFacePlacement(face,canonical.layout,{legacy:true}));
  const {cx,span,chin}=target;
  const {data}=await sharp(neckColourFace).ensureAlpha().raw().toBuffer({resolveWithObject:true});
  let r=0,g=0,b=0,n=0;
  for(let i=0;i<data.length;i+=4)if(data[i+3]>192&&data[i]>data[i+1]&&data[i+1]>data[i+2]){r+=data[i];g+=data[i+1];b+=data[i+2];n++;}
  const colour=n?`rgb(${Math.round(r/n)},${Math.round(g/n)},${Math.round(b/n)})`:'#cba28c';
- const collar=adaptive?layoutForGuide.collarTopY:isCanonical?garment.collar:Math.max(chin,garment.collar);
+ const collar=(adaptive||khaki)?layoutForGuide.collarTopY:isCanonical?garment.collar:Math.max(chin,garment.collar);
  // Extend the original tapered neck backing beneath the chest; garment stays topmost.
  const neck=extendedGuideNeckBacking({cx,span,chin,collar,colour,renderScale});
  const garmentLayer=await renderRegisteredGarment(outfit,layout,garment,renderScale);
