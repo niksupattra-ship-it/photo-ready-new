@@ -79,3 +79,20 @@ test('retired Flash and four-reference contracts cannot submit or recover guide-
  const options={femalePreplacedVersion:FEMALE_LAB_PROCESS_VERSION,prompt:FEMALE_PORTRAIT_PROMPT};
  for(const payload of [{model:'dola-seedream-5-0-flash-260915',image:['a','b','c','d']},{model:'dola-seedream-5-0-pro-260628',image:['a','b','c','d']}])assert.throws(()=>seedreamReviewPayload({...options,preparedFemalePayload:{...payload,prompt:FEMALE_PORTRAIT_PROMPT,size:'2K'}}),/Invalid current female payload/);
 });
+
+test('new Studio hair and outfit jobs accept only current female and male composite contracts',async()=>{
+ const {requireCurrentStudioComposite}=await import('../current-studio-composite-policy.js');
+ const {MALE_LAB_PROCESS_VERSION}=await import('../male-lab-contract.js');
+ const outfit='/assets/job-uniforms/female-job-white-button-up-shirt.png';
+ for(const lang of ['th','en'])for(const gender of ['female','male']){
+  const fields={portraitMode:gender,portraitComposition:'en-outfit-body-v1',neckOutfitReferencePath:outfit,creditKind:'hairstyle',sourceJobId:'previous',...(lang==='th'?{thaiOutfitAiVersion:THAI_OUTFIT_AI_VERSION}:{interfaceLanguage:'en'})};
+  assert.throws(()=>requireCurrentStudioComposite(fields),/รีเฟรช/);
+  const current={...fields,...(gender==='female'?{thaiWholeHeadGuideVersion:FEMALE_LAB_PROCESS_VERSION}:{maleLabProcessVersion:MALE_LAB_PROCESS_VERSION})};
+  assert.doesNotThrow(()=>requireCurrentStudioComposite(current));
+  assert.throws(()=>requireCurrentStudioComposite({...current,keepCurrentHair:'1'}),/รีเฟรช/);
+  assert.throws(()=>requireCurrentStudioComposite({...current,preserveHairJobId:'old'}),/รีเฟรช/);
+  assert.throws(()=>requireCurrentStudioComposite({...current,neckOutfitReferencePath:'/assets/uniform.png'}),/รีเฟรช/);
+ }
+ assert.throws(()=>requireCurrentStudioComposite({portraitMode:'female',creditKind:'hairstyle'}),/รีเฟรช/);
+ assert.doesNotThrow(()=>requireCurrentStudioComposite({portraitMode:'male'}));
+});
