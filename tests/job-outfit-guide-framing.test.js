@@ -23,24 +23,31 @@ const femalePreplacedFace=JSON.stringify(captureFemaleFaceEvidence(face,480,640)
 const person=await sharp({create:{width:480,height:640,channels:3,background:'#ab806c'}}).png().toBuffer();
 
 for(const [added,existing] of outfits){
- test(added+' matches the existing head and hair placement using the selected garment',async()=>{
+ const male=added.startsWith('male-');
+ test(added+(male?' matches the reference head and hair':' keeps the approved female head, hair and neck while aligning the garment'),async()=>{
   const [outfit,reference]=await Promise.all([asset('job-uniforms/'+added),asset('job-uniforms/'+existing)]);
-  const male=added.startsWith('male-');
   const render=male?createCurrentMaleGuide:createCurrentFemaleGuide;
   const guide=(garment,hair,template='',originalname='')=>render({
    files:{person:[{buffer:person}],outfit:[{buffer:garment,originalname}],hair:[{buffer:hair}]},
    fields:{femalePreplacedFace,...(template?{neckOutfitReferencePath:'/assets/job-uniforms/'+template}:{})}
   });
   const section=(buffer,area)=>sharp(buffer).extract({left:0,width:1536,...area}).raw().toBuffer();
-  const head={top:0,height:880},torso={top:1450,height:450};
+  const head={top:0,height:1040},neck={left:738,top:1040,width:60,height:140},torso={top:1450,height:450};
   for(const [i,file] of (male?['male-hairstyles/references/82.png','male-hairstyles/references/33.png']:['seedream-hairstyles/references/5.png','seedream-hairstyles/references/80.png']).entries()){
    const hair=await asset(file);
-   const [newGuide,oldGuide]=await Promise.all([guide(outfit,hair,added),guide(reference,hair,existing)]);
-   assert((await section(newGuide,head)).equals(await section(oldGuide,head)),'the same selected hair follows the same face position and scale');
-   assert(!(await section(newGuide,torso)).equals(await section(oldGuide,torso)),'the selected new garment remains in the guide');
+   const [stock,referenceGuide,native]=await Promise.all([
+    guide(outfit,hair,added),guide(reference,hair,existing),male?null:guide(outfit,hair)
+   ]);
+   const approvedHead=male?referenceGuide:native;
+   assert((await section(stock,head)).equals(await section(approvedHead,head)),'the same selected hair follows the same face position and scale');
+   assert(!(await section(stock,torso)).equals(await section(referenceGuide,torso)),'the selected new garment remains in the guide');
+   if(!male){
+    assert((await section(stock,neck)).equals(await section(native,neck)),'the exposed neck stays in place');
+    assert(!(await section(stock,torso)).equals(await section(native,torso)),'the garment still aligns to the previous shoulder span');
+   }
    if(i===0){
-    assert((await guide(outfit,hair,'',added)).equals(newGuide),'stock lab and production guide pixels match');
-    assert((await guide(reference,hair,'',added)).equals(oldGuide),'an unrelated upload with a stock filename keeps its own placement');
+    assert((await guide(outfit,hair,'',added)).equals(stock),'stock lab and production guide pixels match');
+    assert((await guide(reference,hair,'',added)).equals(referenceGuide),'an unrelated upload with a stock filename keeps its own placement');
    }
   }
  });
