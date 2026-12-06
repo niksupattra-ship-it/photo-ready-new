@@ -1,5 +1,45 @@
 {
   "uniforms": {
+    "/assets/job-uniforms/male-job-black-blazer-white-shirt.png": {
+      "width": 1504,
+      "height": 1285,
+      "left": 0,
+      "top": 204,
+      "opaqueWidth": 1504,
+      "socketY": 429,
+      "preview": "/assets/uniform-quick-previews/job-uniforms--male-job-black-blazer-white-shirt.webp",
+      "sha256": "7ce6ca6e6df5fc2972cf66e4b2947090bc46a4068c9284444287b7ff44bc140e"
+    },
+    "/assets/job-uniforms/female-job-white-button-up-shirt.png": {
+      "width": 1504,
+      "height": 1285,
+      "left": 0,
+      "top": 204,
+      "opaqueWidth": 1504,
+      "socketY": 425,
+      "preview": "/assets/uniform-quick-previews/job-uniforms--female-job-white-button-up-shirt.webp",
+      "sha256": "df0163cfb44fffd2af5ef84d39640ca01d5444c4e0d1cd57f94996db76b507d8"
+    },
+    "/assets/job-uniforms/female-job-navy-blazer-white-button-up.png": {
+      "width": 1504,
+      "height": 1285,
+      "left": 0,
+      "top": 204,
+      "opaqueWidth": 1504,
+      "socketY": 451,
+      "preview": "/assets/uniform-quick-previews/job-uniforms--female-job-navy-blazer-white-button-up.webp",
+      "sha256": "5326c2a0774022e71f55514092ed7dfb38ee4b6cba3373af520a936c276d3673"
+    },
+    "/assets/job-uniforms/female-job-black-blazer-white-open-collar.png": {
+      "width": 1504,
+      "height": 1285,
+      "left": 0,
+      "top": 203,
+      "opaqueWidth": 1504,
+      "socketY": 561,
+      "preview": "/assets/uniform-quick-previews/job-uniforms--female-job-black-blazer-white-open-collar.webp",
+      "sha256": "395c06718ad142bf8b4add86e3dea6d539f163a930bb0d262f7733f94c2b3369"
+    },
     "/assets/job-uniforms/female-job-ivory-bow-blouse.png": {
       "width": 1504,
       "height": 1285,
