@@ -1,6 +1,6 @@
 import {collarPinsForUniform,collarPinPairForUniform,isKhakiUniform,khakiChestCenter,khakiRibbonCenter,KHAKI_COLLAR_PLACEMENT,KHAKI_CHEST_SIZE_SCALE} from './khaki-insignia.js';
 import {THAI_PHOTO_ONLY_PACKAGE,THAI_WORK_AUTO5_PACKAGE,THAI_ACCOUNT_AUTO5_PACKAGE,thaiWorkEditQuantity} from '../package-rules.js';
-import {planGuideEditLabFrame} from './portrait-full-frame.js';
+import {planGuideEditLabFrame,portraitCanvasSize} from './portrait-full-frame.js';
 import {protectedPreviewMetadata} from './protected-output-contract.js';
 import {FEMALE_CURRENT_PROMPT_CACHE_KEY} from '../female-prompt-cache-key.js';
 import {MALE_LAB_PROCESS_VERSION,maleLabCacheRevision} from '../male-lab-contract.js';
@@ -605,8 +605,13 @@ async function composePortrait(headBlob,adjust={scale:1,x:0,y:0},templatePath='/
   // Position the complete native master like a Studio layer: one X/Y scale,
   // 7% crown clearance and lower/side overflow kept outside the viewport.
   if(completedLabFrame||headBlob.idpromMaleLabProcessVersion===MALE_LAB_PROCESS_VERSION){
-   const native=canvasFor(w,h),ctx=native.getContext('2d',{willReadFrequently:true});
-   try{ctx.drawImage(image,0,0);const plan=planGuideEditLabFrame(ctx.getImageData(0,0,w,h).data,w,h,{W:900,H:1200});if(plan){scale=plan.scale;hX=plan.x;hY=plan.y;}}
+   const {width,height}=portraitCanvasSize(w,h),left=Math.floor((width-w)/2),top=Math.floor((height-h)/2);
+   const native=canvasFor(width,height),ctx=native.getContext('2d',{willReadFrequently:true});
+   try{
+    ctx.drawImage(image,left,top);
+    const plan=planGuideEditLabFrame(ctx.getImageData(0,0,width,height).data,width,height);
+    if(plan){const ratio=900/width;scale=plan.scale*ratio;hX=(Math.round(plan.x)+left*plan.scale)*ratio;hY=(Math.round(plan.y)+top*plan.scale)*ratio;}
+   }
    finally{native.width=native.height=1}
   }
 
@@ -1229,7 +1234,9 @@ async function renderAdjustedFinal(headMasterBlob,lock,adjust,collarWarp=0,neckA
  if(headMasterBlob.idpromPortraitComposition===ENGLISH_BODY_PORTRAIT_VERSION){
   const image=await decodedPortraitImage(headMasterBlob),w=image.naturalWidth||image.width,h=image.naturalHeight||image.height;
   if(!studioLayers){
-   const output=canvasFor(lock.W,lock.H),ctx=output.getContext('2d');
+   const {width,height}=headMasterBlob.idpromEnglishFramingVersion==='seedream-lab-native-frame-v1'?portraitCanvasSize(w,h):{width:lock.W,height:lock.H};
+   const output=canvasFor(width,height),ctx=output.getContext('2d');
+   ctx.imageSmoothingQuality='high';ctx.setTransform(width/lock.W,0,0,height/lock.H,0,0);
    if(backgroundPath){const bg=await loadImage(backgroundPath);ctx.drawImage(bg,0,0,lock.W,lock.H)}
    const factor=adjust.scale||1,drawW=w*lock.scale*factor,drawH=h*lock.scale*factor;
    ctx.translate(lock.hX+w*lock.scale/2+(adjust.x||0)*lock.W,lock.hY+h*lock.scale/2+(adjust.y||0)*lock.H);

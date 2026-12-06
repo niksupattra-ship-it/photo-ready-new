@@ -11,7 +11,7 @@ const sha256=value=>createHash('sha256').update(value).digest('hex');
 import path from 'node:path';
 
 export const createCurrentMaleGuide=createMaleTrialGuide;
-const fromGuide=female55LabPayloadFrom(()=>{throw Error('Missing complete guide');},FEMALE_55_LAB_PROMPT);
+const fromGuide=female55LabPayloadFrom(()=>{throw Error('Missing complete guide');},FEMALE_55_LAB_PROMPT,'1344x1792');
 export async function currentMaleCompositePayload(options){
  const guide=options.files?.guide?.[0]?.buffer;
  const payload=await fromGuide(guide?options:{files:{guide:[{buffer:await createCurrentMaleGuide(options)}]}});

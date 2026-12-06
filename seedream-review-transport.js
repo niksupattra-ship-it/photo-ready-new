@@ -2,7 +2,7 @@ import {FEMALE_LAB_PROCESS_VERSION,FEMALE_PORTRAIT_PROMPT} from './female-portra
 import {femaleRequestProof,logFemaleRequestProof} from './female-request-proof.js';
 import {MALE_LAB_PROMPT} from './male-lab-contract.js';
 // Transport for the isolated review server; no production route or key fallback.
-import {FEMALE_PORTRAIT_MODEL,PORTRAIT_AI_OUTPUT_SIZE} from './seedream-pro-payload.js';
+import {FEMALE_PORTRAIT_MODEL,NATIVE_PORTRAIT_OUTPUT_SIZE,PORTRAIT_AI_OUTPUT_SIZE} from './seedream-pro-payload.js';
 export const REVIEW_SEEDREAM_MODEL='dola-seedream-5-0-flash-260915';
 export const REVIEW_SEEDREAM_ENDPOINT='https://ark.ap-southeast.bytepluses.com/api/v3/images/generations';
 export function seedreamLabPayload(prompt,image){
@@ -16,7 +16,7 @@ export function seedreamReviewPayload({prompt,portrait,portraitMime='image/png',
   return p;
  }
  if(femalePreplacedVersion){
-  if(femalePreplacedVersion!==FEMALE_LAB_PROCESS_VERSION||prompt!==FEMALE_PORTRAIT_PROMPT||preparedFemalePayload?.prompt!==prompt||preparedFemalePayload?.model!==FEMALE_PORTRAIT_MODEL||preparedFemalePayload?.size!=='1344x1792'||preparedFemalePayload?.image?.length!==1)throw Error('Invalid current female payload');
+  if(femalePreplacedVersion!==FEMALE_LAB_PROCESS_VERSION||prompt!==FEMALE_PORTRAIT_PROMPT||preparedFemalePayload?.prompt!==prompt||preparedFemalePayload?.model!==FEMALE_PORTRAIT_MODEL||preparedFemalePayload?.size!==NATIVE_PORTRAIT_OUTPUT_SIZE||preparedFemalePayload?.image?.length!==1)throw Error('Invalid current female payload');
   return preparedFemalePayload;
  }
  if(femaleExactPromptVersion)throw Error('Retired female prompt; refresh the page');

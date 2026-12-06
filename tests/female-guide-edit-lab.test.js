@@ -64,7 +64,7 @@ test('trial page submits one 5.5 request without Flash, recovers the same result
  const delivered=await sharp(result).removeAlpha().raw().toBuffer({resolveWithObject:true});
  for(const x of [0,delivered.info.width-1]){const i=((delivered.info.height-1)*delivered.info.width+x)*3;assert.deepEqual([...delivered.data.subarray(i,i+3)],[176,143,127],'delivered lower corners contain the original person, not background margins');}
  assert.equal(calls,1);assert.equal(mattes,1);assert.equal(captured.prompt,FEMALE_55_LAB_PROMPT);assert.equal(captured.prompt,productionLabPrompt());
- assert.equal(captured.size,'1344x1792');assert.equal(captured.model,'dola-seedream-5-5-261028');assert.notEqual(captured.model,PRO_LAB_MODEL);
+ assert.equal(captured.size,'1728x2304');assert.equal(captured.model,'dola-seedream-5-5-261028');assert.notEqual(captured.model,PRO_LAB_MODEL);
  assert.deepEqual(captured.image.map(value=>Buffer.from(value.split(',')[1],'base64')),[guide]);
  assert.equal((await fetch(base+endpoint,{method:'POST',body:request})).status,202);
  assert.equal(calls,1);assert.equal(mattes,1);

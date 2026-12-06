@@ -1,5 +1,6 @@
 import sharp from 'sharp';
 import {requestReviewSeedream,REVIEW_SEEDREAM_MODEL} from './seedream-review-transport.js';
+import {NATIVE_PORTRAIT_OUTPUT_SIZE} from './seedream-pro-payload.js';
 
 // Isolated second pass. Keep the completed V6 image, not the guide, as the only reference.
 export const LAB_FLASH_MODEL=REVIEW_SEEDREAM_MODEL;
@@ -8,7 +9,7 @@ import {PRODUCTION_LAB_FLASH_PROMPT} from './female-lab-flash-prompt.js';
 
 export async function finishFemaleLabWithFlash(png,{key,fetchImpl,timeoutMs,prompt=PRODUCTION_LAB_FLASH_PROMPT,allowDifferentSize=false,requestPortrait=requestReviewSeedream,femaleFinishingVersion}){
  const before=await sharp(png).metadata();
- const {png:edited}=await requestPortrait({key,portrait:png,prompt,singleAttempt:true,...(femaleFinishingVersion?{femaleFinishingVersion}:{}),...(allowDifferentSize?{outputSize:'1728x2304'}:{})},{fetchImpl,timeoutMs});
+ const {png:edited}=await requestPortrait({key,portrait:png,prompt,singleAttempt:true,...(femaleFinishingVersion?{femaleFinishingVersion}:{}),...(allowDifferentSize?{outputSize:NATIVE_PORTRAIT_OUTPUT_SIZE}:{})},{fetchImpl,timeoutMs});
  const after=await sharp(edited).metadata();
  if(after.format!=='png'||(!allowDifferentSize&&(before.width!==after.width||before.height!==after.height)))throw Error('Flash canvas changed');
  // Decode fully before accepting. A corrupt response must not replace the V6 result.

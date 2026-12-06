@@ -11,6 +11,7 @@ import {shouldRecoverHairSubmission} from '../src/female-hair-submission.js';
 test('changed skin instructions cannot restore a completed older portrait or recover its job',async()=>{
  const old=femalePromptCacheKey('previous skin instructions'),current=FEMALE_CURRENT_PROMPT_CACHE_KEY;
  assert.notEqual(old,current);
+ assert.notEqual(femalePromptCacheKey(FEMALE_PORTRAIT_PROMPT,undefined,'1344x1792'),current);
  assert.notEqual(femalePromptCacheKey(FEMALE_PORTRAIT_PROMPT+' changed'),current);
  const cache=createAiResultCache();let calls=0;
  await cache.get(old,async()=>{calls++;return new Blob(['old']);});
