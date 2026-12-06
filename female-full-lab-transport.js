@@ -1,5 +1,6 @@
 import multer from 'multer';
-import {RUNWAY_FEMALE_FLASH_PROMPT,RUNWAY_MALE_FLASH_PROMPT,requestRunwayFemaleImage} from './runway-female-lab-transport.js';
+import {RUNWAY_MALE_FLASH_PROMPT,requestRunwayFemaleImage} from './runway-female-lab-transport.js';
+import {FEMALE_RUNWAY_LAB_ALIGNMENT_PROMPT} from './female-runway-lab-alignment-prompt.js';
 import {createHash} from 'node:crypto';
 import {femaleRequestProof,logFemaleRequestProof} from './female-request-proof.js';
 
@@ -16,7 +17,7 @@ export function registerFemaleLabTransport(app,{fetchImpl=fetch,timeoutMs=240000
  const runwayOwner=route==='/api/female-production-lab'?runwayFemaleOwner:route==='/api/male-production-lab'?runwayMaleOwner:null;
  const runway=typeof runwayOwner==='function';
  if(runway){
-  flashPrompt=route==='/api/male-production-lab'?RUNWAY_MALE_FLASH_PROMPT:RUNWAY_FEMALE_FLASH_PROMPT;
+  flashPrompt=route==='/api/male-production-lab'?RUNWAY_MALE_FLASH_PROMPT:FEMALE_RUNWAY_LAB_ALIGNMENT_PROMPT;
   app.use(route,(req,res,next)=>{if(!runwayOwner(req))return res.status(403).json({error:'เข้าสู่ระบบด้วยบัญชีเจ้าของเว็บไซต์ก่อนทดลอง Runway'});next();});
  }
  const compositeOnly=['/api/female-production-lab','/api/female-guide-edit-lab','/api/male-production-lab'].includes(route);
