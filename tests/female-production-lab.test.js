@@ -339,6 +339,9 @@ test('male paid pipeline and lab submit byte-identical catalogue guides and prov
 
 test('Runway female lab is owner-only and sends the guide then the completed base to Flash',async t=>{
  const {RUNWAY_FEMALE_FLASH_PROMPT}=await import('../runway-female-lab-transport.js');
+ const {FEMALE_RUNWAY_LAB_ALIGNMENT_PROMPT}=await import('../female-runway-lab-alignment-prompt.js');
+ assert(FEMALE_RUNWAY_LAB_ALIGNMENT_PROMPT.length<=4000);
+ assert.notEqual(FEMALE_RUNWAY_LAB_ALIGNMENT_PROMPT,RUNWAY_FEMALE_FLASH_PROMPT);
  const {registerFemaleLabTransport}=await import('../female-full-lab-transport.js');
  const old=process.env.RUNWAYML_API_SECRET;process.env.RUNWAYML_API_SECRET='inert-runway-key';t.after(()=>{if(old===undefined)delete process.env.RUNWAYML_API_SECRET;else process.env.RUNWAYML_API_SECRET=old;});
  const guide=await sharp({create:{width:1536,height:2048,channels:3,background:'#abc'}}).png().toBuffer();
@@ -353,8 +356,9 @@ test('Runway female lab is owner-only and sends the guide then the completed bas
  let result;for(let n=0;n<150;n++){result=await fetch(base+'/'+id,{headers});if(result.status!==202)break;await new Promise(resolve=>setTimeout(resolve,20));}
  assert.equal(result.status,200);assert.equal(result.headers.get('x-lab-flash-status'),'success');assert.equal(calls.length,2);assert.equal(finished,1);
  assert.equal(calls[0].stage,'base');assert.equal(calls[0].prompt,FEMALE_55_LAB_PROMPT);assert.deepEqual(calls[0].png,guide);
- assert.equal(calls[1].stage,'flash');assert.equal(calls[1].prompt,RUNWAY_FEMALE_FLASH_PROMPT);assert.deepEqual(calls[1].png,person);
+ assert.equal(calls[1].stage,'flash');assert.equal(calls[1].prompt,FEMALE_RUNWAY_LAB_ALIGNMENT_PROMPT);assert.deepEqual(calls[1].png,person);
  assert.equal((await fetch(base+'/'+id)).status,403);assert.deepEqual(Buffer.from(await result.arrayBuffer()),output);
+ assert.equal(await (await fetch(base+'/flash-prompt',{headers})).text(),FEMALE_RUNWAY_LAB_ALIGNMENT_PROMPT);
 });
 
 
