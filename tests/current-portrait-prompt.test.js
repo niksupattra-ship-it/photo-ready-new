@@ -94,5 +94,6 @@ test('new Studio hair and outfit jobs accept only current female and male compos
   assert.throws(()=>requireCurrentStudioComposite({...current,neckOutfitReferencePath:'/assets/uniform.png'}),/รีเฟรช/);
  }
  assert.throws(()=>requireCurrentStudioComposite({portraitMode:'female',creditKind:'hairstyle'}),/รีเฟรช/);
- assert.doesNotThrow(()=>requireCurrentStudioComposite({portraitMode:'male'}));
+ assert.throws(()=>requireCurrentStudioComposite({portraitMode:'male'}),/รีเฟรช/);
+ assert.throws(()=>requireCurrentStudioComposite({portraitMode:'female',neckOutfitReferencePath:outfit}),/รีเฟรช/);
 });
