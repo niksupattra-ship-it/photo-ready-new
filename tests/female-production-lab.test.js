@@ -246,7 +246,7 @@ test('current male guides retain the approved registration for all nineteen sour
   const hair=await asset('male-hairstyles/references/'+id+'.png');
   const options={files:{person:[{buffer:person}],outfit:[{buffer:outfit}],hair:[{buffer:hair}]},fields};
   const male=await createCurrentMaleGuide(options);
-  const shared=await createExperimentalMaleGuide(options,{guideHeadMultiplier:MALE_LAB_GUIDE_SCALE*.97,hairScale:.95/.97,hairDownOffset:.142,fillNeck:false,hairFitter:fitMaleLandmarkHair});
+  const shared=await createExperimentalMaleGuide(options,{guideHeadMultiplier:MALE_LAB_GUIDE_SCALE*.97,hairScale:.95/.97,hairDownOffset:.142,fillNeck:true,hairFitter:fitMaleLandmarkHair});
   assert.deepEqual(male,shared,id);
   const {width,height}=await sharp(male).metadata();assert.equal(width,1536);assert.equal(height,2048);
  }
@@ -354,4 +354,21 @@ test('Runway female lab is owner-only and sends the guide then the completed bas
  assert.equal(calls[0].stage,'base');assert.equal(calls[0].prompt,FEMALE_55_LAB_PROMPT);assert.deepEqual(calls[0].png,guide);
  assert.equal(calls[1].stage,'flash');assert.equal(calls[1].prompt,RUNWAY_FEMALE_FLASH_PROMPT);assert.deepEqual(calls[1].png,person);
  assert.equal((await fetch(base+'/'+id)).status,403);assert.deepEqual(Buffer.from(await result.arrayBuffer()),output);
+});
+
+
+test('extended neck backing fills a deep open collar without painting over opaque clothing',async()=>{
+ const {extendedGuideNeckBacking}=await import('../female-lab-fixed-guide.js');
+ for(const renderScale of [1,2]){
+  const w=768*renderScale,h=1024*renderScale;
+  const skin='#ab806c';
+  const neck=extendedGuideNeckBacking({cx:384,span:560,chin:440,collar:480,colour:skin,renderScale});
+  const garment=Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 768 1024"><path fill="#26374b" d="M 95 1024 V 510 L 250 480 H 309 L 384 775 L 459 480 H 518 L 673 510 V 1024 Z"/></svg>`);
+  const raw=await sharp({create:{width:w,height:h,channels:4,background:'#fff'}}).composite([{input:neck},{input:garment}]).raw().toBuffer();
+  const pixel=(x,y)=>Array.from(raw.subarray((y*renderScale*w+x*renderScale)*4,(y*renderScale*w+x*renderScale)*4+4));
+  for(let y=490;y<773;y+=4)assert.deepEqual(pixel(384,y),[171,128,108,255],`neck gap at ${y}`);
+  assert.deepEqual(pixel(280,700),[38,55,75,255],'clothing stays on top');
+  assert.deepEqual(pixel(384,800),[38,55,75,255],'backing is hidden beneath the closed chest');
+  assert.deepEqual(pixel(50,700),[255,255,255,255],'outside garment remains white');
+ }
 });
