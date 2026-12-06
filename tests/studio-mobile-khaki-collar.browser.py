@@ -88,6 +88,19 @@ with sync_playwright() as pw:
     expect(drawer.get_by_role('button', name=PINS[0][0], exact=True)).to_be_visible()
     assert form.evaluate('''form => Boolean(form.compareDocumentPosition(
         form.parentElement.querySelector('.studio-catalog-grid')) & Node.DOCUMENT_POSITION_FOLLOWING)''')
+    page.close()
+
+    page = browser.new_page(viewport={'width': 1440, 'height': 900})
+    drawer = open_collar(page, FIXTURE + '&khaki=1&fullbody=1&missingNameplate=1', False)
+    page.wait_for_function('window.missingKhakiPlate && readKhakiPlate()')
+    plate, expected = page.evaluate('[readKhakiPlate(),missingKhakiPlate]')
+    assert abs(plate['x'] - expected['x'] * 2 / 3) < 10, plate
+    assert abs(plate['y'] - expected['y'] * 2 / 3) < 12, plate
+    form = drawer.get_by_role('form', name='แก้ไขป้ายชื่อ')
+    form.get_by_role('textbox', name='ชื่อ', exact=True).fill('สมหญิง ทดสอบ')
+    form.get_by_role('button', name='ตกลง', exact=True).click()
+    page.wait_for_function('insigniaFixture.snapshot().layers.some(l => l.khakiNameplate?.name === "สมหญิง ทดสอบ")')
+    assert page.evaluate('insigniaFixture.aiCalls === 0 && insigniaFixture.paymentCalls === 0')
     browser.close()
 
 print('Khaki collar selection, nameplate scroll, layer isolation, and existing layouts passed.')

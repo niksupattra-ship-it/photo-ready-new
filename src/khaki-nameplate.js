@@ -1,4 +1,6 @@
-import {isKhakiUniform} from './khaki-insignia.js';
+import {isKhakiUniform,KHAKI_COLLAR_PLACEMENT} from './khaki-insignia.js';
+import {easyGovernmentPhotoFallback,fitKhakiPhotoInsignia} from './government-insignia-fit.js';
+import {decodedStudioImage} from './studio-image-cache.js';
 
 export const KHAKI_NAMEPLATE_TEXT_LIMIT=100;
 export const cleanNameplateText=value=>typeof value==='string'
@@ -8,6 +10,11 @@ export const nameplateTemplate=layer=>String(layer?.templatePath||layer?.generat
 export function nameplateForLayer(layer){
  const value=layer?.khakiNameplate,template=nameplateTemplate(layer);
  return isKhakiUniform(template)&&value?.template===template&&typeof value.name==='string'&&value.name?value:null;
+}
+
+function khakiFabric(data,k){
+ const r=data[k],g=data[k+1],b=data[k+2];
+ return data[k+3]>190&&r>100&&r-g>=5&&r-g<=46&&g-b>=3&&g-b<=39;
 }
 
 function median(values){
@@ -25,10 +32,7 @@ export function findKhakiNameplate({data,width,height},nativeSuit=false){
   const k=(y*width+x)*4;
   return data[k+3]>190&&Math.max(data[k],data[k+1],data[k+2])<88;
  };
- const fabric=(x,y)=>{
-  const k=(y*width+x)*4,r=data[k],g=data[k+1],b=data[k+2];
-  return data[k+3]>190&&r>100&&r-g>=5&&r-g<=46&&g-b>=3&&g-b<=39;
- };
+ const fabric=(x,y)=>khakiFabric(data,(y*width+x)*4);
  let rows=[],best=null;
  const finish=()=>{
   if(rows.length<4){rows=[];return}
@@ -63,18 +67,87 @@ export function findKhakiNameplate({data,width,height},nativeSuit=false){
  return best;
 }
 
-export function measureKhakiNameplate(source,nativeSuit){
- const scale=Math.min(1,600/source.width,800/source.height);
+function sampleKhakiNameplate(source){
+ const width=source.naturalWidth||source.width,height=source.naturalHeight||source.height;
+ const scale=Math.min(1,600/width,800/height);
  const sample=document.createElement('canvas');
- sample.width=Math.max(1,Math.round(source.width*scale));
- sample.height=Math.max(1,Math.round(source.height*scale));
+ sample.width=Math.max(1,Math.round(width*scale));
+ sample.height=Math.max(1,Math.round(height*scale));
  try{
   const ctx=sample.getContext('2d',{willReadFrequently:true});
   if(!ctx)return null;
   ctx.drawImage(source,0,0,sample.width,sample.height);
-  const box=findKhakiNameplate(ctx.getImageData(0,0,sample.width,sample.height),nativeSuit);
-  return box&&{x:box.x/sample.width,y:box.y/sample.height,w:box.w/sample.width,h:box.h/sample.height};
+  return ctx.getImageData(0,0,sample.width,sample.height);
  }finally{sample.width=sample.height=1}
+}
+export function measureKhakiNameplate(source,nativeSuit){
+ const sample=sampleKhakiNameplate(source),box=sample&&findKhakiNameplate(sample,nativeSuit);
+ return box&&{x:box.x/sample.width,y:box.y/sample.height,w:box.w/sample.width,h:box.h/sample.height};
+}
+
+// Project the original plate through the same collar registration as the
+// khaki insignia. Only fill a plate-sized area that is still exposed fabric.
+export function missingKhakiNameplateBox(pixels,template,stock){
+ const {data,width,height}=pixels;
+ if(!isKhakiUniform(template)||findKhakiNameplate(pixels))return null;
+ const fit=fitKhakiPhotoInsignia(pixels,easyGovernmentPhotoFallback(width,height,'female',template),width);
+ const {left,right,y}=fit.preset.collar;
+ const native=KHAKI_COLLAR_PLACEMENT;
+ const scale=(right-left)*width/((native.right-native.left)*stock.width);
+ const box={
+  x:left*width+(stock.x-native.left*stock.width)*scale,
+  y:y*height+(stock.y-native.y*stock.height)*scale,
+  w:stock.w*scale,h:stock.h*scale
+ };
+ if(!Number.isFinite(scale)||scale<=0||box.x<1||box.y<1||box.x+box.w>=width*.50||box.y+box.h>=height-1)return null;
+ let hits=0;
+ for(const fy of [.15,.38,.62,.85])for(const fx of [.08,.25,.5,.75,.92]){
+  const x=Math.round(box.x+box.w*fx),y=Math.round(box.y+box.h*fy);
+  if(khakiFabric(data,(y*width+x)*4))hits++;
+ }
+ return hits>=18?box:null;
+}
+
+const stockPlates=new Map();
+function stockKhakiNameplate(template){
+ let pending=stockPlates.get(template);
+ if(!pending){
+  pending=decodedStudioImage(template).then(image=>{
+   const plate=measureKhakiNameplate(image,true);
+   if(!plate)return null;
+   const width=image.naturalWidth,height=image.naturalHeight;
+   const x=Math.round(plate.x*width),y=Math.round(plate.y*height),w=Math.round(plate.w*width),h=Math.round(plate.h*height);
+   // Include the metal rim on the employee plate. Feather only the thin
+   // ring of surrounding fabric so it blends over the generated shirt.
+   const pad=Math.max(2,Math.round(w*.03)),feather=Math.max(1,Math.floor(pad*.4));
+   const crop=Object.assign(document.createElement('canvas'),{width:w+2*pad,height:h+2*pad});
+   const ctx=crop.getContext('2d',{willReadFrequently:true});
+   ctx.drawImage(image,x-pad,y-pad,crop.width,crop.height,0,0,crop.width,crop.height);
+   const pixels=ctx.getImageData(0,0,crop.width,crop.height);
+   for(let row=0;row<crop.height;row++)for(let col=0;col<crop.width;col++){
+    const edge=Math.min(col,row,crop.width-1-col,crop.height-1-row);
+    if(edge<feather)pixels.data[(row*crop.width+col)*4+3]*=edge/feather;
+   }
+   ctx.putImageData(pixels,0,0);
+   return {width,height,x,y,w,h,pad,crop};
+  }).catch(error=>{stockPlates.delete(template);throw error;});
+  stockPlates.set(template,pending);
+ }
+ return pending;
+}
+
+export async function prepareKhakiNameplatePatch(layer,source){
+ if(layer.kind!=='head'||!isKhakiUniform(layer.generatedOutfitTemplate))return null;
+ const sample=sampleKhakiNameplate(source);
+ if(!sample||findKhakiNameplate(sample))return null;
+ const template=nameplateTemplate(layer);
+ const stock=await stockKhakiNameplate(template);
+ if(!stock)return null;
+ const box=missingKhakiNameplateBox(sample,template,stock);
+ if(!box)return null;
+ const pad=stock.pad*box.w/stock.w;
+ return {source:stock.crop,x:(box.x-pad)/sample.width,y:(box.y-pad)/sample.height,
+  w:(box.w+2*pad)/sample.width,h:(box.h+2*pad)/sample.height};
 }
 
 export function drawKhakiNameplate(ctx,box,value){
