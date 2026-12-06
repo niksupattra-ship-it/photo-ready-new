@@ -27,6 +27,7 @@ import {trialRequestIdentity} from './trial-request-identity.js';
 import {isEnglishStudioFreeHair} from './src/english-studio-hair-policy.js';
 import {processProductionPortrait,validateProductionPortrait} from './production-portrait-pipeline.js';
 import {requestReviewSeedream} from './seedream-review-transport.js';
+import {portraitProviderForUsage} from './private-apimart-provider.js';
 import {createMakeupRequestAudit} from './makeup-generation-audit.js';
 import {isSinglePassPortrait} from './single-pass-portrait-policy.js';
 import {FEMALE_SINGLE_FINISH_VERSION} from './female-single-finish-policy.js';
@@ -537,14 +538,15 @@ const aiFinishHandler=async(req,res)=>{
   const input=req.files?.image?.[0];
   try{validateProductionPortrait(input,req.body)}catch(e){return res.status(400).send(e.message)}
   if(req.files?.mask?.length)return res.status(400).send('ขั้นตอนใหม่ไม่ใช้ mask กรุณารีเฟรชหน้าเว็บ');
-  if(!process.env.ARK_API_KEY)return res.status(500).send('ยังไม่ได้ตั้งค่า ARK_API_KEY บนเซิร์ฟเวอร์');
   if(!creditUse){creditUse=await requireCredit(req,res,req.body?.creditKind==='hairstyle'?'hairstyle':'ai-finish');if(!creditUse)return;}
+  const provider=portraitProviderForUsage(creditUse.usageId);
+  if(!provider.key)throw Object.assign(Error('ยังไม่ได้ตั้งค่า '+provider.keyName+' บนเซิร์ฟเวอร์'),{status:503});
   // Matting must be available before spending on external image generation.
   await getModnetSession();
   const currentHair=await loadCurrentHairReference(req.body,walletId(req),getAiJobResult);
   const selectedMakeup=req.body?.portraitMode==='female'&&req.body?.femaleEyeStyle==='makeup';
-  const audit=createMakeupRequestAudit(requestReviewSeedream,{requirePolicy:selectedMakeup&&isSinglePassPortrait(req.body)});
-  const data=await processProductionPortrait({input,fields:req.body,currentHair,root:dir,removeBackground:input=>modnetRemoveBackground(input,{refine:false}),onStage:req.onPortraitStage,onMakeupVariant:async png=>{req.aiMakeupVariant=png},key:process.env.ARK_API_KEY,requestPortrait:audit.requestPortrait});
+  const audit=createMakeupRequestAudit(provider.requestPortrait,{requirePolicy:selectedMakeup&&isSinglePassPortrait(req.body)});
+  const data=await processProductionPortrait({input,fields:req.body,currentHair,root:dir,removeBackground:input=>modnetRemoveBackground(input,{refine:false}),onStage:req.onPortraitStage,onMakeupVariant:async png=>{req.aiMakeupVariant=png},key:provider.key,requestPortrait:audit.requestPortrait});
   req.makeupGenerationAudit=audit.snapshot();
   if(!req.deferCreditCommit)await commitCredit(creditUse.usageId);
   res.set('Cache-Control','no-store');res.set('X-Credits-Remaining',String(creditUse.credits));

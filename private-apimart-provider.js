@@ -1,0 +1,31 @@
+import {seedreamReviewPayload,requestReviewSeedream,REVIEW_SEEDREAM_MODEL} from './seedream-review-transport.js';
+import {FEMALE_PORTRAIT_MODEL} from './seedream-pro-payload.js';
+import {requestApimart} from './apimart-lab-transport.js';
+import {femaleBytesHash} from './female-request-proof.js';
+
+// Only the server-created, verified private reservation grants access.
+// The worker retrieves this usage ID from the database, not from browser fields.
+export function isPrivatePortraitUsage(usageId){return /^private_full_[a-f0-9]{36}$/.test(String(usageId||''));}
+export function portraitProviderForUsage(usageId,{env=process.env,byteplus=requestReviewSeedream,apimart=requestPrivateApimartPortrait}={}){
+ if(isPrivatePortraitUsage(usageId))return {key:env.APIMART_API_KEY,keyName:'APIMART_API_KEY',requestPortrait:apimart};
+ return {key:env.ARK_API_KEY,keyName:'ARK_API_KEY',requestPortrait:byteplus};
+}
+export function privateApimartPayload(options){
+ const original=seedreamReviewPayload(options);
+ const model=original.model===FEMALE_PORTRAIT_MODEL?'seedream-5-5':original.model===REVIEW_SEEDREAM_MODEL?'seedream-5-0-flash':null;
+ if(!model)throw Error('Unsupported private APIMart model');
+ const image_urls=Array.isArray(original.image)?original.image:[original.image];
+ if(!image_urls.length||image_urls.length>10||image_urls.some(v=>typeof v!=='string'||!v.startsWith('data:image/')))throw Error('Unsupported private APIMart image references');
+ return {model,prompt:original.prompt,image_urls,size:original.size,output_format:'png',watermark:false,n:1};
+}
+export async function requestPrivateApimartPortrait(options,{generate=requestApimart}={}){
+ if(!options.key)throw Object.assign(Error('ยังไม่ได้ตั้งค่า APIMART_API_KEY'),{status:503});
+ const payload=privateApimartPayload(options);
+ console.info('Private APIMart request:',JSON.stringify({model:payload.model,size:payload.size,promptSha256:femaleBytesHash(payload.prompt),referenceCount:payload.image_urls.length}));
+ // No fallback or resubmission: a provider timeout may still be billed.
+ try{const png=await generate({key:options.key,payload});return {png,requestId:''};}
+ catch(error){
+  const detail=/^(APIMart HTTP \d+|APIMart code \d+|APIMart task failed: [a-zA-Z0-9_-]+|Image download HTTP \d+|APIMart returned no image|APIMart did not return task ID)$/.test(error?.message||'')?error.message:error?.name==='TimeoutError'||error?.name==='AbortError'?'APIMart timeout':'APIMart generation failed';
+  throw Object.assign(Error(detail),{status:502});
+ }
+}
