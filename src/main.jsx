@@ -8,7 +8,7 @@ import {FEMALE_LAB_PROCESS_VERSION as FEMALE_EXACT_PROMPT_VERSION} from '../fema
 import {measureFemaleReference,maleForeheadBrowEvidence} from '../female-reference-evidence-client.js';
 import {FEMALE_HAIR_SUBMISSION_REVISION,shouldRecoverHairSubmission} from './female-hair-submission.js';
 import {THAI_WHOLE_HEAD_GUIDE_VERSION,thaiFemaleGuideCacheRevision} from '../thai-whole-head-guide.js';
-import {scanNewPortrait} from './photo-upload-scan.js';
+import {scanNewPortrait,readScannedPortraitFace} from './photo-upload-scan.js';
 import {THAI_COLLAR_CONTEXT_VERSION} from '../thai-collar-context.js';
 import {THAI_PORTRAIT_POLISH_VERSION} from '../thai-portrait-polish.js';
 import {THAI_SOFT_EYE_MAKEUP_VERSION} from '../thai-soft-eye-makeup.js';
@@ -3252,8 +3252,8 @@ async function measuredHairRootTarget(blob){
   return calculateHairRootTarget({brow,foreheadTop});
  }finally{URL.revokeObjectURL(url)}
 }
-async function replacementFaceIdentityBox(blob,{protectFeatures=false,returnEvidence=false,includeFemalePreparation=false,includeMaleForehead=false}={}){
- const shared=includeFemalePreparation?await measureFemaleReference(blob):null;
+async function replacementFaceIdentityBox(blob,{protectFeatures=false,returnEvidence=false,includeFemalePreparation=false,includeMaleForehead=false,useUploadScan=false}={}){
+ const shared=includeFemalePreparation?((useUploadScan?readScannedPortraitFace(blob):null)||await measureFemaleReference(blob)):null;
  const image=shared?null:await decodedPortraitImage(blob),W=shared?.width??image.naturalWidth,H=shared?.height??image.naturalHeight;
  const face=shared?.landmarks??await portraitFaceLandmarks(blob,image);
  const ids=[10,338,297,332,284,251,389,356,454,323,361,288,397,365,379,378,400,377,152,148,176,149,150,136,172,58,132,93,234,127,162,21,54,103,67,109];
@@ -3381,7 +3381,10 @@ async function aiFinishPortraitUncached(originalFile,hairId,options={},neckline=
   ?pendingPortraitSubmission.id:crypto.randomUUID().replaceAll('-','');
  pendingPortraitSubmission={source:originalFile,scope:ownerScope,key:submissionKey,id:submissionId};
  if(operation)operation.submissionId=submissionId;
- if(!alreadyOwned)await warmPortraitResources(originalFile,options.templatePath||options.jobContext?.uniformTemplate,{requiresSegmentation:options.requiresSegmentation,english:englishPreviewEnabled()||thaiWholeOutfit});
+ // The paid replacement's full-outfit request uses the upload scan or
+ // reference worker below. Do not initialize a second detector just to submit it.
+ const paidOutfitReplacement=thaiWholeOutfit&&originalFile.idpromPaidPhotoReplacement===true;
+ if(!alreadyOwned&&!paidOutfitReplacement)await warmPortraitResources(originalFile,options.templatePath||options.jobContext?.uniformTemplate,{requiresSegmentation:options.requiresSegmentation,english:englishPreviewEnabled()||thaiWholeOutfit});
  assertProcessActive(operation);
  const selected=PRODUCTION_HAIR_CATALOG.find(h=>h.id===hairId);
  const portraitMode=options.portraitMode||originalFile.idpromPortraitMode||selected?.gender||'female',originalAi=portraitMode==='female';
@@ -3427,7 +3430,7 @@ async function aiFinishPortraitUncached(originalFile,hairId,options={},neckline=
  if(maleLab)fd.append('maleLabProcessVersion',MALE_LAB_PROCESS_VERSION);
  if(thaiWholeOutfit||maleLab){
   if(selected&&!selected.hidden)fd.append('hairReferenceVersion',HAIR_REFERENCE_VERSION);
-  const measured=await replacementFaceIdentityBox(aiInput,{returnEvidence:true,includeFemalePreparation:portraitMode==='female'||maleLab,includeMaleForehead:maleLab});
+  const measured=await replacementFaceIdentityBox(aiInput,{returnEvidence:true,includeFemalePreparation:portraitMode==='female'||maleLab,includeMaleForehead:maleLab,useUploadScan:paidOutfitReplacement});
   fd.append('faceIdentityBox',JSON.stringify(measured.box));
   if(thaiWholeOutfit)fd.append('thaiAdaptiveFaceGeometry',JSON.stringify(measured.geometry));
   if(measured.femalePreplacedFace)fd.append('femalePreplacedFace',JSON.stringify(measured.femalePreplacedFace));

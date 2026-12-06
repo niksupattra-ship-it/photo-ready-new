@@ -53,9 +53,11 @@ test('stored source proof rejects a changed encoder, wrong original hash, empty 
 test('actual production submission validates reused originals before reservation and queues exactly one job per accepted request',async()=>{
  const source=await readFile(new URL('../server.js',import.meta.url),'utf8'),start=source.indexOf("app.post('/api/ai-jobs',"),end=source.indexOf("app.post('/api/ai-jobs/:id/:action'",start);
  const app=express();app.use(express.json({limit:'64kb'}));
+ app.use((req,_res,next)=>{if(req.get('X-Test-Account'))req.accountUser={wallet_id:req.get('X-Test-Account')};next()});
  const events=[],submitted=new Map(),legacyCanonical=Buffer.from('separately encoded legacy image');
  let canonical=png;
  const policy={
+  ready:async()=>{},
   originalInputForWork:async(w,id,digest)=>w===wallet&&id===work?provenOriginalInput({canonical_image:canonical,canonical_type:'image/png',original_source_hash:hash(png)},digest):null,
   beginWork:async(w,image,_id,_saved,original)=>{assert.equal(w,wallet);assert.deepEqual(image,png);assert.deepEqual(original,png);return work},
   inputForWork:async()=>assert.fail('Original requests must use validated upload bytes'),
@@ -65,6 +67,7 @@ test('actual production submission validates reused originals before reservation
   validateProductionPortrait:(image,fields)=>{if(!fields.maleLabProcessVersion)validateProductionPortrait(image,fields)},
   upload:multer({storage:multer.memoryStorage(),limits:{fileSize:20*1024*1024,files:2,fields:20,parts:24}}),walletId:req=>req.get('X-Wallet-Id'),getAiJobResult:async()=>null,loadCurrentHairReference:async()=>{},
   requireCredit:async()=>{events.push('reserve');return {usageId:'test-usage'}},refundCredit:async()=>events.push('refund'),
+  isPrivateOwner:()=>false,replaceThaiWorkSource:async()=> '',
   getAiJobBySubmission:async(w,nonce)=>w===wallet?submitted.get(nonce):null,
   createAiJob:async job=>{
    assert.deepEqual(job.image.buffer,png);assert.equal(job.fields.reuseOriginalSource,undefined);events.push('create');
@@ -87,6 +90,12 @@ test('actual production submission validates reused originals before reservation
    r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json','X-Wallet-Id':w},body:JSON.stringify(b)});assert.equal(r.status,428);assert.equal((await r.json()).error,'original_upload_required');
   }
   assert.equal(events.filter(x=>x==='reserve').length,2,'Rejected ownership or source proof cannot spend credit');
+  for(const [account,expected] of [['',401],[wallet,403]]){
+   const replacement=form();replacement.set('hairId','original');replacement.set('thaiReplacementJobId','job_'+'a'.repeat(36));
+   const response=await fetch(url,{method:'POST',body:replacement,headers:{'X-Wallet-Id':wallet,...(account?{'X-Test-Account':account}:{})}});
+   assert.equal(response.status,expected,await response.text());
+  }
+  assert.equal(events.filter(x=>x==='reserve').length,2,'Unverified paid replacement must not fall through to another credit or free trial');
   canonical=legacyCanonical;
   const maleForm=({outfit,hair,nonce,original})=>{
    const data=new FormData();

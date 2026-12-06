@@ -508,7 +508,7 @@ app.get('/api/thai-outfit-ai/access',async(req,res)=>{
    const workId=await downloadPolicy.scopeForJob(wid,jobId);
    const work=await thaiWorkAiAccess(wid,workId);
    if(work.owned){
-    const grant=req.accountUser?.wallet_id===wid&&work.automaticEdits===5&&await thaiWorkReplacementGrant(wid,jobId);
+    const grant=req.accountUser?.wallet_id===wid&&await thaiWorkReplacementGrant(wid,jobId);
     return res.set('Cache-Control','private, no-store').json({allowed:work.remaining>0,paid:true,remaining:work.remaining,automaticEdits:work.automaticEdits,workId,replaceSource:grant?.active===true});
    }
   }
@@ -675,11 +675,13 @@ app.post('/api/ai-jobs',(req,res,next)=>{
   // Recover an exact owned paid source before the per-work hair gate.
   const anchor=String(req.body.thaiReplacementJobId||'');
   delete req.body.thaiReplacementJobId;
-  if(anchor&&!req.body.downloadWorkId&&req.accountUser?.wallet_id===walletId(req)&&req.body.interfaceLanguage!=='en'
+  if(anchor&&!req.body.downloadWorkId&&req.body.interfaceLanguage!=='en'
       &&!isPrivateOwner(req,walletId(req))&&req.get('X-IDPROM-Private-Trial')!=='1'){
    if(!/^job_[a-f0-9]{36}$/.test(anchor))return res.status(400).json({error:'invalid_source_job'});
+   if(!req.accountUser||req.accountUser.wallet_id!==walletId(req))return res.status(401).json({error:'auth_required'});
    await downloadPolicy.ready();
    req.body.downloadWorkId=await replaceThaiWorkSource(walletId(req),anchor,image.buffer,originalSource?.buffer,image.mimetype);
+   if(!req.body.downloadWorkId)return res.status(403).json({error:'paid_source_replacement_unavailable',message:'ยังยืนยันสิทธิ์เปลี่ยนรูปจากแพ็กเกจนี้ไม่ได้ กรุณาเปิดรูปที่ซื้อแล้วและลองอีกครั้ง'});
   }
   if(!req.body.downloadWorkId&&downloadPolicy.paidWorkForSource)req.body.downloadWorkId=await downloadPolicy.paidWorkForSource(walletId(req),image.buffer,originalSource?.buffer||null);
   logStage('reserve_credit',{kind:creditKind});
