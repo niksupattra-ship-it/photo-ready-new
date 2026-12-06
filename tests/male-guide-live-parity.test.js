@@ -63,6 +63,8 @@ test('production shares the current male guide bytes and provider payload',async
  const guide=await createCurrentMaleGuide(options),payload=await currentMaleCompositePayload(options);
  assert.deepEqual(payload.image,['data:image/png;base64,'+guide.toString('base64')]);
  assert.deepEqual(await createMaleTrialGuide(options),guide);
+ const sourcePatch=await sharp({create:{width:480,height:640,channels:4,background:'#725044'}}).png().toBuffer();
+ assert.deepEqual(await createMaleTrialGuide({...options,earSource:sourcePatch}),guide,'selected male PNG excludes original ear-side pixels');
 });
 test('production and lab send the shared eyebrow field from original landmark analysis',async()=>{
  const main=await readFile(new URL('../src/main.jsx',import.meta.url),'utf8'),lab=await readFile(new URL('../public/male-experimental-lab-guide.js',import.meta.url),'utf8');
