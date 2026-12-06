@@ -17,7 +17,7 @@ async function referenceUri(png){
 }
 export async function requestRunwayFemaleImage({key,prompt,png,stage,fetchImpl=fetch,timeoutMs=240000,pollMs=5000}){
  if(!key||!Buffer.isBuffer(png)||!prompt||prompt.length>4000||!['base','flash'].includes(stage))throw Error('Invalid Runway request');
- const model=stage==='base'?'seedream5.5':'seedream5_flash',ratio=stage==='base'?'1344:1792':'1776:2368';
+ const model=stage==='base'?'seedream5.5':'seedream5_flash',ratio=stage==='base'?'1344:1792':'1728:2304';
  const payload={model,ratio,promptText:prompt,referenceImages:[{uri:await referenceUri(png)}],outputCount:1,outputFormat:'png'};
  const headers={Authorization:'Bearer '+key,'X-Runway-Version':'2024-11-06','Content-Type':'application/json'};
  const signal=AbortSignal.timeout(timeoutMs);
