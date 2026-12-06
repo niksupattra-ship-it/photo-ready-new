@@ -334,3 +334,24 @@ test('male paid pipeline and lab submit byte-identical catalogue guides and prov
   assert.equal(requests.length,2);assert.deepEqual(requests[0],lab);assert.equal(requests[1].image,'data:image/png;base64,'+person.toString('base64'));assert.deepEqual(result.png,person);
  }
 });
+
+
+test('Runway female lab is owner-only and sends the guide then the completed base to Flash',async t=>{
+ const {RUNWAY_FEMALE_FLASH_PROMPT}=await import('../runway-female-lab-transport.js');
+ const {registerFemaleLabTransport}=await import('../female-full-lab-transport.js');
+ const old=process.env.RUNWAYML_API_SECRET;process.env.RUNWAYML_API_SECRET='inert-runway-key';t.after(()=>{if(old===undefined)delete process.env.RUNWAYML_API_SECRET;else process.env.RUNWAYML_API_SECRET=old;});
+ const guide=await sharp({create:{width:1536,height:2048,channels:3,background:'#abc'}}).png().toBuffer();
+ const output=await sharp({create:{width:480,height:640,channels:3,background:'#def'}}).png().toBuffer();
+ const calls=[];let finished=0;
+ const app=express();registerFemaleLabTransport(app,{route:'/api/female-production-lab',extraFiles:['guide'],flashFinish:true,runwayFemaleOwner:req=>req.get('Authorization')==='Bearer owner-test',payloadFor:productionLabPayload,runwayGenerate:async args=>{calls.push(args);return calls.length===1?person:output;},processResult:async png=>{finished++;assert.deepEqual(png,output);return png;}});
+ const server=app.listen(0,'127.0.0.1');await new Promise(resolve=>server.once('listening',resolve));t.after(()=>{server.closeAllConnections();server.close();});
+ const base='http://127.0.0.1:'+server.address().port+'/api/female-production-lab',headers={Authorization:'Bearer owner-test'},id=randomUUID();
+ const request=new FormData();request.set('requestId',id);request.set('guide',new Blob([guide],{type:'image/png'}),'guide.png');
+ assert.equal((await fetch(base,{method:'POST',body:request})).status,403);assert.equal(calls.length,0);
+ assert.equal((await fetch(base,{method:'POST',headers,body:request})).status,202);
+ let result;for(let n=0;n<150;n++){result=await fetch(base+'/'+id,{headers});if(result.status!==202)break;await new Promise(resolve=>setTimeout(resolve,20));}
+ assert.equal(result.status,200);assert.equal(result.headers.get('x-lab-flash-status'),'success');assert.equal(calls.length,2);assert.equal(finished,1);
+ assert.equal(calls[0].stage,'base');assert.equal(calls[0].prompt,FEMALE_55_LAB_PROMPT);assert.deepEqual(calls[0].png,guide);
+ assert.equal(calls[1].stage,'flash');assert.equal(calls[1].prompt,RUNWAY_FEMALE_FLASH_PROMPT);assert.deepEqual(calls[1].png,person);
+ assert.equal((await fetch(base+'/'+id)).status,403);assert.deepEqual(Buffer.from(await result.arrayBuffer()),output);
+});
