@@ -8,7 +8,9 @@ import {once} from 'node:events';
 import {createHash} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import {preparePortraitUpload,provenOriginalInput} from '../portrait-upload.js';
-import {isOriginalPortraitAiRequest,validateOriginalPortraitUpload,ORIGINAL_PORTRAIT_AI_VERSION} from '../original-portrait-ai.js';
+import {isOriginalPortraitAiRequest,requiresOriginalPortraitInput,validateOriginalPortraitUpload,ORIGINAL_PORTRAIT_AI_VERSION} from '../original-portrait-ai.js';
+import {MALE_LAB_PROCESS_VERSION} from '../male-lab-contract.js';
+import {THAI_OUTFIT_AI_VERSION} from '../thai-outfit-ai-policy.js';
 import {submitPortraitTransfer,portraitTransferError} from '../src/portrait-transfer.js';
 import {resultSourceDigest} from '../src/ai-result-cache.js';
 import {describePortraitFailure} from '../src/portrait-process-failure.js';
@@ -51,15 +53,25 @@ test('stored source proof rejects a changed encoder, wrong original hash, empty 
 test('actual production submission validates reused originals before reservation and queues exactly one job per accepted request',async()=>{
  const source=await readFile(new URL('../server.js',import.meta.url),'utf8'),start=source.indexOf("app.post('/api/ai-jobs',"),end=source.indexOf("app.post('/api/ai-jobs/:id/:action'",start);
  const app=express();app.use(express.json({limit:'64kb'}));
- const events=[],policy={
-  originalInputForWork:async(w,id,digest)=>w===wallet&&id===work?provenOriginalInput({canonical_image:png,canonical_type:'image/png',original_source_hash:hash(png)},digest):null,
+ const events=[],submitted=new Map(),legacyCanonical=Buffer.from('separately encoded legacy image');
+ let canonical=png;
+ const policy={
+  originalInputForWork:async(w,id,digest)=>w===wallet&&id===work?provenOriginalInput({canonical_image:canonical,canonical_type:'image/png',original_source_hash:hash(png)},digest):null,
   beginWork:async(w,image,_id,_saved,original)=>{assert.equal(w,wallet);assert.deepEqual(image,png);assert.deepEqual(original,png);return work},
+  inputForWork:async()=>assert.fail('Original requests must use validated upload bytes'),
   attach:async()=>events.push('attach')
  };
- const env={usesFemaleExactPrompt,FEMALE_CURRENT_PROMPT_CACHE_KEY,app,crypto:{randomBytes:await import('node:crypto').then(m=>m.randomBytes)},preparePortraitUpload,downloadPolicy:policy,recoverPortraitWork,isOriginalPortraitAiRequest,validateOriginalPortraitUpload,validateProductionPortrait,
+ const env={usesFemaleExactPrompt,FEMALE_CURRENT_PROMPT_CACHE_KEY,app,crypto:{randomBytes:await import('node:crypto').then(m=>m.randomBytes)},preparePortraitUpload,downloadPolicy:policy,recoverPortraitWork,requiresOriginalPortraitInput,validateOriginalPortraitUpload,
+  validateProductionPortrait:(image,fields)=>{if(!fields.maleLabProcessVersion)validateProductionPortrait(image,fields)},
   upload:multer({storage:multer.memoryStorage(),limits:{fileSize:20*1024*1024,files:2,fields:20,parts:24}}),walletId:req=>req.get('X-Wallet-Id'),getAiJobResult:async()=>null,loadCurrentHairReference:async()=>{},
   requireCredit:async()=>{events.push('reserve');return {usageId:'test-usage'}},refundCredit:async()=>events.push('refund'),
-  createAiJob:async job=>{assert.deepEqual(job.image.buffer,png);assert.equal(job.fields.reuseOriginalSource,undefined);events.push('create');return 'job_'+'a'.repeat(36)},failAiJob:async()=>events.push('fail'),
+  getAiJobBySubmission:async(w,nonce)=>w===wallet?submitted.get(nonce):null,
+  createAiJob:async job=>{
+   assert.deepEqual(job.image.buffer,png);assert.equal(job.fields.reuseOriginalSource,undefined);events.push('create');
+   const id='job_'+String(events.length).padStart(36,'0');
+   if(job.fields.submissionId)submitted.set(job.fields.submissionId,{id,status:'queued',downloadWorkId:work,fields:job.fields});
+   return id;
+  },failAiJob:async()=>events.push('fail'),
   setImmediate:run=>run(),runAiJob:()=>events.push('run'),console:{info(){},warn(){},error(){}}
  };
  Function('env','with(env){'+source.slice(start,end)+'}')(env);
@@ -75,6 +87,30 @@ test('actual production submission validates reused originals before reservation
    r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json','X-Wallet-Id':w},body:JSON.stringify(b)});assert.equal(r.status,428);assert.equal((await r.json()).error,'original_upload_required');
   }
   assert.equal(events.filter(x=>x==='reserve').length,2,'Rejected ownership or source proof cannot spend credit');
+  canonical=legacyCanonical;
+  const maleForm=({outfit,hair,nonce,original})=>{
+   const data=new FormData();
+   for(const [key,value] of Object.entries({portraitMode:'male',maleLabProcessVersion:MALE_LAB_PROCESS_VERSION,portraitComposition:'en-outfit-body-v1',thaiOutfitAiVersion:THAI_OUTFIT_AI_VERSION,neckOutfitReferencePath:outfit,hairId:hair,submissionId:nonce,downloadWorkId:work}))data.append(key,value);
+   data.append('image',new Blob([png],{type:'image/png'}),'person.png');
+   if(original)data.append('originalSource',new Blob([original],{type:'image/png'}),'old.png');
+   else data.append('originalSourceIsImage','1');
+   return data;
+  };
+  const request=(_path,options)=>fetch(url,options);
+  const submit=choices=>submitPortraitTransfer(request,maleForm(choices),{headers:{'X-Wallet-Id':wallet},source:new Blob([png]),originalAi:true,hashSource:resultSourceDigest});
+  const outfits=['/assets/government-uniforms/interior-01.png','/assets/job-uniforms/male-job-black-suit.png'];
+  const choices=outfits.concat(outfits[0]).map((outfit,i)=>({outfit,hair:i===1?'seedream-36':'seedream-86',nonce:String(i).repeat(32)}));
+  const results=[];
+  for(const choice of choices){
+   r=await submit(choice);assert.equal(r.status,202);results.push(await r.json());
+   assert.equal(submitted.get(choice.nonce).fields.neckOutfitReferencePath,choice.outfit);
+   assert.equal(submitted.get(choice.nonce).fields.hairId,choice.hair);
+  }
+  assert.equal(new Set(results.map(result=>result.jobId)).size,3);
+  r=await submit(choices[2]);assert.equal((await r.json()).jobId,results[2].jobId);
+  r=await request('',{method:'POST',headers:{'X-Wallet-Id':wallet},body:maleForm({...choices[0],nonce:'f'.repeat(32),original:legacyCanonical})});
+  assert.equal(r.status,400);
+  assert.equal(events.filter(x=>x==='reserve').length,5);
   assert(!events.includes('refund')&&!events.includes('fail'));
  }finally{server.closeAllConnections();await new Promise(resolve=>server.close(resolve))}
 });

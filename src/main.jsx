@@ -214,6 +214,7 @@ async function settleProcessOperation(operation,action,body){
  if(!operation?.jobId||operation.settled)return;
  const response=await portraitFetch('/api/ai-jobs/'+encodeURIComponent(operation.jobId)+'/'+action,{method:'POST',headers:operation.headers||walletHeaders(),body});
  if(!response.ok)throw Object.assign(Error(action==='cancel'?'ยกเลิกงานไม่สำเร็จ กรุณากดปิดอีกครั้ง':'ยืนยันภาพไม่สำเร็จ กรุณาลองอีกครั้ง'),{status:response.status});
+ if(operation.submissionId&&pendingPortraitSubmission?.id===operation.submissionId)pendingPortraitSubmission=null;
  operation.settled=true;operation.headers=null;clearActiveAiJob(operation.jobId);
 }
 // Reads of an existing job are idempotent. Brief network/deployment interruptions
@@ -256,7 +257,7 @@ async function readExistingAiJob(jobId,path,kind,format,operation=activeProcessO
   return response;
  },operation);
 }
-async function waitForAiJob(jobId,onStatus,operation=activeProcessOperation){
+async function waitForAiJob(jobId,onStatus,operation=activeProcessOperation,selection){
  const started=Date.now();let deadline=started+6*60*1000;
  let retriedCompletedRead=false;
  if(!englishPreviewEnabled())deadline=started+30*60*1000;
@@ -277,6 +278,10 @@ async function waitForAiJob(jobId,onStatus,operation=activeProcessOperation){
   assertProcessActive(operation);onStatus?.(j.status,j.stage);
   if(j.status==='failed'){if(operation)operation.awaitingResult=false;pendingPortraitSubmission=null;throw analyticsTagError(portraitJobError(j.error),{error_stage:'ai_job'});}
   if(j.status==='completed'&&j.proportionCorrection!=='processing'){
+   if(selection&&(j.neckOutfitReferencePath!==selection.template||j.hairId!==selection.hairId)){
+    if(operation){operation.awaitingResult=false;operation.qualityRejected=true}
+    throw Error('ผลลัพธ์ไม่ตรงกับชุดหรือทรงผมที่เลือก กรุณาลองสร้างใหม่');
+   }
    // Generation already succeeded on the server. If receiving/finishing
    // the result fails in this tab, preserve it for a no-new-credit retry.
    if(operation){operation.awaitingResult=false;operation.serverCompleted=true}
@@ -3057,7 +3062,7 @@ async function aiFinishPortrait(originalFile,hairId,options={}){
  const template=options.templatePath||options.jobContext?.uniformTemplate||'';
  const gender=options.portraitMode||originalFile.idpromPortraitMode||PRODUCTION_HAIR_CATALOG.find(h=>h.id===hairId)?.gender||(/female|woman|women/i.test(template)?'female':/male|man|men/i.test(template)?'male':'female');
  const thaiWholeOutfit=!englishPreviewEnabled()&&isThaiOutfitPath(template)&&!options.manualOutfitFallback;
- if(thaiWholeOutfit&&gender==='female')options={...options,freeOppositeFinish:false,bodyReferenceBlob:null,thaiBodyReference:null};
+ if(thaiWholeOutfit)options={...options,freeOppositeFinish:false,keepCurrentHair:false,preserveHairJobId:'',bodyReferenceBlob:null,thaiBodyReference:null};
  const maleFullOutfit=gender==='male'&&(thaiWholeOutfit||englishPreviewEnabled()&&Boolean(template)&&!options.manualOutfitFallback);
  if(maleFullOutfit)options={...options,keepCurrentHair:false,preserveHairJobId:'',bodyReferenceBlob:null,thaiBodyReference:null};
  options={...options,portraitMode:gender,requiresSegmentation:!(englishPreviewEnabled()||thaiWholeOutfit),femaleEyeStyle:gender==='female'?(thaiWholeOutfit?'makeup':portraitFinishChoice(options.femaleEyeStyle,originalFile.idpromFemaleEyeStyle)):'natural'};
@@ -3070,8 +3075,8 @@ async function aiFinishPortrait(originalFile,hairId,options={}){
  const neckline=null; // Current pipeline uses a fixed neck cutout; no template segmentation before AI.
  const firstPortrait=(!hairId||hairId==='original')&&options.creditKind!=='hairstyle';
  const key=JSON.stringify([SINGLE_PASS_PORTRAIT_VERSION,...thaiFemaleGuideCacheRevision(thaiWholeOutfit,gender),...maleLabCacheRevision((thaiWholeOutfit||englishPreviewEnabled()&&Boolean(template)&&!options.manualOutfitFallback)&&!options.keepCurrentHair,gender),...(thaiWholeOutfit&&gender==='female'?['complete-lab-process-pro-v16']:[]),...(!englishPreviewEnabled()&&gender==='female'?[THAI_FEMALE_HEAD_SIZE_VERSION]:[]),...(thaiWholeOutfit?[THAI_OUTFIT_APPEARANCE_VERSION,THAI_SINGLE_COLLAR_VERSION,THAI_REAL_FACE_VERSION,THAI_COLLARLESS_VERSION]:[]),...(thaiWholeOutfit?['complete-garment-rear-hair-v2']:[]),...(thaiWholeOutfit?[THAI_REAR_HAIR_SHORT_NECK_VERSION]:[]),...(englishPreviewEnabled()&&gender==='female'&&template===ENGLISH_CIVIL_SERVICE_TEMPLATE?[ENGLISH_CIVIL_SERVICE_FABRIC_VERSION]:[]),gender==='female'?SINGLE_PASS_SKIN_QUALITY_VERSION:'male-unchanged',...(gender==='female'&&options.femaleEyeStyle==='makeup'?[MAKEUP_STUDIO_RETOUCH_VERSION]:[]),englishPreviewEnabled()?ENGLISH_OUTFIT_FIDELITY_VERSION+':'+ENGLISH_BODY_PORTRAIT_VERSION+':'+ENGLISH_TEMPLATE_BODY_FRAMING_VERSION+':'+englishTemplateBodyFinishForGender(gender)+':'+(gender==='female'&&(!hairId||hairId==='original')&&!options.keepCurrentHair?ENGLISH_AUTO_HAIR_VERSION:'en-western-business-auto-hair-v1'):thaiWholeOutfit?THAI_OUTFIT_AI_VERSION+':'+ENGLISH_OUTFIT_FIDELITY_VERSION+':'+ENGLISH_BODY_PORTRAIT_VERSION+':'+ENGLISH_TEMPLATE_BODY_FRAMING_VERSION+':'+englishTemplateBodyFinishForGender(gender):gender==='female'?'head-only:'+THAI_NECK_BACKING_VERSION:'head-only',gender==='female'?HAIR_DESIGN_VERSION+'-female-reference-v1':HAIR_DESIGN_VERSION,'download-v1',uploadGenerationScope(originalFile),'garment-alpha-v1',options.keepCurrentHair?'keep-current-hair:'+String(options.preserveHairJobId||'input'):'catalogue-hair',AI_MAKEUP_PAIR_VERSION,...(englishPreviewEnabled()?[ENGLISH_MAKEUP_LIGHT_LOCK_VERSION]:[]),makeupGuideKey,originalFile.idpromStudioSourceReplacement===true?'replacement-identity-v1':'initial',gender==='male'?'combined-seedream-server4-catalog34-male-shave-v19-measured-roll':options.femaleEyeStyle==='makeup'?'combined-seedream-server4-catalog34-makeup-source-eye-lock-v32-no-local-tone-measured-roll':'combined-seedream-server4-catalog34-eye-choice-v19-measured-roll',scope,digest,hairId||'original',options.portraitMode,options.femaleEyeStyle,neckline,template,...(options.femaleEyeStyle==='soft-rosy-v1'?['soft-radiance-korean-brows-v7']:[]),...(['korean-rosy-v1','soft-rosy-v1'].includes(options.femaleEyeStyle)?[options.templatePath||'']:[]),...(gender==='female'&&options.femaleEyeStyle==='natural'?[NATURAL_STUDIO_SKIN_VERSION]:[]),...(gender==='female'?[ORIGINAL_PORTRAIT_AI_VERSION,'native-aspect-hair-edges-v1']:[])]);
- const freshThaiFemale=!englishPreviewEnabled()&&gender==='female';
- if(freshThaiFemale||options.creditKind==='hairstyle'&&gender!=='female'&&!maleFullOutfit)portraitResultCache.delete(key);
+ const freshThaiRequest=!englishPreviewEnabled();
+ if(options.creditKind==='hairstyle'&&gender!=='female'&&!maleFullOutfit)portraitResultCache.delete(key);
  assertCurrentOperation();
  const generatePortrait=async()=>{
   assertCurrentOperation();
@@ -3120,7 +3125,7 @@ async function aiFinishPortrait(originalFile,hairId,options={}){
   assertCurrentOperation();
   return finished;
  };
- const cached=freshThaiFemale||options.recoverExistingJob?{value:await generatePortrait(),reused:false}:await portraitResultCache.get(key,generatePortrait);
+ const cached=freshThaiRequest||options.recoverExistingJob?{value:await generatePortrait(),reused:false}:await portraitResultCache.get(key,generatePortrait);
  // New Thai full-outfit images must preserve the original cheek/jaw width and
  // face aspect. Show completed Thai images with a review flag if needed.
  try{
@@ -3333,16 +3338,16 @@ async function aiFinishPortraitUncached(originalFile,hairId,options={},neckline=
  const submissionKey=JSON.stringify([SINGLE_PASS_PORTRAIT_VERSION,...(thaiWholeOutfit&&options.portraitMode==='female'?[FEMALE_HAIR_SUBMISSION_REVISION]:[]),...thaiFemaleGuideCacheRevision(thaiWholeOutfit,options.portraitMode),...maleLabCacheRevision((thaiWholeOutfit||englishPreviewEnabled()&&Boolean(options.templatePath||options.jobContext?.uniformTemplate)&&!options.manualOutfitFallback)&&!options.keepCurrentHair,options.portraitMode),...(thaiWholeOutfit&&options.portraitMode==='female'?['direct-modelark-original-refs-v6']:[]),...(!englishPreviewEnabled()&&options.portraitMode==='female'?[THAI_FEMALE_HEAD_SIZE_VERSION]:[]),...(thaiWholeOutfit?[THAI_OUTFIT_APPEARANCE_VERSION,THAI_SINGLE_COLLAR_VERSION,THAI_REAL_FACE_VERSION,THAI_COLLARLESS_VERSION]:[]),...(thaiWholeOutfit?['complete-garment-rear-hair-v2']:[]),...(thaiWholeOutfit?[THAI_REAR_HAIR_SHORT_NECK_VERSION]:[]),options.portraitMode==='female'?SINGLE_PASS_SKIN_QUALITY_VERSION:'male-unchanged',hairId||'original',options.templatePath||options.jobContext?.uniformTemplate||'',options.femaleEyeStyle||'natural',options.creditKind||'',Boolean(options.keepCurrentHair),options.sourceJobId||'',options.portraitMode||'',englishPreviewEnabled()?'en':thaiWholeOutfit?THAI_OUTFIT_AI_VERSION:'th']);
  const sourceDigest=await resultSourceDigest(originalFile);
  const ownerScope=walletScope(authToken(),currentWalletId());
- const freshThaiFemale=!englishPreviewEnabled()&&options.portraitMode==='female';
  const priorJob=readActiveAiJob();
  let alreadyOwned=null;
  // A server-side generation can finish even if this browser crashes while
  // decoding / rendering its result. On the SAME source, settings and account,
  // attach to that job first, rather than reserving another AI generation.
  const matchingJob=priorJob&&priorJob.scope===ownerScope&&priorJob.sourceDigest===sourceDigest&&priorJob.submissionKey===submissionKey&&/^job_[a-f0-9]{36}$/.test(priorJob.jobId||'');
+ const pendingSubmissionMatches=()=>pendingPortraitSubmission?.source===originalFile&&pendingPortraitSubmission.scope===ownerScope&&pendingPortraitSubmission.key===submissionKey;
  const eligibleForRecovery=options.recoverExistingJob
   ?!operation?.jobId||operation.jobId===priorJob?.jobId
-  :!freshThaiFemale||pendingPortraitSubmission?.source===originalFile&&pendingPortraitSubmission.key===submissionKey;
+  :englishPreviewEnabled()||pendingSubmissionMatches();
  if(matchingJob&&eligibleForRecovery){
   try{
    const response=await portraitFetch('/api/ai-jobs/'+encodeURIComponent(priorJob.jobId),{headers:operation?.headers||walletHeaders(),cache:'no-store',signal:operation?.readController?.signal},20000);
@@ -3350,8 +3355,14 @@ async function aiFinishPortraitUncached(originalFile,hairId,options={},neckline=
    if(response.ok){
     const status=await response.json();
     if(shouldRecoverHairSubmission(priorJob.submissionKey,submissionKey,status.status))alreadyOwned={jobId:priorJob.jobId,status:status.status,trialPreview:Boolean(priorJob.trialPreview),downloadWorkId:originalFile.idpromDownloadWorkId||''};
-    else if(status.status==='failed')clearActiveAiJob(priorJob.jobId);
-   }else if(response.status!==404)throw Object.assign(Error('ยังตรวจงาน AI ที่ทำไว้ก่อนหน้าไม่ได้ กรุณาลองเปิดอีกครั้ง ไม่ต้องส่งสร้างภาพซ้ำ'),{status:response.status,code:'AI_EXISTING_JOB_CHECK_FAILED'});
+    else if(status.status==='failed'){
+     clearActiveAiJob(priorJob.jobId);
+     if(pendingSubmissionMatches())pendingPortraitSubmission=null;
+    }
+   }else if(response.status===404||response.status===410){
+    clearActiveAiJob(priorJob.jobId);
+    if(pendingSubmissionMatches())pendingPortraitSubmission=null;
+   }else throw Object.assign(Error('ยังตรวจงาน AI ที่ทำไว้ก่อนหน้าไม่ได้ กรุณาลองเปิดอีกครั้ง ไม่ต้องส่งสร้างภาพซ้ำ'),{status:response.status,code:'AI_EXISTING_JOB_CHECK_FAILED'});
   }catch(error){
    if(error.code==='USER_CANCELLED')throw error;
    // A failed status lookup is NOT evidence that it is safe to charge again.
@@ -3359,26 +3370,27 @@ async function aiFinishPortraitUncached(originalFile,hairId,options={},neckline=
   }
  }
  if(options.recoverExistingJob&&!alreadyOwned)throw Object.assign(Error('ยังไม่พบงานเดิมสำหรับรูปและตัวเลือกนี้'),{code:'AI_EXISTING_JOB_CHECK_FAILED'});
- const submissionId=pendingPortraitSubmission?.source===originalFile&&pendingPortraitSubmission.key===submissionKey&&/^[a-f0-9]{32}$/.test(pendingPortraitSubmission.id)
+ const submissionId=pendingSubmissionMatches()&&/^[a-f0-9]{32}$/.test(pendingPortraitSubmission.id)
   ?pendingPortraitSubmission.id:crypto.randomUUID().replaceAll('-','');
- pendingPortraitSubmission={source:originalFile,key:submissionKey,id:submissionId};
+ pendingPortraitSubmission={source:originalFile,scope:ownerScope,key:submissionKey,id:submissionId};
+ if(operation)operation.submissionId=submissionId;
  if(!alreadyOwned)await warmPortraitResources(originalFile,options.templatePath||options.jobContext?.uniformTemplate,{requiresSegmentation:options.requiresSegmentation,english:englishPreviewEnabled()||thaiWholeOutfit});
  assertProcessActive(operation);
  const selected=PRODUCTION_HAIR_CATALOG.find(h=>h.id===hairId);
  const portraitMode=options.portraitMode||originalFile.idpromPortraitMode||selected?.gender||'female',originalAi=portraitMode==='female';
  const maleLab=portraitMode==='male'&&(thaiWholeOutfit||englishPreviewEnabled()&&Boolean(options.templatePath||options.jobContext?.uniformTemplate)&&!options.manualOutfitFallback)&&!options.keepCurrentHair;
+ const originalInputRequired=maleLab||originalAi;
+ const rawUpload=originalFile.idpromRawUpload;
+ const originalInput=originalFile.idpromOriginalAiInput||((maleLab||thaiWholeOutfit)&&rawUpload?.size<=20*1024*1024&&/^image\/(png|jpeg|webp)$/.test(rawUpload.type)?rawUpload:originalFile);
  const info=alreadyOwned||await submitPortraitJob(operation,async()=>{
  let pinnedInput=null;
  for(let canonicalAttempt=0;canonicalAttempt<2;canonicalAttempt++){
  const fd=new FormData();
  const firstPortrait=(!hairId||hairId==='original')&&options.creditKind!=='hairstyle';
- // New male full-outfit work uses the exact same uploaded bytes as Male Lab.
- // Previously owned work keeps its verified original/canonical source; do not rebind it.
- const maleSource=maleLab?(originalFile.idpromMaleLabSource||(!originalFile.idpromDownloadWorkId&&originalFile.idpromRawUpload?.size<=20*1024*1024?originalFile.idpromRawUpload:originalFile)):null;
- const aiInput=maleLab?(pinnedInput||maleSource):originalAi?(thaiWholeOutfit?(originalFile.idpromRawUpload||originalFile):originalFile):pinnedInput||await canonicalPortraitInput(originalFile,{normalize:levelPortraitCutout,legacy:Boolean(activeSavedDownloadWork)});assertProcessActive(operation);
- fd.append('image',aiInput,aiInput===originalFile?(originalFile.name||'portrait.png'):'portrait-upright.png');
- if(aiInput===originalFile||(originalAi&&thaiWholeOutfit)||maleLab&&aiInput===maleSource)fd.append('originalSourceIsImage','1');
- else {const source=maleLab?maleSource:originalFile;fd.append('originalSource',source,source.name||'original-portrait.png');}
+ const aiInput=originalInputRequired?originalInput:pinnedInput||await canonicalPortraitInput(originalFile,{normalize:levelPortraitCutout,legacy:Boolean(activeSavedDownloadWork)});assertProcessActive(operation);
+ fd.append('image',aiInput,aiInput.name||'portrait-upright.png');
+ if(originalInputRequired||aiInput===originalFile)fd.append('originalSourceIsImage','1');
+ else fd.append('originalSource',originalFile,originalFile.name||'original-portrait.png');
  fd.append('hairId',hairId||'original');
  fd.append('submissionId',submissionId);
  if(originalFile.idpromDownloadWorkId)fd.append('downloadWorkId',originalFile.idpromDownloadWorkId);
@@ -3428,7 +3440,7 @@ async function aiFinishPortraitUncached(originalFile,hairId,options={},neckline=
  assertProcessActive(operation);
  const acceptTrial=acceptedPaidTrial;acceptedPaidTrial=false;
  const submitHeaders={...(operation?.headers||walletHeaders()),...(acceptTrial?{'X-IDPROM-Accept-Trial':'1'}:{})};
- const transfer=()=>submitPortraitTransfer(portraitFetch,fd,{headers:submitHeaders,source:originalFile,originalAi,hashSource:resultSourceDigest,assertActive:()=>assertProcessActive(operation)});
+ const transfer=()=>submitPortraitTransfer(portraitFetch,fd,{headers:submitHeaders,source:originalInput,originalAi:originalInputRequired,hashSource:resultSourceDigest,assertActive:()=>assertProcessActive(operation)});
  let r=await submitPortraitWithRecovery(transfer,submissionId,operation);
  // A different tab can already be generating for this wallet. Wait for that
  // wallet-owned job to leave the active queue, then submit THIS photo once.
@@ -3445,7 +3457,7 @@ async function aiFinishPortraitUncached(originalFile,hairId,options={},neckline=
    assertProcessActive(operation);
    if(Date.now()>=conflictDeadline)throw analyticsTagError(Object.assign(Error('งาน AI ก่อนหน้ายังประมวลผลอยู่ กรุณาลองใหม่หลังงานนั้นเสร็จ'),{status:429,code:'ACTIVE_AI_JOB'}),{error_stage:'submit_job',http_status:429});
    const statusResponse=await portraitFetch('/api/ai-jobs/'+encodeURIComponent(activeJobId),{headers:operation?.headers||walletHeaders(),cache:'no-store',signal:operation?.readController?.signal},20000);
-   if(statusResponse.status===404)break;
+   if(statusResponse.status===404||statusResponse.status===410)break;
    if(!statusResponse.ok)throw Error('ตรวจสอบสถานะงาน AI ก่อนหน้าไม่ได้ กรุณาลองอีกครั้ง');
    const existingJob=await statusResponse.json();
    if(!['queued','processing'].includes(existingJob.status))break;
@@ -3456,7 +3468,7 @@ async function aiFinishPortraitUncached(originalFile,hairId,options={},neckline=
  }
 
  if(r.status===409&&r.headers.get('X-IDPROM-Canonical-Input')==='1'){
-  if(originalAi||canonicalAttempt!==0)throw Error('กรอบผิวไม่ตรงกับภาพต้นฉบับของงาน กรุณาเปิดงานเดิมใหม่แล้วลองอีกครั้ง');
+  if(originalInputRequired||canonicalAttempt!==0)throw Error('กรอบผิวไม่ตรงกับภาพต้นฉบับของงาน กรุณาเปิดงานเดิมใหม่แล้วลองอีกครั้ง');
   const frozen=await r.blob();assertProcessActive(operation);
   if(!frozen.size||frozen.size>20*1024*1024||!['image/png','image/jpeg','image/webp'].includes(frozen.type))throw Error('กรอบผิวไม่ตรงกับภาพต้นฉบับของงาน กรุณาเปิดงานเดิมใหม่แล้วลองอีกครั้ง');
   pinnedInput=frozen;continue;
@@ -3470,15 +3482,17 @@ async function aiFinishPortraitUncached(originalFile,hairId,options={},neckline=
   const error=Object.assign(Error(responseBody?.message||responseText||'รับคำขอสร้างรูปไม่สำเร็จ'),{status:r.status,code});
   throw analyticsTagError(portraitTransferError(error,'submit_job'),{error_stage:'submit_job',http_status:r.status});
  }
- let submitted;try{submitted=await r.json()}catch(error){throw portraitTransferError(error,'submit_job')}if(pinnedInput)originalFile.idpromCanonicalInput=pinnedInput;if(maleLab)originalFile.idpromMaleLabSource=maleSource;return submitted;
+ let submitted;try{submitted=await r.json()}catch(error){throw portraitTransferError(error,'submit_job')}if(pinnedInput)originalFile.idpromCanonicalInput=pinnedInput;return submitted;
  }
  });
  if(info.downloadWorkId)originalFile.idpromDownloadWorkId=info.downloadWorkId;
+ if(originalInputRequired&&!alreadyOwned)originalFile.idpromOriginalAiInput=originalInput;
  if(operation){operation.jobId=info.jobId;if(operation.cancelled){await cancelPortraitJob(operation,()=>settleProcessOperation(operation,'cancel'));throw cancelledProcessError()}}
  assertProcessActive(operation);
  writeActiveAiJob({jobId:info.jobId,hairId:hairId||'original',context:options.jobContext||null,trialPreview:Boolean(info.trialPreview),createdAt:Date.now(),sourceDigest,submissionKey,scope:ownerScope});
  // Keep the displayed balance until processing is confirmed; reservations prevent concurrent overspending.
- const result=await waitForAiJob(info.jobId,options.onJobStatus,operation);
+ const selection=thaiWholeOutfit?{template:options.templatePath||options.jobContext?.uniformTemplate,hairId:hairId||'original'}:undefined;
+ const result=await waitForAiJob(info.jobId,options.onJobStatus,operation,selection);
  // A reserved paid generation is not a trial just because its download has
  // not yet been confirmed. Use the job's credit reservation classification.
  if(typeof info.trialPreview==='boolean')result.idpromTrial=info.trialPreview;
@@ -6014,17 +6028,18 @@ const selectionScope=liveLegacyWarningScope(),sequence=++photoPickSequenceRef.cu
    (!full&&cachedHairResult(id,portraitMode,femaleEyeStyle,template)));
  };
  const changeHair=async id=>changeHairForStudio(id);
- const fitChangedHairMaster=async(master,previous)=>{
-  if(master.idpromMaleLabProcessVersion===MALE_LAB_PROCESS_VERSION||master.idpromEnglishFramingVersion==='seedream-lab-native-frame-v1'&&master.idpromPortraitComposition===ENGLISH_BODY_PORTRAIT_VERSION)return (await composePortrait(master,{scale:1,x:0,y:0},previous.lock.templatePath||activeUniformTemplate,{placementOnly:true})).lock;
+ const fitChangedHairMaster=async(master,previous,template)=>{
+  if(master.idpromMaleLabProcessVersion===MALE_LAB_PROCESS_VERSION||master.idpromEnglishFramingVersion==='seedream-lab-native-frame-v1'&&master.idpromPortraitComposition===ENGLISH_BODY_PORTRAIT_VERSION)return (await composePortrait(master,{scale:1,x:0,y:0},template,{placementOnly:true})).lock;
   const base=sharedStudioSkinSource(master);if(base&&base===sharedStudioSkinSource(previous.master))return previous.lock;
-  if(master.idpromStudioSkinVersion===ORIGINAL_PORTRAIT_AI_VERSION&&previous.lock.femaleHeadFitVersion!=='female-collar-v1'){return (await composePortrait(master,{scale:1,x:0,y:0},previous.lock.templatePath||activeUniformTemplate,{placementOnly:true})).lock;}
+  if(master.idpromStudioSkinVersion===ORIGINAL_PORTRAIT_AI_VERSION&&previous.lock.femaleHeadFitVersion!=='female-collar-v1'){return (await composePortrait(master,{scale:1,x:0,y:0},template,{placementOnly:true})).lock;}
   const oldBase=portraitGeometryBases.get(previous.master)||previous.master,newBase=portraitGeometryBases.get(master)||master;
   const [oldImage,newImage]=await Promise.all([decodedPortraitImage(oldBase),decodedPortraitImage(newBase)]);
   const [oldFace,newFace]=await Promise.all([portraitFaceLandmarks(oldBase,oldImage),portraitFaceLandmarks(newBase,newImage)]);
   return fitHairMasterFrame(previous.lock,{width:oldImage.naturalWidth,height:oldImage.naturalHeight,face:oldFace},{width:newImage.naturalWidth,height:newImage.naturalHeight,face:newFace});
  };
- const changeHairForStudio=async (id,portraitMode,{studioOnly=false,femaleEyeStyle,sourceJobId,outfitReferencePath}={})=>{
-  if(cancellationStillUnwinding()&&!cachedHairResult(id,portraitMode,femaleEyeStyle,outfitReferencePath)){setMsg(pendingCancelMessage());return}
+ const changeHairForStudio=async (id,portraitMode,{studioOnly=false,femaleEyeStyle,sourceJobId,outfitReferencePath,restoreOnly=false}={})=>{
+  const mayRestore=englishPreviewEnabled()||restoreOnly;
+  if(cancellationStillUnwinding()&&!(mayRestore&&cachedHairResult(id,portraitMode,femaleEyeStyle,outfitReferencePath))){setMsg(pendingCancelMessage());return}
   if(hairRequestRef.current||hairBusy||busy)return;
   if(!editCache.current)return;
   const firstUploadedPhoto=firstUploadedPhotoRef.current,requestScope=hairResultScope();
@@ -6036,7 +6051,8 @@ const selectionScope=liveLegacyWarningScope(),sequence=++photoPickSequenceRef.cu
   // changes only after the exact new layer has been delivered successfully.
   const finishStyle=hairResultMode(id,portraitMode)==='female'?portraitFinishChoice(femaleEyeStyle,firstUploadedPhoto.idpromFemaleEyeStyle):'natural';
   const freeOppositeFinish=Boolean(portraitMode==='female'&&sourceJobId&&id===hairId&&editCache.current?.master?.idpromFemaleFinishSingleVersion===FEMALE_SINGLE_FINISH_VERSION&&finishStyle!==portraitFinishChoice(firstUploadedPhoto.idpromFemaleEyeStyle));
-  const cached=cachedHairResult(id,portraitMode,finishStyle,outfitReferencePath);
+  const cached=mayRestore?cachedHairResult(id,portraitMode,finishStyle,outfitReferencePath):null;
+  const template=outfitReferencePath||editCache.current.lock.templatePath||activeUniformTemplate;
   if(cached)activeProcessOperation=createPortraitOperation({scope:portraitOperationScope(),settled:true});
   const snap={adjust:{...liveAdjustRef.current},collarWarp:liveCollarWarpRef.current,collarHeight:liveCollarHeightRef.current,neckAdjust:{...liveNeckAdjustRef.current}};
   hairRequestRef.current=true;setHairGenerating(!cached);setHairBusy(true);if(!cached)beginProgress('กำลังประมวลผลทรงผมใหม่');setMsg(cached?'กำลังเปลี่ยนเป็นทรงที่เคยสร้างไว้…':'กำลังสร้างทรงผมจากรูปต้นฉบับ…');
@@ -6045,7 +6061,7 @@ const selectionScope=liveLegacyWarningScope(),sequence=++photoPickSequenceRef.cu
    let nextMaster,generatedResult=null;
    if(cached){nextMaster=cached.master;if(sharedStudioSkinSource(nextMaster)&&(!hasOriginalPortraitAiFinish(nextMaster,finishStyle)||portraitMakeupNeedsUpdate(nextMaster))){const base=nextMaster;nextMaster=await finishSharedStudioSkin(base,{style:finishStyle,prepare:prepareSharedPortraitMakeup,toBlob:canvasPng,signal:{get aborted(){return Boolean(activeProcessOperation?.cancelled)}}});portraitGeometryBases.set(nextMaster,portraitGeometryBases.get(base)||base)}}else{
      // Only the untouched first upload is submitted for the new hairstyle.
-     const aiHeadNeck=await aiFinishPortrait(firstUploadedPhoto,id||'',{portraitMode,femaleEyeStyle:finishStyle,maleHairReplacement:/^manhair-\d{2}$/.test(id||''),creditKind:'hairstyle',sourceJobId,freeOppositeFinish,templatePath:hairResultMode(id,portraitMode)==='male'||['korean-rosy-v1','soft-rosy-v1'].includes(finishStyle)?(outfitReferencePath??editCache.current?.lock?.templatePath??activeUniformTemplate):(editCache.current?.lock?.templatePath||activeUniformTemplate),onJobStatus:(status,stage)=>{if(status==='queued')setProgressStage(18,'กำลังรอคิว');else if(stage==='matting')setProgressStage(65,'กำลังแยกพื้นหลัง');else if(stage==='edges')setProgressStage(78,'กำลังเก็บขอบ');else if(stage==='makeup')setProgressStage(85,'กำลังเตรียมภาพแต่งหน้า');else if(status==='processing')setProgressStage(42,'กำลังปรับทรงผมและผิว')}});
+     const aiHeadNeck=await aiFinishPortrait(firstUploadedPhoto,id||'',{portraitMode,femaleEyeStyle:finishStyle,maleHairReplacement:/^manhair-\d{2}$/.test(id||''),creditKind:'hairstyle',sourceJobId,freeOppositeFinish,templatePath:template,onJobStatus:(status,stage)=>{if(status==='queued')setProgressStage(18,'กำลังรอคิว');else if(stage==='matting')setProgressStage(65,'กำลังแยกพื้นหลัง');else if(stage==='edges')setProgressStage(78,'กำลังเก็บขอบ');else if(stage==='makeup')setProgressStage(85,'กำลังเตรียมภาพแต่งหน้า');else if(status==='processing')setProgressStage(42,'กำลังปรับทรงผมและผิว')}});
      generatedResult=aiHeadNeck;
      if(!studioOnly&&aiHeadNeck?.idpromTrial){studioTrialRef.current=true;setTrialPreview(true);}
      setProgressStage(60,'กำลังรับภาพพื้นหลังโปร่งใส');
@@ -6060,7 +6076,7 @@ const selectionScope=liveLegacyWarningScope(),sequence=++photoPickSequenceRef.cu
    if(!cached)setProgressStage(88,'กำลังประกอบกับชุดเดิม');
    const current=editCache.current;
    if(!current)throw Error('ไม่พบภาพที่กำลังแก้ไข');
-   failureStage='fit_hair';const nextLock=await fitChangedHairMaster(nextMaster,current);
+   failureStage='fit_hair';const nextLock=await fitChangedHairMaster(nextMaster,current,template);
    if(studioOnly){
     // Do not replace App's master or populate reusable results until Studio has
     // decoded/hydrated the exact selected result and delivery is confirmed.
@@ -6463,7 +6479,8 @@ const selectionScope=liveLegacyWarningScope(),sequence=++photoPickSequenceRef.cu
   const scope=walletScope(authToken(),currentWalletId()),work=savedWorkOpenRequestRef.current;
   const ensureCurrent=()=>{if(!isCurrent()||scope!==walletScope(authToken(),currentWalletId())||work!==savedWorkOpenRequestRef.current)throw Error('บัญชีหรือรูปเปลี่ยนแล้ว กรุณาดาวน์โหลดรูปปัจจุบันอีกครั้ง')};
   file.idpromSourceDownloadKey ||= crypto.randomUUID();
-  const body=new FormData();body.append('image',file);
+  const originalInput=file.idpromOriginalAiInput||file;
+  const body=new FormData();body.append('image',originalInput);
   const submit=()=>portraitFetch('/api/source-downloads',{method:'POST',headers:{...walletHeaders(),'X-IDPROM-Source-Key':file.idpromSourceDownloadKey},body},30000);
   let r=await submit(),data=await r.json();
   ensureCurrent();
@@ -6472,7 +6489,8 @@ const selectionScope=liveLegacyWarningScope(),sequence=++photoPickSequenceRef.cu
    r=await submit();data=await r.json();ensureCurrent();
   }
   if(!r.ok||!data.jobId||!data.downloadWorkId)throw Error(data.message||'ยังเตรียมรูปดาวน์โหลดไม่สำเร็จ กรุณาลองใหม่');
-  if(!file.idpromReplacementAnchor||file.idpromDownloadWorkId)file.idpromDownloadWorkId=data.downloadWorkId;firstUploadedPhotoRef.current=file;setF(file);
+  if(!file.idpromReplacementAnchor||file.idpromDownloadWorkId){file.idpromDownloadWorkId=data.downloadWorkId;file.idpromOriginalAiInput=originalInput}
+  firstUploadedPhotoRef.current=file;setF(file);
   currentOutputJobRef.current=data.jobId;currentOutputTrialRef.current=true;studioTrialRef.current=true;
   setOutputJobId(data.jobId);setTrialPreview(true);setPackageCodeSourcePending(false);
   return data;
@@ -6485,7 +6503,7 @@ const selectionScope=liveLegacyWarningScope(),sequence=++photoPickSequenceRef.cu
    if(!['female','male'].includes(portraitMode))throw Error('กรุณาเลือกหญิงหรือชายก่อนสร้างภาพ');
    if(!englishPreviewEnabled()&&portraitMode==='female'&&generationOptions.creditKind==='hairstyle'&&file!==firstUploadedPhotoRef.current)throw Error('รูปต้นฉบับเปลี่ยนแล้ว กรุณาเพิ่มรูปใหม่');
    if(!englishPreviewEnabled()&&isThaiOutfitPath(template))generationOptions={...generationOptions,manualOutfitFallback:false,bodyReferenceBlob:null,thaiBodyReference:null,...(portraitMode==='female'?{freeOppositeFinish:false}:{})};
-  const acceptedCached=generationOptions.creditKind==='hairstyle'&&file===firstUploadedPhotoRef.current
+  const acceptedCached=(generationOptions.restoreOnly||englishPreviewEnabled()&&!generationOptions.recoverExistingJob)&&generationOptions.creditKind==='hairstyle'&&file===firstUploadedPhotoRef.current
    ?cachedFullPortraitResult(selectedHair,portraitMode,portraitMode==='female'?(portraitFinishChoice(requestedFinish,file.idpromFemaleEyeStyle)==='natural'?'natural':'makeup'):'natural',template):null;
   if(generationOptions.restoreOnly&&!acceptedCached)throw Error('ยังไม่มีภาพทรงนี้ที่สร้างสำเร็จ กรุณาเลือกสร้างรูปทรงนี้');
   if(!acceptedCached&&cancellationStillUnwinding())throw Error(pendingCancelMessage());
@@ -6500,8 +6518,7 @@ const selectionScope=liveLegacyWarningScope(),sequence=++photoPickSequenceRef.cu
    const femaleEyeStyle=portraitMode==='male'?'natural':selectedFinish!=='natural'?'makeup':selectedFinish;
    // Only an already accepted SAME-upload/SAME-outfit/SAME-hair/SAME-finish
    // may bypass AI. Never apply an older customer's face or an unconfirmed job.
-   const cached=generationOptions.creditKind==='hairstyle'&&file===firstUploadedPhotoRef.current
-    ?cachedFullPortraitResult(selectedHair,portraitMode,femaleEyeStyle,template):null;
+   const cached=acceptedCached;
    let cachedRights=null,aiHead,master;
    if(cached){
     cachedRights=await verifyOutputRights(cached.jobId);
@@ -6597,12 +6614,12 @@ const selectionScope=liveLegacyWarningScope(),sequence=++photoPickSequenceRef.cu
   if(jobId!==currentOutputJobRef.current||studioPhotoTransactionRef.current)return null;
   const isTrial=currentOutputTrialRef.current;
   const scope=walletScope(authToken(),currentWalletId()),downloadWorkId=source?.idpromDownloadWorkId;
-  const {idpromCanonicalInput:canonicalInput,idpromMaleLabSource:maleLabSource,idpromFemaleEyeStyle:finish,idpromPortraitMode:mode}=source||{};
+  const {idpromCanonicalInput:canonicalInput,idpromOriginalAiInput:originalInput,idpromFemaleEyeStyle:finish,idpromPortraitMode:mode}=source||{};
   const makeupAnchor=initialFemaleMakeupRef.current,initialMaster=initialProcessedMasterRef.current;
   const canRestore=({allowSourceChange=false}={})=>scope===walletScope(authToken(),currentWalletId())&&(allowSourceChange||source===firstUploadedPhotoRef.current)&&!studioPhotoTransactionRef.current&&!checkoutBusyRef.current&&!qrPaymentRef.current&&!checkoutReturnRef.current;
   return {canRestore,restore({allowSourceChange=false}={}){
    if(allowSourceChange&&source!==firstUploadedPhotoRef.current){firstUploadedPhotoRef.current=source;setF(source)}
-   if(source)Object.assign(source,{idpromDownloadWorkId:downloadWorkId,idpromCanonicalInput:canonicalInput,idpromMaleLabSource:maleLabSource,idpromFemaleEyeStyle:finish,idpromPortraitMode:mode});
+   if(source)Object.assign(source,{idpromDownloadWorkId:downloadWorkId,idpromCanonicalInput:canonicalInput,idpromOriginalAiInput:originalInput,idpromFemaleEyeStyle:finish,idpromPortraitMode:mode});
    editCache.current=edit;initialFemaleMakeupRef.current=makeupAnchor;initialProcessedMasterRef.current=initialMaster;
    currentOutputJobRef.current=jobId;currentOutputTrialRef.current=isTrial;studioTrialRef.current=isTrial;currentOutputOwnerRef.current={jobId,walletId:currentWalletId()};
    setOutputJobId(jobId);setTrialPreview(isTrial);setHairId(selectedHair||'');
@@ -6713,7 +6730,7 @@ const selectionScope=liveLegacyWarningScope(),sequence=++photoPickSequenceRef.cu
    setOutputJobId(previous.jobId);setTrialPreview(previous.studioTrial);
   };
   try{
-   staged=await changeHairForStudio(id,portraitMode,{studioOnly:true,femaleEyeStyle,sourceJobId:previous.jobId,...(['korean-rosy-v1','soft-rosy-v1'].includes(femaleEyeStyle)?{outfitReferencePath}:{})});
+   staged=await changeHairForStudio(id,portraitMode,{studioOnly:true,femaleEyeStyle,sourceJobId:previous.jobId,outfitReferencePath,restoreOnly});
    if(!staged?.master||staged.hairId!==(id||''))throw Error('ผลลัพธ์ไม่ตรงกับทรงที่เลือก กรุณาลองใหม่');
    failureStage='compose';const layers=[];layers.headOnly=true;
    await renderAdjustedFinal(staged.master,staged.lock,{scale:1,x:0,y:0,rotation:0},0,{width:0,length:0},backgroundRef.current,null,{},null,{},false,null,0,null,{},layers);

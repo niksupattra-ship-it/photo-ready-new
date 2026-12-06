@@ -37,6 +37,8 @@ function decode(value){
  if(value&&typeof value==='object'){const result={};for(const [key,item] of Object.entries(value))result[key]=decode(item);return result}return value;
 }
 export async function savePurchaseDraft(value,{allowMemoryFallback=false}={}){
+ const originalInput=(value.studio?.sourcePhoto||value.originalFile)?.idpromOriginalAiInput;
+ if(originalInput)value={...value,originalFile:originalInput,...(value.studio?{studio:{...value.studio,sourcePhoto:originalInput}}:{})};
  memoryDraft=value;
  try{
   await draftTransaction(STORE,'readwrite',store=>store.put(value,'current'));

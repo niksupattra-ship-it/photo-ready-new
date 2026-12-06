@@ -39,7 +39,7 @@ test('Thai Studio confirms an automatic outfit from its chosen reference without
  const start=editor.indexOf(' const confirmThaiOutfitAi=async()=>');
  const end=editor.indexOf(' useEffect(()=>{if(!sourcePhoto)',start);
  const calls=[],photo={idpromPortraitMode:'male'},outfit={template:'/assets/job-uniforms/selected.png'};
- const env={englishFlow:false,basicFreeHairOnly:false,sourcePhoto:photo,ready:true,assetBusy:false,processActive:false,processRequestRef:{current:false},
+ const env={englishFlow:false,basicFreeHairOnly:false,sourcePhoto:photo,ready:true,assetBusy:false,processActive:false,processRequestRef:{current:false},suitRequestRef:{current:null},
   thaiOutfitAiDraft:{outfit,portraitMode:'male'},thaiPendingHair:{hairId:'seedream-86'},
   setThaiOutfitAiDraft(){},setThaiPendingHair(){},setThaiChoiceFlow(){},
   processPhoto:async options=>calls.push(options),selectAsset:()=>assert.fail('Automatic outfit must not load a PNG layer')};

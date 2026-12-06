@@ -66,7 +66,7 @@ export function blobDataURL(blob){return new Promise((resolve,reject)=>{const re
 export async function makeSavedProject(snapshot,options={}){
  let project={format:'idprom-studio',version:1,width:900,height:1200,placement:snapshot.placement||null,layers:snapshot.layers,compareSource:snapshot.compareSource||snapshot.originalPreview||null};
  if(!project.compareSource&&snapshot.sourcePhoto)project.compareSource=await blobDataURL(snapshot.sourcePhoto);
- if(snapshot.sourcePhoto?.idpromDownloadWorkId){project.downloadWorkId=snapshot.sourcePhoto.idpromDownloadWorkId;project.downloadSource=await blobDataURL(snapshot.sourcePhoto)}
+ if(snapshot.sourcePhoto?.idpromDownloadWorkId){project.downloadWorkId=snapshot.sourcePhoto.idpromDownloadWorkId;project.downloadSource=await blobDataURL(snapshot.sourcePhoto.idpromOriginalAiInput||snapshot.sourcePhoto)}
  if(snapshot.sourcePhoto?.idpromCanonicalInput)project.canonicalInput=await blobDataURL(snapshot.sourcePhoto.idpromCanonicalInput);else if(snapshot.canonicalInput)project.canonicalInput=snapshot.canonicalInput;
  project=await normalizeSavedProjectMasks(project,options);assertSavedProjectResources(project);return project;
 }

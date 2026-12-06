@@ -10,6 +10,7 @@ function fixture(mode='female',headPresent=true){
  const head={kind:'head',portraitMode:mode,hairId:mode==='female'?'seedream-80':'seedream-86',femaleEyeStyle:mode==='female'?'makeup':'natural',generatedOutfitTemplate:template};
  const calls=[],statuses=[],upload={idpromPortraitMode:mode};
  const env={englishFlow:false,processRequestRef:{current:false},processActive:false,assetBusy:false,ready:true,sourcePhoto:upload,state:{current:headPresent?[head]:[]},layerKind:l=>l.kind,thaiPendingHair:{hairId:mode==='female'?'seedream-14':'seedream-36',portraitMode:mode,first:!headPresent},thaiChoiceFlow:{step:'ready'},hairGender:mode,currentSuit:'',hairOutfitReference:h=>currentGuideOutfit(env.state.current,null,h),portraitFinishChoice:(...values)=>values.find(Boolean)||'natural',isFreeFemaleHair:()=>false,sourceLayerRef:{current:null},pendingHairProcessRef:{current:null},firstGenerationHairFor:()=> 'seedream-80',processPhoto:options=>calls.push({kind:'process',options}),applyHair:(...args)=>calls.push({kind:'hair',args}),setStatus:message=>statuses.push(message),setThaiPendingHair(){},setThaiChoiceFlow(){}};
+ Object.assign(env,{basicFreeHairOnly:false,easyMode:true,easyOutfitDraft:'',suitRequestRef:{current:null},processEasyPhoto:hair=>calls.push({kind:'new-outfit',hair,template:env.easyOutfitDraft,upload:env.sourcePhoto})});
  return {head,template,upload,calls,statuses,env,confirm:create(env)};
 }
 test('finished female Easy result changes hair using its retained outfit without selecting a suit',()=>{
@@ -23,5 +24,15 @@ test('new uploads and finished images without an outfit still require a garment'
 });
 test('an explicitly selected suit and in-flight guards retain their previous behavior',()=>{
  const f=fixture('female',false);f.env.currentSuit='/assets/job-uniforms/female-job-navy-notch-white-shirt.png';f.confirm();assert.equal(f.calls.length,1);
- for(const change of [{processActive:true},{assetBusy:true},{ready:false},{englishFlow:true},{sourcePhoto:null},{processRequestRef:{current:true}}]){const x=fixture();Object.assign(x.env,change);x.confirm();assert.equal(x.calls.length,0)}
+ for(const change of [{processActive:true},{assetBusy:true},{ready:false},{englishFlow:true},{sourcePhoto:null},{processRequestRef:{current:true}},{suitRequestRef:{current:{kind:'suit'}}}]){const x=fixture();Object.assign(x.env,change);x.confirm();assert.equal(x.calls.length,0)}
+});
+test('confirming unchanged male hair still creates a new portrait with the most recently selected outfit',()=>{
+ const f=fixture('male');
+ f.env.thaiPendingHair.hairId=f.head.hairId;
+ for(const template of ['/assets/job-uniforms/male-job-black-suit.png',f.template]){
+  f.env.easyOutfitDraft=template;f.confirm();
+  assert.deepEqual(f.calls.at(-1),{kind:'new-outfit',hair:f.head.hairId,template,upload:f.upload});
+ }
+ assert.equal(f.calls.length,2);
+ f.env.easyOutfitDraft='';f.confirm();assert.equal(f.calls.at(-1).kind,'hair');
 });
