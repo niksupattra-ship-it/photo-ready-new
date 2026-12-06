@@ -40,6 +40,28 @@ try{
   await db.query("INSERT INTO credit_usage(id,wallet_id,kind,status,credit_column) VALUES('old-english-slot',$1,'english-daily-ai-outfit','completed','english-daily-ai-outfit')",[wallet]);
   assert.equal((await store.englishDailyAiOutfitAccess(wallet,device)).remaining,1);
  });
+ await check('free network quota spans new browsers and wallets, clears on refund and follows Bangkok midnight',async()=>{
+  const wallets=['trial-browser-one','trial-browser-two','trial-browser-three'];
+  for(const wallet of wallets)await store.ensureWallet(wallet);
+  const identity=(index,networkKey='trial-network-fixture')=>({fingerprint:'trial-browser-'+index,networkKey});
+  const [one,two,three]=wallets;
+  const first=await store.reserveTrialPreview(one,identity(1));
+  assert.equal(first.trialRemaining,1);
+  assert(await store.commitCredit(first.usageId));
+  assert.equal((await store.trialOptionAccess(two,identity(2))).trialRemaining,1);
+  const second=await store.reserveTrialPreview(two,identity(2));
+  assert.equal(second.trialRemaining,0);
+  assert.equal(await store.reserveTrialPreview(three,identity(3)),null);
+  assert.equal((await store.thaiDailyOutfitAiAccess(three,identity(3))).dailyTrialLimitReached,true);
+  assert.equal((await store.trialOptionAccess(three,identity(3,'another-network'))).trialRemaining,2);
+  assert.equal((await store.trialOptionAccess(one,identity(4,'another-network'))).trialRemaining,1);
+  assert(await store.refundCredit(second.usageId));
+  assert.equal((await store.trialOptionAccess(three,identity(3))).trialRemaining,1);
+  const replacement=await store.reserveTrialPreview(three,identity(3));
+  assert.equal(replacement.trialRemaining,0);
+  await db.query("UPDATE trial_daily_devices SET trial_day=trial_day-1 WHERE trial_id=ANY($1::text[])",[[first.usageId,replacement.usageId]]);
+  assert.equal((await store.trialOptionAccess(two,identity(2))).trialRemaining,2);
+ });
  await check('trial settlement releases queued cancellations and preserves attempts after processing starts',async()=>{
   const wallet='trial-cancel',device='trial-cancel-device';
   await store.ensureWallet(wallet);
