@@ -449,7 +449,7 @@ app.post('/api/seedream-sandbox',seedreamSandboxUpload.fields([{name:'person',ma
 });
 
 registerSeedreamProLab(app);
-registerFemaleProductionLab(app,{removeBackground:buffer=>modnetRemoveBackground(buffer,{refine:false}),runwayFemaleOwner:req=>isPrivateOwner(req,walletId(req))});
+registerFemaleProductionLab(app,{removeBackground:buffer=>modnetRemoveBackground(buffer,{refine:false}),runwayFemaleOwner:req=>isPrivateOwner(req,walletId(req)),runwayMaleOwner:process.env.IDPROM_MALE_RUNWAY_LAB==='1'?req=>isPrivateOwner(req,walletId(req)):null});
 registerApimartLab(app,{removeBackground:buffer=>modnetRemoveBackground(buffer,{refine:false})});
 registerFemaleGuideEditLab(app,{removeBackground:buffer=>modnetRemoveBackground(buffer,{refine:false})});
 
@@ -538,7 +538,7 @@ const aiFinishHandler=async(req,res)=>{
   try{validateProductionPortrait(input,req.body)}catch(e){return res.status(400).send(e.message)}
   if(req.files?.mask?.length)return res.status(400).send('ขั้นตอนใหม่ไม่ใช้ mask กรุณารีเฟรชหน้าเว็บ');
   if(!creditUse){creditUse=await requireCredit(req,res,req.body?.creditKind==='hairstyle'?'hairstyle':'ai-finish');if(!creditUse)return;}
-  const provider=portraitProviderForUsage(creditUse.usageId);
+  const provider=portraitProviderForUsage(creditUse.usageId,{fields:req.body});
   if(!provider.key)throw Object.assign(Error('ยังไม่ได้ตั้งค่า '+provider.keyName+' บนเซิร์ฟเวอร์'),{status:503});
   // Matting must be available before spending on external image generation.
   await getModnetSession();
