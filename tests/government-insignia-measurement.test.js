@@ -8,7 +8,7 @@ import {
  governmentInsigniaPreset,fitKhakiPhotoInsignia
 } from '../src/government-insignia-fit.js';
 import {KHAKI_COLLAR_PLACEMENT} from '../src/khaki-insignia.js';
-import {findKhakiNameplate} from '../src/khaki-nameplate.js';
+import {findKhakiNameplate,missingKhakiNameplateBox} from '../src/khaki-nameplate.js';
 
 const asset=name=>new URL('../public/assets/government-uniforms/'+name,import.meta.url).pathname;
 const digest=bytes=>createHash('sha256').update(bytes).digest('hex');
@@ -80,6 +80,34 @@ test('the existing khaki nameplate is found on each native garment and on the fi
  }
  const blank=await pixels(sharp({create:{width:600,height:800,channels:4,background:'#b49d85'}}));
  assert.equal(findKhakiNameplate(blank),null);
+});
+
+test('only a missing plate on khaki fabric is registered from the selected garment',async()=>{
+ for(const garment of ['operational','academic','senior','employee']){
+  const template='/assets/government-uniforms/female-khaki-'+garment+'.png';
+  const source=sharp(asset('female-khaki-'+garment+'.png'));
+  const native=await pixels(source.clone());
+  const stock={...findKhakiNameplate(native,true),width:native.width,height:native.height};
+  for(const width of [600,430]){
+   const uniform=await source.clone().resize(width).png().toBuffer(),{height}=await sharp(uniform).metadata();
+   const foreground=await pixels(sharp({create:{width:600,height:800,channels:4,background:'#3985ef'}})
+    .composite([{input:uniform,left:(600-width)/2,top:800-height}]));
+   const existing=findKhakiNameplate(foreground);
+   assert(existing,garment);
+   assert.equal(missingKhakiNameplateBox(foreground,template,stock),null,'already visible');
+   const erased={...foreground,data:Buffer.from(foreground.data)};
+   for(let y=existing.y-8;y<existing.y+existing.h+8;y++)
+    for(let x=existing.x-8;x<existing.x+existing.w+8;x++)
+     erased.data.set([177,158,140,255],(y*erased.width+x)*4);
+   const box=missingKhakiNameplateBox(erased,template,stock);
+   assert(box,garment+' '+width);
+   near(box.x,existing.x,10,garment+' left chest');
+   near(box.y,existing.y,12,garment+' above pocket');
+   near(box.w,existing.w,10,garment+' across both photo widths');
+   assert.equal(missingKhakiNameplateBox(erased,'/assets/government-uniforms/female-operational.png',stock),null);
+   assert.equal(missingKhakiNameplateBox({...erased,data:Buffer.alloc(erased.data.length)},template,stock),null);
+  }
+ }
 });
 
 test('a narrow placement frame cannot shrink khaki chest pins and ribbons when fabric is unmeasurable',()=>{

@@ -6,6 +6,7 @@ import React from 'react';
 import {ENGLISH_BODY_PORTRAIT_VERSION} from '../../male-portrait-prompt.js';
 import {createRoot} from 'react-dom/client';
 import {StudioEditor} from '../../src/studio-editor.jsx';
+import {findKhakiNameplate} from '../../src/khaki-nameplate.js';
 import '../../src/style.css';
 
 // A finished-photo fixture using the real editor, original transparent garment
@@ -37,6 +38,23 @@ h.fillStyle='#cda58a';h.fillRect(450-headWidth*.20,headBottom-headWidth*.15,head
 h.beginPath();h.ellipse(450,headBottom-headHeight/2,headWidth/2,headHeight/2,0,0,Math.PI*2);h.fill();
 h.fillStyle='#322827';h.beginPath();h.ellipse(450,headBottom-headHeight*.87,headWidth*.51,headWidth*.3,0,Math.PI,Math.PI*2);h.fill();
 if(fullbody)h.drawImage(suit,frame.x,frame.y,frame.w,frame.h);
+window.missingKhakiPlate=null;
+if(query.has('missingNameplate')){
+ const plate=findKhakiNameplate(h.getImageData(0,0,head.width,head.height));
+ if(!plate)throw Error('Fixture requires a plate to remove');
+ window.missingKhakiPlate=plate;
+ h.fillStyle='#b19e8c';
+ h.fillRect(plate.x-8,plate.y-8,plate.w+16,plate.h+16);
+ if(findKhakiNameplate(h.getImageData(0,0,head.width,head.height)))throw Error('Fixture plate was not removed');
+}
+window.readKhakiPlate=()=>{
+ const c=document.querySelector('.studio-stage canvas,.thai-mobile-photo canvas');
+ if(!c)return null;
+ const sample=Object.assign(document.createElement('canvas'),{width:600,height:800});
+ const ctx=sample.getContext('2d',{willReadFrequently:true});
+ ctx.drawImage(c,0,0,sample.width,sample.height);
+ return findKhakiNameplate(ctx.getImageData(0,0,sample.width,sample.height));
+};
 const nativeSuit=document.createElement('canvas');nativeSuit.width=suit.naturalWidth;nativeSuit.height=suit.naturalHeight;nativeSuit.getContext('2d').drawImage(suit,0,0);
 const originalFile=(freshSuitTest||basic89)?new File([await(await fetch(head.toDataURL())).blob()],'fixture-original.png',{type:'image/png'}):null;
 const snapshotRef={current:null};
