@@ -30,9 +30,9 @@ test('portrait generation, submission recovery and accepted hair history all car
  assert.deepEqual(thaiFemaleGuideCacheRevision(false,'female'),[]);
  const main=readFileSync(new URL('../src/main.jsx',import.meta.url),'utf8');
  const hair=main.slice(main.indexOf(' const hairResultKey='),main.indexOf(' const hairResultScope='));
- assert(hair.includes('...thaiFemaleGuideCacheRevision(!englishPreviewEnabled(),mode)'));
+ assert(hair.includes('...thaiFemaleGuideCacheRevision(true,mode)'));
  const portrait=main.slice(main.indexOf(' const key=JSON.stringify([SINGLE_PASS_PORTRAIT_VERSION'),main.indexOf('const cached=await portraitResultCache.get'));
- assert(portrait.includes('...thaiFemaleGuideCacheRevision(thaiWholeOutfit,gender)'));
+ assert(portrait.includes('...thaiFemaleGuideCacheRevision(femaleComposite,gender)'));
  const submission=main.slice(main.indexOf(' const submissionKey=JSON.stringify'),main.indexOf(' const sourceDigest=',main.indexOf(' const submissionKey=JSON.stringify')));
- assert(submission.includes('...thaiFemaleGuideCacheRevision(thaiWholeOutfit,options.portraitMode)'));
+ assert(submission.includes('...thaiFemaleGuideCacheRevision(femaleComposite,options.portraitMode)'));
 });
