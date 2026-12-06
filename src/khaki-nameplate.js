@@ -98,6 +98,8 @@ export function drawKhakiNameplate(ctx,box,value){
   const title=measure(position,400,h*.29);
   title.scale=Math.min(title.scale,lines[0].scale*.76);
   lines.push(title);
+ }else{
+  lines[0].scale*=.8;
  }
  const spacing=position?h*.12:0;
  const height=lines.reduce((total,line)=>total+(line.up+line.down)*line.scale,spacing);
