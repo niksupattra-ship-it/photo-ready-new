@@ -152,7 +152,7 @@ test('current male live outfit matches the lab guide, both model requests and fi
  const {englishTemplateBodyFinishForGender}=await import('../english-template-body-policy.js');
  const {productionLabResult}=await import('../female-production-lab.js');
  const {compositeFemaleLabBackground}=await import('../female-lab-output.js');
- const outfitPath='/assets/job-uniforms/male-job-navy-three-piece-burgundy-tie.png',hair=await readFile(root+'public/assets/seedream-hairstyles/references/33.png'),outfit=await readFile(root+'public'+outfitPath);
+ const outfitPath='/assets/job-uniforms/male-job-navy-three-piece-burgundy-tie.png',hair=await readFile(root+'public/assets/male-hairstyles/references/33.png'),outfit=await readFile(root+'public'+outfitPath);
  const f={portraitMode:'male',femaleEyeStyle:'natural',interfaceLanguage:'en',portraitComposition:'en-outfit-body-v1',englishStudioFinishVersion:englishTemplateBodyFinishForGender('male'),neckOutfitReferencePath:outfitPath,maleLabProcessVersion:MALE_LAB_PROCESS_VERSION,hairId:'seedream-33',hairReferenceVersion:'picker-hair-v1',femalePreplacedFace:JSON.stringify(evidence)};
  const guide=await createCurrentMaleGuide({files:{person:[input],outfit:[{buffer:outfit}],hair:[{buffer:hair}]},fields:f});
  const expected=await currentMaleCompositePayload({files:{guide:[{buffer:guide}]}});
@@ -166,10 +166,10 @@ test('current male live outfit matches the lab guide, both model requests and fi
 test('male composite accepts every current uploaded hairstyle and rejects retired or mismatched references',async()=>{
  const {resolveMaleCompositeHair}=await import('../male-current-composite.js');
  const {productionHair}=await import('../hairstyle-catalog.js');
- for(const i of [28,29,30,31,32,33,34,37]){const selected=productionHair('seedream-'+i);assert.equal(resolveMaleCompositeHair(selected).file,i+'.png');}
+ for(const i of [28,29,30,31,32,33,34,36,37,67,68,69,70,82,83,84,85,86,87]){const selected=productionHair('seedream-'+i);assert.equal(resolveMaleCompositeHair(selected).file,i+'.png');}
  assert.equal(resolveMaleCompositeHair(null).id,'seedream-33');
  assert.equal(resolveMaleCompositeHair(null,{interfaceLanguage:'en'}).id,'seedream-33');
  assert.equal(resolveMaleCompositeHair(null,{interfaceLanguage:'en',thaiOutfitAiVersion:'th-full-outfit-ai-v1'}).id,'seedream-33');
- for(const id of [36,82,83,84,85,86,87])assert.throws(()=>resolveMaleCompositeHair(productionHair('seedream-'+id)));
+ for(const id of [66,71,72,73,74,75,76,77,78])assert.throws(()=>resolveMaleCompositeHair(productionHair('seedream-'+id)));
  assert.throws(()=>resolveMaleCompositeHair({...productionHair('seedream-33'),file:'99.png'}));
 });

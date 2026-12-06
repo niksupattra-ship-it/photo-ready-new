@@ -56,7 +56,7 @@ test('production shares the current male guide bytes and provider payload',async
  BROW_IDS.forEach((id,i)=>{landmarks[id]={x:i<10?.37:.63,y:.35};});
  const person=await sharp({create:{width:480,height:640,channels:3,background:'#ae806a'}}).composite([{input:await sharp({create:{width:100,height:70,channels:3,background:'#282322'}}).png().toBuffer(),left:190,top:110}]).png().toBuffer();
  const outfit=await readFile(new URL('../public/assets/government-uniforms/female-operational.png',import.meta.url));
- const hair=await readFile(new URL('../public/assets/seedream-hairstyles/references/82.png',import.meta.url));
+ const hair=await readFile(new URL('../public/assets/male-hairstyles/references/82.png',import.meta.url));
  const options={files:{person:[{buffer:person}],outfit:[{buffer:outfit}],hair:[{buffer:hair}]},fields:{femalePreplacedFace:JSON.stringify(captureFemaleFaceEvidence(landmarks,480,640)),maleForeheadBrows:JSON.stringify(maleForeheadBrowEvidence(landmarks))}};
  const {createMaleTrialGuide}=await import('../male-trial-guide.js');
  assert.equal(createCurrentMaleGuide,createMaleTrialGuide);
@@ -95,7 +95,7 @@ test('male production and BYOK share unfilled guide pixels with both cleanup sta
  for(const [id,x,y]of [[33,.35,.4],[263,.65,.4],[1,.5,.55],[152,.5,.75],[234,.28,.5],[454,.72,.5]])points[id]={x,y};
  BROW_IDS.forEach((id,i)=>{points[id]={x:i<10?.37:.63,y:.35}});
  const person=await sharp({create:{width:480,height:640,channels:3,background:'#ae806a'}}).composite([{input:await sharp({create:{width:100,height:70,channels:3,background:'#282322'}}).png().toBuffer(),left:190,top:110}]).png().toBuffer();
- const outfit=await readFile(new URL('../public/assets/government-uniforms/interior-02.png',import.meta.url)),hair=await readFile(new URL('../public/assets/seedream-hairstyles/references/86.png',import.meta.url));
+ const outfit=await readFile(new URL('../public/assets/government-uniforms/interior-02.png',import.meta.url)),hair=await readFile(new URL('../public/assets/male-hairstyles/references/86.png',import.meta.url));
  const files={person:[{buffer:person}],outfit:[{buffer:outfit}],hair:[{buffer:hair}]},face=JSON.stringify(captureFemaleFaceEvidence(points,480,640));
  const earSource=await sharp({create:{width:480,height:640,channels:4,background:'#00000000'}}).png().toBuffer();
  const app=express();let providerCalls=0;registerFemaleProductionLab(app,{removeBackground:async()=>earSource,fetchImpl:async()=>{providerCalls++;throw Error('guide must not call provider')}});
@@ -131,7 +131,7 @@ test('every current male PNG keeps its native layer without painting gaps on nar
  const face=await prepareFemaleFace(person,evidence);let openGapCases=0;
  for(const width of [185,213,235]){
   const target={left:Math.round(384-width/2),top:310,width,height:246,placed:await sharp(face).resize(width,246,{fit:'fill'}).png().toBuffer()};
-  for(const item of [...[36,82,83,84,85,86,87].map(id=>({id,reference:'/assets/seedream-hairstyles/references/'+id+'.png'})),...(await maleTrialCatalogue()).hairs.filter(h=>h.id!=='seedream-36')]){
+  for(const item of (await maleTrialCatalogue()).hairs){
    const id=item.id,png=await readFile(new URL('../public'+item.reference,import.meta.url)),saved=Buffer.from(png);let layer;try{layer=await fitMaleLandmarkHair(png,target,evidence,1)}catch(error){error.message+=' [style '+id+', face width '+width+']';throw error}
    const contact=await inspectMaleSideContact(layer,target,evidence);
    assert.equal(layer.sideFill,undefined);assert.equal(layer.fitReport.sideFillPixels,0);if(contact.gaps>0)openGapCases++;assert(contact.checked>0);assert(contact.preserved>10000);
