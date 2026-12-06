@@ -247,7 +247,7 @@ test('server alternate generation cannot take user-supplied new photos, wardrobe
  assert.match(store,/result_makeup=\$4/,'The existing first output is not overwritten');
  assert.match(store,/CASE WHEN fields->>'femaleFinishSingleVersion'='female-single-finish-v1'/,'Store English hair placement for later same-look cosmetic finish');
  assert.match(saved,/if\(head\.femaleFinishSingleVersion==='female-single-finish-v1'\)master\.idpromFemaleFinishSingleVersion/,'Purchased photos restore free cosmetic right after reopen');
- assert.match(studio,/setThaiPendingHair\(null\);setThaiHairFinishChoice\(null\);setThaiChoiceFlow\(null\);setSelectedHair\(''\);setAppearanceError\(null\)/,'New source image clears all prior choices and flow state');
+ assert.match(studio,/setThaiPendingHair\(null\);\s*setThaiHairFinishChoice\(null\);\s*setThaiChoiceFlow\(null\);\s*setSelectedHair\(''\);\s*setAppearanceError\(null\);\s*setPortraitProcessError\(null\)/,'New source image clears all prior choices and flow state');
  assert.match(server,/downloadPolicy\.inputForWork\(wid,fields\.downloadWorkId\)/,'Only pinned owned original inputs are processed');
  assert.match(server,/const nextFields=\{\.\.\.fields,femaleEyeStyle:finish\}/,'Cosmetics are the sole allowed change');
  assert.match(server,/queueFemaleAlternateFinish\(id,wid,finish,hair,outfit,reserve,reserveAccount,work\?\.owned&&work\.remaining===0\)/);
@@ -311,7 +311,7 @@ test('English-only Studio remembers homepage gender and always reselects it for 
  assert.match(main,/initialGender=\{englishPreviewEnabled\(\)\?gender:null\}/,'Only English passes remembered gender to Studio');
  assert.match(studio,/initialSourcePhoto\?\.idpromPortraitMode\|\|\(englishFlow\?initialGender:null\)/,'Explicit source gender is restored while homepage default remains English-only');
  const source=studio.slice(studio.indexOf(' const addSourcePhoto=async '),studio.indexOf(' useEffect(()=>{if(!initialSourcePhoto'));
- assert.match(source,/apiFile\.idpromPortraitMode=selectedMode/,'New Studio upload cannot inherit the previous image sex');
+ assert.match(source,/file\.idpromPortraitMode=selectedMode/,'New Studio upload cannot inherit the previous image sex');
  assert.match(source,/setPortraitChoiceOpen\(!selectedMode\)/,'An upload without an explicit new type opens the type choice');
  assert.match(source,/if\(englishFlow\)\{setEnglishInlineAi\(null\);setEnglishDraft\(null\);setEnglishRoute\(null\);setEnglishStep\(null\)\}/,'English setup is suspended under the gender modal');
  assert.match(studio,/englishFlow\?'Choose the photo type':'กรุณาเลือกชนิดรูป'/,'Modal is localized in English without changing Thai copy');
