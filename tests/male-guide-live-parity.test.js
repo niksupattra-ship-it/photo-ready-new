@@ -129,8 +129,8 @@ test('every current male PNG keeps its native layer without painting gaps on nar
  const evidence=captureFemaleFaceEvidence(points,480,640);
  const person=await sharp(Buffer.from('<svg width="480" height="640"><defs><linearGradient id="s"><stop stop-color="#b08060"/><stop offset="1" stop-color="#dfb398"/></linearGradient></defs><rect width="480" height="640" fill="url(#s)"/><path d="M0 320L480 320" stroke="#996d55" stroke-width="2"/></svg>')).png().toBuffer();
  const face=await prepareFemaleFace(person,evidence);let openGapCases=0;
- for(const width of [185,213,235]){
-  const target={left:Math.round(384-width/2),top:310,width,height:246,placed:await sharp(face).resize(width,246,{fit:'fill'}).png().toBuffer()};
+ for(const [width,height] of [[185,264],[213,246],[235,222]]){
+  const target={left:Math.round(384-width/2),top:310,width,height,placed:await sharp(face).resize(width,height,{fit:'fill'}).png().toBuffer()};
   for(const item of (await maleTrialCatalogue()).hairs){
    const id=item.id,png=await readFile(new URL('../public'+item.reference,import.meta.url)),saved=Buffer.from(png);let layer;try{layer=await fitMaleLandmarkHair(png,target,evidence,1)}catch(error){error.message+=' [style '+id+', face width '+width+']';throw error}
    const contact=await inspectMaleSideContact(layer,target,evidence);
@@ -140,6 +140,22 @@ test('every current male PNG keeps its native layer without painting gaps on nar
   }
  }
  assert(openGapCases>0,'existing empty gaps must remain instead of receiving opaque skin pixels');
+});
+
+test('male guide uses temple width for scale and adjusts the hairline for different forehead heights',async()=>{
+ const {fitMaleHairAnchors}=await import('../male-trial-landmark-fit.js');
+ const template={forehead:{x:110,y:30},left:{x:30,y:110},right:{x:190,y:110}};
+ const wearer={forehead:{x:380,y:318},left:{x:300,y:388},right:{x:460,y:388}};
+ const low=fitMaleHairAnchors(template,wearer,240);
+ const high=fitMaleHairAnchors(template,{...wearer,forehead:{...wearer.forehead,y:290}},240);
+ assert.equal(low.q,1);
+ assert.equal(high.q,low.q);
+ assert.equal(high.tx,low.tx);
+ assert(high.ty<low.ty-10);
+ const wide=fitMaleHairAnchors(template,{...wearer,left:{x:280,y:388},right:{x:480,y:388}},240);
+ assert.equal(wide.q,1.25);
+ assert.equal(wide.b,0);
+ assert.equal(wide.a,wide.q);
 });
 
 test('three head landmarks recover one scale, rotation and translation exactly',async()=>{
