@@ -34,3 +34,44 @@ test('Studio acknowledgement respects Easy, English, Basic and in-flight boundar
 test('automatic outfit keeps existing Basic and Pro entitlement checks',()=>{
  for(const change of [{basicFreeHairOnly:true},{suitNeedsPro:()=>true},{workEditExhausted:true}]){const f=fixture('female',change);f.createThaiOutfitAi({template:'locked'});assert.equal(f.env.thaiOutfitAiDraft,null);assert.equal(f.env.thaiPendingHair,f.hair);assert(!f.events.includes('AI'));assert(!f.events.some(e=>e[0]==='picker'))}
 });
+
+test('Thai Studio confirms an automatic outfit from its chosen reference without placing a PNG',async()=>{
+ const start=editor.indexOf(' const confirmThaiOutfitAi=async()=>');
+ const end=editor.indexOf(' useEffect(()=>{if(!sourcePhoto)',start);
+ const calls=[],photo={idpromPortraitMode:'male'},outfit={template:'/assets/job-uniforms/selected.png'};
+ const env={englishFlow:false,basicFreeHairOnly:false,sourcePhoto:photo,ready:true,assetBusy:false,processActive:false,processRequestRef:{current:false},
+  thaiOutfitAiDraft:{outfit,portraitMode:'male'},thaiPendingHair:{hairId:'seedream-86'},
+  setThaiOutfitAiDraft(){},setThaiPendingHair(){},setThaiChoiceFlow(){},
+  processPhoto:async options=>calls.push(options),selectAsset:()=>assert.fail('Automatic outfit must not load a PNG layer')};
+ const confirm=Function('env','with(env){'+editor.slice(start,end)+';return confirmThaiOutfitAi}')(env);
+ await confirm();
+ assert.deepEqual(calls,[{hairId:'seedream-86',portraitMode:'male',outfitTemplate:outfit.template,continueWithoutSave:true,explicitCreate:true,outfitAiCreate:true,confirmLockedLayer:true}]);
+});
+
+test('English Studio passes the selected outfit to the automatic request without opening the PNG editor',async()=>{
+ const start=editor.indexOf(' const createEnglishPortrait=async');
+ const end=editor.indexOf(' const createThaiOutfitAi=',start);
+ const calls=[],outfit={template:'/assets/job-uniforms/selected.png'};
+ const env={sourcePhoto:{},processActive:false,assetBusy:false,ready:true,processRequestRef:{current:false},state:{current:[]},outputHeads:layers=>layers,
+  isPremiumHair:()=>false,englishOutfitAiAllowed:async()=>true,processPhoto:async options=>calls.push(options),selectAsset:()=>assert.fail('Automatic outfit must not load a PNG layer'),
+  setEasyFaceFinish(){},setPortraitMode(){},setHairGender(){},setSelectedHair(){},setEnglishStep(){},setEnglishRoute(){},setPortraitChoiceOpen(){},setFemaleFinishChoiceOpen(){},setEnglishInlineAi(){}};
+ const create=Function('env','with(env){'+editor.slice(start,end)+';return createEnglishPortrait}')(env);
+ await create({outfit,hair:'seedream-86',gender:'male'});
+ assert.deepEqual(calls,[{hairId:'seedream-86',portraitMode:'male',outfitTemplate:outfit.template,outfitAiCreate:true,continueWithoutSave:true,explicitCreate:true,generationOptions:{keepCurrentHair:false,preserveHairJobId:''}}]);
+});
+
+test('Easy outfit selection stores a reference before creation and never places a PNG',()=>{
+ const start=editor.indexOf(' const easyOutfitTemplate=');
+ const end=editor.indexOf(' const easyFinishPending=',start);
+ const calls=[],option={template:'/assets/job-uniforms/selected.png',gender:'male'};
+ const env={ready:true,assetBusy:false,processActive:false,sourcePhoto:{},easyPhotoTypeSelected:true,englishFlow:false,hairGender:'male',templates:[option],layers:[],
+  easyOutfitDraft:'',selectedOutfit:()=>'',suitQuotaReached:()=>false,suitNeedsPro:()=>false,trackUniformSelection(){},
+  setEasyOutfitDraft(value){env.easyOutfitDraft=value},isPremiumHair:()=>false,
+  processPhoto:options=>calls.push(options),selectAsset:()=>assert.fail('Easy outfit selection must not place a PNG layer')};
+ const controls=Function('env','with(env){'+editor.slice(start,end)+';return {chooseEasyOutfit,processEasyPhoto}}');
+ controls(env).chooseEasyOutfit(option);
+ assert.equal(env.easyOutfitDraft,option.template);
+ assert.deepEqual(calls,[]);
+ controls(env).processEasyPhoto('seedream-86');
+ assert.deepEqual(calls,[{hairId:'seedream-86',portraitMode:'male',outfitTemplate:option.template,outfitAiCreate:true,continueWithoutSave:true}]);
+});

@@ -6401,9 +6401,13 @@ const selectionScope=liveLegacyWarningScope(),sequence=++photoPickSequenceRef.cu
   const starterTemplate=allOptionsAvailable||FREE_TEMPLATE_PATHS.includes(activeUniformTemplate)?activeUniformTemplate:(group?.items[0]?.template||FREE_TEMPLATE_PATHS[0]);
   let cancelled=false;const preparation=new AbortController();setStudioBusy(true);setStudioEntryFailed(false);setMsg('');
   (async()=>{try{
-   const plan=studioStarterPlan(starterTemplate,defaultPortraitBackground());
+   const backdrop=defaultPortraitBackground();
+   const plan=studioStarterPlan(starterTemplate,backdrop)||(entryEasy?{
+    background:backdrop.src,backgroundId:backdrop.id,
+    placement:{W:900,H:1200,uX:0,uY:0,uW:900,uH:1200,templatePath:starterTemplate}
+   }:null);
    if(plan){
-    const [,starter]=await Promise.all([loadStudioEditor(),prepareStudioStarter(plan,{signal:preparation.signal})]);
+    const [,starter]=await Promise.all([loadStudioEditor(),prepareStudioStarter(plan,{signal:preparation.signal,includeSuitPreview:!entryEasy})]);
     if(!cancelled){
      studioOriginRef.current={starter:true,easy:entryEasy,placement:starter.placement};setStudioData(starter.layers);
      analyticsUniformSelection(starterTemplate,'studio');landingPhotoPendingRef.current=false;setScreen('studio');

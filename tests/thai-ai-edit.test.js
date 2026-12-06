@@ -48,9 +48,9 @@ test('new Thai Studio jobs use the existing full-outfit AI renderer without Engl
   "fd.append('englishOutfitFidelityVersion',ENGLISH_OUTFIT_FIDELITY_VERSION)",
   "fd.append('englishStudioFinishVersion',englishTemplateBodyFinishForGender(portraitMode))",
   "fd.append('neckOutfitReferencePath',neckOutfit)",
-  "editCache.current.master?.idpromPortraitComposition===ENGLISH_BODY_PORTRAIT_VERSION"
+  "editCache.current?.master?.idpromPortraitComposition===ENGLISH_BODY_PORTRAIT_VERSION"
  ])assert(main.includes(expected),'Missing Thai-only AI path: '+expected);
- assert(studio.includes('if(head.portraitComposition===ENGLISH_BODY_PORTRAIT_VERSION){')&&studio.includes(".map(l=>layerKind(l)==='suit'?{...l,visible:false}:l)"),'A full-outfit output hides the placeholder suit while retaining same-outfit insignia');
+ assert(studio.includes('if(head.portraitComposition===ENGLISH_BODY_PORTRAIT_VERSION){')&&studio.includes("next.filter(l=>layerKind(l)!=='suit'&&!isGovernmentAccessory(l)).concat(retained)"),'A full-outfit output removes the PNG overlay and retains same-outfit insignia');
  assert(server.includes("const englishRequest=req.body?.interfaceLanguage==='en'"),'English credit policy remains language-specific');
  assert(!main.includes("else fd.append('interfaceLanguage','en')"),'Thai must not enter English credit rules');
  for(const path of ['/assets/job-uniforms/female-job-white.png','/assets/student-uniforms/female-01.png','/assets/government-uniforms/female-operational.png','/assets/gown-uniforms/female-01.png'])assert(isThaiOutfitPath(path),path);
@@ -325,7 +325,7 @@ test('Thai outfit uses the exact English mobile card and explicit AI creation fl
  const englishCss=await readFile(root+'src/english-portrait-flow.css','utf8');
  assert(studio.includes('return visiblePicker===\'suit\'?<div key={o.id||i} className="english-outfit-card">'),'Same outfit card for both locales');
  assert(studio.includes('className="english-outfit-ai"'),'Same AI button style and position for both locales');
- assert(studio.includes("englishFlow?'Edit with AI':'ใส่ชุดด้วย AI'"),'Only button language changes');
+ assert(studio.includes("englishFlow?'Edit with AI':'ใส่ชุดอัตโนมัติ'"),'Only button language changes');
  assert(studio.includes('onClick={()=>englishFlow?startOutfitAi(o):createThaiOutfitAi(o)}'),'Separate authorization, shared card');
  assert(!studio.includes('thai-mobile-ai-guide'),'No oversized Thai instructions above outfits');
  assert(!studio.includes('thai-mobile-ai-main-action'),'No duplicate AI call-to-action');
@@ -334,8 +334,8 @@ test('Thai outfit uses the exact English mobile card and explicit AI creation fl
  assert(studio.includes("void selectAsset(visiblePicker,o,{manualOverride:visiblePicker==='suit'&&!englishFlow})"),'Tapping garment only selects the PNG');
  assert(studio.includes('const createThaiOutfitAi=option=>'),'Thai AI choice opens the hair step, not provider immediately');
  assert(studio.includes('const confirmThaiOutfitAi=async()=>'),'Explicit confirmation is still required');
- assert(studio.includes("await selectAsset('suit',outfit,{aiSetup:true})"),'Chosen suit preserved');
- assert(studio.includes("await processPhoto({hairId:hair||firstGenerationHairFor(draft.portraitMode,!englishFlow),portraitMode:draft.portraitMode,continueWithoutSave:true,explicitCreate:true,outfitAiCreate:true})"),'Confirm starts AI once');
+ assert(studio.includes('const autoTemplate=options.outfitAiCreate?options.outfitTemplate')&&studio.includes('outfitTemplate:outfit.template,continueWithoutSave:true,explicitCreate:true,outfitAiCreate:true'),'The chosen reference reaches AI without placing a suit layer');
+ assert(studio.includes("await processPhoto({hairId:hair||firstGenerationHairFor(draft.portraitMode,!englishFlow),portraitMode:draft.portraitMode,outfitTemplate:outfit.template,continueWithoutSave:true,explicitCreate:true,outfitAiCreate:true,confirmLockedLayer:true})"),'Confirm starts AI once');
 });
 
 test('Thai PNG suit reinsert restores identical frame and user transform instead of stretching from portrait placement',async()=>{
@@ -348,7 +348,7 @@ test('Thai PNG suit reinsert restores identical frame and user transform instead
  assert(studio.includes('sourceFrame:{...frame},collarFrame:{...(layer.collarFrame||frame)}'), 'Save frame rather than recalculating from AI portrait placement');
  assert(studio.includes('x:layer.x??0,y:layer.y??0,scale:layer.scale??1,rotation:layer.rotation??0'), 'Save exact existing transform');
  assert(studio.includes('restoredSuit?.sourceFrame||restoredSuit?.collarFrame||defaultFrame'), 'Native reinsert uses prior geometry first');
- assert(studio.includes('createSuitDisplayPreview(target||restoredSuit,option,image,placementRef.current)'), 'Instant preview cannot flash stretched garment');
+ assert(studio.includes('createSuitDisplayPreview(target||restoredSuit,option,image,placement)'), 'Instant preview uses the same placement as the manual garment');
  assert(studio.includes("await quickSuitSelection({option,target,fitHead,manualSuit,restoredSuit})"), 'Thumbnail path also preserves outfit frame');
  assert(studio.includes("...(kind==='suit'&&restoredSuit?restoredSuit:{})"), 'Native path restores previous scale and position');
  assert(studio.includes('useEffect(()=>{removedThaiSuitRef.current=null},[sourcePhoto])'), 'Never leak suit placement to another uploaded photo');

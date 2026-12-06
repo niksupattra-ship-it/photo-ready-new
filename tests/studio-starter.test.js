@@ -34,6 +34,16 @@ test('starter preparation fetches only the 512px garment and unchanged backgroun
  assert.equal(studioStarterPlan('/unknown.png',{src:'/assets/background.jpg'}),null);
 });
 
+test('automatic starter keeps the outfit reference without fetching or mounting a suit layer',async()=>{
+ const template=Object.keys(previews)[0],plan=studioStarterPlan(template,{src:'/assets/background.jpg',id:'default'}),calls=[];
+ const prepared=await prepareStudioStarter(plan,{includeSuitPreview:false,fetchImage:async source=>{
+  calls.push(source);return new Response(new Blob([source],{type:'image/webp'}));
+ },encode:async blob=>blob.text()});
+ assert.deepEqual(calls,[plan.background]);
+ assert.deepEqual(prepared.layers.map(layer=>layer.kind),['background']);
+ assert.equal(prepared.placement.templatePath,template);
+});
+
 test('failed or cancelled preparation never produces a partial starter project',async()=>{
  const plan=studioStarterPlan(Object.keys(previews)[0],{src:'/assets/background.jpg',id:'default'});
  await assert.rejects(prepareStudioStarter(plan,{fetchImage:async()=>({ok:false})}),/โหลดภาพตัวอย่างไม่สำเร็จ/);
