@@ -12,7 +12,7 @@ const main=await readFile(new URL('../src/main.jsx',import.meta.url),'utf8');
 const jobs=Function(main.match(/const JOB_UNIFORMS=\[[\s\S]*?\n\];/)[0]+';return JOB_UNIFORMS')();
 test('restored job outfits appear first and free choices keep their order and eligibility',()=>{
  assert.deepEqual(THAI_FREE_FEMALE_SUIT_PATHS,female);assert.deepEqual(THAI_FREE_MALE_SUIT_PATHS,male);assert.equal(THAI_FREE_FEMALE_SUIT_IDS.length,2);
- const retiredByGender={female:['female-job-white-button-up-shirt','female-job-navy-blazer-white-button-up','female-job-black-blazer-white-open-collar'],male:['male-job-black-blazer-white-shirt']};
+ const retiredByGender={female:['female-job-navy-blazer-white-button-up','female-job-black-blazer-white-open-collar'],male:['male-job-black-blazer-white-shirt']};
  for(const gender of ['female','male']){
   const expected=gender==='female'?female:male,options=jobs.filter(x=>x.gender===gender);
   assert.deepEqual(options.filter(x=>!isThaiPremiumJobSuit(x.template)).map(x=>x.template).sort(),[...expected].sort());
@@ -69,11 +69,15 @@ test('free trial requests on the same network share a key across browsers and wa
 });
 
 
-test('the four restored job outfits share live and experimental catalogue assets',async()=>{
+test('the three remaining restored job outfits share live and experimental catalogue assets',async()=>{
  const {buildProLabCatalogue}=await import('../scripts/build-pro-lab-catalogue.mjs');
  const {outfits}=await buildProLabCatalogue();
- const ids=['male-job-black-blazer-white-shirt','female-job-white-button-up-shirt','female-job-navy-blazer-white-button-up','female-job-black-blazer-white-open-collar'];
- assert.deepEqual(outfits.slice(0,4).map(item=>item.id),ids);
+ assert(!jobs.some(item=>item.id==='female-job-white-button-up-shirt'));
+ assert(!outfits.some(item=>item.id==='female-job-white-button-up-shirt'));
+ // Existing purchased and saved portraits can still load the original asset.
+ await readFile(new URL('../public/assets/job-uniforms/female-job-white-button-up-shirt.png',import.meta.url));
+ const ids=['male-job-black-blazer-white-shirt','female-job-navy-blazer-white-button-up','female-job-black-blazer-white-open-collar'];
+ assert.deepEqual(outfits.slice(0,ids.length).map(item=>item.id),ids);
  for(const id of ids){
   assert.equal(jobs.filter(item=>item.id===id).length,1);
   assert.equal(outfits.filter(item=>item.id===id).length,1);
