@@ -3,7 +3,7 @@ const $=id=>document.getElementById(id),form=$('form'),go=$('go'),status=$('stat
 const labConfig=document.documentElement.dataset;
 const compositeOnly=labConfig.compositeOnly==='on';
 const labEndpoint=labConfig.endpoint||'/api/seedream-pro-lab';
-function labAuthHeaders(){if(labConfig.runwayOwner!=='on')return {};let token='';try{token=localStorage.getItem('idprom_auth_token')||sessionStorage.getItem('idprom_auth_token')||'';}catch{}return token?{Authorization:'Bearer '+token}:{};}
+function labAuthHeaders(){if(labConfig.runwayOwner!=='on')return {};let token='';try{const saved=sessionStorage.getItem('idprom-storage-fallback-v1:idprom_auth_token');token=saved!==null?JSON.parse(saved)?.value||'':localStorage.getItem('idprom_auth_token')||'';}catch{}return token?{Authorization:'Bearer '+token}:{};}
 const modelLabel=labConfig.modelLabel||'Dola-Seedream-5.0-pro',sizeLabel=labConfig.sizeLabel||'2K';
 const storageKey=labConfig.storageKey||'seedream-pro-lab-active-v1';let activeId=null,busy=false,checking=false,referenceLoading=false;const urls=[];
 const labels={outfit:'ชุด',person:'คน',hair:'ผม'};
