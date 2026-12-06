@@ -1979,7 +1979,8 @@ export function StudioEditor({purchaseSourcePickerRef,onLoadCleanOutput,onDownlo
   let stagedResult,appliedResult=false;
   const canApplyResult=()=>mounted.current&&sourcePhotoRef.current===sourcePhoto&&outputScopeRef.current===accountScope;
   const generationOptions={...options.generationOptions,...(options.recoverExistingJob?{recoverExistingJob:true}:{})};
-  if(!englishFlow){delete generationOptions.keepCurrentHair;delete generationOptions.preserveHairJobId;delete generationOptions.freeOppositeFinish;delete generationOptions.bodyReferenceBlob;delete generationOptions.thaiBodyReference;}
+  // All AI outfit/hair creations use the current selected catalogue guide.
+  delete generationOptions.keepCurrentHair;delete generationOptions.preserveHairJobId;delete generationOptions.freeOppositeFinish;delete generationOptions.bodyReferenceBlob;delete generationOptions.thaiBodyReference;
   if(!firstGeneration&&oldHead?.jobId){
    generationOptions.sourceJobId=oldHead.jobId;
    if(oldHead.portraitMode===chosenPortraitMode&&!generationOptions.keepCurrentHair&&((oldHead.hairId||'')!==chosenHair||cachedSelectedResult||!englishFlow&&(chosenPortraitMode==='female'||!options.outfitAiCreate)))generationOptions.creditKind='hairstyle';
