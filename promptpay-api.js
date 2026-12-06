@@ -36,8 +36,18 @@ export async function settlePromptpay(intent,creditPaid,options={}){
  return reconciled;
 }
 function details(intent){const qr=intent.status==='requires_action'?intent.next_action?.promptpay_display_qr_code:null;return {paymentIntentId:intent.id,status:intent.status,amount:intent.amount/100,qrImage:qr?.image_url_png||null,expiresAt:qr?.expires_at||null,jobId:intent.metadata?.job_id||'',packageId:publicPackageId(intent.metadata?.package_id),packageKey:intent.metadata?.package_id}}
-export function registerPromptpayApi(app,{validateWorkAiPurchase=async()=>true,hasWorkAiPurchase=async()=>false,stripePost,stripeGet,ensureWallet,getAiJobResult,creditPaid,isUnlocked=async()=>false,isPremium=async()=>false,scopeForJob=async(w,id)=>'job:'+id,walletRights=async()=>({}),intentStore=promptpayIntentStore,recordDownloadRefund,pendingDownloadRefunds=async()=>[],appUrl=''}={}){
+export function registerPromptpayApi(app,{validateWorkAiPurchase=async()=>true,hasWorkAiPurchase=async()=>false,stripePost,stripeGet,ensureWallet,getAiJobPhotoAvailability,creditPaid,isUnlocked=async()=>false,isPremium=async()=>false,scopeForJob=async(w,id)=>'job:'+id,walletRights=async()=>({}),intentStore=promptpayIntentStore,recordDownloadRefund,pendingDownloadRefunds=async()=>[],appUrl=''}={}){
  let reconciliationFlight=null;
+ const missingPhoto=async(wallet,jobId,offer)=>{
+  if(!offer.requiresImage)return null;
+  const job=jobId&&await getAiJobPhotoAvailability(jobId,wallet);
+  if(job?.photoExpired||job?.status==='completed'&&!job.hasResult)return 'photo_expired';
+  if(job?.status!=='completed')return 'image_required';
+  return null;
+ };
+ const rejectPhoto=(res,code)=>code==='photo_expired'
+  ?res.status(410).json({error:code,message:'รูปที่เลือกไม่พร้อมส่ง กรุณากลับไปกดดาวน์โหลดรูปเดิมอีกครั้ง หรือสร้างรูปใหม่หากรูปหมดอายุ'})
+  :res.status(400).json({error:code,message:'กรุณาเปิดรูปที่สร้างสำเร็จก่อนชำระเงิน'});
  const settlementOptions={stripePost,stripeGet,recordDownloadRefund,onSettlement:intent=>reconcileSiblings(intent.metadata.wallet_id,intent.metadata.job_id,intent.id)};
  const paymentScope=(wid,job,offer)=>offer===THAI_ACCOUNT_AUTO5_PACKAGE&&!job?'account:thai-auto5':scopeForJob(wid,job);
  const covered=async(wid,job,offer)=>offer===THAI_ACCOUNT_AUTO5_PACKAGE?false:offer===THAI_WORK_AUTO5_PACKAGE?hasWorkAiPurchase(wid,await scopeForJob(wid,job)):['download_159_ai10_v2','download_159_work_ai10_v3'].includes(offer)?false:offer==='download_159_hair_v1'?isPremium(wid,job):isUnlocked(wid,job);
@@ -174,7 +184,7 @@ export function registerPromptpayApi(app,{validateWorkAiPurchase=async()=>true,h
   res.set('Cache-Control','no-store');const user=req.accountUser;if(!user)return res.status(401).json({error:'auth_required',message:'กรุณาเข้าสู่ระบบใหม่'});
   const offer=checkoutPackage(req.body?.packageId),jobId=String(req.body?.jobId||'');
   if(offer.accountEdits&&jobId)return res.status(400).json({error:'unexpected_photo'});
-  const job=jobId&&await getAiJobResult(jobId,user.wallet_id);if(job?.photoExpired)return res.status(410).json({error:'photo_expired',message:'รูปนี้หมดอายุแล้ว กรุณาสร้างหรือเพิ่มรูปใหม่ก่อนชำระเงิน'});if(offer.requiresImage&&(!job||job.status!=='completed'))return res.status(400).json({error:'image_required',message:'กรุณาสร้างรูปให้สำเร็จก่อนปลดล็อกดาวน์โหลด'});
+  const photoError=await missingPhoto(user.wallet_id,jobId,offer);if(photoError)return rejectPhoto(res,photoError);
   const scope=await paymentScope(user.wallet_id,jobId,offer.id);if(thaiWorkEditQuantity(offer.id)&&(scope.startsWith('job:')||!await validateWorkAiPurchase(user.wallet_id,scope)))return res.status(409).json({error:'photo_work_required',message:'กรุณาเปิดรูปหน้าตรงให้พร้อมในสตูดิโอก่อน'});await ensureWallet(user.wallet_id);
   const attempt=String(req.get('X-Checkout-Attempt')||'');if(!/^[A-Za-z0-9_-]{16,80}$/.test(attempt))return res.status(400).json({error:'invalid_attempt'});
   const exactPhoto=offer.photoOnly||req.body?.exactPhoto===true;
@@ -214,7 +224,7 @@ export function registerPromptpayApi(app,{validateWorkAiPurchase=async()=>true,h
   }
   if(!out.ok&&!out.qrImage&&!['processing','canceled'].includes(out.status))throw Error('qr_unavailable');
   res.json(out);
- }catch(e){console.error('IDPROM checkout: QR create',e);if(e.status===410)return res.status(410).json({error:'photo_expired',message:'รูปนี้หมดอายุแล้ว กรุณาสร้างหรือเพิ่มรูปใหม่ก่อนชำระเงิน'});if(e.message==='payment_recovery_required')return res.status(409).json({error:'payment_recovery_required',message:'ยังยืนยันรายการเดิมไม่ได้ กรุณาติดต่อเจ้าหน้าที่เพื่อตรวจสอบรายการ ไม่ต้องชำระเงินซ้ำ'});res.status(e.message==='payment_not_owned'?403:400).json({error:'promptpay_create_failed',message:'สร้าง QR ไม่สำเร็จ กรุณาลองอีกครั้ง'})}});
+ }catch(e){console.error('IDPROM checkout: QR create',e);if(e.status===410)return rejectPhoto(res,'photo_expired');if(e.message==='payment_recovery_required')return res.status(409).json({error:'payment_recovery_required',message:'ยังยืนยันรายการเดิมไม่ได้ กรุณาติดต่อเจ้าหน้าที่เพื่อตรวจสอบรายการ ไม่ต้องชำระเงินซ้ำ'});res.status(e.message==='payment_not_owned'?403:400).json({error:'promptpay_create_failed',message:'สร้าง QR ไม่สำเร็จ กรุณาลองอีกครั้ง'})}});
  app.get('/api/payments/promptpay/:id',async(req,res)=>{try{
   res.set('Cache-Control','no-store');const found=await locate(await owned(req));
   const out=await resolve(found.intent,{row:found.row});
@@ -249,7 +259,9 @@ export function registerPromptpayApi(app,{validateWorkAiPurchase=async()=>true,h
   })().finally(()=>{reconciliationFlight=null});return reconciliationFlight;
  },async checkout(req,res){try{
   const user=req.accountUser;if(!user)return res.status(401).json({error:'auth_required',message:'กรุณาเข้าสู่ระบบก่อนชำระเงิน'});
-  const offer=checkoutPackage(req.body?.packageId),jobId=String(req.body?.jobId||'');if(offer.accountEdits)return res.status(400).json({error:'promptpay_required'});const scope=await paymentScope(user.wallet_id,jobId,offer.id);if(thaiWorkEditQuantity(offer.id)&&(scope.startsWith('job:')||!await validateWorkAiPurchase(user.wallet_id,scope)))return res.status(409).json({error:'photo_work_required'});
+  const offer=checkoutPackage(req.body?.packageId),jobId=String(req.body?.jobId||'');if(offer.accountEdits)return res.status(400).json({error:'promptpay_required'});
+  const photoError=await missingPhoto(user.wallet_id,jobId,offer);if(photoError)return rejectPhoto(res,photoError);
+  const scope=await paymentScope(user.wallet_id,jobId,offer.id);if(thaiWorkEditQuantity(offer.id)&&(scope.startsWith('job:')||!await validateWorkAiPurchase(user.wallet_id,scope)))return res.status(409).json({error:'photo_work_required'});
   if(await covered(user.wallet_id,jobId,offer.id))return res.status(409).json({error:'already_unlocked',message:'งานนี้ปลดล็อกแล้ว กรุณาดาวน์โหลดโดยไม่ต้องชำระซ้ำ'});
   await ensureWallet(user.wallet_id);const attempt=String(req.get('X-Checkout-Attempt')||crypto.randomBytes(18).toString('hex'));if(!/^[A-Za-z0-9_-]{16,80}$/.test(attempt))return res.status(400).json({error:'invalid_attempt'});
   const base=appUrl||`${req.protocol}://${req.get('host')}`,payload={mode:'payment','line_items[0][price_data][currency]':'thb','line_items[0][price_data][unit_amount]':offer.price*100,'line_items[0][price_data][product_data][name]':`IDพร้อม — ${offer.name}`,'line_items[0][quantity]':1,'payment_method_types[0]':'promptpay',success_url:`${base}/?payment=success&session_id={CHECKOUT_SESSION_ID}`,cancel_url:`${base}/?payment=cancelled`,'metadata[wallet_id]':user.wallet_id,'metadata[package_id]':offer.id,'metadata[job_id]':jobId};
@@ -260,5 +272,5 @@ export function registerPromptpayApi(app,{validateWorkAiPurchase=async()=>true,h
   if(session.payment_status==='paid'){const out=await closeGranted(row,session.id,await settleSession(session));return res.json({ok:true,status:'succeeded',...out,jobId:row.job_id,packageKey:row.package_id})}
   if(session.status==='expired'){await intentStore.close(row.id,session.id);return res.status(409).json({error:'payment_expired',message:'รายการเดิมหมดอายุแล้ว กรุณาเริ่มรายการใหม่'})}
   res.json({url:session.url,packageId:publicPackageId(row.package_id),packageKey:row.package_id,jobId:row.job_id,workId:scope});
- }catch(error){console.error('Stripe checkout:',error);if(error.status===410)return res.status(410).json({error:'photo_expired',message:'รูปนี้หมดอายุแล้ว กรุณาสร้างหรือเพิ่มรูปใหม่ก่อนชำระเงิน'});if(error.message==='payment_recovery_required')return res.status(409).json({error:'payment_recovery_required',message:'ยังยืนยันรายการเดิมไม่ได้ กรุณาติดต่อเจ้าหน้าที่เพื่อตรวจสอบรายการ ไม่ต้องชำระเงินซ้ำ'});res.status(400).json({error:'checkout_failed',message:'สร้างรายการชำระเงินไม่สำเร็จ กรุณาลองอีกครั้ง'})}}};
+ }catch(error){console.error('Stripe checkout:',error);if(error.status===410)return rejectPhoto(res,'photo_expired');if(error.message==='payment_recovery_required')return res.status(409).json({error:'payment_recovery_required',message:'ยังยืนยันรายการเดิมไม่ได้ กรุณาติดต่อเจ้าหน้าที่เพื่อตรวจสอบรายการ ไม่ต้องชำระเงินซ้ำ'});res.status(400).json({error:'checkout_failed',message:'สร้างรายการชำระเงินไม่สำเร็จ กรุณาลองอีกครั้ง'})}}};
 }

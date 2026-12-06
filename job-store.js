@@ -23,6 +23,19 @@ async function ready(){
 }
 export const prepareAiJobStorage=ready;
 
+export async function getAiJobPhotoAvailability(id,walletId,{recordUse=false}={}){
+ await ready();
+ if(recordUse){
+  const {rows}=await pool.query(`UPDATE ai_jobs SET photo_used_at=clock_timestamp()
+   WHERE id=$1 AND wallet_id=$2 AND status='completed' AND NOT (fields ? 'photoExpired') AND octet_length(result)>0
+   RETURNING status`,[id,walletId]);
+  return rows[0]?{status:rows[0].status,photoExpired:false,hasResult:true}:null;
+ }
+ const {rows}=await pool.query(`SELECT status,(fields ? 'photoExpired') AS "photoExpired",
+  (octet_length(result)>0) IS TRUE AS "hasResult" FROM ai_jobs WHERE id=$1 AND wallet_id=$2`,[id,walletId]);
+ return rows[0]||null;
+}
+
 export async function recordAiPhotoUse(id,walletId){
  await ready();
  await pool.query("UPDATE ai_jobs SET photo_used_at=clock_timestamp() WHERE id=$1 AND wallet_id=$2 AND status='completed' AND result IS NOT NULL",[id,walletId]);
@@ -58,10 +71,10 @@ export async function createSourceDownloadJob({walletId,key,image}){
  const hash=crypto.createHash('sha256').update(image.buffer).digest('hex'),c=await pool.connect();
  try{
   await c.query('BEGIN');await c.query('SELECT pg_advisory_xact_lock(hashtext($1))',[id]);
-  const existing=await c.query('SELECT wallet_id,fields FROM ai_jobs WHERE id=$1 FOR UPDATE',[id]);
-  if(existing.rowCount){
+  const existing=await c.query('SELECT wallet_id,fields,(octet_length(result)>0) IS TRUE AS has_result FROM ai_jobs WHERE id=$1 FOR UPDATE',[id]);
+  if(existing.rows.length){
    if(existing.rows[0].wallet_id!==walletId||existing.rows[0].fields?.source_hash!==hash)throw Object.assign(Error('รูปเปลี่ยนแล้ว กรุณาเพิ่มรูปใหม่ก่อนดาวน์โหลด'),{status:409});
-   if(existing.rows[0].fields?.photoExpired)throw Object.assign(Error('รูปนี้หมดอายุแล้ว กรุณาเพิ่มรูปอีกครั้ง'),{status:410,code:'photo_expired'});
+   if(existing.rows[0].fields?.photoExpired||!existing.rows[0].has_result)throw Object.assign(Error('รูปนี้หมดอายุแล้ว กรุณาเพิ่มรูปอีกครั้ง'),{status:410,code:'photo_expired'});
    await c.query("UPDATE ai_jobs SET photo_used_at=clock_timestamp() WHERE id=$1 AND wallet_id=$2",[id,walletId]);
   }else{
    await c.query(`INSERT INTO ai_jobs(id,wallet_id,usage_id,status,fields,image,image_name,image_type,result) VALUES($1,$2,$3,'completed',$4,'\\x'::bytea,$5,$6,$7)`,[id,walletId,'free_source_'+id,{source_only:true,source_hash:hash,delivery_confirmed:true},image.originalname||'portrait.png',image.mimetype,image.buffer]);

@@ -3,7 +3,7 @@ import crypto from 'node:crypto';
 import {createThaiWorkAiCredits,grantThaiPhotoOffer,THAI_WORK_AI_PACKAGE} from '../thai-work-ai-credits.js';
 import {readFile,writeFile,mkdir} from 'node:fs/promises';
 import {dirname} from 'node:path';
-import {packageFor,remaining,THAI_CHECKOUT_IDS,THAI_PHOTO_ONLY_PACKAGE,THAI_WORK_AUTO5_PACKAGE,thaiWorkEditQuantity} from '../package-rules.js';
+import {packageFor,remaining,THAI_CHECKOUT_IDS,THAI_PHOTO_ONLY_PACKAGE,THAI_WORK_AUTO5_PACKAGE,THAI_ACCOUNT_AUTO5_PACKAGE,thaiWorkEditQuantity} from '../package-rules.js';
 import {createPackageUnlockCodeStore,hashPackageUnlockCode} from '../package-unlock-code-store.js';
 import {registerPromptpayApi} from '../promptpay-api.js';
 import {verifyPaymentAmount,settleCheckout} from '../stripe-payment-validation.js';
@@ -67,7 +67,7 @@ const stripePost=async(endpoint,params={},key)=>{
 };
 const stripeGet=async endpoint=>{gatewayReads.push(endpoint);const [kind,id]=endpoint.split('/');const value=kind==='payment_intents'?intents.get(id):kind==='refunds'?refunds.get(id):kind==='checkout'?sessions.get(endpoint.split('/')[2]):null;assert(value,'gateway object exists: '+endpoint);return clone(value)};
 const routes=new Map(),app={post:(path,handler)=>routes.set('POST '+path,handler),get:(path,handler)=>routes.set('GET '+path,handler)};
-const apiOptions={stripePost,stripeGet,ensureWallet:payment.ensureWallet,getAiJobResult:async(id,wallet)=>(await pool.query('SELECT * FROM ai_jobs WHERE id=$1 AND wallet_id=$2',[id,wallet])).rows[0],creditPaid:payment.creditPaid,recordDownloadRefund:payment.recordDownloadRefund,pendingDownloadRefunds:payment.pendingDownloadRefunds,isUnlocked:(wallet,id)=>policy.allowed(wallet,id),isPremium:(wallet,id)=>policy.premiumHair(wallet,id),intentStore,scopeForJob:(wallet,id)=>policy.scopeForJob(wallet,id),walletRights:payment.getWallet,appUrl:'https://fixture.invalid'};
+const apiOptions={stripePost,stripeGet,ensureWallet:payment.ensureWallet,getAiJobPhotoAvailability:async(id,wallet)=>(await pool.query(`SELECT status,(fields ? 'photoExpired') AS "photoExpired",(octet_length(result)>0) IS TRUE AS "hasResult" FROM ai_jobs WHERE id=$1 AND wallet_id=$2`,[id,wallet])).rows[0],creditPaid:payment.creditPaid,recordDownloadRefund:payment.recordDownloadRefund,pendingDownloadRefunds:payment.pendingDownloadRefunds,isUnlocked:(wallet,id)=>policy.allowed(wallet,id),isPremium:(wallet,id)=>policy.premiumHair(wallet,id),intentStore,scopeForJob:(wallet,id)=>policy.scopeForJob(wallet,id),walletRights:payment.getWallet,appUrl:'https://fixture.invalid'};
 // The historical scenarios exercise the original work-wide 99 entry point
 // with today's reconciliation code. Current offers use the unmodified routes.
 const promptpaySource=await readFile(new URL('../promptpay-api.js',import.meta.url),'utf8');
@@ -75,7 +75,7 @@ const legacyPackage=id=>{
  const key=id==='download_159_hair_v1'?id:'download_99_v1';
  return {id:key,...packageFor(key)};
 };
-const legacyApi=new Function('crypto','packageFor','checkoutPackage','THAI_CHECKOUT_IDS','THAI_PHOTO_ONLY_PACKAGE','THAI_WORK_AUTO5_PACKAGE','thaiWorkEditQuantity','verifyPaymentAmount','settleCheckout',promptpaySource.replace(/^import .*;\n/gm,'').replace(/export /g,'')+'\nreturn registerPromptpayApi;')(crypto,packageFor,legacyPackage,THAI_CHECKOUT_IDS,THAI_PHOTO_ONLY_PACKAGE,THAI_WORK_AUTO5_PACKAGE,thaiWorkEditQuantity,verifyPaymentAmount,settleCheckout);
+const legacyApi=new Function('crypto','packageFor','checkoutPackage','THAI_CHECKOUT_IDS','THAI_PHOTO_ONLY_PACKAGE','THAI_WORK_AUTO5_PACKAGE','THAI_ACCOUNT_AUTO5_PACKAGE','thaiWorkEditQuantity','verifyPaymentAmount','settleCheckout',promptpaySource.replace(/^import .*;\n/gm,'').replace(/export /g,'')+'\nreturn registerPromptpayApi;')(crypto,packageFor,legacyPackage,THAI_CHECKOUT_IDS,THAI_PHOTO_ONLY_PACKAGE,THAI_WORK_AUTO5_PACKAGE,THAI_ACCOUNT_AUTO5_PACKAGE,thaiWorkEditQuantity,verifyPaymentAmount,settleCheckout);
 const paymentApi=legacyApi(app,apiOptions);
 routes.set('POST /api/payments/checkout',paymentApi.checkout);
 const route=async(method,path,{wallet='walletA',body={},attempt='attempt_grouped_0001',id=''}={})=>{
@@ -92,13 +92,13 @@ const paySession=id=>{const session=sessions.get(id),intent=makeIntent({walletId
 const check=async(name,test)=>{await test();cases.push(name);console.log('PASS '+name)};
 const group=async(label,wallet='walletA')=>{
  await payment.ensureWallet(wallet);const scope=await policy.beginWork(wallet,Buffer.from('original-'+label)),jobs=[label+'A',label+'B'];
- for(const id of jobs){await pool.query("INSERT INTO ai_jobs(id,wallet_id,status,usage_id) VALUES($1,$2,'completed','free_fixture')",[id,wallet]);await policy.attach(wallet,scope,id)}
+ for(const id of jobs){await pool.query("INSERT INTO ai_jobs(id,wallet_id,status,usage_id,result) VALUES($1,$2,'completed','free_fixture',decode('01','hex'))",[id,wallet]);await policy.attach(wallet,scope,id)}
  return {scope,jobs,wallet};
 };
 const unlocked=out=>{assert.equal(out.status,200);assert.equal(out.data.ok,true);assert.equal(out.data.status,'work_unlocked');assert.equal(out.data.qrImage,null)};
 const originalConsole=console.error;console.error=()=>{};
 try{
- await payment.prepareThaiWorkAi();await pool.query('CREATE TABLE ai_jobs(id text PRIMARY KEY,wallet_id text,status text,usage_id text)');await pool.query('CREATE TABLE saved_studio_work(id text PRIMARY KEY,wallet_id text,project jsonb)');await policy.ready();await intentStore.ready();
+ await payment.prepareThaiWorkAi();await pool.query(`CREATE TABLE ai_jobs(id text PRIMARY KEY,wallet_id text,status text,usage_id text,fields jsonb NOT NULL DEFAULT '{}',result bytea)`);await pool.query('CREATE TABLE saved_studio_work(id text PRIMARY KEY,wallet_id text,project jsonb)');await policy.ready();await intentStore.ready();
  await pool.query('CREATE TABLE users(id text PRIMARY KEY,wallet_id text NOT NULL)');
  await check('independent coordinator instances share one durable reservation and bind attempts to owned scope',async()=>{
   const g=await group('replicas'),replica=createPromptpayIntentStore(pool,{prepare:payment.ready});await replica.ready();
@@ -419,6 +419,23 @@ try{
  });
  const currentApi=registerPromptpayApi(app,{...apiOptions,hasWorkAiPurchase:async(wallet,work)=>(await payment.thaiWorkAiAccess(wallet,work)).owned});
  routes.set('POST /api/payments/checkout',currentApi.checkout);
+ await check('missing or purged photo bytes never reach Stripe, including a purge after preflight',async()=>{
+  const g=await group('removed-photo');
+  const start=async()=>create(g.jobs[0],{packageId:'99'});
+  const before=gatewayCalls.length;
+  for(const result of [null,Buffer.alloc(0)]){
+   await pool.query('UPDATE ai_jobs SET result=$2 WHERE id=$1',[g.jobs[0],result]);
+   const response=await start();assert.equal(response.status,410);assert.equal(response.data.error,'photo_expired');
+  }
+  await pool.query("UPDATE ai_jobs SET fields='{\"photoExpired\":true}',result=decode('01','hex') WHERE id=$1",[g.jobs[0]]);
+  assert.equal((await checkout(g.jobs[0],{packageId:'99'})).status,410);
+  const createRoute='POST /api/payments/promptpay',currentCreate=routes.get(createRoute);
+  registerPromptpayApi({post:(path,handler)=>{if(path==='/api/payments/promptpay')routes.set(createRoute,handler)},get(){}},{...apiOptions,getAiJobPhotoAvailability:async()=>({status:'completed',hasResult:true})});
+  assert.equal((await start()).status,410);
+  routes.set(createRoute,currentCreate);
+  assert.equal(gatewayCalls.length,before);
+  assert.equal(await intentStore.findActive(g.wallet,g.scope),null);
+ });
  await check('current 99 purchase unlocks only the chosen sibling, in QR and hosted checkout',async()=>{
   for(const channel of ['qr','checkout']){
    const g=await group('photoonly'+channel,'new-photo-only-'+channel);

@@ -57,7 +57,7 @@ import sharp from "sharp";
 import {editHairstyle,providerStatus} from "./hairstyle-engine/index.js";
 import { fileURLToPath } from "url";
 import {newWallet,getWallet,getWalletBalance,ensureWallet,creditPaid,recordDownloadRefund,pendingDownloadRefunds,redeemPromo199,redeemPromoPackage,reserveCredit,reserveThaiAccountCredit,reserveUsdPremiumCredit,reserveTrialPreview,englishDailyAiOutfitAccess,thaiWorkAiPurchaseAllowed,prepareThaiWorkAi,reserveThaiWorkAi,thaiWorkAiAccess,thaiWorkReplacementGrant,replaceThaiWorkSource,thaiAutoFiveOutput,thaiDailyOutfitAiAccess,commitCredit,refundCredit,walletHistory,imageEntitlements,creditOutputFullEdit,trialOptionAccess} from "./payment-store.js";
-import {createAiJob,getAiJobBySubmission,createSourceDownloadJob,claimAiJob,touchAiJob,completeAiJob,failAiJob,getAiJob,getAiJobResult,getAiJobEditContext,getAiJobsAccess,queuedAiJobs,claimTrialImage,settleAiJobDelivery,exposePaidReplacement,prepareAiJobStorage,recordAiPhotoUse,claimEnglishProportionCorrection,finishEnglishProportionCorrection,failEnglishProportionCorrection,queueFemaleAlternateFinish,claimFemaleAlternateFinish,touchFemaleAlternateFinish,completeFemaleAlternateFinish,failFemaleAlternateFinish,queuedFemaleAlternateFinishes} from "./job-store.js";
+import {createAiJob,getAiJobBySubmission,createSourceDownloadJob,claimAiJob,touchAiJob,completeAiJob,failAiJob,getAiJob,getAiJobPhotoAvailability,getAiJobResult,getAiJobEditContext,getAiJobsAccess,queuedAiJobs,claimTrialImage,settleAiJobDelivery,exposePaidReplacement,prepareAiJobStorage,recordAiPhotoUse,claimEnglishProportionCorrection,finishEnglishProportionCorrection,failEnglishProportionCorrection,queueFemaleAlternateFinish,claimFemaleAlternateFinish,touchFemaleAlternateFinish,completeFemaleAlternateFinish,failFemaleAlternateFinish,queuedFemaleAlternateFinishes} from "./job-store.js";
 import {checkoutPackage,packageFor} from './package-rules.js';
 import {registerUser,loginUser,authUser,walletHasAccount,createPasswordReset,resetPassword} from "./auth-store.js";
 
@@ -212,7 +212,7 @@ app.post('/api/promo/redeem',async(req,res)=>{
 registerPackageUnlockCodeApi(app,{store:packageUnlockCodeStore,authUser});
 // New purchases are Thai-only. Existing Stripe settlement and receipt recovery remain active.
 app.post('/api/payments/checkout',(req,res)=>paymentApi.checkout(req,res));
-paymentApi=registerPromptpayApi(app,{validateWorkAiPurchase:thaiWorkAiPurchaseAllowed,hasWorkAiPurchase:async(wallet,work)=>(await thaiWorkAiAccess(wallet,work)).owned,stripePost,stripeGet,ensureWallet,getAiJobResult,creditPaid,recordDownloadRefund,pendingDownloadRefunds,appUrl:APP_URL,scopeForJob:(wid,id)=>downloadPolicy.scopeForJob(wid,id),walletRights:getWallet,isUnlocked:(wid,id)=>downloadPolicy.allowed(wid,id),isPremium:(wid,id)=>downloadPolicy.premiumHair(wid,id)});
+paymentApi=registerPromptpayApi(app,{validateWorkAiPurchase:thaiWorkAiPurchaseAllowed,hasWorkAiPurchase:async(wallet,work)=>(await thaiWorkAiAccess(wallet,work)).owned,stripePost,stripeGet,ensureWallet,getAiJobPhotoAvailability,creditPaid,recordDownloadRefund,pendingDownloadRefunds,appUrl:APP_URL,scopeForJob:(wid,id)=>downloadPolicy.scopeForJob(wid,id),walletRights:getWallet,isUnlocked:(wid,id)=>downloadPolicy.allowed(wid,id),isPremium:(wid,id)=>downloadPolicy.premiumHair(wid,id)});
 setInterval(()=>{void paymentApi.retryReconciliations().catch(error=>console.warn('IDPROM payment reconciliation:',error.code||'storage_unavailable'))},60000).unref();
 // All public free generation paths share the signed browser and network quota.
 function trialDeviceFingerprint(req,res,wid){
@@ -894,7 +894,8 @@ app.get('/api/images/:id/rights',async(req,res)=>{res.set('Cache-Control','no-st
  const paidDownload=await downloadPolicy.allowed(wid,req.params.id,options);
  const work=await downloadPolicy.scopeForJob(wid,req.params.id);
  const [basic,photoOnly]=await Promise.all([downloadPolicy.basicThaiAiWork(wid,work),paidDownload&&downloadPolicy.photoOnly?.(wid,req.params.id)]);
- res.json({unlocked,fullEdit:unlocked&&!photoOnly,premiumHair:await policy.premiumHair(wid,req.params.id),paidDownload,...(photoOnly?{photoOnly:true}:{}),basicFreeHairOnly:Boolean(basic),basicAiOutfitTemplates:basic?.templates||[]});
+ const photo=req.query.prepareCheckout==='1'?await getAiJobPhotoAvailability(req.params.id,wid,{recordUse:true}):null;
+ res.json({unlocked,fullEdit:unlocked&&!photoOnly,premiumHair:await policy.premiumHair(wid,req.params.id),paidDownload,...(photoOnly?{photoOnly:true}:{}),basicFreeHairOnly:Boolean(basic),basicAiOutfitTemplates:basic?.templates||[],...(req.query.prepareCheckout==='1'?{photoAvailable:photo?.status==='completed'&&photo.hasResult&&!photo.photoExpired}:{})});
 }catch(e){res.status(e.status||503).json({error:'output_rights_unavailable'})}});
 app.post('/api/images/:id/suits',async(req,res)=>{res.set('Cache-Control','no-store');try{
  const templates=Array.isArray(req.body?.templates)?req.body.templates:[];if(templates.length>2)return res.status(400).json({message:'ข้อมูลชุดไม่ถูกต้อง'});

@@ -71,7 +71,7 @@ const confirmSource=source.slice(source.indexOf('app.post("/api/payments/confirm
 new Function('app','walletId','stripeGet','settleCheckout','creditPaid','console','paymentApi',confirmSource)(app,req=>req.accountUser?.wallet_id||req.get('X-Wallet-Id'),stripeGet,settleCheckout,creditPaid,silent,paymentApi);
 const checkoutSource=source.slice(source.indexOf("app.post('/api/payments/checkout'"),source.indexOf('paymentApi=registerPromptpayApi(app'));
 new Function('app','paymentApi',checkoutSource)(app,paymentApi);
-Object.assign(paymentApi,registerPromptpayApi(app,{stripePost,stripeGet,ensureWallet:async()=>{},getAiJobResult:async(id,wallet)=>id==='jobA'&&wallet==='walletA'?{status:'completed'}:null,creditPaid,intentStore:fixtureIntentStore,appUrl:'https://fixture.invalid'}));
+Object.assign(paymentApi,registerPromptpayApi(app,{stripePost,stripeGet,ensureWallet:async()=>{},getAiJobPhotoAvailability:async(id,wallet)=>id==='jobA'&&wallet==='walletA'?{status:'completed',hasResult:true}:null,creditPaid,intentStore:fixtureIntentStore,appUrl:'https://fixture.invalid'}));
 const server=app.listen(0,'127.0.0.1');await new Promise(resolve=>server.once('listening',resolve));
 const base=`http://127.0.0.1:${server.address().port}`;
 const request=async(path,{account='walletA',method='GET',body,headers={}}={})=>{

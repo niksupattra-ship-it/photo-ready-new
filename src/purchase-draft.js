@@ -26,15 +26,30 @@ function draftTransaction(store,mode,operation){return new Promise((resolve,reje
   };
  }catch(error){fail(error)}
 })}
+function toBase64(bytes){let binary='';for(let i=0;i<bytes.length;i+=32768)binary+=String.fromCharCode(...bytes.subarray(i,i+32768));return btoa(binary)}
+const fromBase64=data=>Uint8Array.from(atob(data),c=>c.charCodeAt(0));
+const GZIP_PREFIX='gzip:';
 async function encode(value){
- if(value instanceof Blob){const bytes=new Uint8Array(await value.arrayBuffer());let binary='';for(let i=0;i<bytes.length;i+=32768)binary+=String.fromCharCode(...bytes.subarray(i,i+32768));return {__idpromBlob:true,data:btoa(binary),type:value.type,name:typeof File!=='undefined'&&value instanceof File?value.name:null,lastModified:value.lastModified}}
+ if(value instanceof Blob)return {__idpromBlob:true,data:toBase64(new Uint8Array(await value.arrayBuffer())),type:value.type,name:typeof File!=='undefined'&&value instanceof File?value.name:null,lastModified:value.lastModified};
  if(Array.isArray(value))return Promise.all(value.map(encode));
  if(value&&typeof value==='object'){const result={};for(const [key,item] of Object.entries(value))result[key]=await encode(item);return result}return value;
 }
 function decode(value){
- if(value?.__idpromBlob===true){const binary=atob(value.data),bytes=Uint8Array.from(binary,c=>c.charCodeAt(0));return value.name&&typeof File!=='undefined'?new File([bytes],value.name,{type:value.type,lastModified:value.lastModified}):new Blob([bytes],{type:value.type})}
+ if(value?.__idpromBlob===true){const bytes=fromBase64(value.data);return value.name&&typeof File!=='undefined'?new File([bytes],value.name,{type:value.type,lastModified:value.lastModified}):new Blob([bytes],{type:value.type})}
  if(Array.isArray(value))return value.map(decode);
  if(value&&typeof value==='object'){const result={};for(const [key,item] of Object.entries(value))result[key]=decode(item);return result}return value;
+}
+async function saveSessionDraft(value){
+ const data=await bounded(async()=>JSON.stringify(await encode(value)));
+ try{sessionStorage.setItem(BACKUP,data)}catch(error){
+  if(error?.name!=='QuotaExceededError'||typeof CompressionStream!=='function'||typeof DecompressionStream!=='function')throw error;
+  const compact=await bounded(async()=>{
+   const bytes=await new Response(new Blob([data]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer();
+   return GZIP_PREFIX+toBase64(new Uint8Array(bytes));
+  });
+  if(compact.length>=data.length)throw error;
+  sessionStorage.setItem(BACKUP,compact);
+ }
 }
 export async function savePurchaseDraft(value,{allowMemoryFallback=false}={}){
  const originalInput=(value.studio?.sourcePhoto||value.originalFile)?.idpromOriginalAiInput;
@@ -45,7 +60,7 @@ export async function savePurchaseDraft(value,{allowMemoryFallback=false}={}){
   try{sessionStorage.removeItem(BACKUP)}catch{}return {storage:'indexeddb',persistent:true};
  }catch(primaryError){
   // Preserve the complete project in this tab, including original blobs. Never silently discard edits.
-  try{const data=JSON.stringify(await bounded(()=>encode(value)));sessionStorage.setItem(BACKUP,data);return {storage:'session',persistent:true,primaryCode:primaryError?.name||'Error'}}catch(backupError){
+  try{await saveSessionDraft(value);return {storage:'session',persistent:true,primaryCode:primaryError?.name||'Error'}}catch(backupError){
    const details={primaryCode:primaryError?.name||'Error',backupCode:backupError?.name||'Error'};
    if(allowMemoryFallback)return {storage:'memory',persistent:false,...details};
    const failure=Error('Cannot persist checkout draft');failure.name='DraftStorageError';Object.assign(failure,details);throw failure;
@@ -54,6 +69,12 @@ export async function savePurchaseDraft(value,{allowMemoryFallback=false}={}){
 }
 export async function loadPurchaseDraft(){
  if(memoryDraft)return memoryDraft;
- try{const backup=sessionStorage.getItem(BACKUP);if(backup)return decode(JSON.parse(backup))}catch{}
+ try{
+  const backup=sessionStorage.getItem(BACKUP);
+  if(backup){
+   const data=backup.startsWith(GZIP_PREFIX)?await bounded(()=>new Response(new Blob([fromBase64(backup.slice(GZIP_PREFIX.length))]).stream().pipeThrough(new DecompressionStream('gzip'))).text()):backup;
+   return decode(JSON.parse(data));
+  }
+ }catch{}
  return await draftTransaction(STORE,'readonly',store=>store.get('current'))||await draftTransaction('drafts','readonly',store=>store.get('current'))||null;
 }

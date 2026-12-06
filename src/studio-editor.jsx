@@ -492,9 +492,14 @@ export function StudioEditor({purchaseSourcePickerRef,onLoadCleanOutput,onDownlo
    setStatus(message);setSavePopup({state:'error',title:'ยังเตรียมรูปดาวน์โหลดไม่สำเร็จ',message});return false;
   }
   const warningStamps=Object.fromEntries(heads.map(l=>[l.jobId,warningProofForJob(l.jobId)]));
-  const readRights=()=>Promise.all(heads.map(async l=>{try{return await onVerifyOutput?.(l.jobId)||unavailableOutputRights()}catch{return unavailableOutputRights()}}));
+  const readRights=()=>Promise.all(heads.map(async l=>{try{return await onVerifyOutput?.(l.jobId,{prepareCheckout:!englishFlow&&Boolean(downloadPreview)&&!confirmedPayment})||unavailableOutputRights()}catch{return unavailableOutputRights()}}));
   let results=await readRights();
   if(!current())return changed();
+  if(results.some(right=>right.photoAvailable===false&&!right.unlocked)){
+   reportBlock('download_failed',{errorStage:'source',errorCode:'photo_expired'});
+   const message=heads.every(l=>l.kind==='source-photo')?'กรุณาปิดหน้าดาวน์โหลดแล้วกดดาวน์โหลดอีกครั้งเพื่อเตรียมรูปเดิม':'รูปที่เลือกไม่พร้อมส่ง หากรูป AI หมดอายุ กรุณาสร้างรูปใหม่จากต้นฉบับก่อนชำระเงิน';
+   setStatus(message);setSavePopup({state:'error',title:'ยังเตรียมรูปดาวน์โหลดไม่สำเร็จ',message});return false;
+  }
   const accessOptions={purchaseAllowed:!confirmedPayment};
   let result=outputAccessResult(results,accessOptions);setVerifiedJobs(previous=>mergeOutputRights(previous,heads.map((l,i)=>[l.jobId,{...results[i],paidWarningStamp:warningStamps[l.jobId]}])));
   if(result.purchase&&consumeDownloadCredit&&typeof onUseDownloadCredit==='function'&&new Set(heads.map(l=>l.jobId)).size===1){
@@ -1193,12 +1198,18 @@ export function StudioEditor({purchaseSourcePickerRef,onLoadCleanOutput,onDownlo
  };
  const load=async e=>{const file=e.target.files?.[0];e.target.value='';if(!file)return;try{if(file.size>80*1024*1024)throw Error('ไฟล์ใหญ่เกิน 80 MB');const data=JSON.parse(await file.text());if(onOpenProject){await onOpenProject(data);return}await prepareSavedProject(data,{decode:image});if(data.format!=='idprom-studio'||data.version!==1||data.width!==W||data.height!==H||!Array.isArray(data.layers)||!data.layers.length||data.layers.length>20)throw Error('รูปแบบโปรเจกต์ไม่ถูกต้อง');const next=data.layers.map(l=>{if(typeof l.name!=='string'||typeof l.source!=='string'||![l.x,l.y,l.scale,l.rotation,l.opacity].every(Number.isFinite)||l.scale<.1||l.scale>5||l.opacity<0||l.opacity>1||['squeezeX','squeezeY'].some(k=>l[k]!==undefined&&(!Number.isFinite(l[k])||l[k]<.1||l[k]>3)))throw Error('ข้อมูลเลเยอร์ไม่ถูกต้อง');return {...l,visible:!!l.visible,locked:!!l.locked}});const remapped=freshLinkedLayers(next);next.splice(0,next.length,...remapped);let original=null;if(data.compareSource){if(!/^data:image\/(png|jpeg|webp);base64,/.test(data.compareSource))throw Error('รูปต้นฉบับไม่ถูกต้อง');original=await image(data.compareSource);if(original.width<1||original.height<1)throw Error('รูปต้นฉบับไม่ถูกต้อง')}const previous=historySnapshot();if(await hydrate(next)){compareSourceRef.current=data.compareSource||null;before.current=original;setCompareReady(Boolean(original));setComparing(false);if(data.placement&&['W','H','uX','uY','uW','uH'].every(k=>Number.isFinite(data.placement[k]))&&data.placement.W>0&&data.placement.H>0)placementRef.current=data.placement;undo.current.push(previous);redo.current=[];setRevision(v=>v+1)}}catch(err){setStatus(err.message)}};
  const prepareSourceDownload=async()=>{
-  const sources=state.current.filter(l=>l.kind==='source-photo'&&!l.jobId);
+  const sources=outputHeads(state.current).filter(l=>l.kind==='source-photo');
   for(const source of sources){
-   if(typeof onPrepareSourceDownload!=='function')throw Error('ยังเตรียมรูปดาวน์โหลดไม่ได้ กรุณาลองใหม่');
    const scope=outputScopeRef.current;
-   const isCurrent=()=>outputScopeRef.current===scope&&state.current.some(l=>l.id===source.id&&l.source===source.source);
-   const file=sourcePhoto||new File([await(await fetch(source.source)).blob()],'portrait.png',{type:'image/png'});
+   const isCurrent=()=>outputScopeRef.current===scope&&state.current.some(l=>l.id===source.id&&l.source===source.source&&l.jobId===source.jobId);
+   if(source.jobId){
+    const right=await onVerifyOutput?.(source.jobId,{prepareCheckout:true});
+    if(!isCurrent())throw Error('บัญชีหรือรูปเปลี่ยนแล้ว กรุณาดาวน์โหลดรูปปัจจุบันอีกครั้ง');
+    if(right?.photoAvailable!==false||right.unlocked)continue;
+   }
+   if(typeof onPrepareSourceDownload!=='function')throw Error('ยังเตรียมรูปดาวน์โหลดไม่ได้ กรุณาลองใหม่');
+   const file=(source.id===sourceLayerRef.current?sourcePhotoRef.current:null)||new File([await(await fetch(source.source)).blob()],'portrait.png',{type:'image/png'});
+   if(!isCurrent())throw Error('บัญชีหรือรูปเปลี่ยนแล้ว กรุณาดาวน์โหลดรูปปัจจุบันอีกครั้ง');
    const result=await onPrepareSourceDownload(file,{isCurrent});
    if(!isCurrent())throw Error('บัญชีหรือรูปเปลี่ยนแล้ว กรุณาดาวน์โหลดรูปปัจจุบันอีกครั้ง');
    if(!result?.jobId)throw Error('ยังเตรียมรูปดาวน์โหลดไม่ได้ กรุณาลองใหม่');

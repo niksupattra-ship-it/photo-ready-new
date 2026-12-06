@@ -8,7 +8,7 @@ async function exercise(oldWallet,oldJob,packageId='89'){
  const old={id:'pi_old',status:'requires_action',amount:8900,currency:'thb',metadata:{flow:'idprom_promptpay_v1',wallet_id:oldWallet,job_id:oldJob,package_id:'download_89_v1'},next_action:{promptpay_display_qr_code:{image_url_png:'https://stripe.com/old.png'}}};
  const row={id:'row',wallet_id:'wallet',job_id:'new',package_id:'download_89_v1',email:'a@example.com',idempotency_key:'key',channel:'promptpay',created_at:new Date().toISOString()};
  const store={adopt:async()=>{adopted++;return {...row,intent_id:'pi_old'}},reserve:async()=>row,bind:async()=>{},close:async()=>{},findByIntent:async()=>null};
- registerPromptpayApi(app,{intentStore:store,ensureWallet:async()=>{},getAiJobResult:async()=>({status:'completed'}),scopeForJob:async(w,j)=>'scope:'+j,stripeGet:async()=>old,stripePost:async()=>{posts++;return {id:'pi_new',status:'requires_action',amount:8900,currency:'thb',metadata:{flow:'idprom_promptpay_v1',wallet_id:'wallet',job_id:'new',package_id:'download_89_v1'},next_action:{promptpay_display_qr_code:{image_url_png:'https://stripe.com/new.png'}}}},creditPaid:async()=>({})});
+ registerPromptpayApi(app,{intentStore:store,ensureWallet:async()=>{},getAiJobPhotoAvailability:async()=>({status:'completed',hasResult:true}),scopeForJob:async(w,j)=>'scope:'+j,stripeGet:async()=>old,stripePost:async()=>{posts++;return {id:'pi_new',status:'requires_action',amount:8900,currency:'thb',metadata:{flow:'idprom_promptpay_v1',wallet_id:'wallet',job_id:'new',package_id:'download_89_v1'},next_action:{promptpay_display_qr_code:{image_url_png:'https://stripe.com/new.png'}}}},creditPaid:async()=>({})});
  let status=200,data;const res={set(){return this},status(s){status=s;return this},json(d){data=d;return this}};
  await routes['POST /api/payments/promptpay']({accountUser:{wallet_id:'wallet',email:'a@example.com'},body:{packageId,jobId:'new',pendingPaymentIntentId:'pi_old'},get:()=> '1234567890123456'},res);
  return {status,data,adopted,posts};
@@ -25,7 +25,7 @@ test('trial-photo checkout binds the selected render and rejects a sibling QR',a
  let heldJob='latest';
  const row=job=>({id:'reserved',wallet_id:'wallet',job_id:job,package_id:'download_99_v1',email:'fixture@example.invalid',idempotency_key:'key',channel:'promptpay'});
  registerPromptpayApi(app,{
-  ensureWallet:async()=>{},getAiJobResult:async()=>({status:'completed'}),
+  ensureWallet:async()=>{},getAiJobPhotoAvailability:async()=>({status:'completed',hasResult:true}),
   scopeForJob:async()=> 'same-work',
   intentStore:{reserve:async opts=>row(heldJob||opts.jobId),bind:async()=>{}},
   stripePost:async(endpoint,params)=>{
@@ -55,7 +55,7 @@ test('159-baht account top-up works without a photo, while 99 still needs a comp
  const app={post:(path,handler)=>routes[path]=handler,get:(path,handler)=>routes[path]=handler};
  let row,intent,stripeCalls=0;
  registerPromptpayApi(app,{
-  ensureWallet:async()=>{},getAiJobResult:async()=>({status:'queued'}),
+  ensureWallet:async()=>{},getAiJobPhotoAvailability:async()=>({status:'queued'}),
   scopeForJob:async()=>assert.fail('Credit-only checkout must not resolve a photo'),
   intentStore:{
    reserve:async input=>{assert.equal(input.scope,'account:thai-auto5');return row={id:'row',wallet_id:input.walletId,package_id:input.packageId,job_id:input.jobId,email:input.email,idempotency_key:'fixture',channel:'promptpay'}},
