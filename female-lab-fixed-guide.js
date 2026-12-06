@@ -1,5 +1,4 @@
 import sharp from 'sharp';
-import {necklineOpeningRows} from './guide-neckline-opening.js';
 import {visibleEarLayer} from './lab-visible-ear-layer.js';
 import {readFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
@@ -390,17 +389,15 @@ export async function createFixedFemaleLabBase(outfit,face,hair=null,evidence=nu
  for(let i=0;i<data.length;i+=4)if(data[i+3]>192&&data[i]>data[i+1]&&data[i+1]>data[i+2]){r+=data[i];g+=data[i+1];b+=data[i+2];n++;}
  const colour=n?`rgb(${Math.round(r/n)},${Math.round(g/n)},${Math.round(b/n)})`:'#cba28c';
  const collar=adaptive?layoutForGuide.collarTopY:isCanonical?garment.collar:Math.max(chin,garment.collar);
- const neck=Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${W*renderScale}" height="${H*renderScale}" viewBox="0 0 768 1024"><path d="M ${cx-span*.10} ${chin-span*.03} L ${cx-span*.12} ${collar+span*.10} L ${cx-span*.22} ${collar+span*.22} L ${cx+span*.22} ${collar+span*.22} L ${cx+span*.12} ${collar+span*.10} L ${cx+span*.10} ${chin-span*.03} Z" fill="${colour}"/></svg>`);
+ // Extend the original tapered neck backing beneath the chest; garment stays topmost.
+ const neck=Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${W*renderScale}" height="${H*renderScale}" viewBox="0 0 768 1024"><path d="M ${cx-span*.10} ${chin-span*.03} L ${cx-span*.12} ${collar+span*.10} L ${cx-span*.22} ${collar+span*.22} L ${cx-span*.27} ${Math.min(H,collar+span*.65)} L ${cx+span*.27} ${Math.min(H,collar+span*.65)} L ${cx+span*.22} ${collar+span*.22} L ${cx+span*.12} ${collar+span*.10} L ${cx+span*.10} ${chin-span*.03} Z" fill="${colour}"/></svg>`);
  const garmentLayer=await renderRegisteredGarment(outfit,layout,garment,renderScale);
- const {data:garmentAlpha,info:garmentInfo}=await sharp(garmentLayer.input).ensureAlpha().extractChannel(3).raw().toBuffer({resolveWithObject:true});
- const openingRows=necklineOpeningRows(garmentAlpha,{width:garmentInfo.width,height:garmentInfo.height,left:garmentLayer.left,top:garmentLayer.top,cx:cx*renderScale,collar:garment.collar*renderScale,span:span*renderScale});
- const opening=openingRows.length?Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${W*renderScale}" height="${H*renderScale}"><path fill="${colour}" d="${openingRows.map(({y,left,right})=>`M${left} ${y}h${right-left+1}v1h-${right-left+1}z`).join(' ')}"/></svg>`):null;
  const faceImage=renderScale===1?target.placed:await sharp(face).resize({width:target.width*renderScale,height:target.height*renderScale,fit:'fill'}).png().toBuffer();
  const faceLayer={input:faceImage,left:target.left*renderScale,top:target.top*renderScale};
  const ears=earSource&&evidence?await visibleEarLayer(earSource,evidence,target,renderScale):null;
  // Lab only: composite neck, original face, selected hair, then garment.
  // The topmost garment occludes any overlapping hair; no layer moves.
- return sharp({create:{width:W*renderScale,height:H*renderScale,channels:4,background:'#ffffff'}}).composite([...(fillNeck?[{input:neck}]:[]),...(opening?[{input:opening}]:[]),...(ears?[ears]:[]),faceLayer,...(hairLayer?[{input:hairLayer.input,left:hairLayer.left,top:hairLayer.top}]:[]),garmentLayer]).png().toBuffer();
+ return sharp({create:{width:W*renderScale,height:H*renderScale,channels:4,background:'#ffffff'}}).composite([...(fillNeck?[{input:neck}]:[]),...(ears?[ears]:[]),faceLayer,...(hairLayer?[{input:hairLayer.input,left:hairLayer.left,top:hairLayer.top}]:[]),garmentLayer]).png().toBuffer();
 }
 export async function fixedFemaleLabPayload({prompt,order,files,fields}){
  if(order!=='person-outfit-hair')throw Error('Invalid reference order');
