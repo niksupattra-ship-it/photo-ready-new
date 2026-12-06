@@ -6,11 +6,15 @@ import {FEMALE_LAB_PROCESS_VERSION,FEMALE_PORTRAIT_PROMPT} from '../female-portr
 import {FEMALE_PORTRAIT_MODEL,NATIVE_PORTRAIT_OUTPUT_SIZE} from '../seedream-pro-payload.js';
 import {PRODUCTION_LAB_FLASH_PROMPT} from '../female-lab-flash-prompt.js';
 const valid='private_full_'+'a'.repeat(36);
-test('only trusted private reservations select APIMart; no missing-key fallback',()=>{
+test('all portrait reservations use APIMart by default; explicit public rollback only; no missing-key fallback',()=>{
  const env={ARK_API_KEY:'byteplus',APIMART_API_KEY:'apimart'},a=()=>{},b=()=>{};
- for(const id of ['','trial_abc','private_full_fake','paid_abc',undefined])assert.equal(portraitProviderForUsage(id,{env,byteplus:b,apimart:a}).requestPortrait,b);
- assert.equal(portraitProviderForUsage(valid,{env,byteplus:b,apimart:a}).requestPortrait,a);
- assert.equal(portraitProviderForUsage(valid,{env:{ARK_API_KEY:'byteplus'}}).key,undefined);
+ for(const id of ['','trial_abc','private_full_fake','paid_abc',undefined,valid]){
+  const chosen=portraitProviderForUsage(id,{env,byteplus:b,apimart:a});assert.equal(chosen.requestPortrait,a);assert.equal(chosen.key,'apimart');
+  assert.equal(portraitProviderForUsage(id,{env:{ARK_API_KEY:'byteplus'}}).key,undefined);
+ }
+ const rollback={...env,IDPROM_SEEDREAM_PROVIDER:'byteplus'};
+ assert.equal(portraitProviderForUsage('paid_abc',{env:rollback,byteplus:b,apimart:a}).requestPortrait,b);
+ assert.equal(portraitProviderForUsage(valid,{env:rollback,byteplus:b,apimart:a}).requestPortrait,a);
 });
 test('female 5.5 and Flash keep exact current prompts, references and sizes',async()=>{
  const png=Buffer.from('test-image');

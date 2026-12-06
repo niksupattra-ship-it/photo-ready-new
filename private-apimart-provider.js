@@ -3,12 +3,12 @@ import {FEMALE_PORTRAIT_MODEL} from './seedream-pro-payload.js';
 import {requestApimart} from './apimart-lab-transport.js';
 import {femaleBytesHash} from './female-request-proof.js';
 
-// Only the server-created, verified private reservation grants access.
-// The worker retrieves this usage ID from the database, not from browser fields.
+// Public and private portrait generation share the tested APIMart transport.
+// An explicit server-side rollback preserves BytePlus for public jobs only.
 export function isPrivatePortraitUsage(usageId){return /^private_full_[a-f0-9]{36}$/.test(String(usageId||''));}
 export function portraitProviderForUsage(usageId,{env=process.env,byteplus=requestReviewSeedream,apimart=requestPrivateApimartPortrait}={}){
- if(isPrivatePortraitUsage(usageId))return {key:env.APIMART_API_KEY,keyName:'APIMART_API_KEY',requestPortrait:apimart};
- return {key:env.ARK_API_KEY,keyName:'ARK_API_KEY',requestPortrait:byteplus};
+ if(!isPrivatePortraitUsage(usageId)&&env.IDPROM_SEEDREAM_PROVIDER==='byteplus')return {key:env.ARK_API_KEY,keyName:'ARK_API_KEY',requestPortrait:byteplus};
+ return {key:env.APIMART_API_KEY,keyName:'APIMART_API_KEY',requestPortrait:apimart};
 }
 export function privateApimartPayload(options){
  const original=seedreamReviewPayload(options);
@@ -21,7 +21,7 @@ export function privateApimartPayload(options){
 export async function requestPrivateApimartPortrait(options,{generate=requestApimart}={}){
  if(!options.key)throw Object.assign(Error('ยังไม่ได้ตั้งค่า APIMART_API_KEY'),{status:503});
  const payload=privateApimartPayload(options);
- console.info('Private APIMart request:',JSON.stringify({model:payload.model,size:payload.size,promptSha256:femaleBytesHash(payload.prompt),referenceCount:payload.image_urls.length}));
+ console.info('APIMart portrait request:',JSON.stringify({model:payload.model,size:payload.size,promptSha256:femaleBytesHash(payload.prompt),referenceCount:payload.image_urls.length}));
  // No fallback or resubmission: a provider timeout may still be billed.
  try{const png=await generate({key:options.key,payload});return {png,requestId:''};}
  catch(error){

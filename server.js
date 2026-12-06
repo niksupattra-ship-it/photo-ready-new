@@ -26,7 +26,6 @@ import {THAI_DAILY_TRIAL_MESSAGE} from './thai-daily-trial-copy.js';
 import {trialRequestIdentity} from './trial-request-identity.js';
 import {isEnglishStudioFreeHair} from './src/english-studio-hair-policy.js';
 import {processProductionPortrait,validateProductionPortrait} from './production-portrait-pipeline.js';
-import {requestReviewSeedream} from './seedream-review-transport.js';
 import {portraitProviderForUsage} from './private-apimart-provider.js';
 import {createMakeupRequestAudit} from './makeup-generation-audit.js';
 import {isSinglePassPortrait} from './single-pass-portrait-policy.js';
@@ -752,7 +751,9 @@ async function runFemaleAlternateFinish(id){
   if(!['natural','makeup'].includes(finish)||fields.femaleFinishSingleVersion!==FEMALE_SINGLE_FINISH_VERSION)throw Error('Invalid alternate finish');
   heartbeat=setInterval(()=>{void touchFemaleAlternateFinish(id).catch(()=>{})},30000);heartbeat.unref?.();
   let result;
-  const audit=createMakeupRequestAudit(requestReviewSeedream,{requirePolicy:finish==='makeup'&&shouldUseNaturalMasterMakeup(fields,finish)});
+  const provider=portraitProviderForUsage(claimed.usage_id);
+  if(!provider.key)throw Object.assign(Error('ยังไม่ได้ตั้งค่า '+provider.keyName),{status:503});
+  const audit=createMakeupRequestAudit(provider.requestPortrait,{requirePolicy:finish==='makeup'&&shouldUseNaturalMasterMakeup(fields,finish)});
   const legacyAiMakeup=shouldUseNaturalMasterMakeup(fields,finish);
   if(legacyAiMakeup){
    // Preserve the established makeup appearance: edit the ACTUAL completed
@@ -762,7 +763,7 @@ async function runFemaleAlternateFinish(id){
    if(naturalJob?.status!=='completed'||!naturalJob.result?.length)throw Error('Completed Natural image is unavailable; original result preserved');
    console.info('Alternate finish from completed Natural master',id,NATURAL_MASTER_MAKEUP_VERSION);
    result=await generateMakeupFromCompletedNatural({
-    natural:naturalJob.result,fields,key:process.env.ARK_API_KEY,requestPortrait:audit.requestPortrait
+    natural:naturalJob.result,fields,key:provider.key,requestPortrait:audit.requestPortrait
    });
   }else{
    // Makeup -> Natural has no Natural master. Keep the existing original-upload
@@ -777,7 +778,7 @@ async function runFemaleAlternateFinish(id){
    result=await processProductionPortrait({
     input:original,fields:nextFields,root:dir,currentHair,
     removeBackground:source=>modnetRemoveBackground(source,{refine:false}),
-    key:process.env.ARK_API_KEY,
+    key:provider.key,
     requestPortrait:audit.requestPortrait,onStage:async stage=>{console.info('Alternate finish stage',id,stage)}
    });
   }
@@ -845,7 +846,8 @@ app.post('/api/ai-jobs/:id/proportions',async(req,res)=>{
   const job=await claimEnglishProportionCorrection(req.params.id,wid);
   if(!job)return res.status(409).json({error:'correction_unavailable'});
   claimed=true;await getModnetSession();
-  const result=await correctEnglishProportions({portrait:job.result,fields:job.fields,metrics,root:dir,key:process.env.ARK_API_KEY,hasMakeup:Boolean(job.result_makeup),removeBackground:png=>modnetRemoveBackground(png,{refine:false})});
+  const provider=portraitProviderForUsage(job.usage_id);
+  const result=await correctEnglishProportions({portrait:job.result,fields:job.fields,metrics,root:dir,key:provider.key,requestPortrait:provider.requestPortrait,hasMakeup:Boolean(job.result_makeup),removeBackground:png=>modnetRemoveBackground(png,{refine:false})});
   if(!await finishEnglishProportionCorrection(req.params.id,wid,result))return res.status(409).json({error:'job_no_longer_pending'});
   res.set('Cache-Control','no-store').json({ok:true});
  }catch(error){if(claimed)await failEnglishProportionCorrection(req.params.id,wid).catch(()=>{});console.error('English proportion correction:',req.params.id,error.message);res.status(error.status===400?400:502).json({error:'proportion_correction_failed'})}
