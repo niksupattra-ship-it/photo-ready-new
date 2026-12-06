@@ -5,6 +5,6 @@ import {fitMaleLandmarkHair} from './male-trial-landmark-fit.js';
 // Current male guide shared by production and the BYOK lab.
 export const MALE_TRIAL_GUIDE_REVISION=MALE_GUIDE_REVISION+'-lab-landmark-fit-v6';
 export const createMaleTrialGuide=options=>createExperimentalMaleGuide(options,{
- guideHeadMultiplier:MALE_LAB_GUIDE_SCALE*.97,hairScale:.95/.97,hairDownOffset:.142,fillNeck:false,
+ guideHeadMultiplier:MALE_LAB_GUIDE_SCALE*.97,hairScale:.95/.97,hairDownOffset:.142,fillNeck:true,
  hairFitter:async(...args)=>{const layer=await fitMaleLandmarkHair(...args);options.onHairFit?.(layer.fitReport);return layer;}
 });
