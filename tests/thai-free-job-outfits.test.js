@@ -10,15 +10,15 @@ const male=['/assets/job-uniforms/male-job-charcoal-patterned-tie.webp','/assets
 const retiredFree=['male-job-charcoal-burgundy-tie.png','female-job-navy-double-breasted-cream-blouse.png','female-job-ivory-bow-blouse.png','male-job-blue-navy-tie.png','male-job-navy-three-piece-burgundy-tie.png','male-open-collar-suit.png','male-job-navy-burgundy-shirt.webp'].map(n=>'/assets/job-uniforms/'+n);
 const main=await readFile(new URL('../src/main.jsx',import.meta.url),'utf8');
 const jobs=Function(main.match(/const JOB_UNIFORMS=\[[\s\S]*?\n\];/)[0]+';return JOB_UNIFORMS')();
-test('new job outfits appear first and the previous free choices keep their order and eligibility',()=>{
+test('retired job outfits are absent and the free choices keep their order and eligibility',()=>{
  assert.deepEqual(THAI_FREE_FEMALE_SUIT_PATHS,female);assert.deepEqual(THAI_FREE_MALE_SUIT_PATHS,male);assert.equal(THAI_FREE_FEMALE_SUIT_IDS.length,2);
- const firstByGender={female:['female-job-white-button-up-shirt','female-job-navy-blazer-white-button-up','female-job-black-blazer-white-open-collar'],male:['male-job-black-blazer-white-shirt']};
+ const retiredByGender={female:['female-job-white-button-up-shirt','female-job-navy-blazer-white-button-up','female-job-black-blazer-white-open-collar'],male:['male-job-black-blazer-white-shirt']};
  for(const gender of ['female','male']){
   const expected=gender==='female'?female:male,options=jobs.filter(x=>x.gender===gender);
   assert.deepEqual(options.filter(x=>!isThaiPremiumJobSuit(x.template)).map(x=>x.template).sort(),[...expected].sort());
-  const order=orderThaiFemaleSuits([...options].reverse()),first=firstByGender[gender];
-  assert.deepEqual(order.slice(0,first.length).map(x=>x.id),first);
-  assert.deepEqual(order.slice(first.length,first.length+expected.length).map(x=>x.template),expected);
+  const order=orderThaiFemaleSuits([...options].reverse());
+  for(const id of retiredByGender[gender])assert(!options.some(x=>x.id===id),id);
+  assert.deepEqual(order.slice(0,expected.length).map(x=>x.template),expected);
   for(const template of expected)assert(options.some(x=>x.template===template));
  }
  for(const template of retiredFree)assert(isThaiPremiumJobSuit(template),template);

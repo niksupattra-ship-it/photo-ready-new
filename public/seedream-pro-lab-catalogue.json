@@ -1,46 +1,6 @@
 {
   "outfits": [
     {
-      "id": "male-job-black-blazer-white-shirt",
-      "name": "สูทชายสีดำ เชิ้ตขาวไม่ผูกเนกไท",
-      "gender": "male",
-      "group": "job",
-      "groupName": "สมัครงาน",
-      "preview": "/assets/uniform-quick-previews/job-uniforms--male-job-black-blazer-white-shirt.webp",
-      "reference": "/assets/job-uniforms/male-job-black-blazer-white-shirt.png",
-      "sha256": "7ce6ca6e6df5fc2972cf66e4b2947090bc46a4068c9284444287b7ff44bc140e"
-    },
-    {
-      "id": "female-job-white-button-up-shirt",
-      "name": "เสื้อเชิ้ตหญิงสีขาว",
-      "gender": "female",
-      "group": "job",
-      "groupName": "สมัครงาน",
-      "preview": "/assets/uniform-quick-previews/job-uniforms--female-job-white-button-up-shirt.webp",
-      "reference": "/assets/job-uniforms/female-job-white-button-up-shirt.png",
-      "sha256": "df0163cfb44fffd2af5ef84d39640ca01d5444c4e0d1cd57f94996db76b507d8"
-    },
-    {
-      "id": "female-job-navy-blazer-white-button-up",
-      "name": "สูทหญิงกรมท่า เชิ้ตขาวติดกระดุม",
-      "gender": "female",
-      "group": "job",
-      "groupName": "สมัครงาน",
-      "preview": "/assets/uniform-quick-previews/job-uniforms--female-job-navy-blazer-white-button-up.webp",
-      "reference": "/assets/job-uniforms/female-job-navy-blazer-white-button-up.png",
-      "sha256": "5326c2a0774022e71f55514092ed7dfb38ee4b6cba3373af520a936c276d3673"
-    },
-    {
-      "id": "female-job-black-blazer-white-open-collar",
-      "name": "สูทหญิงสีดำ เชิ้ตขาวคอเปิด",
-      "gender": "female",
-      "group": "job",
-      "groupName": "สมัครงาน",
-      "preview": "/assets/uniform-quick-previews/job-uniforms--female-job-black-blazer-white-open-collar.webp",
-      "reference": "/assets/job-uniforms/female-job-black-blazer-white-open-collar.png",
-      "sha256": "395c06718ad142bf8b4add86e3dea6d539f163a930bb0d262f7733f94c2b3369"
-    },
-    {
       "id": "female-job-navy-notch-white-shirt",
       "name": "สูทหญิงกรมท่า เชิ้ตขาว",
       "gender": "female",
@@ -881,16 +841,6 @@
       "preview": "/assets/seedream-hairstyles/previews/79.webp",
       "reference": "/assets/seedream-hairstyles/references/79.png",
       "sha256": "a3b2d8987e89d1b37b7d4cdcd540e6caadc6649d35aed7e26cb641ab73a7774e"
-    },
-    {
-      "id": "seedream-14",
-      "name": "ทรงผม 14",
-      "gender": "female",
-      "group": "hair",
-      "groupName": "ทรงผม",
-      "preview": "/assets/seedream-hairstyles/previews/14.webp",
-      "reference": "/assets/seedream-hairstyles/references/14.png",
-      "sha256": "2afd9404fcd8a8984afab608684eda6a4c123b16bc434f1eef2ac5cb461319a4"
     },
     {
       "id": "seedream-42",

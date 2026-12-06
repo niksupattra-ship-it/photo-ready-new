@@ -40,7 +40,7 @@ test('current Thai free hair choices preserve the uploaded references and other 
  }
  assert.equal(selectedHairDesign(productionHair('seedream-80')).kind,'long');
  assert.equal(selectedHairDesign(productionHair('seedream-81')).kind,'gathered');
- const lab=await buildProLabCatalogue();const visible=lab.hairs.filter(h=>h.gender==='female').map(h=>h.id);const freeVisible=THAI_FREE_FEMALE_HAIR_IDS.filter(id=>id!=='seedream-81');assert.deepEqual(visible.slice(0,freeVisible.length),freeVisible);assert(!visible.includes('seedream-81'));assert.equal(visible[2],'seedream-14');
+ const lab=await buildProLabCatalogue();const visible=lab.hairs.filter(h=>h.gender==='female').map(h=>h.id);const freeVisible=THAI_FREE_FEMALE_HAIR_IDS.filter(id=>!['seedream-81','seedream-14'].includes(id));assert.deepEqual(visible.slice(0,freeVisible.length),freeVisible);assert(!visible.includes('seedream-81'));assert(!visible.includes('seedream-14'));
 });
 
 test('Thai male free replacement is first in live/lab menus while the English collection remains available',async()=>{
