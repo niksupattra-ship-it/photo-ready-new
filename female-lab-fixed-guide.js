@@ -449,9 +449,10 @@ export async function createFixedFemaleLabBase(outfit,face,hair=null,evidence=nu
  const garmentLayer=await renderRegisteredGarment(outfit,layout,garment,renderScale);
  const faceImage=renderScale===1?target.placed:await sharp(face).resize({width:target.width*renderScale,height:target.height*renderScale,fit:'fill'}).png().toBuffer();
  const faceLayer={input:faceImage,left:target.left*renderScale,top:target.top*renderScale};
- // Khaki guides use the cropped face and selected hair reference exclusively.
- // The source ear-side patch can carry original dark hair into the guide.
- const ears=!khaki&&earSource&&evidence?await visibleEarLayer(earSource,evidence,target,renderScale):null;
+ // A selected hairstyle authorizes only its own PNG. Never composite original
+ // ear-side source patches, which may carry residual original scalp hair.
+ // Keep the no-selected-hair path unchanged.
+ const ears=!hair&&!khaki&&earSource&&evidence?await visibleEarLayer(earSource,evidence,target,renderScale):null;
  // Lab only: composite neck, original face, selected hair, then garment.
  // The topmost garment occludes any overlapping hair; no layer moves.
  return sharp({create:{width:W*renderScale,height:H*renderScale,channels:4,background:'#ffffff'}}).composite([...(fillNeck?[{input:neck}]:[]),...(ears?[ears]:[]),faceLayer,...(hairLayer?[{input:hairLayer.input,left:hairLayer.left,top:hairLayer.top}]:[]),garmentLayer]).png().toBuffer();
