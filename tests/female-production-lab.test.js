@@ -372,3 +372,47 @@ test('extended neck backing fills a deep open collar without painting over opaqu
   assert.deepEqual(pixel(50,700),[255,255,255,255],'outside garment remains white');
  }
 });
+
+
+test('all four khaki templates balance intact face scale against the visible garment for narrow, regular and wide crops',async()=>{
+ const {createCurrentFemaleGuide}=await import('../female-current-composite.js');
+ const {isKhakiGuideOutfit,khakiGuideFaceScale}=await import('../female-lab-fixed-guide.js');
+ const {femaleFaceCropGeometry}=await import('../female-preplaced-face-contract.js');
+ const {measureUniformAnchors}=await import('../src/portrait-uniform-fit.js');
+ const variants=['operational','academic','senior','employee'];
+ for(const type of variants){
+  const filename='female-khaki-'+type+'.png',outfit=await asset('government-uniforms/'+filename),path='/assets/government-uniforms/'+filename;
+  assert(await isKhakiGuideOutfit(outfit,path));assert(await isKhakiGuideOutfit(outfit));
+  const layout=await createFemaleGarmentLayout(outfit);
+  const garment=await sharp(layout.nativeForeground).ensureAlpha().raw().toBuffer({resolveWithObject:true});
+  const span=Math.max(layout.shoulderSpan,measureUniformAnchors(garment.data,garment.info.width,garment.info.height).bounds.w*.94);
+  let priorBottom=null;
+  for(const [halfX,halfY] of [[.18,.30],[.22,.275],[.27,.24]]){
+   const points=[];
+   for(const [i,id]of FEMALE_FACE_OUTLINE.entries()){const a=2*Math.PI*i/FEMALE_FACE_OUTLINE.length;points[id]={x:.5+halfX*Math.sin(a),y:.475-halfY*Math.cos(a)};}
+   for(const [id,x,y]of [[33,.35,.4],[263,.65,.4],[1,.5,.55],[152,.5,.475+halfY],[234,.5-halfX,.5],[454,.5+halfX,.5]])points[id]={x,y};
+   const e=captureFemaleFaceEvidence(points,480,640),g=femaleFaceCropGeometry(e);
+   const point=id=>g.polygon[FEMALE_FACE_OUTLINE.indexOf(id)];
+   const w=(point(454).x-point(234).x)*g.q,h=(point(152).y-point(10).y)*g.q;
+   const fields={femalePreplacedFace:JSON.stringify(e),neckOutfitReferencePath:path};
+   const options={files:{person:[{buffer:person}],outfit:[{buffer:outfit}],hair:[{buffer:hair}]},fields};
+   let target;const png=await createCurrentFemaleGuide(options,undefined,undefined,undefined,undefined,async(...args)=>{target=args[1];return fitLabHairBehindFace(...args)});
+   const scaleX=target.width/g.width,scaleY=target.height/g.height;
+   assert(Math.abs(scaleX-scaleY)<=Math.max(1/g.width,1/g.height)+.006,'intact crop must use a single scale');
+   assert(Math.sqrt(w*scaleX*h*scaleY)/span>=.35,filename+' head is too small');
+   assert(w*scaleX/span<=.41&&h*scaleY/span<=.58,filename+' head exceeds guide envelope');
+   assert(target.top>=0&&target.left>=0&&target.left+target.width<=768,filename+' head stays in frame');
+   const bottom=await sharp(png).extract({left:0,top:1650,width:1536,height:398}).raw().toBuffer();
+   if(priorBottom)assert.deepEqual(bottom,priorBottom,'shirt framing remains fixed across uploads');
+   priorBottom=bottom;
+   if(halfX===.22){
+    const lab=await createCurrentFemaleGuide({...options,fields:{femalePreplacedFace:fields.femalePreplacedFace}});
+    assert.deepEqual(png,lab,'stock upload and production catalogue have identical guide pixels');
+   }
+  }
+ }
+ const other=await asset('government-uniforms/female-operational.png');
+ assert.equal(await isKhakiGuideOutfit(other),false);
+ assert.equal(await isKhakiGuideOutfit(other,'/assets/government-uniforms/female-operational.png'),false);
+ assert(khakiGuideFaceScale({span:600,measuredWidth:150,measuredHeight:210,cropWidth:160,cropHeight:220})>1);
+});
