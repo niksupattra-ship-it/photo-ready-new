@@ -29,7 +29,7 @@ import {createMakeupRequestAudit} from './makeup-generation-audit.js';
 import {isSinglePassPortrait} from './single-pass-portrait-policy.js';
 import {FEMALE_SINGLE_FINISH_VERSION} from './female-single-finish-policy.js';
 import {generateMakeupFromCompletedNatural,shouldUseNaturalMasterMakeup,NATURAL_MASTER_MAKEUP_VERSION} from './natural-master-makeup.js';
-import {isOriginalPortraitAiRequest,validateOriginalPortraitUpload} from './original-portrait-ai.js';
+import {requiresOriginalPortraitInput,validateOriginalPortraitUpload} from './original-portrait-ai.js';
 import {generateJobOutfit,isJobOutfitTemplate} from './job-outfit-ai.js';
 import {registerYoucamHairApi} from './youcam-hair-api.js';
 import {refineBackgroundAlpha} from './background-edge-refine.js';
@@ -667,7 +667,11 @@ app.post('/api/ai-jobs',(req,res,next)=>{
  let createdJobId=null,creditUse=null,stage='validate';const started=Date.now();
  const logStage=(next,extra={})=>{stage=next;console.info('AI submit:',JSON.stringify({stage,elapsedMs:Date.now()-started,...extra}))};
  try{
-  await preparePortraitUpload(req,{policy:downloadPolicy,wallet:walletId(req),recoverWork:recoverPortraitWork,isOriginalRequest:isOriginalPortraitAiRequest});
+  if(usesFemaleExactPrompt(req.body)){
+   delete req.body.keepCurrentHair;
+   delete req.body.preserveHairJobId;
+  }
+  await preparePortraitUpload(req,{policy:downloadPolicy,wallet:walletId(req),recoverWork:recoverPortraitWork,isOriginalRequest:requiresOriginalPortraitInput});
   const image=req.files?.image?.[0],mask=req.files?.mask?.[0],originalSource=req.files?.originalSource?.[0];
   if(!image)return res.status(400).json({error:'image_required'});
   logStage('upload_ready',{imageBytes:image.buffer.length,sourceBytes:originalSource?.buffer?.length||0,storedSource:req.is('application/json')!==false});
@@ -702,7 +706,7 @@ app.post('/api/ai-jobs',(req,res,next)=>{
   // beginWork verifies the immutable raw-source hash and wallet ownership first.
   // Original-AI jobs then use those proven original bytes, even for an older
   // work whose separate canonical input was previously levelled or encoded.
-  const pinned=isOriginalPortraitAiRequest(req.body)?{buffer:originalSource.buffer,mimetype:originalSource.mimetype}:await downloadPolicy.inputForWork(walletId(req),downloadWorkId),fields={...req.body,downloadWorkId,femalePromptCacheKey:usesFemaleExactPrompt(req.body)?FEMALE_CURRENT_PROMPT_CACHE_KEY:null,delivery_pending:true,delivery_confirmed:false};
+  const pinned=requiresOriginalPortraitInput(req.body)?originalSource:await downloadPolicy.inputForWork(walletId(req),downloadWorkId),fields={...req.body,downloadWorkId,femalePromptCacheKey:usesFemaleExactPrompt(req.body)?FEMALE_CURRENT_PROMPT_CACHE_KEY:null,delivery_pending:true,delivery_confirmed:false};
   // Only the immutable, owned work input reaches generation. A raw-upload proof
   // does not authorize substituting unrelated pixels beside that proof.
    if(!pinned.buffer.equals(image.buffer)){

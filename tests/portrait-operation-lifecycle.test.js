@@ -49,6 +49,7 @@ test('Studio recovery can only reopen the matching owned job and never falls thr
  const calls=[];
  const env={resultSourceDigest:async()=>original.sourceDigest,walletScope:()=>original.scope,authToken:()=>'',currentWalletId:()=>'',englishPreviewEnabled:()=>false,readActiveAiJob:()=>record,pendingPortraitSubmission:null,
   assertProcessActive:op=>assertPortraitOperationActive(op,'account-A'),shouldRecoverHairSubmission:(_prior,_selection,state)=>state==='completed',
+  clearActiveAiJob:id=>{assert.equal(id,jobId);record=null},
   portraitFetch:async(url,options)=>{calls.push([url,options.method]);return Response.json({status:'completed'},{status})}
  };
  const start=main.indexOf(' const sourceDigest=await resultSourceDigest(originalFile);',main.indexOf('async function aiFinishPortraitUncached('));
@@ -56,6 +57,11 @@ test('Studio recovery can only reopen the matching owned job and never falls thr
  assert(start>=0&&end>start);
  const recover=Function('env','with(env){return async (originalFile, options, submissionKey, operation)=>{'+main.slice(start,end)+'return alreadyOwned}}')(env);
  const options={recoverExistingJob:true,portraitMode:'female'};
+ assert.equal(await recover(file,{portraitMode:'male'},original.submissionKey,operation),null);
+ assert.equal(calls.length,0,'an explicit new Thai generation must skip a historical completed job');
+ env.pendingPortraitSubmission={source:file,scope:'account-A',key:original.submissionKey};
+ assert.equal((await recover(file,{portraitMode:'male'},original.submissionKey,operation)).jobId,jobId);
+ env.pendingPortraitSubmission=null;calls.length=0;
  assert.equal((await recover(file,options,original.submissionKey,operation)).jobId,jobId);
  assert.deepEqual(calls,[['/api/ai-jobs/'+jobId,undefined]]);
  for(const invalid of [null,{...original,scope:'account-B'},{...original,sourceDigest:'other-photo'},{...original,submissionKey:'other-selection'}]){
@@ -65,9 +71,13 @@ test('Studio recovery can only reopen the matching owned job and never falls thr
  record=original;operation.jobId=otherId;
  await assert.rejects(recover(file,options,original.submissionKey,operation),{code:'AI_EXISTING_JOB_CHECK_FAILED'});
  assert.equal(calls.length,1);
- operation.jobId=jobId;status=404;
- await assert.rejects(recover(file,options,original.submissionKey,operation),{code:'AI_EXISTING_JOB_CHECK_FAILED'});
- assert.deepEqual(calls,Array(2).fill(['/api/ai-jobs/'+jobId,undefined]));
+ operation.jobId=jobId;
+ for(const terminal of [404,410]){
+  record=original;status=terminal;
+  await assert.rejects(recover(file,options,original.submissionKey,operation),{code:'AI_EXISTING_JOB_CHECK_FAILED'});
+  assert.equal(record,null);
+ }
+ assert.deepEqual(calls,Array(3).fill(['/api/ai-jobs/'+jobId,undefined]));
 });
 
 test('Studio retries laying out a completed portrait using the already received master',async()=>{
@@ -145,6 +155,19 @@ test('temporary status and download failures deliver the same completed pixels',
  assert.equal(operation.awaitingResult,false);
  assert.equal(resultCalls,2);
  assert.ok(reads.every(([job])=>job==='same-job'));
+});
+test('a completed guided job must match the outfit and hair before Studio reads its pixels',async()=>{
+ const operation=createPortraitOperation({scope:'account-A'});
+ const env={activeProcessOperation:operation,englishPreviewEnabled:()=>false,assertProcessActive(){},needsOriginalAiSkinPolish:()=>false,MALE_LAB_PROCESS_VERSION:'male-lab',
+  readExistingAiJob:async(_job,path)=>{
+   assert.equal(path,'');
+   return {status:'completed',neckOutfitReferencePath:'/old-suit.png',hairId:'seedream-36'};
+  }
+ };
+ const wait=extract('async function waitForAiJob(','\nlet landmarkerPromise','waitForAiJob',env);
+ await assert.rejects(wait('old-job',undefined,operation,{template:'/new-suit.png',hairId:'seedream-36'}),/ชุดหรือทรงผม/);
+ assert.equal(operation.qualityRejected,true);
+ assert.equal(operation.awaitingResult,false);
 });
 test('account/work scope changes reject old results and abort their readers',()=>{
  for(const scope of ['account-B','another-saved-work']){

@@ -3,9 +3,10 @@ import {currentGuideOutfit,femaleOutfitGuideRequest} from '../src/portrait-guide
 test('guide selects visible outfit, then actual generated outfit before stale hidden placeholders',()=>{
  const old={kind:'suit',templatePath:'old',visible:false},head={generatedOutfitTemplate:'actual'};
  assert.equal(currentGuideOutfit([old],{templatePath:'placement-old'},head),'actual');
- assert.equal(currentGuideOutfit([old],{},head,'old'),'old');
+ assert.equal(currentGuideOutfit([old],{},head,'old'),'actual');
  assert.equal(currentGuideOutfit([old],{},head,'missing'),'actual');
  assert.equal(currentGuideOutfit([old,{kind:'suit',templatePath:'new'}],{},head),'new');
+ assert.equal(currentGuideOutfit([old],null,null),'');
 });
 test('all female outfit categories rebuild with the current hair; initial/manual/male/English paths remain untouched',()=>{
  const sourcePhoto={idpromPortraitMode:'female'},head={portraitMode:'female',jobId:'job',hairId:'seedream-05',generatedOutfitTemplate:'old'};

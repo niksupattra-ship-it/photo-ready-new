@@ -1,5 +1,7 @@
 import {NATURAL_STUDIO_SKIN_VERSION,NATURAL_STUDIO_SKIN_PREVIOUS_VERSION,NATURAL_STUDIO_SKIN_SPOT_VERSION,needsNaturalAiPreparation} from './natural-studio-skin.js';
 import {SHARED_PORTRAIT_BASE_VERSION,PORTRAIT_MAKEUP_VERSION,sharedOriginalPortraitSource} from './shared-portrait-policy.js';
+import {usesFemaleExactPrompt} from './female-portrait-prompt.js';
+import {usesMaleLabProcess} from './male-lab-contract.js';
 
 // Versioned AI editing of the untouched uploaded photograph.
 // Legacy staged requests keep their released preprocessing and local cosmetics.
@@ -15,11 +17,12 @@ const makeupStyles=new Set(['makeup','korean-rosy-v1','soft-rosy-v1']);
 export const needsOriginalAiSkinPolish=fields=>[ORIGINAL_PORTRAIT_AI_POST_POLISH_VERSION,ORIGINAL_PORTRAIT_AI_PREPARED_VERSION,ORIGINAL_PORTRAIT_AI_V5_VERSION,ORIGINAL_PORTRAIT_AI_VERSION].includes(fields?.studioSkinVersion)&&fields?.portraitMode==='female'&&makeupStyles.has(fields?.femaleEyeStyle)||needsNaturalAiPreparation(fields);
 export const needsOriginalAiSkinPreparation=fields=>[ORIGINAL_PORTRAIT_AI_PREPARED_VERSION,ORIGINAL_PORTRAIT_AI_V5_VERSION,ORIGINAL_PORTRAIT_AI_VERSION].includes(fields?.studioSkinVersion)&&needsOriginalAiSkinPolish(fields);
 export const isOriginalPortraitAiRequest=fields=>isOriginalPortraitAiVersion(fields?.studioSkinVersion);
+export const requiresOriginalPortraitInput=fields=>isOriginalPortraitAiRequest(fields)||usesFemaleExactPrompt(fields)||usesMaleLabProcess(fields);
 export function validateOriginalPortraitAiFields(fields,gender){
  if(gender!=='female'||!styles.has(fields.femaleEyeStyle||'natural')||fields.studioSkinEvidence!==undefined&&fields.studioSkinEvidence!==null&&fields.studioSkinEvidence!==''||fields.naturalFinishVersion!==undefined&&!needsNaturalClearSkin(fields))throw Object.assign(Error('ตัวเลือกประมวลผลจากต้นฉบับไม่ถูกต้อง กรุณารีเฟรชหน้าเว็บ'),{status:400,code:'original_portrait_ai_invalid'});
 }
 export function validateOriginalPortraitUpload(fields,image,original){
- if(!isOriginalPortraitAiRequest(fields))return;
+ if(!requiresOriginalPortraitInput(fields))return;
  if(!original?.buffer?.length||!image?.buffer?.equals(original.buffer)||image.mimetype!==original.mimetype)throw Object.assign(Error('กรุณาใช้รูปต้นฉบับเดียวกันในการประมวลผล'),{status:400,code:'original_portrait_source_mismatch'});
 }
 export function hasOriginalPortraitAiFinish(subject,style='natural'){
