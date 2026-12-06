@@ -59,6 +59,36 @@ function measuredForehead({data,info:{width,height}},calibration){
  const correction=Math.max(-span*.20,Math.min(span*.06,(edge-y)*.90));
  return {x,y:y+correction};
 }
+// Measure the solid hair around the forehead, above the donor ears.
+// Use a broad row rather than the extreme edges of individual loose strands.
+function visibleCrownWidth({data,info:{width,height}},calibration){
+ const span=calibration.right.x-calibration.left.x,y=calibration.forehead.y;
+ const top=Math.max(0,Math.round(y-span*.20)),bottom=Math.min(height-1,Math.round(y+span*.18));
+ const rows=[];
+ for(let row=top;row<=bottom;row++){
+  let left=width,right=-1;
+  for(let x=0;x<width;x++){
+   if(data[(row*width+x)*4+3]<128)continue;
+   left=Math.min(left,x);right=x;
+  }
+  if(right>left)rows.push(right-left+1);
+ }
+ rows.sort((a,b)=>a-b);
+ return rows[Math.floor((rows.length-1)*.70)]||null;
+}
+
+// Enlarge narrow cuts around the fitted hairline. The same uniform transform
+// scales the whole PNG and leaves the guide face, outfit and original ears alone.
+function fitCrownOverEars(fit,measured,calibration,head,forehead){
+ const crownWidth=visibleCrownWidth(measured,calibration);
+ if(!crownWidth)return fit;
+ const templeWidth=Math.hypot(head.right.x-head.left.x,head.right.y-head.left.y);
+ const factor=Math.max(1,Math.min(1.20,templeWidth*1.40/(crownWidth*fit.q)));
+ if(factor===1)return fit;
+ const pivot={x:midpoint(head.left,head.right).x,y:transform(forehead,fit).y};
+ return {...fit,a:fit.a*factor,b:fit.b*factor,q:fit.q*factor,
+  tx:pivot.x+(fit.tx-pivot.x)*factor,ty:pivot.y+(fit.ty-pivot.y)*factor};
+}
 export function trialEyeSamples(target,evidence){
  const g=femaleFaceCropGeometry(evidence),raw=typeof evidence==='string'?JSON.parse(evidence):evidence;
  const at=id=>{const p=raw.points[id],x=p.x*g.sourceWidth-g.mid.x,y=p.y*g.sourceHeight-g.mid.y;return {x:target.left+((Math.cos(-g.angle)*x-Math.sin(-g.angle)*y-g.minX)*g.q+3)*target.width/g.width,y:target.top+((Math.sin(-g.angle)*x+Math.cos(-g.angle)*y-g.minY)*g.q+3)*target.height/g.height}};
@@ -121,6 +151,7 @@ export async function fitMaleLandmarkHair(hair,target,evidence,renderScale=1,hai
  let initialFit;
  if(reference){
   initialFit=fitMaleHairAnchors({...calibration,forehead},{...head,forehead:destination[0]},target.height,hairScale);
+  if(reference.hasEars)initialFit=fitCrownOverEars(initialFit,measured,calibration,head,forehead);
   initialFit.anchorError=Math.sqrt(source.reduce((sum,p,i)=>{
    const actual=transform(p,initialFit),expected=destination[i];
    return sum+Math.hypot(actual.x-expected.x,actual.y-expected.y)**2;
@@ -132,7 +163,7 @@ export async function fitMaleLandmarkHair(hair,target,evidence,renderScale=1,hai
  }
  const eyeSamples=trialEyeSamples(target,evidence);
  const widthShift=Math.ceil(target.width*(reference ? .035 : .08));
- const scaleFactors=reference?[1,.98,.96,.94]:null;
+ const scaleFactors=reference?.hasEars?[1,.985,.97]:reference?[1,.98,.96,.94]:null;
  const keepClear=lift=>keepHairOffEyes(initialFit,measured.data,measured.info.width,measured.info.height,eyeSamples,
   Math.ceil(target.height*lift),source,destination,widthShift,hairScale!==1,scaleFactors);
  let fit;

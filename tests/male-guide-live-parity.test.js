@@ -124,15 +124,27 @@ test('every current male PNG keeps its native layer without painting gaps on nar
  const {prepareFemaleFace}=await import('../female-preplaced-face.js');
  const {fitMaleLandmarkHair}=await import('../male-trial-landmark-fit.js');
  const {inspectMaleSideContact}=await import('./helpers/male-side-contact.js');
+ const {labHeadAnchors}=await import('../female-lab-fixed-guide.js');
  const points=[];for(const [i,id]of FEMALE_FACE_OUTLINE.entries()){const a=2*Math.PI*i/FEMALE_FACE_OUTLINE.length;points[id]={x:.5+.22*Math.sin(a),y:.475-.275*Math.cos(a)}}
  for(const [id,x,y]of [[33,.35,.4],[263,.65,.4],[1,.5,.55],[152,.5,.75],[234,.28,.5],[454,.72,.5]])points[id]={x,y};
  const evidence=captureFemaleFaceEvidence(points,480,640);
  const person=await sharp(Buffer.from('<svg width="480" height="640"><defs><linearGradient id="s"><stop stop-color="#b08060"/><stop offset="1" stop-color="#dfb398"/></linearGradient></defs><rect width="480" height="640" fill="url(#s)"/><path d="M0 320L480 320" stroke="#996d55" stroke-width="2"/></svg>')).png().toBuffer();
  const face=await prepareFemaleFace(person,evidence);let openGapCases=0;
+ const hairScale=.95/.97;
  for(const [width,height] of [[185,264],[213,246],[235,222]]){
   const target={left:Math.round(384-width/2),top:310,width,height,placed:await sharp(face).resize(width,height,{fit:'fill'}).png().toBuffer()};
   for(const item of (await maleTrialCatalogue()).hairs){
-   const id=item.id,png=await readFile(new URL('../public'+item.reference,import.meta.url)),saved=Buffer.from(png);let layer;try{layer=await fitMaleLandmarkHair(png,target,evidence,1)}catch(error){error.message+=' [style '+id+', face width '+width+']';throw error}
+   const id=item.id,png=await readFile(new URL('../public'+item.reference,import.meta.url)),saved=Buffer.from(png);let layer;try{layer=await fitMaleLandmarkHair(png,target,evidence,1,hairScale)}catch(error){error.message+=' [style '+id+', face width '+width+']';throw error}
+   const {calibration,hasEars}=maleTrialHairReference(png);
+   const head=labHeadAnchors(target,evidence);
+   const span=({left,right})=>Math.hypot(right.x-left.x,right.y-left.y);
+   const originalScale=span(head)/span(calibration)*hairScale;
+   if(hasEars){
+    assert(layer.fitReport.q>originalScale*1.02,id+' hair must extend beyond the old temple fit');
+    assert(layer.fitReport.q<=originalScale*1.20+1e-12,id+' crown enlargement remains bounded');
+   }else{
+    assert(layer.fitReport.q<=originalScale+1e-12,id+' non-ear references retain their original scale limit');
+   }
    const contact=await inspectMaleSideContact(layer,target,evidence);
    assert.equal(layer.sideFill,undefined);assert.equal(layer.fitReport.sideFillPixels,0);if(contact.gaps>0)openGapCases++;assert(contact.checked>0);assert(contact.preserved>10000);
    assert(layer.fitReport.q>0);assert.equal(layer.fitReport.method,'forehead-temples');assert(Number.isFinite(layer.fitReport.anchorError));assert(Math.abs(layer.fitReport.a**2+layer.fitReport.b**2-layer.fitReport.q**2)<1e-10);assert(layer.fitReport.foreheadGap>=1&&layer.fitReport.foreheadGap<=target.height*.03);
