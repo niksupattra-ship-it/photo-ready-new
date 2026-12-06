@@ -354,6 +354,8 @@ test('Runway female lab is owner-only and sends the guide then the completed bas
  assert.equal(calls[0].stage,'base');assert.equal(calls[0].prompt,FEMALE_55_LAB_PROMPT);assert.deepEqual(calls[0].png,guide);
  assert.equal(calls[1].stage,'flash');assert.equal(calls[1].prompt,RUNWAY_FEMALE_FLASH_PROMPT);assert.deepEqual(calls[1].png,person);
  assert.equal((await fetch(base+'/'+id)).status,403);assert.deepEqual(Buffer.from(await result.arrayBuffer()),output);
+ assert.equal((await fetch(base+'/'+id+'/flash-original')).status,403);
+ const original=await fetch(base+'/'+id+'/flash-original',{headers});assert.equal(original.status,200);assert.equal(original.headers.get('cache-control'),'no-store');assert.deepEqual(Buffer.from(await original.arrayBuffer()),output);assert.equal(calls.length,2);
 });
 
 
