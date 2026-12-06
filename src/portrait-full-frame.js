@@ -1,3 +1,10 @@
+// Canvas for the full source at the portrait's 3:4 aspect ratio.
+export function portraitCanvasSize(width,height){
+ if(![width,height].every(n=>Number.isInteger(n)&&n>0))throw Error('Invalid portrait dimensions');
+ const units=Math.ceil(Math.max(width/3,height/4));
+ return {width:units*3,height:units*4};
+}
+
 // Placement metadata only: one uniform transform of the entire native image.
 // Keep the full source; the viewport hides overflow like the Studio canvas.
 export function planGuideEditLabFrame(pixels,width,height,{W=width,H=height,headroom=.07}={}){

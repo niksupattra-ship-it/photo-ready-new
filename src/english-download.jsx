@@ -34,7 +34,10 @@ export function EnglishDownload({blob,value,pixelScale=2,onDownload,onClose,surf
  useEffect(()=>{const old=document.activeElement;dialog.current?.focus();return()=>{if(old?.isConnected)old.focus()}},[]);
  useEffect(()=>{
   if(!image||!preview.current)return;const c=preview.current,x=c.getContext('2d'),rect=downloadPhotoRect(image.naturalWidth,image.naturalHeight,size.width?size:{width:image.naturalWidth,height:image.naturalHeight},crop);
-  const sheet=layout&&!adjust;c.width=sheet?Math.round(layout.width):Math.round(Math.min(600,rect.width));c.height=sheet?Math.round(layout.height):Math.round(c.width*rect.height/rect.width);x.fillStyle='white';x.fillRect(0,0,c.width,c.height);
+  const sheet=layout&&!adjust,original=!size.width&&crop.zoom===1&&crop.x===.5&&crop.y===.5;
+  c.width=sheet?Math.round(layout.width):original?image.naturalWidth:Math.round(Math.min(600,rect.width));
+  c.height=sheet?Math.round(layout.height):original?image.naturalHeight:Math.round(c.width*rect.height/rect.width);
+  x.imageSmoothingQuality='high';x.fillStyle='white';x.fillRect(0,0,c.width,c.height);
   if(sheet)for(const p of layout.positions){const area={x:p.x,y:layout.height-p.y-p.height,width:p.width,height:p.height};drawDownloadPhoto(x,image,rect,area);if(watermarked)drawDownloadWatermark(x,area);x.strokeStyle='#dce1ec';x.lineWidth=.4;x.strokeRect(p.x,layout.height-p.y-p.height,p.width,p.height)}
   else{drawDownloadPhoto(x,image,rect,{width:c.width,height:c.height});if(watermarked)drawDownloadWatermark(x,{width:c.width,height:c.height})}
  },[image,crop,format,copies,adjust,watermarked]);

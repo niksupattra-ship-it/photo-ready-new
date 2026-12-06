@@ -2,6 +2,7 @@ import {FEMALE_LAB_PROCESS_VERSION,FEMALE_PORTRAIT_PROMPT} from './female-portra
 import {THAI_REAL_FACE_VERSION,THAI_REAL_FACE_PREVIOUS_VERSION,normalizeThaiRealFaceAppearance} from './thai-real-face-policy.js';
 import {MAKEUP_STUDIO_RETOUCH_POLICY,MAKEUP_STUDIO_RETOUCH_VERSION} from './female-portrait-prompt.js';
 import {PRODUCTION_LAB_FLASH_PROMPT} from './female-lab-flash-prompt.js';
+import {NATIVE_PORTRAIT_OUTPUT_SIZE} from './seedream-pro-payload.js';
 // Record actual successful provider requests; no prompts, images or personal data.
 export function createMakeupRequestAudit(provider,{requirePolicy=false}={}){
  let calls=0,version=null,proof=null,completedBase=null,finishStarted=false;
@@ -13,7 +14,7 @@ export function createMakeupRequestAudit(provider,{requirePolicy=false}={}){
    const realFace=[THAI_REAL_FACE_VERSION,THAI_REAL_FACE_PREVIOUS_VERSION].includes(request.thaiRealFaceVersion);
    const preplaced=request.femalePreplacedVersion===FEMALE_LAB_PROCESS_VERSION;
    const finishing=request.femaleFinishingVersion===FEMALE_LAB_PROCESS_VERSION;
-   if(request.femaleFinishingVersion&&(!finishing||finishStarted||!completedBase||!Buffer.from(completedBase).equals(Buffer.from(request.portrait||[]))||prompt!==PRODUCTION_LAB_FLASH_PROMPT||request.outputSize!=='1728x2304'||request.singleAttempt!==true))throw Object.assign(Error('Invalid composite finishing sequence'),{code:'MAKEUP_POLICY_MISMATCH'});
+   if(request.femaleFinishingVersion&&(!finishing||finishStarted||!completedBase||!Buffer.from(completedBase).equals(Buffer.from(request.portrait||[]))||prompt!==PRODUCTION_LAB_FLASH_PROMPT||request.outputSize!==NATIVE_PORTRAIT_OUTPUT_SIZE||request.singleAttempt!==true))throw Object.assign(Error('Invalid composite finishing sequence'),{code:'MAKEUP_POLICY_MISMATCH'});
    if(preplaced&&calls>0)throw Object.assign(Error('Composite base must be generated once'),{code:'MAKEUP_POLICY_MISMATCH'});
    const occurrences=finishing?1:preplaced?(prompt===FEMALE_PORTRAIT_PROMPT&&request.preparedFemalePayload?.prompt===prompt?1:0):request.femaleExactPromptVersion||request.femalePreplacedVersion?0:realFace?(original===0&&prompt.includes('THAI REAL FACE — ORIGINAL EYES, EXPRESSION AND ANATOMY TAKE FINAL PRIORITY:')?adapted:0):(adapted===0?original:0);
    if(requirePolicy&&occurrences!==1)throw Object.assign(Error('Makeup appearance policy is missing or duplicated'),{code:'MAKEUP_POLICY_MISMATCH'});

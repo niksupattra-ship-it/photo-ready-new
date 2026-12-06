@@ -44,7 +44,7 @@ test('production lab guide is the only 5.5 input; Flash receives only its comple
  assert.equal((await fetch(base,{method:'POST',body:request})).status,202);
  let result;for(let n=0;n<150;n++){result=await fetch(base+'/'+id);if(result.status!==202)break;await new Promise(resolve=>setTimeout(resolve,20));}
  assert.equal(result.status,200);assert.equal(result.headers.get('x-lab-flash-status'),'success');assert.equal(calls,2);assert.equal(mattes,1);
- assert.equal(captured[0].prompt,FEMALE_PRODUCTION_EXPERIMENT_PROMPT);assert.equal(captured[0].model,'dola-seedream-5-5-261028');assert.equal(captured[0].size,'1344x1792');assert.deepEqual(captured[0].image,['data:image/png;base64,'+guide.toString('base64')]);
+ assert.equal(captured[0].prompt,FEMALE_PRODUCTION_EXPERIMENT_PROMPT);assert.equal(captured[0].model,'dola-seedream-5-5-261028');assert.equal(captured[0].size,'1728x2304');assert.deepEqual(captured[0].image,['data:image/png;base64,'+guide.toString('base64')]);
  assert.equal(captured[1].model,'dola-seedream-5-0-flash-260915');assert.equal(captured[1].prompt,PRODUCTION_LAB_FLASH_PROMPT);assert.equal(captured[1].size,'1728x2304');assert.equal(captured[1].image,'data:image/png;base64,'+person.toString('base64'));
  const {productionLabResult}=await import('../female-production-lab.js');assert.deepEqual(Buffer.from(await result.arrayBuffer()),await productionLabResult(flash,async()=>mask));assert.equal((await fetch(base,{method:'POST',body:request})).status,202);assert.equal(calls,2);
 });

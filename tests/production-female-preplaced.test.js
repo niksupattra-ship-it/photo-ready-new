@@ -50,7 +50,7 @@ test('live creation and hair changes use the exact production-lab guide and 5.5-
   const outfit=await readFile(root+'public/assets/'+path),hair=await readFile(root+'public/assets/seedream-hairstyles/references/'+file);
   const options={prompt:productionLabPrompt(),files:{person:[input],outfit:[{buffer:outfit}],hair:[{buffer:hair}]},fields};
   const expected=await productionLabPayload(options),guide=await createCurrentFemaleGuide(options);
-  assert.equal(expected.model,'dola-seedream-5-5-261028');assert.equal(expected.size,'1344x1792');assert.deepEqual(expected.image,['data:image/png;base64,'+guide.toString('base64')]);
+  assert.equal(expected.model,'dola-seedream-5-5-261028');assert.equal(expected.size,'1728x2304');assert.deepEqual(expected.image,['data:image/png;base64,'+guide.toString('base64')]);
   let calls=0;const audit=createMakeupRequestAudit(async args=>{
    calls++;assert.equal(args.singleAttempt,true);
    if(calls===1)assert.deepEqual(seedreamReviewPayload(args),expected);
