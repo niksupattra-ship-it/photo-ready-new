@@ -23,7 +23,7 @@ const fullbody=query.get('fullbody')==='1';
 const staleNeck=query.get('staleNeck')==='1';
 const stalePatch=Object.assign(document.createElement('canvas'),{width:100,height:40});stalePatch.getContext('2d').fillStyle='#ff00ff';stalePatch.getContext('2d').fillRect(0,0,100,40);
 const suitTemplates=query.get('maleSuits')==='1'?[{id:'paid-male',name:'ชุดโปรชาย',template:'/assets/job-uniforms/male-job-blue-navy-tie.png',gender:'male',cat:'job',group:'สมัครงาน'},...THAI_FREE_MALE_SUIT_PATHS.map((template,i)=>({id:'free-male-'+i,name:'ฟรีชาย '+(i+1),template,gender:'male',cat:'job',group:'สมัครงาน'}))]:femaleSuitTemplates;
-const template='/assets/government-uniforms/'+(gender==='male'?'male-government-employee':'female-operational')+'.png';
+const template='/assets/government-uniforms/'+(gender==='male'?'male-government-employee':query.has('khaki')?'female-khaki-operational':'female-operational')+'.png';
 const load=src=>new Promise((resolve,reject)=>{const image=new Image();image.onload=()=>resolve(image);image.onerror=reject;image.src=src});
 const make=()=>Object.assign(document.createElement('canvas'),{width:900,height:1200});
 const blue=make(),head=make();
