@@ -449,7 +449,7 @@ app.post('/api/seedream-sandbox',seedreamSandboxUpload.fields([{name:'person',ma
 });
 
 registerSeedreamProLab(app);
-registerFemaleProductionLab(app,{removeBackground:buffer=>modnetRemoveBackground(buffer,{refine:false})});
+registerFemaleProductionLab(app,{removeBackground:buffer=>modnetRemoveBackground(buffer,{refine:false}),runwayFemaleOwner:req=>isPrivateOwner(req,walletId(req))});
 registerApimartLab(app,{removeBackground:buffer=>modnetRemoveBackground(buffer,{refine:false})});
 registerFemaleGuideEditLab(app,{removeBackground:buffer=>modnetRemoveBackground(buffer,{refine:false})});
 
