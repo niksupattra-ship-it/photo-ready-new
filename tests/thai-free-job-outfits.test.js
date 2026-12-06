@@ -67,3 +67,18 @@ test('free trial requests on the same network share a key across browsers and wa
  assert.equal(request({address:''}).identity,null);
  assert.equal(request({address:'203.0.113.9',peer:'198.51.100.4',onRailway:false}).identity.networkKey,first.identity.networkKey);
 });
+
+
+test('the four removed job outfits are available only in the experimental catalogue',async()=>{
+ const {buildProLabCatalogue}=await import('../scripts/build-pro-lab-catalogue.mjs');
+ const {outfits}=await buildProLabCatalogue();
+ const ids=['male-job-black-blazer-white-shirt','female-job-white-button-up-shirt','female-job-navy-blazer-white-button-up','female-job-black-blazer-white-open-collar'];
+ assert.deepEqual(outfits.slice(0,4).map(item=>item.id),ids);
+ for(const id of ids){
+  assert.equal(jobs.some(item=>item.id===id),false);
+  assert.equal(outfits.filter(item=>item.id===id).length,1);
+  const item=outfits.find(item=>item.id===id);
+  await readFile(new URL('../public'+item.preview,import.meta.url));
+  assert.equal(item.sha256,crypto.createHash('sha256').update(await readFile(new URL('../public'+item.reference,import.meta.url))).digest('hex'));
+ }
+});
