@@ -29,12 +29,15 @@ export const MALE_TRIAL_HAIR_IDS=Object.keys(references).map(Number);
 const root=new URL('./public/',import.meta.url);
 const digest=bytes=>createHash('sha256').update(bytes).digest('hex');
 export const maleHairReferencePath=file=>`/assets/male-hairstyles/references/${file}`;
+// These source PNGs show both donor ears below the hair. Their temple
+// anchors span more than the visible hair does in some cuts.
+const referencesWithEars=new Set([67,68,69,70,82,83,84,85,86,87]);
 const entries=ENGLISH_MALE_HAIR_CATALOG.map(hair=>{
  const id=Number(hair.id.slice(9));
  const {sha256,points,brow}=references[id];
  const reference=maleHairReferencePath(hair.file);
  const calibration=Object.fromEntries(['forehead','left','right'].map((name,i)=>[name,{x:points[i][0],y:points[i][1]}]));
- return {item:{id:'seedream-'+id,name:'ทรงผม '+id,gender:'male',group:'hair',groupName:'ทรงผม',preview:hair.src,reference,sha256},calibration,brow};
+ return {item:{id:'seedream-'+id,name:'ทรงผม '+id,gender:'male',group:'hair',groupName:'ทรงผม',preview:hair.src,reference,sha256},calibration,brow,hasEars:referencesWithEars.has(id)};
 });
 let verified;
 export async function maleTrialCatalogue(){
