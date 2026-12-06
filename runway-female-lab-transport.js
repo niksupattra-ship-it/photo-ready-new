@@ -2,23 +2,60 @@ import sharp from 'sharp';
 import {setTimeout as delay} from 'node:timers/promises';
 export {RUNWAY_FEMALE_FLASH_PROMPT,RUNWAY_FEMALE_FLASH_ROSY_SOURCE,RUNWAY_FEMALE_FLASH_ULTRA_SHORT_PROMPT,RUNWAY_MALE_FLASH_PROMPT} from './runway-portrait-prompts.js';
 const endpoint='https://api.dev.runwayml.com/v1';
-const maxDataUri=5*1024*1024;
-async function referenceUri(png){
- const raw='data:image/png;base64,'+png.toString('base64');
- if(raw.length<=maxDataUri)return raw;
- // Lossless PNG is preferred. If the provider's data URI limit is exceeded,
- // high-quality JPEG preserves the same dimensions and framing.
- for(const quality of [100,95,90,85]){
-  const jpeg=await sharp(png,{limitInputPixels:16777216}).flatten({background:'#fff'}).jpeg({quality,chromaSubsampling:'4:4:4'}).toBuffer();
-  const uri='data:image/jpeg;base64,'+jpeg.toString('base64');
-  if(uri.length<=maxDataUri)return uri;
+// Keep all image references lossless. A WeakMap ties a provider URL to the
+// exact in-memory PNG from this job; no persistent URL cache or public link.
+const maxDataUri=5_000_000,maxUrlBytes=16_000_000,maxUploadBytes=200_000_000;
+const originalUrls=new WeakMap();
+function providerUrl(value){
+ let url;try{url=new URL(value)}catch{throw Error('Runway invalid output URL')}
+ if(url.protocol!=='https:'||url.username||url.password||url.port||!/(^|\.)(cloudfront\.net|runwayml\.com|runway\.com)$/.test(url.hostname))throw Error('Runway invalid output URL');
+ return url.href;
+}
+async function usableOriginalUrl(png,fetchImpl,signal){
+ const url=originalUrls.get(png);
+ if(!url||png.length>maxUrlBytes||url.length>2048)return null;
+ try{
+  const response=await fetchImpl(url,{method:'HEAD',signal:AbortSignal.any([signal,AbortSignal.timeout(10000)]),redirect:'error'});
+  const length=Number(response.headers.get('content-length'));
+  return response.ok&&length===png.length&&response.headers.get('content-type')?.split(';')[0].trim()==='image/png'?url:null;
+ }catch{return null}
+}
+async function uploadOriginal(png,json,fetchImpl,signal){
+ if(png.length<512||png.length>maxUploadBytes)throw Error('Runway reference outside upload size limit');
+ // The upload URL and its signed form fields are obtained from the
+ // authenticated Runway endpoint. Never forward the API bearer to storage.
+ const upload=await json(endpoint+'/uploads',{method:'POST',body:JSON.stringify({filename:'portrait.png',type:'ephemeral'})});
+ let url;try{url=new URL(upload.uploadUrl)}catch{throw Error('Runway invalid upload response')}
+ if(url.protocol!=='https:'||url.username||url.password||url.port||typeof upload.runwayUri!=='string'||!upload.runwayUri.startsWith('runway://')||!upload.fields||typeof upload.fields!=='object'||Array.isArray(upload.fields))throw Error('Runway invalid upload response');
+ const form=new FormData();
+ for(const [name,value] of Object.entries(upload.fields)){
+  if(typeof value!=='string'||name==='file')throw Error('Runway invalid upload response');
+  form.append(name,value);
  }
- throw Error('Runway reference exceeds 5 MB');
+ form.append('file',new Blob([png],{type:'image/png'}),'portrait.png');
+ const response=await fetchImpl(url.href,{method:'POST',body:form,signal,redirect:'error'});
+ if(!response.ok)throw Error('Runway upload HTTP '+response.status);
+ return upload.runwayUri;
+}
+async function referenceUri(png,stage,json,fetchImpl,signal){
+ if(stage==='flash'){
+  const url=await usableOriginalUrl(png,fetchImpl,signal);
+  if(url)return {uri:url,method:'original-url'};
+ }
+ const fitsDataUri=22+4*Math.ceil(png.length/3)<=maxDataUri;
+ // For a small original PNG a data URI is also byte-for-byte lossless.
+ if(fitsDataUri)return {uri:'data:image/png;base64,'+png.toString('base64'),method:'original-data-uri'};
+ // A fresh ephemeral upload on failure, not a repeat of the signed upload.
+ // No generation has started yet, so this cannot create a duplicate AI task.
+ for(let attempt=0;attempt<2;attempt++){
+  try{return {uri:await uploadOriginal(png,json,fetchImpl,signal),method:'original-upload'};}
+  catch(error){if(signal.aborted||attempt===1)throw error;await delay(500,undefined,{signal});}
+ }
+ throw Error('Runway upload failed');
 }
 export async function requestRunwayFemaleImage({key,prompt,png,stage,fetchImpl=fetch,timeoutMs=240000,pollMs=5000}){
  if(!key||!Buffer.isBuffer(png)||!prompt||prompt.length>4000||!['base','flash'].includes(stage))throw Error('Invalid Runway request');
  const model=stage==='base'?'seedream5.5':'seedream5_flash',ratio=stage==='base'?'1344:1792':'1728:2304';
- const payload={model,ratio,promptText:prompt,referenceImages:[{uri:await referenceUri(png)}],outputCount:1,outputFormat:'png'};
  const headers={Authorization:'Bearer '+key,'X-Runway-Version':'2024-11-06','Content-Type':'application/json'};
  const signal=AbortSignal.timeout(timeoutMs);
  async function json(url,options){
@@ -26,6 +63,9 @@ export async function requestRunwayFemaleImage({key,prompt,png,stage,fetchImpl=f
   if(!response.ok)throw Error('Runway HTTP '+response.status);
   return response.json();
  }
+ const reference=await referenceUri(png,stage,json,fetchImpl,signal);
+ const payload={model,ratio,promptText:prompt,referenceImages:[{uri:reference.uri}],outputCount:1,outputFormat:'png'};
+ console.info('Runway image reference:',JSON.stringify({stage,method:reference.method,bytes:png.length}));
  // No automatic resubmission or paid fallback.
  const task=await json(endpoint+'/text_to_image',{method:'POST',body:JSON.stringify(payload)});
  if(typeof task.id!=='string'||! /^[a-zA-Z0-9_-]{1,150}$/.test(task.id))throw Error('Runway missing task ID');
@@ -34,14 +74,19 @@ export async function requestRunwayFemaleImage({key,prompt,png,stage,fetchImpl=f
   const state=await json(endpoint+'/tasks/'+encodeURIComponent(task.id),{method:'GET'});
   if(['FAILED','CANCELED','CANCELLED'].includes(state.status))throw Error('Runway task '+state.status);
   if(state.status!=='SUCCEEDED')continue;
-  const url=new URL(state.output?.[0]);
-  if(url.protocol!=='https:'||url.username||url.password||url.port||!/(^|\.)(cloudfront\.net|runwayml\.com|runway\.com)$/.test(url.hostname))throw Error('Runway invalid output URL');
+  const url=providerUrl(state.output?.[0]);
   const response=await fetchImpl(url,{signal,redirect:'error'});
   if(!response.ok)throw Error('Runway image HTTP '+response.status);
   const max=32*1024*1024,chunks=[];let size=0;
   if(Number(response.headers.get('content-length'))>max)throw Error('Runway image too large');
   for await(const chunk of response.body){size+=chunk.length;if(size>max)throw Error('Runway image too large');chunks.push(Buffer.from(chunk));}
-  return sharp(Buffer.concat(chunks),{limitInputPixels:16777216}).png().toBuffer();
+  const original=Buffer.concat(chunks),image=sharp(original,{limitInputPixels:16777216}),meta=await image.metadata();
+  // Preserve the actual PNG bytes as well as dimensions; only normalize an
+  // unexpected non-PNG response for existing PNG-only consumers.
+  const result=meta.format==='png'?original:await image.png().toBuffer();
+  if(meta.format==='png'){await image.stats();if(stage==='base')originalUrls.set(result,url);}
+  console.info('Runway native output:',JSON.stringify({stage,width:meta.width,height:meta.height,format:meta.format,bytes:result.length}));
+  return result;
  }
  throw Error('Runway timeout');
 }
