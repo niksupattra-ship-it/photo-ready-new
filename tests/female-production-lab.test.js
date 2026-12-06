@@ -246,7 +246,7 @@ test('current male guides retain the approved registration for all nineteen sour
   const hair=await asset('male-hairstyles/references/'+id+'.png');
   const options={files:{person:[{buffer:person}],outfit:[{buffer:outfit}],hair:[{buffer:hair}]},fields};
   const male=await createCurrentMaleGuide(options);
-  const shared=await createExperimentalMaleGuide(options,{guideHeadMultiplier:MALE_LAB_GUIDE_SCALE*.97,hairScale:.95/.97,hairDownOffset:.142,fillNeck:false,hairFitter:fitMaleLandmarkHair});
+  const shared=await createExperimentalMaleGuide(options,{guideHeadMultiplier:MALE_LAB_GUIDE_SCALE*.97,hairScale:.95/.97,hairDownOffset:.142,fillNeck:true,hairFitter:fitMaleLandmarkHair});
   assert.deepEqual(male,shared,id);
   const {width,height}=await sharp(male).metadata();assert.equal(width,1536);assert.equal(height,2048);
  }
