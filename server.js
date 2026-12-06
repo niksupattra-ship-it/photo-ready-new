@@ -22,7 +22,7 @@ import {recoverPortraitWork} from './portrait-work-recovery.js';
 import {readFile} from 'node:fs/promises';
 import {preparePortraitUpload} from './portrait-upload.js';
 import {PRODUCTION_HAIR_CATALOG,isTrialHairAllowed,downloadHairAllowed,THAI_FREE_FEMALE_HAIR_IDS,THAI_FREE_MALE_HAIR_IDS,FIRST_GENERATION_FEMALE_HAIR} from './hairstyle-catalog.js';
-import {THAI_DAILY_TRIAL_MESSAGE} from './thai-daily-trial-copy.js';
+import {THAI_DAILY_TRIAL_MESSAGE,ENGLISH_DAILY_TRIAL_MESSAGE} from './thai-daily-trial-copy.js';
 import {trialRequestIdentity} from './trial-request-identity.js';
 import {isEnglishStudioFreeHair} from './src/english-studio-hair-policy.js';
 import {processProductionPortrait,validateProductionPortrait} from './production-portrait-pipeline.js';
@@ -307,7 +307,7 @@ async function requireCredit(req,res,kind){
    if(!fingerprint){res.status(503).json({error:'trial_unavailable'});return null}
    const daily=await reserveTrialPreview(wid,fingerprint);
    if(!daily){
-    res.status(402).json({error:englishRequest?'english_ai_daily_limit':'daily_trial_limit',message:englishRequest?'Both free trials have been used today. The allowance resets at midnight in Thailand.':THAI_DAILY_TRIAL_MESSAGE});
+    res.status(402).json({error:englishRequest?'english_ai_daily_limit':'daily_trial_limit',message:englishRequest?ENGLISH_DAILY_TRIAL_MESSAGE:THAI_DAILY_TRIAL_MESSAGE});
    }
    return daily;
   }

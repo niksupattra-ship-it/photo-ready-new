@@ -76,7 +76,7 @@ with sync_playwright() as pw:
     gallery.get_by_role('button',name=alternate,exact=True).click()
     expect(create).to_be_enabled();assert p.evaluate('__easyHair.calls.length')==1;create.click()
     p.wait_for_function('__easyHair.calls.length===2&&__easyHairState.ready')
-    quota_heading='ทดลองใช้ฟรี 2 ครั้ง ต่อวันครบแล้ว กรุณาลองใหม่พรุ่งนี้'
+    quota_heading='ใช้สิทธิ์ทดลองใช้ฟรีวันนี้แล้ว กรุณาลองใหม่พรุ่งนี้'
     quota=offers.get_by_role('heading',name=quota_heading,exact=True)
     receive=offers.get_by_role('button',name='รับรูปนี้',exact=True)
     expect(quota).to_be_visible()

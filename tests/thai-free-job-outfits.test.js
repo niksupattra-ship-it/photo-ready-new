@@ -24,9 +24,9 @@ test('new job outfits appear first and the previous free choices keep their orde
  for(const template of retiredFree)assert(isThaiPremiumJobSuit(template),template);
  assert(!isThaiPremiumJobSuit('/assets/government-uniforms/female-operational.png'));
 });
-test('Thai creation and a catalogue hairstyle change share two free reservations',async()=>{
+test('Thai creation and catalogue hairstyle changes share one free trial',async()=>{
  const server=await readFile(new URL('../server.js',import.meta.url),'utf8'),start=server.indexOf('async function requireCredit(req,res,kind){'),end=server.indexOf('\nconst upload=multer(',start);
- let remaining=2;
+ let remaining=1;
  const identity={fingerprint:'fixture-device',networkKey:'fixture-network'};
  const deps={crypto,walletId:()=> 'wallet-fixture',isPrivateOwner:()=>false,downloadHairAllowed,PRODUCTION_HAIR_CATALOG,getWallet:async()=>({}),THAI_DAILY_TRIAL_MESSAGE:'Daily limit',trialDeviceFingerprint:()=>identity,reserveTrialPreview:async(_wallet,requestIdentity)=>{
   assert.equal(requestIdentity,identity);
@@ -39,11 +39,11 @@ test('Thai creation and a catalogue hairstyle change share two free reservations
   return {res,result};
  };
  assert.equal((await check(retiredFree[1],'seedream-80')).result.trialPreview,true);
- assert.equal((await check(retiredFree[1],'seedream-15','hairstyle')).result.trialPreview,true);
- const denied=await check(female[0]);
- assert.equal(denied.res.statusCode,402);
- assert.equal(denied.res.body.error,'daily_trial_limit');
- assert.equal(denied.result,null);
+ for(const denied of [await check(retiredFree[1],'seedream-15','hairstyle'),await check(female[0])]){
+  assert.equal(denied.res.statusCode,402);
+  assert.equal(denied.res.body.error,'daily_trial_limit');
+  assert.equal(denied.result,null);
+ }
 });
 
 test('free trial requests on the same network share a key across browsers and wallets',()=>{

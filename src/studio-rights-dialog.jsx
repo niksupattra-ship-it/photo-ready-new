@@ -39,7 +39,7 @@ export function StudioRightsDialog({request,headers,onRights,onClose,onPackages,
     {loading&&<p className="studio-rights-status" role="status">ยอดที่แสดงเป็นข้อมูลล่าสุดที่โหลดไว้ กำลังอัปเดต…</p>}
     {error&&<><p className="studio-rights-status studio-rights-error" role="alert">ยังอัปเดตยอดไม่ได้ ยอดที่แสดงอาจเปลี่ยนแปลง กรุณาลองใหม่</p><button className="studio-rights-retry" onClick={()=>setRevision(v=>v+1)}>ตรวจสอบอีกครั้ง</button></>}
     <div className="studio-rights-row"><span>{ownerAccess?'ดาวน์โหลดไม่จำกัด':'สิทธิ์ดาวน์โหลดรวม'}<small>{ownerAccess?'รูปไม่มีลายน้ำ ทุกขนาด':Number(displayData.premiumDownloadRemaining)>0?`รวมสิทธิ์โปร 159 จำนวน ${Math.max(0,Math.floor(Number(displayData.premiumDownloadRemaining)||0))} งาน`:'ปลดล็อกดาวน์โหลดงานใหม่'}</small></span><strong className="studio-rights-count">{balance.credits}<small>ครั้ง</small></strong></div>
-    <div className="studio-rights-row"><span>{ownerAccess?'ใช้ได้ทุกฟังก์ชัน':'สิทธิ์ทดลองใช้ฟรีวันนี้'}<small>{ownerAccess?'เมคอัพ ทรงผม และชุดทั้งหมด':'วันละ 2 ครั้ง เริ่มใหม่เที่ยงคืนตามเวลาไทย'}</small></span><strong className="studio-rights-count">{balance.trial}<small>ครั้ง</small></strong></div>
+    <div className="studio-rights-row"><span>{ownerAccess?'ใช้ได้ทุกฟังก์ชัน':'สิทธิ์ทดลองใช้ฟรีวันนี้'}<small>{ownerAccess?'เมคอัพ ทรงผม และชุดทั้งหมด':'วันละ 1 ครั้ง เริ่มใหม่เที่ยงคืนตามเวลาไทย'}</small></span><strong className="studio-rights-count">{balance.trial}<small>ครั้ง</small></strong></div>
    </>}
    {onCode&&<button type="button" className="studio-rights-retry" onClick={onCode}>ใส่โค้ด</button>}
    {!ownerAccess&&<button className="studio-rights-packages" onClick={onPackages}>ปลดล็อกดาวน์โหลด</button>}
