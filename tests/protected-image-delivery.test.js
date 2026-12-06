@@ -19,6 +19,7 @@ async function fixture(t){
   app,FEMALE_SINGLE_FINISH_VERSION:'female-single-finish-v1',PROTECTED_PREVIEW_VERSION,
   walletId:req=>req.accountUser?.wallet_id||req.get('X-Wallet-Id')||'',walletHasAccount:async wallet=>wallet==='alice'||wallet==='bob',
   accountPolicy:()=>({allowed:async(wallet,id)=>owned.get(id)===wallet&&grants.has(wallet)}),
+  recordAiPhotoUse:async()=>{},
   getAiJobResult:async(id,wallet)=>{calls.push(id);return owned.get(id)===wallet?{status:'completed',result:png,result_makeup:makeup}:null},
   protectedImagePreview:async bytes=>{if(broken)throw Error('inert preview failure');return protectedImagePreview(bytes)}
  });
