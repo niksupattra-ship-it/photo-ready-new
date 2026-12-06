@@ -24,21 +24,19 @@ try{
  await check('free attempts share the Bangkok-day allowance across Thai and English, browser and account',async()=>{
   const wallet='daily-account',guest='daily-guest',device='daily-device';
   await store.ensureWallet(wallet);await store.ensureWallet(guest);
+  assert.equal((await store.trialOptionAccess(guest,device)).trialRemaining,1);
   const first=await store.reserveTrialPreview(guest,device);
-  assert.equal(first.trialRemaining,1);
+  assert.equal(first.trialRemaining,0);
   assert(await store.commitCredit(first.usageId));
-  assert.equal((await store.englishDailyAiOutfitAccess(wallet,device)).remaining,1);
-  const second=await store.reserveTrialPreview(wallet,device);
-  assert.equal(second.trialRemaining,0);
+  assert.equal((await store.englishDailyAiOutfitAccess(wallet,device)).remaining,0);
   assert.equal((await store.thaiDailyOutfitAiAccess(guest,device)).dailyTrialLimitReached,true);
-  assert.equal(await store.reserveTrialPreview(guest,device),null);
+  assert.equal(await store.reserveTrialPreview(wallet,device),null);
+  assert.equal(await store.reserveTrialPreview(guest,'another-device'),null);
   assert.equal((await store.trialOptionAccess(wallet,'another-device')).trialRemaining,1);
-  assert(await store.refundCredit(second.usageId));
-  assert.equal((await store.trialOptionAccess(wallet,device)).trialRemaining,1);
   await db.query("UPDATE trial_previews SET created_at=(date_trunc('day',now() AT TIME ZONE 'Asia/Bangkok') AT TIME ZONE 'Asia/Bangkok')-interval '1 second' WHERE id=$1",[first.usageId]);
-  assert.equal((await store.trialOptionAccess(wallet,device)).trialRemaining,2);
+  assert.equal((await store.trialOptionAccess(wallet,device)).trialRemaining,1);
   await db.query("INSERT INTO credit_usage(id,wallet_id,kind,status,credit_column) VALUES('old-english-slot',$1,'english-daily-ai-outfit','completed','english-daily-ai-outfit')",[wallet]);
-  assert.equal((await store.englishDailyAiOutfitAccess(wallet,device)).remaining,1);
+  assert.equal((await store.englishDailyAiOutfitAccess(wallet,device)).remaining,0);
  });
  await check('free network quota spans new browsers and wallets, clears on refund and follows Bangkok midnight',async()=>{
   const wallets=['trial-browser-one','trial-browser-two','trial-browser-three'];
@@ -46,21 +44,20 @@ try{
   const identity=(index,networkKey='trial-network-fixture')=>({fingerprint:'trial-browser-'+index,networkKey});
   const [one,two,three]=wallets;
   const first=await store.reserveTrialPreview(one,identity(1));
-  assert.equal(first.trialRemaining,1);
-  assert(await store.commitCredit(first.usageId));
-  assert.equal((await store.trialOptionAccess(two,identity(2))).trialRemaining,1);
-  const second=await store.reserveTrialPreview(two,identity(2));
-  assert.equal(second.trialRemaining,0);
-  assert.equal(await store.reserveTrialPreview(three,identity(3)),null);
+  assert.equal(first.trialRemaining,0);
+  assert.equal((await store.trialOptionAccess(two,identity(2))).trialRemaining,0);
+  assert.equal(await store.reserveTrialPreview(two,identity(2)),null);
   assert.equal((await store.thaiDailyOutfitAiAccess(three,identity(3))).dailyTrialLimitReached,true);
-  assert.equal((await store.trialOptionAccess(three,identity(3,'another-network'))).trialRemaining,2);
-  assert.equal((await store.trialOptionAccess(one,identity(4,'another-network'))).trialRemaining,1);
-  assert(await store.refundCredit(second.usageId));
+  assert.equal((await store.trialOptionAccess(three,identity(3,'another-network'))).trialRemaining,1);
+  assert.equal((await store.trialOptionAccess(one,identity(4,'another-network'))).trialRemaining,0);
+  assert(await store.refundCredit(first.usageId));
   assert.equal((await store.trialOptionAccess(three,identity(3))).trialRemaining,1);
   const replacement=await store.reserveTrialPreview(three,identity(3));
   assert.equal(replacement.trialRemaining,0);
-  await db.query("UPDATE trial_daily_devices SET trial_day=trial_day-1 WHERE trial_id=ANY($1::text[])",[[first.usageId,replacement.usageId]]);
-  assert.equal((await store.trialOptionAccess(two,identity(2))).trialRemaining,2);
+  assert(await store.commitCredit(replacement.usageId));
+  assert.equal(await store.reserveTrialPreview(two,identity(2)),null);
+  await db.query("UPDATE trial_daily_devices SET trial_day=trial_day-1 WHERE trial_id=$1",[replacement.usageId]);
+  assert.equal((await store.trialOptionAccess(two,identity(2))).trialRemaining,1);
  });
  await check('trial settlement releases queued cancellations and preserves attempts after processing starts',async()=>{
   const wallet='trial-cancel',device='trial-cancel-device';
@@ -71,7 +68,7 @@ try{
    const id=await jobs.createAiJob({walletId:wallet,usageId:credit.usageId,fields:{delivery_pending:true},image});
    if(started)await jobs.claimAiJob(id);
    assert.equal((await jobs.settleAiJobDelivery(id,wallet,'cancel')).status,200);
-   assert.equal((await store.trialOptionAccess(wallet,device)).trialRemaining,started?1:2);
+   assert.equal((await store.trialOptionAccess(wallet,device)).trialRemaining,started?0:1);
   }
   assert.equal((await store.getWallet(wallet)).generationRemaining,0);
  });
@@ -112,6 +109,8 @@ try{
   await jobs.completeAiJob(id,Buffer.from('original'));
   assert.equal((await jobs.settleAiJobDelivery(id,wallet,'confirm')).status,200);
   const queue=finish=>jobs.queueFemaleAlternateFinish(id,wallet,finish,'original','',dbClient=>store.reserveTrialPreview(wallet,device,dbClient));
+  assert.deepEqual(await queue('makeup'),{status:402,error:'daily_trial_limit'});
+  await db.query("UPDATE trial_previews SET created_at=(date_trunc('day',now() AT TIME ZONE 'Asia/Bangkok') AT TIME ZONE 'Asia/Bangkok')-interval '1 second' WHERE id=$1",[base.usageId]);
   assert.equal((await queue('makeup')).status,202);
   assert.equal((await queue('makeup')).status,202);
   assert.equal(await store.reserveTrialPreview(wallet,device),null);
@@ -233,7 +232,8 @@ try{
  });
  await check('Thai daily slots, ten-use purchase, replay and refunds share the real SQL ledger',async()=>{
   const wallet='thai-ai-ten';await store.ensureWallet(wallet);
-  const free=[];for(let i=0;i<2;i++){const use=await store.reserveThaiAiEdit(wallet,'ai-finish');assert(use.trialPreview);free.push(use);await store.commitCredit(use.usageId)}
+  const free=await store.reserveThaiAiEdit(wallet,'ai-finish');assert(free.trialPreview);await store.commitCredit(free.usageId);
+  assert.equal(await store.reserveThaiAiEdit(wallet,'hairstyle'),null);
   for(let i=0;i<3;i++)await store.creditPaid(wallet,'pi_thai_ai_ten','download_159_ai10_v2','thai-ai-job');
   assert.equal((await store.getWallet(wallet)).processRemaining,10);
   const paid=[];for(let i=0;i<10;i++){const use=await store.reserveThaiAiEdit(wallet,i%2?'hairstyle':'ai-finish');assert.equal(use.trialPreview,false);paid.push(use)}
@@ -243,8 +243,8 @@ try{
   assert.equal((await store.getWallet(wallet)).processRemaining,1);
   await store.reserveThaiAiEdit(wallet,'hairstyle');
   await db.query("UPDATE credit_usage SET created_at=clock_timestamp()-interval '2 days' WHERE wallet_id=$1 AND kind='thai-daily-ai-edit'",[wallet]);
-  assert.equal((await store.thaiAiEditAccess(wallet)).dailyRemaining,2);
-  const daily=await store.reserveThaiAiEdit(wallet,'ai-finish');assert(daily.trialPreview);assert.equal(await store.refundCredit(daily.usageId),true);assert.equal((await store.thaiAiEditAccess(wallet)).dailyRemaining,2);
+  assert.equal((await store.thaiAiEditAccess(wallet)).dailyRemaining,1);
+  const daily=await store.reserveThaiAiEdit(wallet,'ai-finish');assert(daily.trialPreview);assert.equal(await store.refundCredit(daily.usageId),true);assert.equal((await store.thaiAiEditAccess(wallet)).dailyRemaining,1);
   assert.equal((await store.getWallet(wallet)).processRemaining,0,'Refunding a free slot must not add paid credits');
  });
 }finally{await db.close()}

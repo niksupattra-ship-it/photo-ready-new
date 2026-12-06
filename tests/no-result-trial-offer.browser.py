@@ -35,7 +35,7 @@ class NoResultCase(Case):
   assert not p.get_by_role('region',name='รูปที่สร้างแล้ว',exact=True).count()
   p.evaluate('__noResult.deny()')
   offers=p.get_by_role('dialog',name='แพ็กเกจ IDพร้อม',exact=True)
-  heading='ทดลองใช้ฟรี 2 ครั้ง ต่อวันครบแล้ว กรุณาลองใหม่พรุ่งนี้'
+  heading='ใช้สิทธิ์ทดลองใช้ฟรีวันนี้แล้ว กรุณาลองใหม่พรุ่งนี้'
   offers.get_by_role('heading',name=heading,exact=True).wait_for()
   assert not p.get_by_role('alertdialog',name=heading,exact=True).count()
   assert not offers.get_by_role('button',name='รับรูปนี้',exact=True).count()

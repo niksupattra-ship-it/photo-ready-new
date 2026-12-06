@@ -96,7 +96,7 @@ class Case:
    p.wait_for_function('window.__trialLimitAudit')
    p.evaluate('window.__trialLimitAudit.limit(true)')
    quota_offer=p.get_by_role('dialog',name='แพ็กเกจ IDพร้อม',exact=True)
-   quota_offer.get_by_role('heading',name='ทดลองใช้ฟรี 2 ครั้ง ต่อวันครบแล้ว กรุณาลองใหม่พรุ่งนี้',exact=True).wait_for()
+   quota_offer.get_by_role('heading',name='ใช้สิทธิ์ทดลองใช้ฟรีวันนี้แล้ว กรุณาลองใหม่พรุ่งนี้',exact=True).wait_for()
    quota_offer.get_by_role('button',name='รับรูปนี้',exact=True).click()
   else:
    result_tools=p.get_by_role('navigation',name='เครื่องมือรูปที่เสร็จแล้ว')

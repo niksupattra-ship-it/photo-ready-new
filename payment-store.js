@@ -291,7 +291,7 @@ export async function reserveThaiAccountCredit(walletId,kind,transaction=null){
  }catch(error){await c.query('ROLLBACK');throw error}finally{c.release()}
 }
 
-const DAILY_TRIAL_LIMIT=2;
+const DAILY_TRIAL_LIMIT=1;
 export async function englishDailyAiOutfitAccess(walletId,identity){
  if(!walletId)return {allowed:false,remaining:0};
  await ready();
@@ -313,7 +313,7 @@ export async function thaiDailyOutfitAiAccess(walletId,identity){
  return {allowed:trial.remaining>0,remaining:trial.remaining,dailyTrialLimitReached:trial.remaining===0};
 }
 
-const THAI_DAILY_AI_LIMIT=2;
+const THAI_DAILY_AI_LIMIT=DAILY_TRIAL_LIMIT;
 export async function thaiAiEditAccess(walletId){
  if(!walletId)return {allowed:false,remaining:0,dailyRemaining:0,paidRemaining:0};
  await ready();

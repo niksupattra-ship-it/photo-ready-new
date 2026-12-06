@@ -1,4 +1,4 @@
-import {THAI_DAILY_TRIAL_MESSAGE} from '../thai-daily-trial-copy.js';
+import {THAI_DAILY_TRIAL_MESSAGE,ENGLISH_DAILY_TRIAL_MESSAGE} from '../thai-daily-trial-copy.js';
 
 // Present actionable, safe errors without exposing private server responses.
 // Do not imply the customer image is bad unless validation actually failed.
@@ -34,10 +34,10 @@ export function describePortraitFailure(error,english=false){
   return make(code,'No automatic edit credits remaining','You can still place an outfit manually in Studio.','เครดิตตัดต่ออัตโนมัติหมดแล้ว','ยังวางชุดและปรับรูปด้วยมือในสตูดิโอได้');
  }
  if(code==='daily_trial_limit'||code==='english_ai_daily_limit'){
-  return make('daily_trial_limit','Daily free trials used','Both free trials have been used today. The allowance resets at midnight in Thailand.',THAI_DAILY_TRIAL_MESSAGE,'');
+  return make('daily_trial_limit','Daily free trial used',ENGLISH_DAILY_TRIAL_MESSAGE,THAI_DAILY_TRIAL_MESSAGE,'');
  }
  if(code==='trial_unavailable'){
-  return make('network','Could not check free trials','Your current photo is still available. Try again.','ตรวจสอบสิทธิ์ทดลองใช้ฟรีไม่สำเร็จ','รูปเดิมยังอยู่ กด “ลองอีกครั้ง” เพื่อสร้างรูปทรงที่เลือก');
+  return make('network','Could not check free trial availability','Your current photo is still available. Try again.','ตรวจสอบสิทธิ์ทดลองใช้ฟรีไม่สำเร็จ','รูปเดิมยังอยู่ กด “ลองอีกครั้ง” เพื่อสร้างรูปทรงที่เลือก');
  }
  if(status===402||code==='credit_required'||code==='private_trial_inactive'){
   return make('credit_required','Photo credit required','Check your available photo credits before trying again.','ต้องมีสิทธิ์สร้างภาพ','ตรวจสอบสิทธิ์หรือเครดิตที่เหลือก่อนดำเนินการ');

@@ -13,7 +13,9 @@ function extract(source,name){const a=source.indexOf('export async function '+na
 const payment=await read('payment-store.js'),jobs=await read('job-store.js');
 const trialStart=payment.indexOf('async function readDailyTrial'),trialEnd=payment.indexOf('export async function commitCredit',trialStart);
 const trialSource=payment.slice(trialStart,trialEnd).replace(/^export /gm,'');
-const functions=new Function('pool','crypto','ready','const DAILY_TRIAL_LIMIT=2;'+trialSource+extract(payment,'refundCredit')+'\n'+extract(jobs,'settleAiJobDelivery')+'\n;return {reserveTrialPreview,refundCredit,settleAiJobDelivery};')(pool,crypto,async()=>{});
+const limitDeclaration=payment.match(/^const DAILY_TRIAL_LIMIT=\d+;$/m)?.[0];
+assert(limitDeclaration,'missing daily trial policy');
+const functions=new Function('pool','crypto','ready',limitDeclaration+trialSource+extract(payment,'refundCredit')+'\n'+extract(jobs,'settleAiJobDelivery')+'\n;return {reserveTrialPreview,refundCredit,settleAiJobDelivery};')(pool,crypto,async()=>{});
 const {reserveTrialPreview,refundCredit:refund,settleAiJobDelivery:settle}=functions;
 const reserve=wallet=>reserveTrialPreview(wallet,'english-fixture-device');
 const balance=()=>row("SELECT generation_remaining,hair_remaining,full_edit_remaining,usd_premium_remaining FROM wallets WHERE id='owner'");
@@ -23,6 +25,7 @@ try{
  await db.exec(`CREATE TABLE wallets(id text PRIMARY KEY,generation_remaining int NOT NULL DEFAULT 7,hair_remaining int NOT NULL DEFAULT 11,full_edit_remaining int NOT NULL DEFAULT 3,usd_premium_remaining int NOT NULL DEFAULT 4,usd_premium_cycle text DEFAULT 'current',usd_premium_expires_at timestamptz DEFAULT now()+interval '30 days');
  CREATE TABLE credit_usage(id text PRIMARY KEY,wallet_id text NOT NULL,kind text NOT NULL,status text NOT NULL,credit_column text,full_edit_output boolean NOT NULL DEFAULT false,usd_premium_cycle text,created_at timestamptz NOT NULL DEFAULT now(),completed_at timestamptz,refunded_at timestamptz);
  CREATE TABLE trial_previews(id text PRIMARY KEY,wallet_id text,fingerprint text,trial_slot integer,status text,created_at timestamptz NOT NULL DEFAULT now(),completed_at timestamptz);
+ CREATE TABLE trial_daily_devices(device_key text NOT NULL,trial_day date NOT NULL,trial_id text NOT NULL REFERENCES trial_previews(id) ON DELETE CASCADE);
  CREATE TABLE ai_jobs(id text PRIMARY KEY,wallet_id text NOT NULL,usage_id text NOT NULL,status text NOT NULL,fields jsonb NOT NULL DEFAULT '{}',image bytea,result bytea,result_makeup bytea,mask bytea,error text,created_at timestamptz NOT NULL DEFAULT now(),updated_at timestamptz NOT NULL DEFAULT now());
  CREATE TABLE paid_image_unlocks(wallet_id text NOT NULL,job_id text NOT NULL,full_edit boolean,created_at timestamptz,PRIMARY KEY(wallet_id,job_id));
  CREATE TABLE premium_hair_unlocks(wallet_id text NOT NULL,job_id text NOT NULL,PRIMARY KEY(wallet_id,job_id));
@@ -44,12 +47,12 @@ try{
   assert.equal((await settle('daily-cancel','owner','cancel')).status,200);assert.equal((await settle('daily-cancel','owner','confirm')).status,409);assert.deepEqual(await balance(),initial);
  });
  await check('an AI failure releases the replacement daily slot exactly once and creates no paid credits',async()=>{
-  const replacement=await reserve('owner');assert(replacement?.usageId);assert.equal(await reserve('owner'),null);assert.equal(await refund(replacement.usageId),true);assert.equal(await refund(replacement.usageId),false);assert.deepEqual(await balance(),initial);
+  const replacement=await reserve('foreign');assert(replacement?.usageId);assert.equal(await reserve('foreign'),null);assert.equal(await refund(replacement.usageId),true);assert.equal(await refund(replacement.usageId),false);assert.deepEqual(await balance(),initial);
  });
  await check('daily delivery confirmation consumes its slot without granting paid download or hair entitlements',async()=>{
   assert.equal((await settle('daily-confirm','owner','confirm')).status,200);assert.equal((await settle('daily-confirm','owner','confirm')).status,200);assert.equal((await settle('daily-confirm','owner','cancel')).status,409);
   assert.equal((await row('SELECT status FROM credit_usage WHERE id=$1',[first.usageId])).status,'completed');assert.equal((await row('SELECT count(*)::int AS n FROM paid_image_unlocks')).n,0);assert.equal((await row('SELECT count(*)::int AS n FROM premium_hair_unlocks')).n,0);assert.deepEqual(await balance(),initial);
-  const last=await reserve('owner');assert(last?.usageId);assert.equal(await reserve('owner'),null);await refund(last.usageId);
+  assert.equal(await reserve('owner'),null);
  });
  await check('canceling ordinary paid generation still restores its original credit once',async()=>{
   await query("UPDATE wallets SET generation_remaining=generation_remaining-1 WHERE id='owner'");

@@ -38,6 +38,6 @@ with sync_playwright() as pw:
   page.locator('button').filter(has=page.locator('img[src*="female-operational"]')).first.click()
   expect(page.get_by_role('button',name='แก้ไขด้วย AI',exact=True)).to_have_count(0)
   assert page.evaluate('thaiAiCalls.length')==0
-  assert 'วันละ 2 ครั้ง' not in page.locator('body').inner_text();page.close()
+  assert 'วันละ 1 ครั้ง' not in page.locator('body').inner_text();page.close()
   print(json.dumps({'width':width,'originalOffers':True,'originalEasyWorkflow':True,'nativeStudioSuits':True,'noDailyAiGate':True}),flush=True)
  browser.close()

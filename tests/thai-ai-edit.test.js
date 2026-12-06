@@ -371,7 +371,7 @@ test('unlimited owner uses only the authenticated identity bound to the request 
 });
 
 const store=await readFile(root+'payment-store.js','utf8');
-const reserveSource=store.slice(store.indexOf('export async function reserveThaiAiEdit('),store.indexOf('// Compatibility entry point:')).replace('export async','async');
+const reserveSource=store.slice(store.indexOf('export async function reserveThaiAiEdit('),store.indexOf('async function readDailyTrial(')).replace('export async','async');
 function fakeCredits(paid=0){
  const wallet={generation_remaining:paid,hair_remaining:0,full_edit_remaining:paid},usage=[];
  let tail=Promise.resolve(),locked=0;
@@ -384,14 +384,14 @@ function fakeCredits(paid=0){
   if(sql==='BEGIN')return {rows:[]};
   throw Error('Unexpected query: '+sql);
  }}}};
- const reserve=Function('pool','ready','crypto','remaining','THAI_DAILY_AI_LIMIT',reserveSource+';return reserveThaiAiEdit')(pool,async()=>{},crypto,remaining,2);
+ const reserve=Function('pool','ready','crypto','remaining','THAI_DAILY_AI_LIMIT',reserveSource+';return reserveThaiAiEdit')(pool,async()=>{},crypto,remaining,1);
  return {reserve,wallet,usage,get locked(){return locked}};
 }
-test('historical Thai reservations retain their shared pool and two-slot accounting for safe settlement/refunds',async()=>{
+test('historical Thai reservations retain their shared paid pool and single daily slot for safe settlement/refunds',async()=>{
  const state=fakeCredits(10);
  const runs=await Promise.all(Array.from({length:14},(_,i)=>state.reserve('wallet',i%2?'hairstyle':'ai-finish')));
- assert.equal(runs.filter(Boolean).length,12);
- assert.equal(runs.filter(r=>r?.trialPreview).length,2);
+ assert.equal(runs.filter(Boolean).length,11);
+ assert.equal(runs.filter(r=>r?.trialPreview).length,1);
  assert.equal(state.wallet.generation_remaining,0);assert.equal(state.wallet.full_edit_remaining,0);
  assert.equal(state.usage.filter(u=>u.column==='generation_remaining').length,10);
  assert.equal(state.locked,14);
