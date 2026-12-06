@@ -75,7 +75,23 @@ function showResult(blob,snapshot,flashStatus=null,id=null){
   compare.onclick=async()=>{if(showingBase){showingBase=false;image.src=url;compare.textContent='ดู 5.5 ก่อน Flash';return;}const local=await loadBase();if(local&&!disposed){showingBase=true;image.src=local;compare.textContent='ดูผล Flash';}};
   actions.append(baseDownload);if(flashStatus==='success')actions.prepend(compare);
   actions.append(baseNotice);
-  card.baseImageDispose=()=>{disposed=true;if(baseObjectUrl)URL.revokeObjectURL(baseObjectUrl);};
+  let flashObjectUrl=null;
+  if(flashStatus==='success'&&labConfig.runwayOwner==='on'){
+   const raw=document.createElement('button');raw.type='button';raw.textContent='ดู Flash ต้นฉบับก่อนลบพื้นหลัง';
+   const rawDownload=document.createElement('a');rawDownload.className='download';rawDownload.download='runway-flash-original.png';rawDownload.textContent='ดาวน์โหลด Flash ดิบ';rawDownload.hidden=true;
+   const dimensions=document.createElement('span');settings.append(dimensions);
+   image.addEventListener('load',()=>{dimensions.textContent=image.naturalWidth+' × '+image.naturalHeight+' px';});
+   let showingRaw=false;
+   raw.onclick=async()=>{if(showingRaw){showingRaw=false;showingBase=false;image.src=url;raw.textContent='ดู Flash ต้นฉบับก่อนลบพื้นหลัง';compare.textContent='ดู 5.5 ก่อน Flash';return;}
+    raw.disabled=true;
+    try{if(!flashObjectUrl){const response=await fetch(labEndpoint+'/'+encodeURIComponent(id)+'/flash-original',{headers:labAuthHeaders(),cache:'no-store',signal:AbortSignal.timeout(20000)});if(!response.ok)throw Error('ภาพ Flash ต้นฉบับหมดอายุหรือโหลดไม่ได้');const png=await response.blob();if(png.type!=='image/png'||!png.size)throw Error('ภาพ Flash ต้นฉบับไม่สมบูรณ์');if(disposed)return;flashObjectUrl=URL.createObjectURL(png);rawDownload.href=flashObjectUrl;rawDownload.hidden=false;}
+     showingBase=false;compare.textContent='ดู 5.5 ก่อน Flash';showingRaw=true;image.src=flashObjectUrl;raw.textContent='ดูภาพหลังจัดกรอบและลบพื้นหลัง';
+    }catch(error){baseNotice.hidden=false;baseNotice.textContent=error.message;}finally{raw.disabled=false;}
+   };
+   const compareOriginal=compare.onclick;compare.onclick=async()=>{showingRaw=false;raw.textContent='ดู Flash ต้นฉบับก่อนลบพื้นหลัง';await compareOriginal();};
+   actions.append(raw,rawDownload);
+  }
+  card.baseImageDispose=()=>{disposed=true;if(baseObjectUrl)URL.revokeObjectURL(baseObjectUrl);if(flashObjectUrl)URL.revokeObjectURL(flashObjectUrl);};
   void loadBase();
  }card.append(time,caption,settings,preview,actions);results.prepend(card);results.hidden=false;if(labConfig.skinControls!=='off')addSkinControls({card,preview,image,blob,originalUrl:url});
  if(results.children.length>5){results.lastElementChild.skinControlsDispose?.();results.lastElementChild.baseImageDispose?.();results.lastElementChild.remove();URL.revokeObjectURL(urls.shift());}card.scrollIntoView({behavior:'smooth',block:'start'});

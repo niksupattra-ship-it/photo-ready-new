@@ -25,6 +25,8 @@ export function registerFemaleLabTransport(app,{fetchImpl=fetch,timeoutMs=240000
   app.get(route+'/flash-prompt',(_req,res)=>res.set('Cache-Control','no-store').type('text').send(flashPrompt));
   app.get(route+'/:id/base',(req,res)=>{res.set('Cache-Control','no-store');const job=jobs.get(req.params.id);if(!job?.basePng)return res.status(404).json({error:'ยังไม่มีภาพ V6 หรืองานหมดอายุ'});res.type('png').send(job.basePng);});
  }
+ // Owner-only native Flash proof: keep original bytes for this lab job's existing TTL.
+ if(runway&&flashEnabled)app.get(route+'/:id/flash-original',(req,res)=>{res.set('Cache-Control','no-store');const job=jobs.get(req.params.id);if(!job?.flashOriginal)return res.status(404).json({error:'ภาพ Flash ต้นฉบับยังไม่พร้อมหรือหมดอายุ'});return res.type('png').send(job.flashOriginal);});
  const upload=multer({storage:multer.memoryStorage(),limits:{fileSize:20*1024*1024,files:3+extraFiles.length,fields:fieldLimit,parts:3+fieldLimit+extraFiles.length,fieldSize:64*1024}}).fields([{name:'outfit',maxCount:1},{name:'person',maxCount:1},{name:'hair',maxCount:1},...extraFiles.map(name=>({name,maxCount:1}))]);
  app.get(route+'/:id',(req,res)=>{
   res.set('Cache-Control','no-store');
@@ -60,6 +62,7 @@ export function registerFemaleLabTransport(app,{fetchImpl=fetch,timeoutMs=240000
      job.basePng=base;
      job.phase='flash';
      const edited=await runwayGenerate({key,prompt:flashPrompt,png:base,stage:'flash',fetchImpl,timeoutMs});
+     job.flashOriginal=edited;
      job.phase='postprocess';
      job.png=await processResult(edited,{files:req.files,fields:req.body,payload});
      job.flashStatus='success';

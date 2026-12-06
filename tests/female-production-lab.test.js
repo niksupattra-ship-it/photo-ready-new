@@ -224,7 +224,8 @@ test('male lab sends only 5.5 result to male Flash with separate prompt and matt
  const server=app.listen(0,'127.0.0.1');await new Promise(resolve=>server.once('listening',resolve));t.after(()=>{server.closeAllConnections();server.close();});
  const base='http://127.0.0.1:'+server.address().port+'/api/male-production-lab';
  const firstPrompt=await (await fetch(base+'/prompt')).text();assert.equal(await (await fetch(base+'/flash-prompt')).text(),MALE_LAB_FLASH_PROMPT);assert.notEqual(firstPrompt,MALE_LAB_FLASH_PROMPT);
- assert.equal(createHash('sha256').update(firstPrompt).digest('hex'),'719275dc5375361d1d985c504dcac2b56cf5ddefc9aa662979f1e8ac2d22b6a6');
+ assert.equal(createHash('sha256').update(firstPrompt).digest('hex'),'753c4f504f433aefb416b935172d09d02a32685983a4fa77e052898ce9ab92d4');
+ assert(firstPrompt.includes('Never create sideburns or hair beside or behind the ears that is absent from it.'));
  const f=new FormData(),id=randomUUID();f.set('key','inert-test-key');f.set('requestId',id);f.set('guide',new Blob([guide],{type:'image/png'}),'guide.png');
  assert.equal((await fetch(base,{method:'POST',body:f})).status,202);
  let result;for(let n=0;n<150;n++){result=await fetch(base+'/'+id);if(result.status!==202)break;await new Promise(resolve=>setTimeout(resolve,20));}
@@ -354,6 +355,8 @@ test('Runway female lab is owner-only and sends the guide then the completed bas
  assert.equal(calls[0].stage,'base');assert.equal(calls[0].prompt,FEMALE_55_LAB_PROMPT);assert.deepEqual(calls[0].png,guide);
  assert.equal(calls[1].stage,'flash');assert.equal(calls[1].prompt,RUNWAY_FEMALE_FLASH_PROMPT);assert.deepEqual(calls[1].png,person);
  assert.equal((await fetch(base+'/'+id)).status,403);assert.deepEqual(Buffer.from(await result.arrayBuffer()),output);
+ assert.equal((await fetch(base+'/'+id+'/flash-original')).status,403);
+ const original=await fetch(base+'/'+id+'/flash-original',{headers});assert.equal(original.status,200);assert.equal(original.headers.get('cache-control'),'no-store');assert.deepEqual(Buffer.from(await original.arrayBuffer()),output);assert.equal(calls.length,2);
 });
 
 
