@@ -3,6 +3,7 @@ const $=id=>document.getElementById(id),form=$('form'),go=$('go'),status=$('stat
 const labConfig=document.documentElement.dataset;
 const compositeOnly=labConfig.compositeOnly==='on';
 const labEndpoint=labConfig.endpoint||'/api/seedream-pro-lab';
+function labAuthHeaders(){if(labConfig.runwayOwner!=='on')return {};let token='';try{token=localStorage.getItem('idprom_auth_token')||sessionStorage.getItem('idprom_auth_token')||'';}catch{}return token?{Authorization:'Bearer '+token}:{};}
 const modelLabel=labConfig.modelLabel||'Dola-Seedream-5.0-pro',sizeLabel=labConfig.sizeLabel||'2K';
 const storageKey=labConfig.storageKey||'seedream-pro-lab-active-v1';let activeId=null,busy=false,checking=false,referenceLoading=false;const urls=[];
 const labels={outfit:'ชุด',person:'คน',hair:'ผม'};
@@ -56,7 +57,7 @@ function showResult(blob,snapshot,flashStatus=null,id=null){
    loading=(async()=>{
     baseNotice.hidden=false;baseNotice.textContent='กำลังโหลดภาพ 5.5 ต้นฉบับ…';
     try{
-     const response=await fetch(baseEndpoint,{cache:'no-store',signal:AbortSignal.timeout(20000)});
+     const response=await fetch(baseEndpoint,{cache:'no-store',headers:labAuthHeaders(),signal:AbortSignal.timeout(20000)});
      if(response.status===404)throw Error('ภาพ 5.5 หมดอายุหรือเซิร์ฟเวอร์เริ่มใหม่');
      if(!response.ok)throw Error('โหลดภาพ 5.5 ไม่สำเร็จ กรุณาลองอีกครั้ง');
      const original=await response.blob();
@@ -83,7 +84,7 @@ async function poll(id,snapshot){
  if(checking)return;checking=true;check.hidden=true;
  try{
   for(let n=0;n<(labConfig.flashFinish==='on'?300:150);n++){
-   let response;try{response=await fetch(labEndpoint+'/'+encodeURIComponent(id),{cache:'no-store',signal:AbortSignal.timeout(20000)});}catch{throw Error('การเชื่อมต่อขัดข้อง กดตรวจผลอีกครั้งได้โดยไม่สร้างงานใหม่');}
+   let response;try{response=await fetch(labEndpoint+'/'+encodeURIComponent(id),{cache:'no-store',headers:labAuthHeaders(),signal:AbortSignal.timeout(20000)});}catch{throw Error('การเชื่อมต่อขัดข้อง กดตรวจผลอีกครั้งได้โดยไม่สร้างงานใหม่');}
    if(response.status===202){const state=await response.json().catch(()=>({}));status.textContent=state.phase==='flash'?'กำลังส่งภาพ 5.5 ที่เสร็จแล้วไป Flash 5.0…':'กำลังสร้างภาพ…';await new Promise(resolve=>setTimeout(resolve,2000));continue;}
    if(!response.ok){const detail=await response.json();activeId=null;remember(null);setBusy(false);throw Error(detail.error||'ประมวลผลไม่สำเร็จ');}
    const blob=await response.blob();if(blob.type!=='image/png')throw Error('ข้อมูลภาพไม่สมบูรณ์ กรุณาตรวจผลอีกครั้ง');
@@ -103,7 +104,7 @@ form.addEventListener('submit',async event=>{
    catch(error){activeId=null;remember(null);setBusy(false);throw error;}
    status.textContent='กำลังส่งภาพไกด์ 1 รูป…';
   }else if(labConfig.facePreparation){status.textContent='กำลังเตรียมใบหน้าสำหรับภาพหลัก…';const {prepareLabSubmission}=await import(labConfig.guideModule||'./female-production-lab-guide.js');try{await prepareLabSubmission(data);}catch(error){activeId=null;remember(null);setBusy(false);throw error;}status.textContent='กำลังส่งภาพ…';}
-  const response=await fetch(labEndpoint,{method:'POST',body:data,signal:AbortSignal.timeout(60000)});
+  const response=await fetch(labEndpoint,{method:'POST',headers:labAuthHeaders(),body:data,signal:AbortSignal.timeout(60000)});
   if(!response.ok){const detail=await response.json();activeId=null;remember(null);setBusy(false);throw Error(detail.error||'ส่งภาพไม่สำเร็จ');}
   const result=await response.json();if(result.id!==id)throw Error('ยังยืนยันงานไม่ได้ กรุณากดตรวจผลอีกครั้ง');
   await poll(id,snapshot);
