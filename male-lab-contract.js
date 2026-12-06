@@ -5,10 +5,8 @@ export const MALE_LAB_PROMPT=`Use the single supplied composite guide to produce
 Preserve the original garment exactly as shown in the supplied composite guide. Treat the existing garment as fixed source artwork. Do not regenerate, redesign, complete, or modify any garment region.
 Preserve the selected hairstyle, original parting, crown height, volume, strand direction, and hairstyle structure.
 Use the person's forehead, temples, and visible ear contours to fit the selected hairstyle naturally to the existing head.
-Where the side hair flares outward or overlaps a visible ear, bring only that section slightly inward and tuck it naturally behind the upper ear rim.
-Keep both visible ears and earlobes exposed. Preserve their original shape, size, and position.
-Blend the temple hair into short, natural sideburns positioned just in front of each ear.
-Remove long pointed hair pieces extending onto the cheeks beside the ears.
+Treat the selected guide hair silhouette and every transparent opening as fixed. Keep only hair visible in the guide. Never create sideburns or hair beside or behind the ears that is absent from it.
+Preserve visible ear and earlobe anatomy. Fill gaps with matching skin or background, never hair.
 Keep the fringe clear of both eyes and preserve the original eyebrow shape.
 Preserve the exact original hair characteristics. Straight hair must remain straight. Curved or wavy hair must retain its existing curvature and wave pattern. Do not introduce new curves, waves, curls, or changes in strand direction.
 Refine only the internal photographic texture of the existing hair. Render fine, delicate, realistic individual hair strands with soft tonal transitions, subtle strand separation, natural highlights, and realistic photographic depth.
@@ -135,7 +133,7 @@ export const MALE_GUIDE_HAIR_DOWN=.142;
 export const MALE_GUIDE_HAIR_SCALE=1.12;
 export const MALE_GUIDE_NECK_RISE=.02;
 export const usesMaleLabProcess=fields=>fields?.maleLabProcessVersion===MALE_LAB_PROCESS_VERSION&&fields?.portraitMode==='male'&&fields?.portraitComposition==='en-outfit-body-v1'&&(fields?.thaiOutfitAiVersion==='th-full-outfit-ai-v1'||fields?.interfaceLanguage==='en')&&fields?.keepCurrentHair!=='1'&&!fields?.preserveHairJobId;
-export const MALE_GUIDE_REVISION='male-reference-png-ear-crown-coverage-v22-extended-neck';
+export const MALE_GUIDE_REVISION='male-reference-png-ear-crown-coverage-v23-selected-reference-only';
 // Change result reuse when the prompt changes while preserving the lookup key
 // of a submitted job that may still be finishing.
 export const maleLabCacheRevision=(enabled,gender,{forSubmission=false}={})=>gender!=='male'?[]:enabled
