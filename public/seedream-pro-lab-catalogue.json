@@ -1023,81 +1023,213 @@
       "sha256": "8fb93fe85dac631a3a614bfed9d1d13981797bbb0320f25741d3bdc7ba832afa"
     },
     {
-      "id": "seedream-82",
-      "name": "ทรงผม 1",
+      "id": "seedream-33",
+      "name": "ทรงผม 33",
       "gender": "male",
       "group": "hair",
       "groupName": "ทรงผม",
-      "preview": "/assets/male-hairstyles/male-hair-01.webp",
+      "preview": "/assets/male-hairstyles/previews/33.webp",
       "premium": false,
-      "reference": "/assets/seedream-hairstyles/references/82.png",
-      "sha256": "09e91101f9054b7848dceba93fa8d23d98ff5b9420f599bf80739033554339c8"
+      "reference": "/assets/male-hairstyles/references/33.png",
+      "sha256": "4f1e527393ff45cb52cceced330d9b7c2052218b7551483c698fad418ec83a6e"
+    },
+    {
+      "id": "seedream-34",
+      "name": "ทรงผม 34",
+      "gender": "male",
+      "group": "hair",
+      "groupName": "ทรงผม",
+      "preview": "/assets/male-hairstyles/previews/34.webp",
+      "premium": false,
+      "reference": "/assets/male-hairstyles/references/34.png",
+      "sha256": "df141685df1fa5d53a43f143d8e0b8e2713dcecfadd851a1bee17726e0e81154"
+    },
+    {
+      "id": "seedream-28",
+      "name": "ทรงผม 28",
+      "gender": "male",
+      "group": "hair",
+      "groupName": "ทรงผม",
+      "preview": "/assets/male-hairstyles/previews/28.webp",
+      "premium": true,
+      "reference": "/assets/male-hairstyles/references/28.png",
+      "sha256": "92095cab445fc013c9690bbd1512978d52ce81dd360cca31ffe58e2c716c8821"
+    },
+    {
+      "id": "seedream-29",
+      "name": "ทรงผม 29",
+      "gender": "male",
+      "group": "hair",
+      "groupName": "ทรงผม",
+      "preview": "/assets/male-hairstyles/previews/29.webp",
+      "premium": true,
+      "reference": "/assets/male-hairstyles/references/29.png",
+      "sha256": "51f6543263989e264dbdbf2de5e447054334b403aabeeaab10096634411bfab1"
+    },
+    {
+      "id": "seedream-30",
+      "name": "ทรงผม 30",
+      "gender": "male",
+      "group": "hair",
+      "groupName": "ทรงผม",
+      "preview": "/assets/male-hairstyles/previews/30.webp",
+      "premium": true,
+      "reference": "/assets/male-hairstyles/references/30.png",
+      "sha256": "307ce81b61a859848ccf875b7f0d5bde80fdf4cc03165c7fd4e4a1842be2726a"
+    },
+    {
+      "id": "seedream-31",
+      "name": "ทรงผม 31",
+      "gender": "male",
+      "group": "hair",
+      "groupName": "ทรงผม",
+      "preview": "/assets/male-hairstyles/previews/31.webp",
+      "premium": true,
+      "reference": "/assets/male-hairstyles/references/31.png",
+      "sha256": "fdc57acba07d0ec6df16bdd9f7465fa7b18fd5617e37cfd1de0057d982bb48aa"
+    },
+    {
+      "id": "seedream-32",
+      "name": "ทรงผม 32",
+      "gender": "male",
+      "group": "hair",
+      "groupName": "ทรงผม",
+      "preview": "/assets/male-hairstyles/previews/32.webp",
+      "premium": true,
+      "reference": "/assets/male-hairstyles/references/32.png",
+      "sha256": "2c33317a35662fce040e3ee6f88eb02460df5effee28425ad290d041a1d777a9"
     },
     {
       "id": "seedream-36",
-      "name": "ทรงผม 7",
+      "name": "ทรงผม 36",
       "gender": "male",
       "group": "hair",
       "groupName": "ทรงผม",
-      "preview": "/assets/seedream-hairstyles/previews/36.webp",
-      "premium": false,
-      "reference": "/assets/seedream-hairstyles/references/36.png",
+      "preview": "/assets/male-hairstyles/previews/36.webp",
+      "premium": true,
+      "reference": "/assets/male-hairstyles/references/36.png",
       "sha256": "66a6bcba5a435fc07dda8e9a9c96326b182eac0243c71649b2dbec0f34dba623"
     },
     {
-      "id": "seedream-86",
-      "name": "ทรงผม 5",
+      "id": "seedream-37",
+      "name": "ทรงผม 37",
       "gender": "male",
       "group": "hair",
       "groupName": "ทรงผม",
-      "preview": "/assets/male-hairstyles/male-hair-05.webp",
+      "preview": "/assets/male-hairstyles/previews/37.webp",
       "premium": true,
-      "reference": "/assets/seedream-hairstyles/references/86.png",
-      "sha256": "f69ff65e696686a282ce2793fe343db4874ecccf8f70181dfbf419b216a12b1b"
+      "reference": "/assets/male-hairstyles/references/37.png",
+      "sha256": "04973a031219d7cdd4778548fb850bbc44ad1c9a3948e760ec74dc4a0c17720f"
+    },
+    {
+      "id": "seedream-67",
+      "name": "ทรงผม 67",
+      "gender": "male",
+      "group": "hair",
+      "groupName": "ทรงผม",
+      "preview": "/assets/male-hairstyles/previews/67.webp",
+      "premium": true,
+      "reference": "/assets/male-hairstyles/references/67.png",
+      "sha256": "84cdd791c4f9de9fdf8870061f45afc88bd71b4ce3172d243d6d2844961474f5"
+    },
+    {
+      "id": "seedream-68",
+      "name": "ทรงผม 68",
+      "gender": "male",
+      "group": "hair",
+      "groupName": "ทรงผม",
+      "preview": "/assets/male-hairstyles/previews/68.webp",
+      "premium": true,
+      "reference": "/assets/male-hairstyles/references/68.png",
+      "sha256": "d248660cf08a43c24194b6138c6f8c3751a67cc72b40efabfa74c5130f28450b"
+    },
+    {
+      "id": "seedream-69",
+      "name": "ทรงผม 69",
+      "gender": "male",
+      "group": "hair",
+      "groupName": "ทรงผม",
+      "preview": "/assets/male-hairstyles/previews/69.webp",
+      "premium": true,
+      "reference": "/assets/male-hairstyles/references/69.png",
+      "sha256": "0e19b0a1e3ce1ccb4e4c23b02ff564d35b7e17a9d9660d98a132da3221c2d642"
+    },
+    {
+      "id": "seedream-70",
+      "name": "ทรงผม 70",
+      "gender": "male",
+      "group": "hair",
+      "groupName": "ทรงผม",
+      "preview": "/assets/male-hairstyles/previews/70.webp",
+      "premium": true,
+      "reference": "/assets/male-hairstyles/references/70.png",
+      "sha256": "d125d373d6aa73ca8942b04f8c69c3d73e66e2863e5c555118502a8fc5c0fb0e"
+    },
+    {
+      "id": "seedream-82",
+      "name": "ทรงผม 82",
+      "gender": "male",
+      "group": "hair",
+      "groupName": "ทรงผม",
+      "preview": "/assets/male-hairstyles/previews/82.webp",
+      "premium": true,
+      "reference": "/assets/male-hairstyles/references/82.png",
+      "sha256": "9a51768127ed90350d8937c85a776aa0b2526a3570e0b1545a75f0441847ec41"
     },
     {
       "id": "seedream-83",
-      "name": "ทรงผม 2",
+      "name": "ทรงผม 83",
       "gender": "male",
       "group": "hair",
       "groupName": "ทรงผม",
-      "preview": "/assets/male-hairstyles/male-hair-02.webp",
+      "preview": "/assets/male-hairstyles/previews/83.webp",
       "premium": true,
-      "reference": "/assets/seedream-hairstyles/references/83.png",
-      "sha256": "e849d4c07e6aaa57ed36f72f811271711ccfe835a38f83251a0d7095e6478c6c"
+      "reference": "/assets/male-hairstyles/references/83.png",
+      "sha256": "2a83f7a66cbdb20b232d917dbd541499a5d6354bd5038123b8212efdc6faa929"
     },
     {
       "id": "seedream-84",
-      "name": "ทรงผม 3",
+      "name": "ทรงผม 84",
       "gender": "male",
       "group": "hair",
       "groupName": "ทรงผม",
-      "preview": "/assets/male-hairstyles/male-hair-03.webp",
+      "preview": "/assets/male-hairstyles/previews/84.webp",
       "premium": true,
-      "reference": "/assets/seedream-hairstyles/references/84.png",
-      "sha256": "35c4c53cda6bb8a5e5a69ede8cab76f4f03537943b5e9a4f31b5a854a2070eaf"
+      "reference": "/assets/male-hairstyles/references/84.png",
+      "sha256": "e4725a66bfd7cb2c5c193e965f4f270c8a9d61382d8f836e8ecd6e090ea96ae4"
     },
     {
       "id": "seedream-85",
-      "name": "ทรงผม 4",
+      "name": "ทรงผม 85",
       "gender": "male",
       "group": "hair",
       "groupName": "ทรงผม",
-      "preview": "/assets/male-hairstyles/male-hair-04.webp",
+      "preview": "/assets/male-hairstyles/previews/85.webp",
       "premium": true,
-      "reference": "/assets/seedream-hairstyles/references/85.png",
-      "sha256": "a7253effb24be99295f47be7e60d412cf88fb555f44a95248fd2c26946241bf7"
+      "reference": "/assets/male-hairstyles/references/85.png",
+      "sha256": "af89df4bd5d83f2ffc9c21fe398892e7f4aaaba404201096f7833b63d6b93e74"
+    },
+    {
+      "id": "seedream-86",
+      "name": "ทรงผม 86",
+      "gender": "male",
+      "group": "hair",
+      "groupName": "ทรงผม",
+      "preview": "/assets/male-hairstyles/previews/86.webp",
+      "premium": true,
+      "reference": "/assets/male-hairstyles/references/86.png",
+      "sha256": "8cd320680c20a5124ecd0f29121ff86be70822f3f61ccb12b5d97a051124c6fe"
     },
     {
       "id": "seedream-87",
-      "name": "ทรงผม 6",
+      "name": "ทรงผม 87",
       "gender": "male",
       "group": "hair",
       "groupName": "ทรงผม",
-      "preview": "/assets/male-hairstyles/male-hair-06.webp",
+      "preview": "/assets/male-hairstyles/previews/87.webp",
       "premium": true,
-      "reference": "/assets/seedream-hairstyles/references/87.png",
-      "sha256": "73bef94dce84729abe4407c2a6abd43ab74edb11f4d3d313ddfca74014a6052d"
+      "reference": "/assets/male-hairstyles/references/87.png",
+      "sha256": "f2c29fcde7df1477c6f317d8e68a5ef1e7d698a1a35edae344898f1b78b2b834"
     }
   ]
 }
