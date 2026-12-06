@@ -10,7 +10,8 @@ import {requestRunwayCompositePortrait} from './runway-composite-provider.js';
 // An explicit server-side rollback preserves BytePlus for public jobs only.
 export function isPrivatePortraitUsage(usageId){return /^private_full_[a-f0-9]{36}$/.test(String(usageId||''));}
 export function portraitProviderForUsage(usageId,{env=process.env,byteplus=requestReviewSeedream,apimart=requestPrivateApimartPortrait,runway=requestRunwayCompositePortrait,fields}={}){
- if(env.IDPROM_COMPOSITE_RUNWAY==='1'&&(usesFemaleExactPrompt(fields)||usesMaleLabProcess(fields)))return {key:env.RUNWAYML_API_SECRET,keyName:'RUNWAYML_API_SECRET',requestPortrait:runway};
+ const rollout=env.IDPROM_COMPOSITE_RUNWAY;
+ if(((rollout==='1'||rollout==='female')&&usesFemaleExactPrompt(fields))||((rollout==='1'||rollout==='male')&&usesMaleLabProcess(fields)))return {key:env.RUNWAYML_API_SECRET,keyName:'RUNWAYML_API_SECRET',requestPortrait:runway};
  if(!isPrivatePortraitUsage(usageId)&&env.IDPROM_SEEDREAM_PROVIDER==='byteplus')return {key:env.ARK_API_KEY,keyName:'ARK_API_KEY',requestPortrait:byteplus};
  return {key:env.APIMART_API_KEY,keyName:'APIMART_API_KEY',requestPortrait:apimart};
 }
