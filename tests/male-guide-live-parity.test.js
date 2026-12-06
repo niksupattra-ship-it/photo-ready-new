@@ -84,7 +84,7 @@ test('trial hair scales X and Y equally and remains a single native PNG layer',a
  }
 });
 
-test('male production and BYOK share unfilled guide pixels with both cleanup states',async t=>{
+test('male production and lab share extended neck backing with both cleanup states',async t=>{
  const express=(await import('express')).default;
  const {registerFemaleProductionLab}=await import('../female-production-lab.js');
  const {createMaleTrialGuide,MALE_TRIAL_GUIDE_REVISION}=await import('../male-trial-guide.js');
@@ -110,10 +110,10 @@ test('male production and BYOK share unfilled guide pixels with both cleanup sta
   const response=await fetch('http://127.0.0.1:'+server.address().port+'/api/male-production-lab/guide',{method:'POST',body:form});
   assert.equal(response.status,200);assert.equal(response.headers.get('x-idprom-hair-scale'),'uniform');assert.equal(response.headers.get('x-idprom-guide-revision'),MALE_TRIAL_GUIDE_REVISION);assert.equal(response.headers.get('x-idprom-hair-scale-x'),response.headers.get('x-idprom-hair-scale-y'));assert.deepEqual(Buffer.from(await response.arrayBuffer()),await createMaleTrialGuide({...options,earSource}));
   const live=await createCurrentMaleGuide(options);assert.deepEqual(live,trial,'production must share the approved lab guide');
-  const painted=await createExperimentalMaleGuide(options,{hairScale:1,hairDownOffset:.142,hairFitter:fitMaleLandmarkHair,fillNeck:true});
-  const paintedPixels=await sharp(painted).ensureAlpha().raw().toBuffer(),barePixels=await sharp(trial).ensureAlpha().raw().toBuffer();let restoredWhite=0;
+  const bare=await createExperimentalMaleGuide(options,{guideHeadMultiplier:MALE_LAB_GUIDE_SCALE*.97,hairScale:.95/.97,hairDownOffset:.142,hairFitter:fitMaleLandmarkHair,fillNeck:false});
+  const paintedPixels=await sharp(trial).ensureAlpha().raw().toBuffer(),barePixels=await sharp(bare).ensureAlpha().raw().toBuffer();let restoredWhite=0;
   for(let i=0;i<barePixels.length;i+=4)if(barePixels[i]===255&&barePixels[i+1]===255&&barePixels[i+2]===255&&Math.min(paintedPixels[i],paintedPixels[i+1],paintedPixels[i+2])<245)restoredWhite++;
-  assert(restoredWhite>100,'the synthetic neck patch must be absent from the actual trial guide');
+  assert(restoredWhite>100,'the extended backing must fill the neck gap in the actual trial guide');
   const before=await sharp(live).raw().toBuffer({resolveWithObject:true}),after=await sharp(trial).raw().toBuffer();assert.equal(before.info.width,1536);assert.equal(before.info.height,2048);
   const start=Math.floor(before.info.height*.65)*before.info.width*before.info.channels;assert.deepEqual(before.data.subarray(start),after.subarray(start),'lower garment pixels must stay identical');
  }
