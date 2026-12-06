@@ -305,7 +305,7 @@ test('male paid pipeline and lab submit byte-identical catalogue guides and prov
  const {seedreamReviewPayload}=await import('../seedream-review-transport.js');
  const {fileURLToPath}=await import('node:url');
  const root=fileURLToPath(new URL('..',import.meta.url));
- const outfitPath='/assets/government-uniforms/interior-02.png',outfit=await asset('government-uniforms/interior-02.png'),hair=await asset('seedream-hairstyles/references/33.png');
+ const outfitPath='/assets/government-uniforms/interior-02.png',outfit=await asset('government-uniforms/interior-02.png'),hair=await asset('male-hairstyles/references/33.png');
  const guide=await createCurrentMaleGuide({files:{person:[{buffer:person}],outfit:[{buffer:outfit}],hair:[{buffer:hair}]},fields});
  const lab=await currentMaleCompositePayload({files:{guide:[{buffer:guide}]}});
  for(const languageFields of [{thaiOutfitAiVersion:'th-full-outfit-ai-v1'},{interfaceLanguage:'en'}]){
