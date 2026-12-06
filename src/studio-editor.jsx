@@ -1789,10 +1789,16 @@ export function StudioEditor({purchaseSourcePickerRef,onLoadCleanOutput,onDownlo
  };
  const [sourceWarning,setSourceWarning]=useState(null),sourceInputConsent=useRef(null);
  useEffect(()=>{sourceInputConsent.current=null;setSourceWarning(null);setExitPrompt(false)},[accountScope,outputKey]);
+ const activeEditJob=outputHeads(layers)[0]?.jobId||(!englishFlow?sourcePhoto?.idpromReplacementAnchor:null);
+ const [workEditBalance,setWorkEditBalance]=useState(null);
+ const replacementBalance=workEditBalance?.replaceSource===true&&workEditBalance.accountScope===accountScope&&workEditBalance.jobId===activeEditJob&&workEditBalance.remaining>0?workEditBalance:null;
+ const accountReplacementCredits=Number(thaiAccountRemaining)>0||replacementBalance?.key==='account';
+ const canReplaceWithCredits=!englishFlow&&(accountReplacementCredits||Boolean(replacementBalance));
+ useEffect(()=>{if(canReplaceWithCredits)setSourceWarning(null)},[canReplaceWithCredits]);
  const currentWorkIsPaid=()=>hasPaidDownloadForJobs(outputHeads(state.current).map(l=>l.jobId),warningVerifiedJobs,paidWarningOutputIds);
  const warningRightsKnown=()=>outputHeads(state.current).every(l=>!l.jobId||paidWarningOutputIds.includes(l.jobId)||warningVerifiedJobs[l.jobId]?.code==='output_not_found'||(warningVerifiedJobs[l.jobId]?.checked===true&&(typeof warningVerifiedJobs[l.jobId]?.paidDownload==='boolean'||warningVerifiedJobs[l.jobId]?.unlocked===false)));
  const paidWarningContextRef=useRef(null),warningRightsRetryRef=useRef(null);
- paidWarningContextRef.current={...warningScope(),paid:currentWorkIsPaid(),known:warningRightsKnown()};
+ paidWarningContextRef.current={...warningScope(),paid:currentWorkIsPaid(),known:warningRightsKnown(),canReplaceWithCredits};
  const retryWarningRights=()=>{
   const scope=warningScope(),proof=warningProofsRef.current,prior=warningRightsRetryRef.current;
   if(prior?.scope===scope.scope&&prior.key===scope.key&&prior.revision===proof.revision)return prior.promise;
@@ -1808,8 +1814,8 @@ export function StudioEditor({purchaseSourcePickerRef,onLoadCleanOutput,onDownlo
  const requestPhotoUpload=()=>{
   if(!ready||assetBusy||processActive||savingRef.current||exportingRef.current)return;
   sourceInputConsent.current=null;
-  if(!warningRightsKnown()){setStatus('กำลังตรวจสอบสิทธิ์รูป กรุณาลองอีกครั้ง');void retryWarningRights();return}
-  if(currentWorkIsPaid()){showSourceWarning(null);return}
+  if(!canReplaceWithCredits&&!warningRightsKnown()){setStatus('กำลังตรวจสอบสิทธิ์รูป กรุณาลองอีกครั้ง');void retryWarningRights();return}
+  if(currentWorkIsPaid()&&!canReplaceWithCredits){showSourceWarning(null);return}
   photoInputRef.current?.click();
  };
  if(purchaseSourcePickerRef)purchaseSourcePickerRef.current=archivedJob=>{
@@ -1827,21 +1833,22 @@ export function StudioEditor({purchaseSourcePickerRef,onLoadCleanOutput,onDownlo
  const addSourcePhoto=async (file,{confirmed=false,chooseWorkflow=true,selectedMode=null}={})=>{
   const consent=sourceInputConsent.current;sourceInputConsent.current=null;
   if(!file||!ready||assetBusy||processActive)return;
-  if(!warningRightsKnown()){setStatus('ยังตรวจสอบสิทธิ์รูปไม่ได้ กรุณาลองอีกครั้ง');void retryWarningRights();return}
-  if(!confirmed&&!warningIsCurrent(consent)&&currentWorkIsPaid()){showSourceWarning(file);return}
+  if(!canReplaceWithCredits&&!warningRightsKnown()){setStatus('ยังตรวจสอบสิทธิ์รูปไม่ได้ กรุณาลองอีกครั้ง');void retryWarningRights();return}
+  if(!confirmed&&!warningIsCurrent(consent)&&currentWorkIsPaid()&&!canReplaceWithCredits){showSourceWarning(file);return}
   if(!easyMode&&chooseWorkflow&&!['female','male'].includes(selectedMode)){setPendingStudioSource({file,confirmed:confirmed||warningIsCurrent(consent),scope:warningScope()});return}
   const replacementScope=warningScope(),approved=confirmed||warningIsCurrent(consent);
-  const paidAnchor=!englishFlow&&currentWorkIsPaid()?outputHeads(state.current)[0]?.jobId:null;
+  const paidAnchor=!englishFlow&&(currentWorkIsPaid()||(replacementBalance&&replacementBalance.key!=='account'))?outputHeads(state.current)[0]?.jobId:null;
   const previousAnchor=!englishFlow?sourcePhoto?.idpromReplacementAnchor:null;
   const canCommitReplacement=()=>{
    if(!warningIsCurrent(replacementScope))return false;
    const context=paidWarningContextRef.current;
    if(context?.scope!==replacementScope.scope||context.key!==replacementScope.key)return false;
+   if(context.canReplaceWithCredits)return true;
    if(!context.known){setStatus('ยังตรวจสอบสิทธิ์รูปไม่ได้ กรุณาลองอีกครั้ง');void retryWarningRights();return false}
    if(context.paid&&!approved){showSourceWarning(file);return false}
    return true;
   };
-  const accountCredits=!englishFlow&&Number(thaiAccountRemaining)>0;
+  const accountCredits=!englishFlow&&accountReplacementCredits;
   setAssetBusy(true);let url;
   try{
    file=await preparePhotoInput(file);
@@ -1851,9 +1858,12 @@ export function StudioEditor({purchaseSourcePickerRef,onLoadCleanOutput,onDownlo
     photoInputRef.current?.click();
    }}))return;
    if(!canCommitReplacement())return;
-   const access=paidAnchor?await onCheckThaiOutfitAi?.(paidAnchor):null;
-   const replacementAnchor=access?.replaceSource?paidAnchor:previousAnchor;
+   const anchor=paidAnchor||previousAnchor,access=anchor?await onCheckThaiOutfitAi?.(anchor):null;
    if(!canCommitReplacement())return;
+   if(!approved&&replacementBalance&&!accountCredits&&(!access?.replaceSource||!access.allowed||access.remaining<=0)){
+    setWorkEditBalance(null);showSourceWarning(file);return;
+   }
+   const replacementAnchor=accountCredits&&access?.remaining===0?null:access?.replaceSource?anchor:previousAnchor;
    url=URL.createObjectURL(file);
    const im=await image(url),ratio=Math.min(W/im.width,H/im.height),w=im.width*ratio,h=im.height*ratio,source=nativeSource(im);
    flushTransforms();
@@ -1893,8 +1903,6 @@ export function StudioEditor({purchaseSourcePickerRef,onLoadCleanOutput,onDownlo
   try{return !onBeforeProcess||await onBeforeProcess()}
   finally{setCheckingCredits(false);setAssetBusy(false)}
  };
- const activeEditJob=outputHeads(layers)[0]?.jobId||(!englishFlow?sourcePhoto?.idpromReplacementAnchor:null);
- const [workEditBalance,setWorkEditBalance]=useState(null);
  const lastAutomaticBalance=useRef(null);
  const outfitAccessRef=useRef(onCheckThaiOutfitAi);
  outfitAccessRef.current=onCheckThaiOutfitAi;
@@ -1906,7 +1914,7 @@ export function StudioEditor({purchaseSourcePickerRef,onLoadCleanOutput,onDownlo
    const workCredits=access.paid&&access.automaticEdits>0;
    const accountCredits=access.accountCredits===true;
    const balance=workCredits||accountCredits?{
-    accountScope,jobId:activeEditJob,remaining:access.remaining,
+    accountScope,jobId:activeEditJob,remaining:access.remaining,replaceSource:access.allowed===true&&(access.replaceSource===true||accountCredits),
     key:workCredits?access.workId:'account',
     error:workCredits?'thai_work_ai_exhausted':'thai_account_ai_exhausted'
    }:null;

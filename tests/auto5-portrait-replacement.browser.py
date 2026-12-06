@@ -24,16 +24,15 @@ with sync_playwright() as pw:
         page.goto(FIXTURE + ('?account=1' if account else '?interruptDelivery=1'))
         upload = page.get_by_role('button', name='เปลี่ยนรูปต้นฉบับ' if account else 'เปลี่ยนรูป', exact=True)
         expect(upload).to_be_enabled()
+        if not account:
+            page.locator('.studio-bottom-choices').get_by_role('button', name='ทรงผม', exact=True).tap()
+            expect(page.get_by_text('ตัดต่ออัตโนมัติคงเหลือ 5 ครั้ง', exact=True)).to_be_visible()
         scene = page.locator('.studio-stage > canvas')
         old = scene.evaluate('c => c.toDataURL()')
-        if account:
-            with page.expect_file_chooser() as choice:
-                upload.click()
-        else:
-            upload.tap()
-            warning = page.get_by_role('dialog', name='เพิ่มรูปใหม่?')
-            with page.expect_file_chooser() as choice:
-                warning.get_by_role('button', name='เพิ่มรูปใหม่', exact=True).tap()
+        with page.expect_file_chooser() as choice:
+            (upload.click if account else upload.tap)()
+        warning = page.get_by_role('dialog', name='เพิ่มรูปใหม่?')
+        expect(warning).to_have_count(0)
 
         # Rejection must keep the paid portrait and all five available credits.
         choice.value.set_files(str(ASSETS / 'background.jpg'))
@@ -46,12 +45,9 @@ with sync_playwright() as pw:
 
         with page.expect_file_chooser() as choice:
             scan.get_by_role('button', name='เปลี่ยนรูปใหม่', exact=True).click()
-        # The paid confirmation still applies when changing a rejected candidate.
         choice.value.set_files(str(PORTRAIT))
-        warning = page.get_by_role('dialog', name='เพิ่มรูปใหม่?')
-        if warning.is_visible():
-            warning.get_by_role('button', name='เพิ่มรูปใหม่', exact=True).click()
         photo_type.get_by_role('button', name='หญิง', exact=True).click()
+        expect(warning).to_have_count(0)
         page.wait_for_function("auto5Fixture.snapshot().layers.some(layer => layer.kind === 'source-photo')")
         assert scene.evaluate('c => c.toDataURL()') != old
         assert page.evaluate('auto5Fixture.remaining === 5 && auto5Fixture.calls.length === 0')
@@ -77,4 +73,19 @@ with sync_playwright() as pw:
         assert not errors and not submits, (errors, submits)
         print(f'{width}px replacement passed with real face scan, correct source, and one credit', flush=True)
         page.close()
+    for query, count in [('exhausted=1', 0), ('originalOnly=1', 5)]:
+        page = browser.new_page(viewport={'width': 390, 'height': 900}, has_touch=True, is_mobile=True)
+        page.goto(FIXTURE + '?' + query)
+        page.locator('.studio-bottom-choices').get_by_role('button', name='ทรงผม', exact=True).tap()
+        expect(page.locator('.studio-basic-ai-note')).to_contain_text(f'ตัดต่ออัตโนมัติคงเหลือ {count} ครั้ง')
+        page.get_by_role('button', name='เปลี่ยนรูป', exact=True).tap()
+        expect(page.get_by_role('dialog', name='เพิ่มรูปใหม่?')).to_be_visible()
+        page.close()
+    page = browser.new_page(viewport={'width': 1440, 'height': 900})
+    page.goto(FIXTURE + '?easy=1&account=1')
+    with page.expect_file_chooser() as choice:
+        page.get_by_role('button', name='เปลี่ยนรูปใหม่', exact=True).click()
+    expect(page.get_by_role('dialog', name='เพิ่มรูปใหม่?')).to_have_count(0)
+    choice.value.set_files([])
+    page.close()
     browser.close()

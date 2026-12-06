@@ -5,6 +5,7 @@ import {readScannedPortraitFace} from '../../src/photo-upload-scan.js';
 import '../../src/style.css';
 
 const query=new URLSearchParams(location.search),account=query.has('account');
+const exhausted=query.has('exhausted'),originalOnly=query.has('originalOnly');
 let interruptDelivery=query.has('interruptDelivery');
 const jobId='job_'+'1'.repeat(36),resultId='job_'+'2'.repeat(36);
 const outfit='/assets/government-uniforms/female-operational.png';
@@ -14,18 +15,21 @@ source.width=900;source.height=1200;
 source.getContext('2d').fillStyle='#1256af';source.getContext('2d').fillRect(0,0,900,1200);
 const original=source.toDataURL();
 const file=new File([await (await fetch(original)).blob()],'original.png',{type:'image/png'});
-const rights={checked:true,unlocked:true,fullEdit:true,paidDownload:!account};
+const rights={checked:true,unlocked:true,fullEdit:true,paidDownload:true};
 const snapshot={current:null};
-const state=window.auto5Fixture={calls:[],remaining:5,finished:0,snapshot:()=>snapshot.current()};
+const state=window.auto5Fixture={calls:[],remaining:exhausted?0:5,finished:0,snapshot:()=>snapshot.current()};
 const hair=[{id:'seedream-05',name:'ผมแสกกลาง',gender:'female',src:'/assets/seedream-hairstyles/previews/5.webp'}];
 const assets=[];
-createRoot(document.getElementById('root')).render(<StudioEditor initialSourcePhoto={file}
+createRoot(document.getElementById('root')).render(<StudioEditor initialSourcePhoto={file} initialEasy={query.has('easy')}
  initialLayers={[{name:'หัว · คอ · ผม',kind:'head',jobId,source:original,portraitMode:'female',generatedOutfitTemplate:outfit}]}
  placement={frame} femaleHair={hair} maleHair={assets} collarPins={assets} chestPins={assets} ribbons={assets} backgrounds={assets}
  templates={[{id:'female-operational',name:'ข้าราชการหญิง',template:outfit,gender:'female',cat:'government',group:'ข้าราชการ'}]}
  freeTemplatePaths={[outfit]} allOptionsAvailable paidHairAccess
- paidOutputIds={account?assets:[jobId]} editableOutputIds={[jobId]} onVerifyOutput={async()=>rights}
- thaiAccountRemaining={account?5:0} onCheckThaiOutfitAi={async()=>account?{accountCredits:true,remaining:state.remaining}:{paid:true,automaticEdits:5,remaining:state.remaining,replaceSource:true,workId:'fixture-work'}}
+ paidOutputIds={[jobId]} editableOutputIds={[jobId]} onVerifyOutput={async()=>rights}
+ thaiAccountRemaining={account?5:0} onCheckThaiOutfitAi={async()=>({
+  allowed:!account&&state.remaining>0,paid:true,automaticEdits:originalOnly?10:5,remaining:account?0:state.remaining,
+  replaceSource:!originalOnly,workId:'fixture-work'
+ })}
  purchaseSnapshotRef={snapshot} onBeforeProcess={async()=>true}
  onProcessPhoto={async (input,template,hairId,gender,finish,options)=>{
   state.calls.push({filename:input.name,template,hairId,gender,paid:input.idpromPaidPhotoReplacement,
