@@ -178,8 +178,9 @@ test('both experiment pages download the displayed hair-aligned guide PNG withou
 test('base and latest Flash preserve garment/framing while permitting the owner-selected frontal studio light',async()=>{
  const {PRODUCTION_LAB_FLASH_PROMPT}=await import('../female-lab-flash-prompt.js');
  assert.match(FEMALE_55_LAB_PROMPT,/Retain every visible garment detail, the original proportions, framing, and background/);
- assert.match(PRODUCTION_LAB_FLASH_PROMPT,/Preserve the exact original person, facial geometry, facial proportions, natural asymmetry/);
- assert.match(PRODUCTION_LAB_FLASH_PROMPT,/Create bright, soft, evenly distributed illumination across the entire face, ears, jawline, and full visible neck/);
+ assert.match(PRODUCTION_LAB_FLASH_PROMPT,/Preserve the exact facial identity, facial geometry, proportions/);
+ assert.match(PRODUCTION_LAB_FLASH_PROMPT,/Preserve the original hairstyle, hairline, clothing, insignia, buttons, accessories, background, body proportions, framing, and composition/);
+ assert.match(PRODUCTION_LAB_FLASH_PROMPT,/Create bright, soft, evenly distributed illumination across the forehead, temples, eye sockets, under-eye areas, cheeks, nose, mouth area, chin, jawline, ears, and entire visible neck/);
 });
 
 

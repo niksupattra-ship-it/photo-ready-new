@@ -13,12 +13,16 @@ test('current female prompt, cache identity and male generator retain their appr
  assert.equal(hash(FEMALE_PORTRAIT_PROMPT),'c54d1450ca5a065a6cb2ab494a3ac5c2bf33b0d0da249d2f0149ed48ebb57682','Use the exact current production-lab base prompt');
  assert.notEqual(FEMALE_CURRENT_PROMPT_CACHE_KEY,'female-prompt-9db379cf89c33b35');
  assert.notEqual(FEMALE_CURRENT_PROMPT_CACHE_KEY,'female-prompt-4685021441c27773','The replaced Flash prompt must not reuse its previous cache identity');
- const {PRODUCTION_LAB_FLASH_PROMPT}=await import('../female-lab-flash-prompt.js');
- assert.equal(hash(PRODUCTION_LAB_FLASH_PROMPT),'98eed4e23cca894fcae4ef5b7c4f60f86baaaeddce8c04e192a234ec8c1a1954','Keep the unchanged legacy APIMart Flash prompt');
+ const {PRODUCTION_LAB_FLASH_PROMPT,PRODUCTION_LAB_FLASH_PREVIOUS_PROMPT}=await import('../female-lab-flash-prompt.js');
+ assert.equal(hash(PRODUCTION_LAB_FLASH_PREVIOUS_PROMPT),'98eed4e23cca894fcae4ef5b7c4f60f86baaaeddce8c04e192a234ec8c1a1954','Keep the previous legacy prompt for rollback');
  const {RUNWAY_FEMALE_FLASH_PROMPT,RUNWAY_FEMALE_FLASH_ROSY_SOURCE,RUNWAY_MALE_FLASH_PROMPT}=await import('../runway-portrait-prompts.js');
- assert.equal(RUNWAY_FEMALE_FLASH_PROMPT.length,3929);
+ assert.equal(RUNWAY_FEMALE_FLASH_PROMPT.length,3990);
+ assert.equal(PRODUCTION_LAB_FLASH_PROMPT,RUNWAY_FEMALE_FLASH_PROMPT);
+ const {RUNWAY_FEMALE_FLASH_SATIN_SOURCE}=await import('../runway-portrait-prompts.js');
+ assert.equal(RUNWAY_FEMALE_FLASH_SATIN_SOURCE.length,3999);
+ assert.equal(RUNWAY_FEMALE_FLASH_PROMPT,RUNWAY_FEMALE_FLASH_SATIN_SOURCE.replaceAll('\n\n','\n')+' silhouette. Never add hair.');
  assert.equal(RUNWAY_FEMALE_FLASH_ROSY_SOURCE.length,4202);
- assert(RUNWAY_FEMALE_FLASH_PROMPT.endsWith('Return exactly ONE realistic, professionally retouched studio ID portrait.'));
+ assert(RUNWAY_FEMALE_FLASH_PROMPT.endsWith('Never add hair.'));
  assert.equal(RUNWAY_MALE_FLASH_PROMPT.length,3724);
  const {MALE_LAB_FLASH_PROMPT,MALE_LAB_FLASH_PREVIOUS_PROMPT}=await import('../male-lab-contract.js');
  const {RUNWAY_MALE_FLASH_PREVIOUS_PROMPT}=await import('../runway-portrait-prompts.js');
@@ -74,4 +78,22 @@ test('retired Flash and four-reference contracts cannot submit or recover guide-
  }
  const options={femalePreplacedVersion:FEMALE_LAB_PROCESS_VERSION,prompt:FEMALE_PORTRAIT_PROMPT};
  for(const payload of [{model:'dola-seedream-5-0-flash-260915',image:['a','b','c','d']},{model:'dola-seedream-5-0-pro-260628',image:['a','b','c','d']}])assert.throws(()=>seedreamReviewPayload({...options,preparedFemalePayload:{...payload,prompt:FEMALE_PORTRAIT_PROMPT,size:'2K'}}),/Invalid current female payload/);
+});
+
+test('new Studio hair and outfit jobs accept only current female and male composite contracts',async()=>{
+ const {requireCurrentStudioComposite}=await import('../current-studio-composite-policy.js');
+ const {MALE_LAB_PROCESS_VERSION}=await import('../male-lab-contract.js');
+ const outfit='/assets/job-uniforms/female-job-white-button-up-shirt.png';
+ for(const lang of ['th','en'])for(const gender of ['female','male']){
+  const fields={portraitMode:gender,portraitComposition:'en-outfit-body-v1',neckOutfitReferencePath:outfit,creditKind:'hairstyle',sourceJobId:'previous',...(lang==='th'?{thaiOutfitAiVersion:THAI_OUTFIT_AI_VERSION}:{interfaceLanguage:'en'})};
+  assert.throws(()=>requireCurrentStudioComposite(fields),/รีเฟรช/);
+  const current={...fields,...(gender==='female'?{thaiWholeHeadGuideVersion:FEMALE_LAB_PROCESS_VERSION}:{maleLabProcessVersion:MALE_LAB_PROCESS_VERSION})};
+  assert.doesNotThrow(()=>requireCurrentStudioComposite(current));
+  assert.throws(()=>requireCurrentStudioComposite({...current,keepCurrentHair:'1'}),/รีเฟรช/);
+  assert.throws(()=>requireCurrentStudioComposite({...current,preserveHairJobId:'old'}),/รีเฟรช/);
+  assert.throws(()=>requireCurrentStudioComposite({...current,neckOutfitReferencePath:'/assets/uniform.png'}),/รีเฟรช/);
+ }
+ assert.throws(()=>requireCurrentStudioComposite({portraitMode:'female',creditKind:'hairstyle'}),/รีเฟรช/);
+ assert.throws(()=>requireCurrentStudioComposite({portraitMode:'male'}),/รีเฟรช/);
+ assert.throws(()=>requireCurrentStudioComposite({portraitMode:'female',neckOutfitReferencePath:outfit}),/รีเฟรช/);
 });

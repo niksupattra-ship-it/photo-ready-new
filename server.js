@@ -4,6 +4,7 @@ import {femaleBytesHash} from './female-request-proof.js';
 import {protectedImagePreview,PROTECTED_PREVIEW_VERSION} from './protected-image-preview.js';
 import {FEMALE_CURRENT_PROMPT_CACHE_KEY} from './female-prompt-cache-key.js';
 import {usesFemaleExactPrompt} from './female-portrait-prompt.js';
+import {requireCurrentStudioComposite} from './current-studio-composite-policy.js';
 import {registerSeedreamProLab} from './seedream-pro-lab.js';
 import {registerFemaleProductionLab} from './female-production-lab.js';
 import {registerApimartLab} from './apimart-lab.js';
@@ -672,6 +673,9 @@ app.post('/api/ai-jobs',(req,res,next)=>{
    const existing=await getAiJobBySubmission(walletId(req),submissionId);
    if(existing)return res.status(202).set('Cache-Control','private, no-store').json({jobId:existing.id,status:existing.status,downloadWorkId:existing.downloadWorkId||'',trialPreview:existing.trialPreview,recovered:true});
   }
+  // Existing submission IDs above can recover their own saved result. New
+  // hair/outfit jobs must use the current composite protocol before any credit.
+  try{requireCurrentStudioComposite(req.body)}catch(error){return res.status(400).json({error:'current_composite_required',message:error.message})}
   const creditKind=req.body?.creditKind==='hairstyle'?'hairstyle':'ai-finish';
   req.body.downloadWorkId=await recoverPortraitWork(downloadPolicy,walletId(req),req.body);
   await loadCurrentHairReference(req.body,walletId(req),getAiJobResult);
@@ -808,7 +812,7 @@ app.post('/api/ai-jobs/:id/finish',async(req,res)=>{
   const fingerprint=free?trialDeviceFingerprint(req,res,wid):null;
   const reserve=free?db=>reserveTrialPreview(wid,fingerprint,db):null;
   const reserveAccount=accountCredit?db=>reserveThaiAccountCredit(wid,'ai-finish',db):null;
-  const result=await queueFemaleAlternateFinish(id,wid,finish,hair,outfit,reserve,reserveAccount,work?.owned&&work.remaining===0);
+  const result=await queueFemaleAlternateFinish(id,wid,finish,hair,outfit,reserve,reserveAccount,work?.owned&&work.remaining===0,false);
   if(result.status===202)setImmediate(()=>runFemaleAlternateFinish(req.params.id));
   else if(result.status===200&&finish==='makeup')console.info('Makeup generation audit',req.params.id,{route:'stored-result',providerCalls:0,makeupPolicyVersion:result.makeupPolicyVersion||null});
   return res.status(result.status).json(result.error==='daily_trial_limit'?{...result,message:THAI_DAILY_TRIAL_MESSAGE}:result);
@@ -839,6 +843,8 @@ app.post('/api/ai-jobs/:id/confirm',upload.single('image'),async(req,res)=>{
   res.status(result.status).json(result);
  }catch(error){console.error('Automatic edit delivery:',error.code||'unavailable');res.status(error.status||500).json({error:'job_settlement_failed'})}
 });
+// No fresh legacy AI correction jobs. Completed images remain accessible.
+app.post('/api/ai-jobs/:id/proportions',(_req,res)=>res.status(410).set('Cache-Control','no-store').json({error:'current_composite_required',message:'กรุณาใช้การสร้างภาพด้วยระบบล่าสุด'}));
 app.post('/api/ai-jobs/:id/proportions',async(req,res)=>{
  const wid=walletId(req);let claimed=false;
  try{

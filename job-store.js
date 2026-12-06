@@ -88,7 +88,7 @@ export async function touchAiJob(id,stage=null){await ready();await pool.query(`
 export async function completeAiJob(id,result,makeup=null,makeupPolicyVersion=null){await ready();await pool.query(`UPDATE ai_jobs SET status='completed',result=$2,result_makeup=$3,error=NULL,image='\\x'::bytea,mask=NULL,fields=(CASE WHEN fields->>'femaleFinishSingleVersion'='female-single-finish-v1' THEN fields-'femaleMakeupReference'-'studioSkinEvidence' ELSE fields-'femaleMakeupReference'-'studioSkinEvidence'-'englishHairFit' END)||CASE WHEN $4::text IS NULL THEN '{}'::jsonb ELSE jsonb_build_object('makeupPolicyVersion',$4::text) END,updated_at=now() WHERE id=$1 AND status='processing'`,[id,result,makeup,makeupPolicyVersion??null])}
 export async function failAiJob(id,error){await ready();await pool.query(`UPDATE ai_jobs SET status='failed',error=$2,image='\\x'::bytea,mask=NULL,fields=fields-'femaleMakeupReference'-'studioSkinEvidence'-'englishHairFit',updated_at=now() WHERE id=$1 AND status IN ('queued','processing')`,[id,sanitizeAiError(error)])}
 
-export async function queueFemaleAlternateFinish(id,walletId,finish,expectedHair,expectedOutfit,reserveTrial=null,reserveAccount=null,workExhausted=false){
+export async function queueFemaleAlternateFinish(id,walletId,finish,expectedHair,expectedOutfit,reserveTrial=null,reserveAccount=null,workExhausted=false,allowNew=true){
  if(!/^job_[a-f0-9]{36}$/.test(id)||!['natural','makeup'].includes(finish)||!walletId)return {status:400,error:'invalid_finish_request'};
  await ready();const c=await pool.connect();
  try{
@@ -106,6 +106,7 @@ export async function queueFemaleAlternateFinish(id,walletId,finish,expectedHair
   // must be reused without another provider request or a credit charge.
   if(f.alternateFinishStatus==='completed'&&j.result_makeup){await c.query('ROLLBACK');return {status:200,ready:true,finish,...(finish==='makeup'?{makeupPolicyVersion:f.alternateMakeupPolicyVersion||null}:{}),reused:true}};
   if(['queued','processing'].includes(f.alternateFinishStatus)){await c.query('ROLLBACK');return {status:202,ready:false,finish}};
+  if(!allowNew){await c.query('ROLLBACK');return {status:410,error:'current_composite_required',message:'กรุณาเลือกชุดและทรงผมเพื่อสร้างภาพด้วยระบบล่าสุด'}}
   if(workExhausted){await c.query('ROLLBACK');return {status:402,error:'thai_work_ai_exhausted'}}
   const attempts=Number(f.alternateFinishAttempts||0);
   if(attempts>=3){await c.query('ROLLBACK');return {status:409,error:'finish_retry_limit'}};

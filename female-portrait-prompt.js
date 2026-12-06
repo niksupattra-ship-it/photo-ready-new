@@ -7,7 +7,7 @@ export const FEMALE_LAB_PROCESS_VERSION='thai-female-exact-composite55-flash-v16
 export {FEMALE_55_LAB_PROMPT as FEMALE_PORTRAIT_PROMPT} from './female-composite-prompt.js';
 
 export const hasFemaleExactPromptMarker=fields=>String(fields?.thaiWholeHeadGuideVersion||'').startsWith('thai-female-exact-');
-export const usesFemaleExactPrompt=fields=>fields?.thaiWholeHeadGuideVersion===FEMALE_LAB_PROCESS_VERSION&&fields?.portraitMode==='female'&&isThaiOutfitAi(fields)&&fields?.portraitComposition==='en-outfit-body-v1';
+export const usesFemaleExactPrompt=fields=>fields?.thaiWholeHeadGuideVersion===FEMALE_LAB_PROCESS_VERSION&&fields?.portraitMode==='female'&&(isThaiOutfitAi(fields)||fields?.interfaceLanguage==='en')&&fields?.portraitComposition==='en-outfit-body-v1';
 
 // Current English skin and cosmetics used by both gender templates.
 // Derived from the user's accepted review-portrait-finish.js (SHA256

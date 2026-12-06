@@ -1957,7 +1957,7 @@ export function StudioEditor({purchaseSourcePickerRef,onLoadCleanOutput,onDownlo
   const savedPlacement=firstGeneration&&sourcePhoto.idpromPaidPhotoReplacement?{templatePath:paidReplacementOutfit()}:placementRef.current;
   const guideTemplate=autoTemplate||currentGuideOutfit(state.current,savedPlacement,oldHead,options.outfitTemplate);
   if(!options.outfitAiCreate&&options.outfitTemplate&&guideTemplate!==options.outfitTemplate){setStatus('ชุดที่เลือกเปลี่ยนแล้ว กรุณาเลือกสร้างจากชุดปัจจุบัน');return}
-  if(!englishFlow&&!guideTemplate){setStatus('กรุณาเลือกชุดก่อนสร้างภาพ');return}
+  if(!isThaiOutfitPath(guideTemplate)){setPicker('suit');setToolRailOpen(true);setStatus('กรุณาเลือกชุดจากรายการก่อนสร้างภาพ');return}
   if(!englishFlow&&isKhakiUniform(guideTemplate))void image(guideTemplate).catch(()=>{});
   if(oldHead&&!options.continueWithoutSave&&(hasCredits||trialUnlocked)){setHistoryNotice({kind:'reprocess',processOptions:!englishFlow&&chosenPortraitMode==='female'?{...options,hairId:chosenHair,portraitMode:chosenPortraitMode}:undefined});return}
   // A result already generated for this photo can be restored without a new reservation.
@@ -1979,7 +1979,8 @@ export function StudioEditor({purchaseSourcePickerRef,onLoadCleanOutput,onDownlo
   let stagedResult,appliedResult=false;
   const canApplyResult=()=>mounted.current&&sourcePhotoRef.current===sourcePhoto&&outputScopeRef.current===accountScope;
   const generationOptions={...options.generationOptions,...(options.recoverExistingJob?{recoverExistingJob:true}:{})};
-  if(!englishFlow){delete generationOptions.keepCurrentHair;delete generationOptions.preserveHairJobId;delete generationOptions.freeOppositeFinish;delete generationOptions.bodyReferenceBlob;delete generationOptions.thaiBodyReference;}
+  // All AI outfit/hair creations use the current selected catalogue guide.
+  delete generationOptions.keepCurrentHair;delete generationOptions.preserveHairJobId;delete generationOptions.freeOppositeFinish;delete generationOptions.bodyReferenceBlob;delete generationOptions.thaiBodyReference;
   if(!firstGeneration&&oldHead?.jobId){
    generationOptions.sourceJobId=oldHead.jobId;
    if(oldHead.portraitMode===chosenPortraitMode&&!generationOptions.keepCurrentHair&&((oldHead.hairId||'')!==chosenHair||cachedSelectedResult||!englishFlow&&(chosenPortraitMode==='female'||!options.outfitAiCreate)))generationOptions.creditKind='hairstyle';
@@ -2108,6 +2109,9 @@ export function StudioEditor({purchaseSourcePickerRef,onLoadCleanOutput,onDownlo
    setEnglishStep(null);setEnglishRoute('review');setEnglishInlineAi(null);setStatus('Showing your existing portrait.');return;
   }
   if(!sourcePhoto)throw Error('Upload a photo first.');
+  // Reuse an existing selected catalogue style, not a generated-hair donor.
+  if(keepCurrentHair&&existing?.portraitMode===gender&&existing.hairId)hair=existing.hairId;
+  if(!hair&&existing&&keepCurrentHair){setPicker('hair');setStatus('Please select a catalogue hairstyle before creating.');return}
   if(hair&&isPremiumHair(hair)&&!premiumHairAllowed&&!canRestoreHair(hair,gender,finish)){openDiamondHairOffer(hair);return}
   // Already completed output reuse above never consumes an AI slot.
   if(!await englishOutfitAiAllowed())return;

@@ -1,4 +1,7 @@
-import {usesFemaleExactPrompt} from '../female-portrait-prompt.js';
+import {requireCurrentStudioComposite} from '../current-studio-composite-policy.js';
+import {captureFemaleFaceEvidence,FEMALE_FACE_OUTLINE} from '../female-preplaced-face-contract.js';
+import {ENGLISH_FEMALE_BALANCED_PROPORTION_VERSION} from '../english-template-body-policy.js';
+import {FEMALE_LAB_PROCESS_VERSION,usesFemaleExactPrompt} from '../female-portrait-prompt.js';
 import {FEMALE_CURRENT_PROMPT_CACHE_KEY} from '../female-prompt-cache-key.js';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
@@ -63,7 +66,7 @@ test('actual production submission validates reused originals before reservation
   inputForWork:async()=>assert.fail('Original requests must use validated upload bytes'),
   attach:async()=>events.push('attach')
  };
- const env={usesFemaleExactPrompt,FEMALE_CURRENT_PROMPT_CACHE_KEY,app,crypto:{randomBytes:await import('node:crypto').then(m=>m.randomBytes)},preparePortraitUpload,downloadPolicy:policy,recoverPortraitWork,requiresOriginalPortraitInput,validateOriginalPortraitUpload,
+ const env={requireCurrentStudioComposite,usesFemaleExactPrompt,FEMALE_CURRENT_PROMPT_CACHE_KEY,app,crypto:{randomBytes:await import('node:crypto').then(m=>m.randomBytes)},preparePortraitUpload,downloadPolicy:policy,recoverPortraitWork,requiresOriginalPortraitInput,validateOriginalPortraitUpload,
   validateProductionPortrait:(image,fields)=>{if(!fields.maleLabProcessVersion)validateProductionPortrait(image,fields)},
   upload:multer({storage:multer.memoryStorage(),limits:{fileSize:20*1024*1024,files:2,fields:20,parts:24}}),walletId:req=>req.get('X-Wallet-Id'),getAiJobResult:async()=>null,loadCurrentHairReference:async()=>{},
   requireCredit:async()=>{events.push('reserve');return {usageId:'test-usage'}},refundCredit:async()=>events.push('refund'),
@@ -81,9 +84,15 @@ test('actual production submission validates reused originals before reservation
  const server=app.listen(0,'127.0.0.1');await once(server,'listening');
  const url='http://127.0.0.1:'+server.address().port+'/api/ai-jobs';
  try{
-  const fd=form();fd.set('hairId','original');
-  let r=await fetch(url,{method:'POST',body:fd,headers:{'X-Wallet-Id':wallet}});assert.equal(r.status,202,await r.text());
-  const body={...fields,hairId:'original',downloadWorkId:work,reuseOriginalSource:'1',originalSourceSha256:hash(png)};
+  const {width,height}=await (await import('sharp')).default(png).metadata();
+  const points=[];for(const [i,id]of FEMALE_FACE_OUTLINE.entries()){const a=2*Math.PI*i/FEMALE_FACE_OUTLINE.length;points[id]={x:.5+.22*Math.sin(a),y:.475-.275*Math.cos(a)}}
+  for(const [id,x,y]of [[33,.35,.4],[263,.65,.4],[1,.5,.55],[152,.5,.75],[234,.28,.5],[454,.72,.5]])points[id]={x,y};
+  const current={...fields,hairId:'original',interfaceLanguage:'en',portraitComposition:'en-outfit-body-v1',englishStudioFinishVersion:ENGLISH_FEMALE_BALANCED_PROPORTION_VERSION,neckOutfitReferencePath:'/assets/job-uniforms/female-job-navy-notch-white-shirt.png',thaiWholeHeadGuideVersion:FEMALE_LAB_PROCESS_VERSION,femalePreplacedFace:JSON.stringify(captureFemaleFaceEvidence(points,width,height))};
+  const currentForm=()=>{const fd=form();for(const[k,v]of Object.entries(current))fd.set(k,v);return fd};
+  const stale=form();stale.set('hairId','original');let r=await fetch(url,{method:'POST',body:stale,headers:{'X-Wallet-Id':wallet}});assert.equal(r.status,400);assert.equal((await r.json()).error,'current_composite_required');assert.equal(events.length,0);
+  const fd=currentForm();
+  r=await fetch(url,{method:'POST',body:fd,headers:{'X-Wallet-Id':wallet}});assert.equal(r.status,202,await r.text());
+  const body={...current,downloadWorkId:work,reuseOriginalSource:'1',originalSourceSha256:hash(png)};
   r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json','X-Wallet-Id':wallet},body:JSON.stringify(body)});assert.equal(r.status,202,await r.text());
   assert.deepEqual(events,['reserve','create','attach','run','reserve','create','attach','run']);
   for(const [w,b] of [['other-wallet',body],[wallet,{...body,originalSourceSha256:'f'.repeat(64)}]]){
@@ -91,7 +100,7 @@ test('actual production submission validates reused originals before reservation
   }
   assert.equal(events.filter(x=>x==='reserve').length,2,'Rejected ownership or source proof cannot spend credit');
   for(const [account,expected] of [['',401],[wallet,403]]){
-   const replacement=form();replacement.set('hairId','original');replacement.set('thaiReplacementJobId','job_'+'a'.repeat(36));
+   const replacement=currentForm();replacement.delete('interfaceLanguage');replacement.set('thaiOutfitAiVersion',THAI_OUTFIT_AI_VERSION);replacement.set('portraitMode','male');replacement.delete('thaiWholeHeadGuideVersion');replacement.set('maleLabProcessVersion',MALE_LAB_PROCESS_VERSION);replacement.set('neckOutfitReferencePath','/assets/job-uniforms/male-job-black-suit.png');replacement.set('thaiReplacementJobId','job_'+'a'.repeat(36));
    const response=await fetch(url,{method:'POST',body:replacement,headers:{'X-Wallet-Id':wallet,...(account?{'X-Test-Account':account}:{})}});
    assert.equal(response.status,expected,await response.text());
   }
