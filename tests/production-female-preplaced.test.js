@@ -173,3 +173,26 @@ test('male composite accepts every current uploaded hairstyle and rejects retire
  for(const id of [66,71,72,73,74,75,76,77,78])assert.throws(()=>resolveMaleCompositeHair(productionHair('seedream-'+id)));
  assert.throws(()=>resolveMaleCompositeHair({...productionHair('seedream-33'),file:'99.png'}));
 });
+
+
+test('English female Studio consecutive hair and outfit edits use the shared 5.5 and latest Flash prompts',async()=>{
+ const {FEMALE_PORTRAIT_PROMPT}=await import('../female-portrait-prompt.js');
+ const {RUNWAY_FEMALE_FLASH_PROMPT}=await import('../runway-portrait-prompts.js');
+ const {requireCurrentStudioComposite}=await import('../current-studio-composite-policy.js');
+ const {requestRunwayCompositePortrait}=await import('../runway-composite-provider.js');
+ const {portraitProviderForUsage}=await import('../private-apimart-provider.js');
+ const mask=await sharp({create:{width:460,height:610,channels:4,background:'#fff'}}).extend({left:10,right:10,top:15,bottom:15,background:'#00000000'}).png().toBuffer();
+ const native={portraitMode:'female',interfaceLanguage:'en',portraitComposition:'en-outfit-body-v1',englishStudioFinishVersion:ENGLISH_FEMALE_BALANCED_PROPORTION_VERSION,englishOutfitFidelityVersion:ENGLISH_OUTFIT_FIDELITY_VERSION,thaiWholeHeadGuideVersion:VERSION,femalePreplacedFace:JSON.stringify(evidence),femaleEyeStyle:'makeup',studioSkinVersion:ORIGINAL_PORTRAIT_AI_VERSION,femaleFinishSingleVersion:FEMALE_SINGLE_FINISH_VERSION,singlePassPortraitVersion:'single-pass-portrait-v1',hairReferenceVersion:'picker-hair-v1',sourceJobId:'previous',creditKind:'hairstyle'};
+ for(const [hairId,neckOutfitReferencePath]of [['seedream-44','/assets/job-uniforms/female-job-navy-notch-white-shirt.png'],['seedream-45','/assets/government-uniforms/female-operational.png']]){
+  const fields={...native,hairId,neckOutfitReferencePath};
+  requireCurrentStudioComposite(fields);
+  const calls=[];
+  const runway=args=>requestRunwayCompositePortrait(args,{generate:async request=>{calls.push(request);return png}});
+  const provider=portraitProviderForUsage('inert',{fields,env:{IDPROM_COMPOSITE_RUNWAY:'1',RUNWAYML_API_SECRET:'inert'},runway});
+  assert.equal(provider.requestPortrait,runway);
+  const audit=createMakeupRequestAudit(provider.requestPortrait,{requirePolicy:true});
+  await processProductionPortrait({input,fields,root,key:provider.key,requestPortrait:audit.requestPortrait,removeBackground:async()=>mask});
+  assert.deepEqual(calls.map(x=>[x.stage,x.prompt]),[['base',FEMALE_PORTRAIT_PROMPT],['flash',RUNWAY_FEMALE_FLASH_PROMPT]]);
+  assert.deepEqual(calls[1].png,png);
+ }
+});
