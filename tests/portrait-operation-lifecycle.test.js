@@ -27,6 +27,66 @@ test('cancellation interrupts retry backoff rather than leaving the editor waiti
  await new Promise(resolve=>setTimeout(resolve,15));operation.cancelled=true;await cancelPortraitJob(operation,async()=>{});
  await assert.rejects(pending,error=>error.code==='USER_CANCELLED');assert.equal(calls,1);
 });
+test('an empty or non-image success response retries the same completed result',async()=>{
+ const operation=createPortraitOperation({scope:'account-A'});
+ const png=Uint8Array.of(137,80,78,71,13,10,26,10),calls=[];
+ globalThis.fetch=async(url,options)=>{
+  calls.push([url,options.method]);
+  if(calls.length===1)return new Response('<html>try again</html>',{headers:{'Content-Type':'text/html'}});
+  return new Response(png,{headers:{'Content-Type':'image/png','X-IDPROM-Protected-Preview':'server-watermark-v1'}});
+ };
+ const photo=await reads(operation)('owned-job','/result','fetch_result','blob');
+ assert.deepEqual(new Uint8Array(await photo.blob.arrayBuffer()),png);
+ assert.equal(photo.protectedPreview,true);
+ assert.deepEqual(calls,Array(2).fill(['/api/ai-jobs/owned-job/result',undefined]));
+});
+
+test('Studio recovery can only reopen the matching owned job and never falls through to a new submission',async()=>{
+ const jobId='job_'+'a'.repeat(36),otherId='job_'+'b'.repeat(36);
+ const file={idpromDownloadWorkId:'current-work'},operation=createPortraitOperation({scope:'account-A'});
+ const original={jobId,scope:'account-A',sourceDigest:'same-photo',submissionKey:'same-selection'};
+ let record=original,status=200;
+ const calls=[];
+ const env={resultSourceDigest:async()=>original.sourceDigest,walletScope:()=>original.scope,authToken:()=>'',currentWalletId:()=>'',englishPreviewEnabled:()=>false,readActiveAiJob:()=>record,pendingPortraitSubmission:null,
+  assertProcessActive:op=>assertPortraitOperationActive(op,'account-A'),shouldRecoverHairSubmission:(_prior,_selection,state)=>state==='completed',
+  portraitFetch:async(url,options)=>{calls.push([url,options.method]);return Response.json({status:'completed'},{status})}
+ };
+ const start=main.indexOf(' const sourceDigest=await resultSourceDigest(originalFile);',main.indexOf('async function aiFinishPortraitUncached('));
+ const end=main.indexOf(' const submissionId=',start);
+ assert(start>=0&&end>start);
+ const recover=Function('env','with(env){return async (originalFile, options, submissionKey, operation)=>{'+main.slice(start,end)+'return alreadyOwned}}')(env);
+ const options={recoverExistingJob:true,portraitMode:'female'};
+ assert.equal((await recover(file,options,original.submissionKey,operation)).jobId,jobId);
+ assert.deepEqual(calls,[['/api/ai-jobs/'+jobId,undefined]]);
+ for(const invalid of [null,{...original,scope:'account-B'},{...original,sourceDigest:'other-photo'},{...original,submissionKey:'other-selection'}]){
+  record=invalid;
+  await assert.rejects(recover(file,options,original.submissionKey,operation),{code:'AI_EXISTING_JOB_CHECK_FAILED'});
+ }
+ record=original;operation.jobId=otherId;
+ await assert.rejects(recover(file,options,original.submissionKey,operation),{code:'AI_EXISTING_JOB_CHECK_FAILED'});
+ assert.equal(calls.length,1);
+ operation.jobId=jobId;status=404;
+ await assert.rejects(recover(file,options,original.submissionKey,operation),{code:'AI_EXISTING_JOB_CHECK_FAILED'});
+ assert.deepEqual(calls,Array(2).fill(['/api/ai-jobs/'+jobId,undefined]));
+});
+
+test('Studio retries laying out a completed portrait using the already received master',async()=>{
+ const operation=createPortraitOperation({scope:'account-A'}),file={idpromPortraitMode:'male'};
+ const master={idpromJobId:'owned-job',idpromMaleLabProcessVersion:'male-lab',idpromEnglishFramingVersion:'seedream-lab-native-frame-v1'};
+ const lock={templatePath:'/outfit.png'},events=[];
+ const env={activeProcessOperation:operation,englishPreviewEnabled:()=>false,isThaiOutfitPath:()=>false,studioPhotoTransactionRef:{current:false},busy:false,hairBusy:false,cancellationStillUnwinding:()=>false,setBusy(){},beginProgress(){},
+  portraitFinishChoice:()=> 'natural',aiFinishPortrait:async()=>{events.push('receive');operation.serverCompleted=true;return master},finishFirstPortraitMaster:async blob=>blob,
+  composePortrait:async blob=>{assert.equal(blob,master);events.push('compose');if(events.length===2)throw Error('local canvas temporarily unavailable');return {lock}},
+  renderAdjustedFinal:async(blob,placement,...args)=>{assert.equal(blob,master);assert.equal(placement,lock);args.at(-1).push({name:'หัว · คอ · ผม',source:'exact result'})},
+  backgroundRef:{current:null},assertProcessActive:op=>assertPortraitOperationActive(op,'account-A'),waitForPortraitOperation:async()=>events.push('retry'),
+  HAIR_DESIGN_VERSION:'hair',MALE_LAB_PROCESS_VERSION:'male-lab',femaleFinishMetadata:()=>({}),femaleHairContractMetadata:()=>({})
+ };
+ const process=extract(' const processStudioPhoto=async',' const applyStudioMakeup=','processStudioPhoto',env);
+ const staged=await process(file,lock.templatePath,'seedream-86','male');
+ assert.equal(staged.layer.source,'exact result');assert.equal(staged.layer.jobId,'owned-job');
+ assert.deepEqual(events,['receive','compose','retry','compose']);
+ staged.rollback();assert.equal(env.studioPhotoTransactionRef.current,false);
+});
 test('temporary submission storage failures retry the same upload until it is accepted',async()=>{
  const operation=createPortraitOperation({scope:'account-A'});
  const delays=[];

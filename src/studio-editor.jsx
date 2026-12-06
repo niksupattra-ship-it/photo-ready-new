@@ -1154,7 +1154,7 @@ export function StudioEditor({purchaseSourcePickerRef,onLoadCleanOutput,onDownlo
  };
  const renderAutomaticResult=async()=>{
   flushTransforms();
-  if(state.current.some(l=>layerKind(l)==='suit'&&l.suitPreviewOnly)&&!await promotePreviewSuit())throw Error('ยังเตรียมชุดความละเอียดสูงไม่ได้');
+  if(!await promotePreviewSuit({visibleOnly:true}))throw Error('ยังเตรียมชุดความละเอียดสูงไม่ได้');
   assertPortraitExportReady(state.current,assets.current,paintLayers);
   const canvas=nativeCanvas();
   try{
@@ -1355,9 +1355,9 @@ export function StudioEditor({purchaseSourcePickerRef,onLoadCleanOutput,onDownlo
  // Refine it to the native PNG once placement is idle; export/pixel tools
  // also require the native source. Both modes keep the same frame/transform.
  const nativeSuitUpgradeRef=useRef(null),suitAutoFitPendingRef=useRef(null);
- const promotePreviewSuit=async()=>{
+ const promotePreviewSuit=async({visibleOnly=false}={})=>{
   flushTransforms();
-  const pending=state.current.find(l=>layerKind(l)==='suit'&&l.suitPreviewOnly&&l.templatePath);
+  const pending=state.current.find(l=>layerKind(l)==='suit'&&l.suitPreviewOnly&&l.templatePath&&(!visibleOnly||l.visible!==false));
   if(!pending)return true;
   const key=pending.id+'|'+pending.templatePath;
   if(nativeSuitUpgradeRef.current?.key===key)return nativeSuitUpgradeRef.current.promise;
@@ -1890,8 +1890,9 @@ export function StudioEditor({purchaseSourcePickerRef,onLoadCleanOutput,onDownlo
   if(!mounted.current){processRequestRef.current=false;return}
   setProcessHairPending(false);setPicker(false);setHairNotice(false);
   const previous=historySnapshot(),suit=previous.find(l=>layerKind(l)==='suit');const guideTemplate=chosenPortraitMode==='male'?currentGuideOutfit(previous,placementRef.current,oldHead,options.outfitTemplate):!englishFlow&&chosenPortraitMode==='female'?(options.outfitTemplate||currentGuideOutfit(previous,placementRef.current,oldHead)):(suit?.templatePath||placementRef.current?.templatePath);if(touch){setPicker(false);setTouchMore(false);setTouchMenu(false);setTouchOpen(false)}setHairConfirmed(false);setProcessingPhoto(true);setStatus(PHOTO_EDITING_TITLE);
-  let stagedResult,startedHydratingResult=false;
-  const generationOptions={...options.generationOptions};
+  let stagedResult,appliedResult=false;
+  const canApplyResult=()=>mounted.current&&sourcePhotoRef.current===sourcePhoto&&outputScopeRef.current===accountScope;
+  const generationOptions={...options.generationOptions,...(options.recoverExistingJob?{recoverExistingJob:true}:{})};
   if(!englishFlow&&chosenPortraitMode==='female'){delete generationOptions.keepCurrentHair;delete generationOptions.preserveHairJobId;delete generationOptions.freeOppositeFinish;delete generationOptions.bodyReferenceBlob;delete generationOptions.thaiBodyReference;}
   if(!firstGeneration&&oldHead?.jobId){
    generationOptions.sourceJobId=oldHead.jobId;
@@ -1907,35 +1908,45 @@ export function StudioEditor({purchaseSourcePickerRef,onLoadCleanOutput,onDownlo
    const previousInsigniaHead=isKhakiUniform(previousOutfit)||isKhakiUniform(head.generatedOutfitTemplate)
     ?{...oldHead,generatedOutfitTemplate:previousOutfit}:oldHead;
    next=clearSwitchedOutfitInsignia(next,previousOutfit,head.generatedOutfitTemplate||guideTemplate);
-   if(head.portraitComposition===ENGLISH_BODY_PORTRAIT_VERSION){const retained=retainedGovernmentInsignia(previous,previousInsigniaHead||{generatedOutfitTemplate:suit?.templatePath},head,{englishFlow});next=[...next.filter(l=>!isGovernmentAccessory(l)).map(l=>layerKind(l)==='suit'?{...l,visible:false}:l),...retained];}
+   const unchanged=new Set();
+   if(head.portraitComposition===ENGLISH_BODY_PORTRAIT_VERSION){
+    const retained=retainedGovernmentInsignia(previous,previousInsigniaHead||{generatedOutfitTemplate:suit?.templatePath},head,{englishFlow});
+    next=next.filter(l=>!isGovernmentAccessory(l)).map(l=>{
+     if(layerKind(l)!=='suit')return l;
+     if(previous.includes(l))unchanged.add(l.id);
+     return {...l,visible:false};
+    }).concat(retained);
+   }
    if(head.portraitComposition===ENGLISH_HEAD_PORTRAIT_VERSION){const p=result.placement,frame={x:p.uX,y:p.uY,w:p.uW,h:p.uH};next=next.filter(l=>!['collar','chest','ribbon'].includes(layerKind(l))).map(l=>layerKind(l)==='suit'?{...l,sourceFrame:frame,collarFrame:{...frame},x:0,y:0,scale:1,squeezeX:1,squeezeY:1,rotation:0,visible:true}:l);}
    const i=next.findIndex(l=>layerKind(l)==='suit'||isGovernmentAccessory(l));next.splice(i<0?next.length:i,0,head);
    if(head.portraitComposition!==ENGLISH_BODY_PORTRAIT_VERSION&&next.some(l=>layerKind(l)==='suit'&&l.autoSuitFitVersion))next=await refitActiveSuit(next);
-   startedHydratingResult=true;
-   let hydrated=await hydrate(next);
-   if(!hydrated&&!isProcessCancelled()){
+   for(const layer of next)if(previous.includes(layer))unchanged.add(layer.id);
+   const canHydrate=()=>canApplyResult()&&!isProcessCancelled();
+   let hydrated=await hydrate(next,unchanged,canHydrate);
+   if(!hydrated&&canHydrate()){
     // Native image decoding/canvas allocation may fail transiently while
     // another large image is being released. Retry ONLY local hydration; the
     // AI-generated image and its credit are reused, not resubmitted.
     console.warn('Retrying Studio layer hydration without another AI request',lastHydrateErrorRef.current?.code||'decode');
     await new Promise(resolve=>setTimeout(resolve,180));
-    hydrated=await hydrate(next);
+    hydrated=await hydrate(next,unchanged,canHydrate);
    }
-   if(hydrated){await refitSelectedInsigniaAfterResult(previousInsigniaHead,head);if(isProcessCancelled()){await hydrate(previous);throw Error('ยกเลิกการประมวลผลแล้ว')}await onFinishProcess?.(true,renderAutomaticResult);result.commit?.();if(result.layer.outputUnlocked===true&&result.layer.jobId)sessionUnlockedJobs.current.add(result.layer.jobId);hairStyleMemory.current.clear();youcamHairMemory.current.clear();placementRef.current=result.placement;
+   appliedResult=hydrated;
+   if(hydrated){await refitSelectedInsigniaAfterResult(previousInsigniaHead,head);if(!canHydrate())throw Object.assign(Error('ยกเลิกการประมวลผลแล้ว'),{code:'USER_CANCELLED'});await onFinishProcess?.(true,renderAutomaticResult);result.commit?.();if(result.layer.outputUnlocked===true&&result.layer.jobId)sessionUnlockedJobs.current.add(result.layer.jobId);hairStyleMemory.current.clear();youcamHairMemory.current.clear();placementRef.current=result.placement;
     captureTrialCard();
     if(!englishFlow&&chosenPortraitMode==='female')resetPhotoHistory();
     else if(oldHead&&!newSourcePending)rememberProcessedHistory(previous);
     else resetPhotoHistory();
     resetBrushSession();setTool('move');setSelected(head.id);setRevision(v=>v+1);if(touch){setTouchMore(false);setTouchOpen(false)}sourceLayerRef.current=null;setProcessHairPending(false);setHairConfirmed(true);setSelectedHair(chosenHair);pendingHairProcessRef.current=null;setThaiPendingHair(null);setThaiChoiceFlow(null);setThaiHairFinishChoice(null);if(englishFlow){setEnglishStep(null);setEnglishRoute('review')}else if(easyMode){setPicker(false)}setStatus('ประมวลผลแล้ว · เลือกทรงใหม่เพื่อประมวลผลจากรูปต้นฉบับ');trackPhotoType(chosenPortraitMode,'apply');retryProcessOptionsRef.current=null;reportProcessedResult(result.layer,{reused:result.reused===true})}else {const hydrateError=lastHydrateErrorRef.current||Error('แสดงภาพไม่สำเร็จ');hydrateError.idpromProcessStage='studio_hydrate';throw hydrateError;}
   }catch(e){
-   const cancelled=isProcessCancelled()||e.code==='USER_CANCELLED';
+   const cancelled=!canApplyResult()||isProcessCancelled()||e.code==='USER_CANCELLED';
    // Errors after a successful AI response are Studio-local: report them
    // separately, so completed generations are not miscounted as AI failures.
    if(!cancelled&&stagedResult)analyticsProcessFailure(e,e.idpromProcessStage||'studio_result',{usage_mode:'studio'});
    // Before the result hydration begins, the previous photo is already
    // untouched. Never repaint an old snapshot after the user dismissed
    // cancellation and continued editing that photo.
-   if(!cancelled||startedHydratingResult)try{await hydrate(previous)}catch(restoreError){console.error('Studio recovery could not rehydrate old layers',restoreError?.code||restoreError?.name)}
+   if(appliedResult&&canApplyResult())try{if(!restoreHistory(previous))await hydrate(previous,null,canApplyResult)}catch(restoreError){console.error('Studio recovery could not rehydrate old layers',restoreError?.code||restoreError?.name)}
    stagedResult?.rollback?.();
    await onFinishProcess?.(false).catch(()=>{});
    setProcessHairPending(true);
