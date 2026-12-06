@@ -51,14 +51,15 @@ export async function isKhakiGuideOutfit(outfit,templatePath){
 }
 // Keep one scale for the intact crop. Balance measured face width and height
 // instead of letting the tighter of two old caps shrink long or wide faces.
-export function khakiGuideFaceScale({span,measuredWidth,measuredHeight,cropWidth,cropHeight,multiplier=1}){
+export const FEMALE_KHAKI_GUIDE_GROWTH=1.04;
+export function khakiGuideFaceScale({span,measuredWidth,measuredHeight,cropWidth,cropHeight,multiplier=1,growth=FEMALE_KHAKI_GUIDE_GROWTH}){
  if(![span,measuredWidth,measuredHeight,cropWidth,cropHeight,multiplier].every(v=>Number.isFinite(v)&&v>0))throw Error('Invalid khaki face proportions');
  return Math.min(
   Math.sqrt((span*.30/measuredWidth)*(span*.43/measuredHeight))*Math.min(1,multiplier),
   span*.34/measuredWidth,span*.46/measuredHeight,span*.36/cropWidth,span*.49/cropHeight
- );
+ )*growth;
 }
-async function placeKhakiGuideFace(face,layout,target,evidence,multiplier,neckRise){
+async function placeKhakiGuideFace(face,layout,target,evidence,multiplier,neckRise,growth){
  const raw=await sharp(layout.nativeForeground).ensureAlpha().raw().toBuffer({resolveWithObject:true});
  const uniform=measureUniformAnchors(raw.data,raw.info.width,raw.info.height);
  // Measure shoulder-to-shoulder width, not the widest torso/sleeve bounds.
@@ -69,7 +70,7 @@ async function placeKhakiGuideFace(face,layout,target,evidence,multiplier,neckRi
  const cropWidth=g?.width??meta.width,cropHeight=g?.height??meta.height;
  const measuredWidth=g?(at(454).x-at(234).x)*g.q:cropWidth,measuredHeight=g?(at(152).y-at(10).y)*g.q:cropHeight;
  if(measuredWidth<=0||measuredHeight<=0)return raiseGuideHeadForNeck(target,neckRise);
- const q=khakiGuideFaceScale({span,measuredWidth,measuredHeight,cropWidth,cropHeight,multiplier});
+ const q=khakiGuideFaceScale({span,measuredWidth,measuredHeight,cropWidth,cropHeight,multiplier,growth});
  const anchorX=g?(at(152).x-g.minX)*g.q+3:cropWidth/2;
  const anchorY=g?(at(152).y-g.minY)*g.q+3:cropHeight;
  // Keep the registered chin and the selected garment fixed. Reserve room for
@@ -370,14 +371,16 @@ export function raiseGuideHeadForNeck(target,rise=0){
  const dy=Math.max(0,Math.min(Math.floor(target.top),Math.round(target.height*rise)));
  return {...target,top:target.top-dy,chin:target.chin-dy};
 }
-export function extendedGuideNeckBacking({cx,span,chin,collar,colour,renderScale=LAB_GUIDE_RENDER_SCALE}){
- return Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${W*renderScale}" height="${H*renderScale}" viewBox="0 0 768 1024"><path d="M ${cx-span*.10} ${chin-span*.03} L ${cx-span*.12} ${collar+span*.10} L ${cx-span*.22} ${collar+span*.22} L ${cx-span*.27} ${Math.min(H,collar+span*.65)} L ${cx+span*.27} ${Math.min(H,collar+span*.65)} L ${cx+span*.22} ${collar+span*.22} L ${cx+span*.12} ${collar+span*.10} L ${cx+span*.10} ${chin-span*.03} Z" fill="${colour}"/></svg>`);
+export function extendedGuideNeckBacking({cx,span,chin,collar,colour,renderScale=LAB_GUIDE_RENDER_SCALE,growth=1}){
+ return Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${W*renderScale}" height="${H*renderScale}" viewBox="0 0 768 1024"><path ${growth===1?'':`transform="translate(${cx} ${chin}) scale(${growth}) translate(${-cx} ${-chin})"`} d="M ${cx-span*.10} ${chin-span*.03} L ${cx-span*.12} ${collar+span*.10} L ${cx-span*.22} ${collar+span*.22} L ${cx-span*.27} ${Math.min(H,collar+span*.65)} L ${cx+span*.27} ${Math.min(H,collar+span*.65)} L ${cx+span*.22} ${collar+span*.22} L ${cx+span*.12} ${collar+span*.10} L ${cx+span*.10} ${chin-span*.03} Z" fill="${colour}"/></svg>`);
 }
 export async function createFixedFemaleLabBase(outfit,face,hair=null,evidence=null,renderScale=LAB_GUIDE_RENDER_SCALE,headScale=1,hairScale=1,hairLift=.082,guideHeadMultiplier=1,hairDownOffset=0,neckRise=0,neckColourFace=face,hairFitter=fitLabHairBehindFace,{fillNeck=true,earSource=null,templatePath,uploadName,matchOutfitHead=false}={}){
  if(![1,LAB_GUIDE_RENDER_SCALE].includes(renderScale))throw Error('Invalid guide render scale');
  const canonical=await reference();
  const adaptive=renderScale===2&&headScale===1.045&&hairLift===.162;
  const khaki=await isKhakiGuideOutfit(outfit,templatePath);
+ // Only female khaki stock templates; male callers set matchOutfitHead.
+ const khakiGrowth=khaki&&!matchOutfitHead?FEMALE_KHAKI_GUIDE_GROWTH:1;
  const [nativeLayout,previousAnchors]=(adaptive||khaki)
   ?await Promise.all([createFemaleGarmentLayout(outfit),jobOutfitGuideReference(outfit,{templatePath,uploadName})])
   :[canonical.layout,null];
@@ -385,7 +388,7 @@ export async function createFixedFemaleLabBase(outfit,face,hair=null,evidence=nu
  const layoutForGuide=matchOutfitHead?alignedLayout:nativeLayout;
  const faceSpan=matchOutfitHead&&previousAnchors?previousAnchors.shoulderSpan:layoutForGuide.shoulderSpan;
  let target=await fixedLabFacePlacement(face,layoutForGuide,{headScale,faceSpan});
- if(khaki)target=await placeKhakiGuideFace(face,layoutForGuide,target,evidence,guideHeadMultiplier,neckRise);
+ if(khaki)target=await placeKhakiGuideFace(face,layoutForGuide,target,evidence,guideHeadMultiplier,neckRise,khakiGrowth);
  else if(adaptive&&evidence){
   // Register the intact crop using its measured landmark geometry, not the crop rectangle alone.
   const g=femaleFaceCropGeometry(evidence),at=id=>g.polygon[FEMALE_FACE_OUTLINE.indexOf(id)];
@@ -445,7 +448,7 @@ export async function createFixedFemaleLabBase(outfit,face,hair=null,evidence=nu
  const colour=n?`rgb(${Math.round(r/n)},${Math.round(g/n)},${Math.round(b/n)})`:'#cba28c';
  const collar=(adaptive||khaki)?layoutForGuide.collarTopY:isCanonical?garment.collar:Math.max(chin,garment.collar);
  // Extend the original tapered neck backing beneath the chest; garment stays topmost.
- const neck=extendedGuideNeckBacking({cx,span,chin,collar,colour,renderScale});
+ const neck=extendedGuideNeckBacking({cx,span,chin,collar,colour,renderScale,growth:khakiGrowth});
  const garmentLayer=await renderRegisteredGarment(outfit,layout,garment,renderScale);
  const faceImage=renderScale===1?target.placed:await sharp(face).resize({width:target.width*renderScale,height:target.height*renderScale,fit:'fill'}).png().toBuffer();
  const faceLayer={input:faceImage,left:target.left*renderScale,top:target.top*renderScale};
