@@ -19,11 +19,12 @@ export async function requestRunwayCompositePortrait(options,{generate=requestRu
  const refs=Array.isArray(payload.image)?payload.image:[payload.image];
  if(!stage||refs.length!==1||!refs[0]?.startsWith('data:image/png;base64,')||(stage==='flash'&&payload.model!==REVIEW_SEEDREAM_MODEL))throw Object.assign(Error('Invalid Runway composite request'),{status:400});
  const prompt=stage==='base'?payload.prompt:femaleFlash?RUNWAY_FEMALE_FLASH_PROMPT:RUNWAY_MALE_FLASH_PROMPT;
- const png=Buffer.from(refs[0].split(',')[1],'base64');
+ // The original Buffer carries the provider URL identity for this job.
+ const png=stage==='flash'&&Buffer.isBuffer(options.portrait)?options.portrait:Buffer.from(refs[0].split(',')[1],'base64');
  console.info('Runway composite request:',JSON.stringify({stage,gender:femaleBase||femaleFlash?'female':'male',promptSha256:femaleBytesHash(prompt),referenceCount:1}));
  try{return {png:await generate({key:options.key,prompt,png,stage}),requestId:''};}
  catch(error){
-  const detail=/^(Runway HTTP \d+|Runway image HTTP \d+|Runway task (FAILED|CANCELED|CANCELLED)|Runway missing task ID|Runway invalid output URL|Runway image too large|Runway reference exceeds 5 MB|Runway timeout)$/.test(error?.message||'')?error.message:error?.name==='TimeoutError'||error?.name==='AbortError'?'Runway timeout':'Runway generation failed';
+  const detail=/^(Runway HTTP \d+|Runway image HTTP \d+|Runway task (FAILED|CANCELED|CANCELLED)|Runway missing task ID|Runway invalid output URL|Runway image too large|Runway reference outside upload size limit|Runway upload HTTP \d+|Runway invalid upload response|Runway upload failed|Runway timeout)$/.test(error?.message||'')?error.message:error?.name==='TimeoutError'||error?.name==='AbortError'?'Runway timeout':'Runway generation failed';
   throw Object.assign(Error(detail),{status:502});
  }
 }
