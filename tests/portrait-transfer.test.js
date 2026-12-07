@@ -9,7 +9,7 @@ import {createHash} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import {preparePortraitUpload,provenOriginalInput} from '../portrait-upload.js';
 import {isOriginalPortraitAiRequest,requiresOriginalPortraitInput,validateOriginalPortraitUpload,ORIGINAL_PORTRAIT_AI_VERSION} from '../original-portrait-ai.js';
-import {MALE_LAB_PROCESS_VERSION} from '../male-lab-contract.js';
+import {MALE_LAB_PROCESS_VERSION,usesMaleLabProcess} from '../male-lab-contract.js';
 import {THAI_OUTFIT_AI_VERSION} from '../thai-outfit-ai-policy.js';
 import {submitPortraitTransfer,portraitTransferError} from '../src/portrait-transfer.js';
 import {resultSourceDigest} from '../src/ai-result-cache.js';
@@ -63,7 +63,7 @@ test('actual production submission validates reused originals before reservation
   inputForWork:async()=>assert.fail('Original requests must use validated upload bytes'),
   attach:async()=>events.push('attach')
  };
- const env={usesFemaleExactPrompt,FEMALE_CURRENT_PROMPT_CACHE_KEY,app,crypto:{randomBytes:await import('node:crypto').then(m=>m.randomBytes)},preparePortraitUpload,downloadPolicy:policy,recoverPortraitWork,requiresOriginalPortraitInput,validateOriginalPortraitUpload,
+ const env={usesFemaleExactPrompt,usesMaleLabProcess,FEMALE_CURRENT_PROMPT_CACHE_KEY,app,crypto:{randomBytes:await import('node:crypto').then(m=>m.randomBytes)},preparePortraitUpload,downloadPolicy:policy,recoverPortraitWork,requiresOriginalPortraitInput,validateOriginalPortraitUpload,
   validateProductionPortrait:(image,fields)=>{if(!fields.maleLabProcessVersion)validateProductionPortrait(image,fields)},
   upload:multer({storage:multer.memoryStorage(),limits:{fileSize:20*1024*1024,files:2,fields:20,parts:24}}),walletId:req=>req.get('X-Wallet-Id'),getAiJobResult:async()=>null,loadCurrentHairReference:async()=>{},
   requireCredit:async()=>{events.push('reserve');return {usageId:'test-usage'}},refundCredit:async()=>events.push('refund'),
@@ -114,11 +114,14 @@ test('actual production submission validates reused originals before reservation
    r=await submit(choice);assert.equal(r.status,202);results.push(await r.json());
    assert.equal(submitted.get(choice.nonce).fields.neckOutfitReferencePath,choice.outfit);
    assert.equal(submitted.get(choice.nonce).fields.hairId,choice.hair);
+   assert.equal(submitted.get(choice.nonce).fields.femaleFrameVersion,'seedream-lab-preframed-v1');
   }
   assert.equal(new Set(results.map(result=>result.jobId)).size,3);
   r=await submit(choices[2]);assert.equal((await r.json()).jobId,results[2].jobId);
   r=await request('',{method:'POST',headers:{'X-Wallet-Id':wallet},body:maleForm({...choices[0],nonce:'f'.repeat(32),original:legacyCanonical})});
   assert.equal(r.status,400);
+  const obsolete=maleForm({...choices[0],nonce:'9'.repeat(32)});obsolete.delete('maleLabProcessVersion');
+  r=await request('',{method:'POST',headers:{'X-Wallet-Id':wallet},body:obsolete});assert.equal(r.status,400);
   assert.equal(events.filter(x=>x==='reserve').length,5);
   assert(!events.includes('refund')&&!events.includes('fail'));
  }finally{server.closeAllConnections();await new Promise(resolve=>server.close(resolve))}
