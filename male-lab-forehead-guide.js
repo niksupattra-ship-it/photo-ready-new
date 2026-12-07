@@ -4,7 +4,7 @@ import {femaleFaceCropGeometry} from './female-preplaced-face-contract.js';
 import {createFixedFemaleLabBase} from './female-lab-fixed-guide.js';
 import {MALE_LAB_GUIDE_SCALE,MALE_GUIDE_HAIR_DOWN,MALE_GUIDE_HAIR_SCALE,MALE_GUIDE_NECK_RISE} from './male-lab-contract.js';
 import {createCurrentFemaleGuide} from './female-current-composite.js';
-const createUneditedMaleGuide=(options,hairScale,hairDownOffset,hairFitter,fillNeck,guideHeadMultiplier)=>createCurrentFemaleGuide(options,guideHeadMultiplier,hairDownOffset,hairScale,MALE_GUIDE_NECK_RISE,hairFitter,{fillNeck,matchOutfitHead:true,earSource:options.earSource});
+const createUneditedMaleGuide=(options,hairScale,hairDownOffset,hairFitter,fillNeck,guideHeadMultiplier)=>createCurrentFemaleGuide(options,guideHeadMultiplier,hairDownOffset,hairScale,MALE_GUIDE_NECK_RISE,hairFitter,{fillNeck,matchOutfitHead:true,preserveSourceEars:true,earSource:options.earSource});
 import {BROW_IDS,cleanForeheadPixels} from './male-lab-forehead-pixels.js';
 export async function createExperimentalMaleGuide(options,{hairScale=MALE_GUIDE_HAIR_SCALE,hairDownOffset=MALE_GUIDE_HAIR_DOWN,hairFitter,fillNeck=true,guideHeadMultiplier=MALE_LAB_GUIDE_SCALE}={}){
  const {files,fields,onForeheadCleanup}=options;
@@ -22,5 +22,5 @@ export async function createExperimentalMaleGuide(options,{hairScale=MALE_GUIDE_
  report(cleaned.changed,cleaned.reason|| (cleaned.changed?'applied':'no_hair_detected'));
  if(!cleaned.changed)return createUneditedMaleGuide(options,hairScale,hairDownOffset,hairFitter,fillNeck,guideHeadMultiplier);
  const edited=await sharp(Buffer.from(cleaned.data),{raw:{width:info.width,height:info.height,channels:4}}).png().toBuffer();
- return createFixedFemaleLabBase(outfit,edited,hair||null,fields.femalePreplacedFace,2,1.045,hairScale,.162,guideHeadMultiplier,hairDownOffset,MALE_GUIDE_NECK_RISE,face,hairFitter,{fillNeck,matchOutfitHead:true,earSource:options.earSource,templatePath:fields.neckOutfitReferencePath,uploadName:files?.outfit?.[0]?.originalname});
+ return createFixedFemaleLabBase(outfit,edited,hair||null,fields.femalePreplacedFace,2,1.045,hairScale,.162,guideHeadMultiplier,hairDownOffset,MALE_GUIDE_NECK_RISE,face,hairFitter,{fillNeck,matchOutfitHead:true,preserveSourceEars:true,earSource:options.earSource,templatePath:fields.neckOutfitReferencePath,uploadName:files?.outfit?.[0]?.originalname});
 }

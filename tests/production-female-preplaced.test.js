@@ -154,11 +154,15 @@ test('current male live outfit matches the lab guide, both model requests and fi
  const {compositeFemaleLabBackground}=await import('../female-lab-output.js');
  const outfitPath='/assets/job-uniforms/male-job-navy-three-piece-burgundy-tie.png',hair=await readFile(root+'public/assets/male-hairstyles/references/33.png'),outfit=await readFile(root+'public'+outfitPath);
  const f={portraitMode:'male',femaleEyeStyle:'natural',interfaceLanguage:'en',portraitComposition:'en-outfit-body-v1',englishStudioFinishVersion:englishTemplateBodyFinishForGender('male'),neckOutfitReferencePath:outfitPath,maleLabProcessVersion:MALE_LAB_PROCESS_VERSION,hairId:'seedream-33',hairReferenceVersion:'picker-hair-v1',femalePreplacedFace:JSON.stringify(evidence)};
- const guide=await createCurrentMaleGuide({files:{person:[input],outfit:[{buffer:outfit}],hair:[{buffer:hair}]},fields:f});
- const expected=await currentMaleCompositePayload({files:{guide:[{buffer:guide}]}});
  const mask=await sharp({create:{width:480,height:640,channels:4,background:'#00000000'}}).composite([{input:await sharp({create:{width:360,height:570,channels:4,background:'#fff'}}).png().toBuffer(),left:60,top:50}]).png().toBuffer();
+ const earSource=await sharp(png).ensureAlpha().png().toBuffer();
+ const options={files:{person:[input],outfit:[{buffer:outfit}],hair:[{buffer:hair}]},fields:f};
+ const guide=await createCurrentMaleGuide({...options,earSource});
+ const withoutEars=await createCurrentMaleGuide(options);
+ assert(!guide.equals(withoutEars),'Male guide with a selected hairstyle must retain visible original ear skin');
+ const expected=await currentMaleCompositePayload({files:{guide:[{buffer:guide}]}});
  let calls=0,mattes=0;const stages=[];
- const result=await processProductionPortrait({input,fields:{...f,femaleFrameVersion:'seedream-lab-preframed-v1'},root,key:'inert',onStage:async s=>stages.push(s),requestPortrait:async args=>{calls++;assert.equal(args.singleAttempt,true);if(calls===1){assert.equal(args.prompt,MALE_LAB_PROMPT);assert.deepEqual(seedreamReviewPayload(args),expected);}else{assert.equal(calls,2);assert.equal(args.prompt,MALE_LAB_FLASH_PROMPT);assert.deepEqual(args.portrait,png);assert.equal(args.outputSize,'1728x2304');assert.equal(seedreamReviewPayload(args).model,'dola-seedream-5-0-flash-260915');}return {png};},removeBackground:async()=>{mattes++;return mask;}});
+ const result=await processProductionPortrait({input,fields:{...f,femaleFrameVersion:'seedream-lab-preframed-v1'},root,key:'inert',onStage:async s=>stages.push(s),requestPortrait:async args=>{calls++;assert.equal(args.singleAttempt,true);if(calls===1){assert.equal(args.prompt,MALE_LAB_PROMPT);assert.deepEqual(seedreamReviewPayload(args),expected);}else{assert.equal(calls,2);assert.equal(args.prompt,MALE_LAB_FLASH_PROMPT);assert.deepEqual(args.portrait,png);assert.equal(args.outputSize,'1728x2304');assert.equal(seedreamReviewPayload(args).model,'dola-seedream-5-0-flash-260915');}return {png};},removeBackground:async()=>{mattes++;return mattes===1?earSource:mask;}});
  assert.equal(calls,2);assert.equal(mattes,2);assert.deepEqual(stages,['preparing','generation','flash','matting','edges']);assert.deepEqual(await compositeFemaleLabBackground(result),await productionLabResult(png,async()=>mask));
 });
 
