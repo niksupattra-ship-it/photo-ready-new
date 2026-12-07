@@ -178,7 +178,8 @@ test('both experiment pages download the displayed hair-aligned guide PNG withou
 
 test('base and latest Flash preserve garment/framing while permitting the owner-selected frontal studio light',async()=>{
  const {PRODUCTION_LAB_FLASH_PROMPT}=await import('../female-lab-flash-prompt.js');
- assert.match(FEMALE_55_LAB_PROMPT,/Retain every visible garment detail, the original proportions, framing, and background/);
+ assert.match(FEMALE_55_LAB_PROMPT,/^ABSOLUTE HAIRSTYLE LOCK — HIGHEST PRIORITY/);
+ assert(!FEMALE_55_LAB_PROMPT.includes('ABSOLUTE GARMENT SOURCE LOCK'));
  assert.match(PRODUCTION_LAB_FLASH_PROMPT,/Do not regenerate the face\./);
  assert.match(PRODUCTION_LAB_FLASH_PROMPT,/Create bright, soft, luminous and evenly distributed illumination across the entire face, ears and visible neck/);
 });
