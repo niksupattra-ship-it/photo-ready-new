@@ -14,6 +14,17 @@ function orderLabels(){const order=(labConfig.referenceOrder||$('order').value).
 $('order').addEventListener('change',orderLabels);
 for(const input of form.querySelectorAll('input[type=file]'))input.addEventListener('change',()=>{const img=input.parentElement.querySelector('img'),placeholder=img.nextElementSibling;if(img.dataset.url)URL.revokeObjectURL(img.dataset.url);img.hidden=!input.files.length;placeholder.hidden=!!input.files.length;if(input.files.length){img.src=URL.createObjectURL(input.files[0]);img.dataset.url=img.src;}const selected=form.querySelector(`[data-selection="${input.name}"]`);if(selected)selected.textContent=input.dataset.catalogueName||input.files[0]?.name||'';delete input.dataset.catalogueName;});
 const picker=$('catalogue-dialog'),grid=$('catalogue-grid'),pickerStatus=$('catalogue-status');let cataloguePromise,pickerKind='outfit',selectionSequence=0,selectionAbort=null;
+async function loadLabCatalogue(){
+ const read=async url=>{const response=await fetch(url,{cache:'no-store'});if(!response.ok)throw Error('โหลดตัวเลือกไม่สำเร็จ');return response.json();};
+ const catalogue=await read(labConfig.catalogueUrl||'/seedream-pro-lab-catalogue.json');
+ // Only the female owner lab opts in; never alter the shared live hair catalogue.
+ if(labConfig.trialHairCatalogue&&labEndpoint==='/api/female-production-lab'){
+  const extra=await read(labConfig.trialHairCatalogue);
+  if(!Array.isArray(extra.hairs)||extra.hairs.length!==4||extra.hairs.some(item=>item.gender!=='female'||catalogue.hairs.some(old=>old.id===item.id)))throw Error('Invalid female trial catalogue');
+  return {...catalogue,hairs:[...extra.hairs,...catalogue.hairs]};
+ }
+ return catalogue;
+}
 function renderCatalogue(catalogue){
  const gender=$('catalogue-gender').value,category=$('catalogue-category').value,search=$('catalogue-search').value.trim().toLocaleLowerCase();
  const items=(pickerKind==='outfit'?catalogue.outfits:catalogue.hairs).filter(item=>(gender==='all'||item.gender==='all'||item.gender===gender)&&(pickerKind==='hair'||category==='all'||item.group===category)&&`${item.name} ${item.groupName} ${item.id}`.toLocaleLowerCase().includes(search));
@@ -32,7 +43,7 @@ async function selectCatalogueItem(item){
 }
 async function openCatalogue(kind){
  if(busy||referenceLoading)return;pickerKind=kind;$('catalogue-title').textContent=kind==='outfit'?'เลือกชุดจากเว็บหลัก':'เลือกทรงผมจากเว็บหลัก';$('catalogue-category-wrap').hidden=kind==='hair';$('catalogue-search').value='';grid.replaceChildren();pickerStatus.textContent='กำลังโหลดตัวเลือก…';picker.showModal();
- try{cataloguePromise??=fetch(labConfig.catalogueUrl||'/seedream-pro-lab-catalogue.json',{cache:'no-store'}).then(response=>{if(!response.ok)throw Error('โหลดตัวเลือกไม่สำเร็จ');return response.json();});const catalogue=await cataloguePromise;if(picker.open)renderCatalogue(catalogue);}catch{cataloguePromise=null;pickerStatus.textContent='โหลดตัวเลือกไม่สำเร็จ ปิดแล้วลองใหม่ได้ค่ะ';}
+ try{cataloguePromise??=loadLabCatalogue();const catalogue=await cataloguePromise;if(picker.open)renderCatalogue(catalogue);}catch{cataloguePromise=null;pickerStatus.textContent='โหลดตัวเลือกไม่สำเร็จ ปิดแล้วลองใหม่ได้ค่ะ';}
 }
 for(const button of form.querySelectorAll('[data-catalogue]'))button.onclick=()=>openCatalogue(button.dataset.catalogue);
 $('catalogue-close').onclick=()=>picker.close();picker.addEventListener('close',()=>{selectionSequence++;selectionAbort?.abort();});

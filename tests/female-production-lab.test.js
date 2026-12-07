@@ -471,3 +471,21 @@ test('live female guide defaults to the same native PNG fitter as trial without 
   assert.deepEqual(live,trial);
  }
 });
+
+test('female owner lab adds four separate native PNG hairstyles to its existing picker only',async()=>{
+ const html=await readFile(new URL('../public/female-production-lab.html',import.meta.url),'utf8');
+ const male=await readFile(new URL('../public/male-production-lab.html',import.meta.url),'utf8');
+ const catalogue=JSON.parse(await readFile(new URL('../public/female-trial-hair-catalogue.json',import.meta.url),'utf8'));
+ assert(html.includes('data-trial-hair-catalogue="/female-trial-hair-catalogue.json"'));
+ assert(!html.includes('trial-hair-open'));assert(!male.includes('data-trial-hair-catalogue'));
+ assert.deepEqual(catalogue.hairs.map(x=>x.id),['female-trial-100','female-trial-101','female-trial-102','female-trial-103']);
+ for(const item of catalogue.hairs){
+  assert.equal(item.gender,'female');assert(item.reference.endsWith('.png'));assert(item.preview.endsWith('.webp'));
+  const bytes=await readFile(new URL('../public'+item.reference,import.meta.url));
+  assert.equal(createHash('sha256').update(bytes).digest('hex'),item.sha256);
+  const meta=await sharp(bytes).metadata();assert.equal(meta.format,'png');assert.equal(meta.width,1024);assert.equal(meta.height,1024);assert(meta.hasAlpha);
+  const preview=await sharp(await readFile(new URL('../public'+item.preview,import.meta.url))).metadata();assert.equal(preview.format,'webp');assert.equal(preview.width,480);assert.equal(preview.height,480);
+ }
+ const {PRODUCTION_HAIR_CATALOG}=await import('../hairstyle-catalog.js');
+ assert(!JSON.stringify(PRODUCTION_HAIR_CATALOG).includes('female-trial-'));
+});
