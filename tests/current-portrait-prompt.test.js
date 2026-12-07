@@ -21,14 +21,15 @@ test('current female prompt, cache identity and male generator retain their appr
  assert.equal(RUNWAY_FEMALE_FLASH_PROMPT,FEMALE_RUNWAY_LAB_ALIGNMENT_PROMPT);
  assert.equal(RUNWAY_FEMALE_FLASH_ROSY_SOURCE.length,4202);
  assert(RUNWAY_FEMALE_FLASH_PROMPT.endsWith('Return one realistic studio portrait.'));
- assert.equal(RUNWAY_MALE_FLASH_PROMPT.length,3724);
+ assert.equal(RUNWAY_MALE_FLASH_PROMPT.length,3989);
+ assert(RUNWAY_MALE_FLASH_PROMPT.length<=4000);
  const {MALE_LAB_FLASH_PROMPT,MALE_LAB_FLASH_PREVIOUS_PROMPT}=await import('../male-lab-contract.js');
  const {RUNWAY_MALE_FLASH_PREVIOUS_PROMPT}=await import('../runway-portrait-prompts.js');
  assert.equal(MALE_LAB_FLASH_PROMPT,RUNWAY_MALE_FLASH_PROMPT);
  assert.notEqual(MALE_LAB_FLASH_PREVIOUS_PROMPT,MALE_LAB_FLASH_PROMPT);
  assert.notEqual(RUNWAY_MALE_FLASH_PREVIOUS_PROMPT,RUNWAY_MALE_FLASH_PROMPT);
- assert(RUNWAY_MALE_FLASH_PROMPT.includes('**BRIGHT HIGH-KEY STUDIO FLASH LIGHTING — HIGHEST PRIORITY**'));
- assert(RUNWAY_MALE_FLASH_PROMPT.endsWith('Return exactly ONE bright, clean, luminous, professionally retouched photorealistic studio ID portrait.'));
+ assert(RUNWAY_MALE_FLASH_PROMPT.includes('HIGH-KEY SOFT FRONTAL STUDIO FLASH — HIGHEST PRIORITY'));
+ assert(RUNWAY_MALE_FLASH_PROMPT.endsWith('Return exactly ONE authentic studio ID portrait with bright uniform frontal flash lighting, soft photographic diffusion, natural clean-shaven grooming, soft realistic hair and clearly defined eyebrows.'));
  const male=await readFile(new URL('../male-portrait-prompt.js',import.meta.url),'utf8');
  const originalMale=male.slice(male.indexOf("import {isThaiOutfitAi}"),male.indexOf('\n// Current English male templates')).trimEnd()+'\n';
  assert.equal(hash(originalMale),'61a4540d9d555ea9685fa2dba72d28b9219fee0c3c0d3330cfaa19d0a955c1a8');
