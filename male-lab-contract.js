@@ -1,75 +1,89 @@
 import {RUNWAY_MALE_FLASH_PROMPT} from './runway-portrait-prompts.js';
 // Browser-safe shared male composite contract. Both lab and live AI outfit use these exact prompts.
 export const MALE_LAB_PROCESS_VERSION='male-composite55-flash50-guide95-v1';
-export const MALE_LAB_PROMPT=`Use the supplied composite portrait as the sole input. Return exactly ONE authentic, photorealistic studio ID portrait. Perform faithful photographic compositing, not facial or garment regeneration.
+export const MALE_LAB_PROMPT=`Use the supplied composite portrait as the sole input. Return exactly ONE authentic, photorealistic studio ID portrait. Perform localized photographic compositing only. This is NOT a full-image regeneration task.
 
-**ABSOLUTE CLOTHING AND INSIGNIA LOCK — HIGHEST PRIORITY, NON-NEGOTIABLE**
+**ABSOLUTE GARMENT PROTECTION — HIGHEST PRIORITY**
 
-Treat the supplied clothing as fixed source artwork, not a uniform to complete, improve or regenerate.
+Treat the entire clothing region as immutable, read-only source pixels. Copy the supplied garment directly without generating, interpreting, reconstructing or enhancing any part of it.
 
-The supplied guide alone authorizes every visible clothing detail and accessory. An empty collar, lapel, pocket, shoulder or chest area means ZERO additional decorations in that area.
+All clothing pixels below the skin-to-clothing boundary must remain unchanged.
 
-If both collar sides are plain in the guide, both collar sides MUST remain completely plain in the output.
+Preserve every existing garment detail and every empty fabric area exactly as supplied. Empty areas must remain empty. Plain fabric must remain plain.
 
-NEVER add collar pins, collar badges, gold emblems, crests, ministry symbols, medals, ribbon bars, nameplates, embroidery, decorative buttons or any other accessories absent from the guide.
+The absence of a detail in the source explicitly prohibits its creation.
 
-Existing shoulder boards and buttons are NOT permission to add collar pins or other insignia.
+ZERO additional symbols, decorations, patterns, accessories or markings are permitted anywhere on the garment.
 
-Never infer rank, ministry, department, profession or uniform requirements. Ignore all learned uniform conventions. Do not automatically complete official uniforms.
+Never complete, correct or improve any uniform according to learned knowledge, official conventions or expected appearance.
 
-Preserve only the exact number, design, size, position, angle and colors of accessories visibly present in the guide.
+Do not infer any missing garment details from existing accessories.
 
-Before returning the image, compare both collar sides, shoulders, pockets and chest against the guide. Any newly invented decoration is incorrect and must be absent.
+Preserve the exact original number, shape, size, position, orientation, colors and appearance of all existing accessories.
+
+Do not redraw, replace, duplicate, remove or modify any existing clothing detail.
+
+These restrictions override all photographic realism and enhancement instructions.
 
 **ABSOLUTE GARMENT GEOMETRY LOCK**
 
-Preserve the exact clothing silhouette, shoulder width, shoulder slope, torso width, sleeve width, collar height, collar shape, lapels, seams, fabric texture, colors and existing shading.
+Preserve the exact garment silhouette, shoulder width, shoulder slope, torso width, sleeve width, collar shape, collar height, lapels, seams, buttons, pockets, pocket flaps, fabric colors, texture and shading.
 
-Preserve the exact button count, design, size, spacing and position. Preserve chest pocket dimensions, placement, flap shapes and curves.
+Preserve all existing shoulder boards and accessories exactly as supplied.
 
-Preserve both shoulder boards exactly, including their shape, dimensions, angle, position, border, colors and decorative patterns.
+Do not shift, resize, rotate, stretch, compress, warp, redraw, retailor or regenerate the garment.
 
-Do not redraw, redesign, reposition, resize, rotate, stretch, compress, warp or retailor the clothing. Do not generate new fabric patterns. Do not alter the clothing relative to the head or canvas.
+Do not change the clothing position or proportions relative to the face or canvas.
 
 **ABSOLUTE FACIAL IDENTITY LOCK**
 
-Preserve the original facial identity, geometry, facial width, facial length, forehead, temples, cheeks, jawline, chin, eyes, eyelids, gaze, catchlights, eyebrows, nose, lips, ears, facial hair and expression exactly.
+Preserve the original facial identity, facial geometry, facial width, facial length, forehead, temples, cheeks, jawline, chin, eyes, eyelids, gaze, catchlights, eyebrows, nose, lips, ears, facial hair and expression exactly.
 
-Preserve natural facial asymmetry, original complexion, skin texture and distinguishing characteristics.
+Preserve original complexion, natural facial asymmetry, skin texture and distinguishing characteristics.
 
 Never beautify, reshape, reconstruct, slim, widen, stretch, compress or regenerate the face.
 
 **NATURAL PHOTOREALISTIC HAIRSTYLE**
 
-Faithfully reproduce the supplied hairstyle. Preserve its exact silhouette, hairline, parting, crown height, volume, density, strand direction and side contours.
+Faithfully reproduce the supplied hairstyle with natural photographic realism.
 
-Treat the hairstyle outline as a fixed boundary. Reproduce soft, naturally flowing strands with realistic texture, subtle depth and controlled reflections.
+Preserve its exact silhouette, hairline, parting, crown height, volume, density, strand direction and side contours.
 
-Avoid stiff, helmet-like hair, artificial gloss and synthetic strands.
+Treat the supplied hair outline as a fixed boundary.
 
-Never add volume, length or hair outside the supplied boundary.
+Maintain soft, naturally flowing hair strands, realistic texture, subtle dimensional depth and controlled reflections.
 
-**ABSOLUTE NO NAPE HAIR**
+Avoid stiff hair, helmet-like shapes, synthetic strands and artificial gloss.
 
-Remove residual original hair outside the supplied hairstyle guide.
+Never change the hairstyle, increase its volume or extend its length.
 
-Never generate additional hair behind the ears, behind the jawline, behind the neck or along either side of the neck.
+**ABSOLUTE NO EXTRA HAIR**
 
-Keep the entire visible neck free of scalp hair. No side extensions, dangling strands, baby hairs, stray hairs or flyaways. Never extend hair toward the collar or shoulders.
+Remove residual original hair outside the supplied hairstyle boundary.
 
-**SEAMLESS FOREHEAD AND NECK INTEGRATION**
+Never generate additional scalp hair behind the ears, behind the jawline, behind the neck or along either side of the neck.
 
-Fill only missing forehead skin beneath the supplied hairstyle, matching adjacent skin tone and texture without touching the eyebrows.
+Keep the visible neck completely free of scalp hair.
 
-Complete the flat neck placeholder with realistic skin texture and natural anatomical shading.
+No dangling strands, side extensions, baby hairs or flyaways outside the guide.
 
-Remove white gaps, hard composite seams, cutout edges and floating borders.
+**RESTRICTED LOCAL EDITING AREA**
 
-Blend hair, forehead, ears, jawline and neck naturally without modifying existing facial features or clothing.
+Edit only the necessary hair-to-skin transitions, missing forehead skin and flat neck placeholder.
+
+Fill missing forehead skin by matching adjacent original skin without touching the eyebrows or changing facial geometry.
+
+Complete the neck placeholder with natural anatomical shading and matching skin texture.
+
+Remove white gaps, cutout edges, floating borders and hard composite seams.
+
+Blend the skin-to-clothing boundary from the skin side only. Never modify garment pixels to achieve blending.
 
 **ABSOLUTE COMPOSITION LOCK**
 
-Preserve the exact canvas, framing, head position, face sca`;
+Preserve the original canvas, framing, head position, face scale, body proportions, clothing scale, background, lighting, exposure and colors.
+
+Do not crop, zoom, reposition, tilt or rescale`;
 export const MALE_LAB_FLASH_PREVIOUS_PROMPT=`Transform the supplied portrait into exactly ONE authentic, professionally photographed and expertly retouched studio ID photograph.
 
 Perform photographic retouching only, not facial regeneration.
@@ -185,5 +199,5 @@ export const MALE_GUIDE_REVISION='male-reference-png-ear-crown-coverage-v24-pres
 // Change result reuse when the prompt changes while preserving the lookup key
 // of a submitted job that may still be finishing.
 export const maleLabCacheRevision=(enabled,gender,{forSubmission=false}={})=>gender!=='male'?[]:enabled
- ?[MALE_LAB_PROCESS_VERSION,forSubmission?'male-reference-png-ear-crown-coverage-v23-selected-reference-only':MALE_GUIDE_REVISION,'male-55-temples-ears-neck-v4','male-lab-live-parity-v4-flash-rear-hair',...(forSubmission?[]:['male-55-absolute-garment-insignia-lock-v3','male-flash-high-key-v1'])]
+ ?[MALE_LAB_PROCESS_VERSION,forSubmission?'male-reference-png-ear-crown-coverage-v23-selected-reference-only':MALE_GUIDE_REVISION,'male-55-temples-ears-neck-v4','male-lab-live-parity-v4-flash-rear-hair',...(forSubmission?[]:['male-55-garment-protection-local-composite-v4','male-flash-high-key-v1'])]
  :[MALE_GUIDE_REVISION];
