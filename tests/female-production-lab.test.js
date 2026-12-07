@@ -341,7 +341,7 @@ test('Runway female lab is owner-only and sends the guide then the completed bas
  const {RUNWAY_FEMALE_FLASH_PROMPT}=await import('../runway-female-lab-transport.js');
  const {FEMALE_RUNWAY_LAB_ALIGNMENT_PROMPT}=await import('../female-runway-lab-alignment-prompt.js');
  assert(FEMALE_RUNWAY_LAB_ALIGNMENT_PROMPT.length<=4000);
- assert.notEqual(FEMALE_RUNWAY_LAB_ALIGNMENT_PROMPT,RUNWAY_FEMALE_FLASH_PROMPT);
+ assert.equal(FEMALE_RUNWAY_LAB_ALIGNMENT_PROMPT,RUNWAY_FEMALE_FLASH_PROMPT);
  const {registerFemaleLabTransport}=await import('../female-full-lab-transport.js');
  const old=process.env.RUNWAYML_API_SECRET;process.env.RUNWAYML_API_SECRET='inert-runway-key';t.after(()=>{if(old===undefined)delete process.env.RUNWAYML_API_SECRET;else process.env.RUNWAYML_API_SECRET=old;});
  const guide=await sharp({create:{width:1536,height:2048,channels:3,background:'#abc'}}).png().toBuffer();

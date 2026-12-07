@@ -458,7 +458,7 @@ export function StudioEditor({purchaseSourcePickerRef,onLoadCleanOutput,onDownlo
  const outputHeads=ls=>ls.filter(l=>layerKind(l)==='head'||l.name==='หัว · คอ · ผม'||l.kind==='source-photo');
  const nativeResultSize=items=>{
   const [head,...others]=outputHeads(items).filter(l=>l.visible!==false&&(l.opacity??1)>0);
-  if(others.length||head?.portraitFramingVersion!=='seedream-lab-native-frame-v1')return null;
+  if(others.length||!['seedream-lab-native-frame-v1','seedream-lab-preframed-v1'].includes(head?.portraitFramingVersion))return null;
   const image=assets.current.get(head.id)?.original;
   const w=image?.naturalWidth||image?.width,h=image?.naturalHeight||image?.height;
   if(!w||!h)return null;
@@ -976,7 +976,7 @@ export function StudioEditor({purchaseSourcePickerRef,onLoadCleanOutput,onDownlo
    const heads=next.filter(l=>l.kind==='head'&&l.portraitComposition===ENGLISH_BODY_PORTRAIT_VERSION);
    const head=heads.length===1?heads[0]:null,asset=head&&map.get(head.id);
    const rearHairFrame=head?.hairReferenceContractVersion==='thai-female-exact-three-ref-pro-v12-age-face-lock';
-   if(head?.hairReferenceContractVersion!==FEMALE_LAB_PROCESS_VERSION&&(rearHairFrame||head?.thaiRealFaceVersion===THAI_REAL_FACE_VERSION&&head.portraitFramingVersion!=='seedream-lab-native-frame-v1' )&&asset?.original&&!asset.warped){
+   if(head?.portraitFramingVersion!=='seedream-lab-preframed-v1'&&head?.hairReferenceContractVersion!==FEMALE_LAB_PROCESS_VERSION&&(rearHairFrame||head?.thaiRealFaceVersion===THAI_REAL_FACE_VERSION&&head.portraitFramingVersion!=='seedream-lab-native-frame-v1' )&&asset?.original&&!asset.warped){
     const im=asset.original,c=Object.assign(document.createElement('canvas'),{width:im.width,height:im.height});
     try{
      const ctx=c.getContext('2d',{willReadFrequently:true});ctx.drawImage(im,0,0);
@@ -2265,7 +2265,7 @@ export function StudioEditor({purchaseSourcePickerRef,onLoadCleanOutput,onDownlo
    const replacement={...result.layer,...((result.layer.portraitFramingVersion==='seedream-lab-native-frame-v1'||!englishFlow&&mode==='female'&&result.layer.portraitComposition===ENGLISH_BODY_PORTRAIT_VERSION)?{x:0,y:0,scale:1,rotation:0}:headPose(placedHead)),...(!localFinish?{squeezeX:1,squeezeY:1}:{}),id:head.id,name:placedHead.name||result.layer.name,kind:'head',hairId:id||'',visible:placedHead.visible!==false,locked:placedHead.locked??false,opacity:placedHead.opacity??1,sourceFrame:result.layer.sourceFrame?{...result.layer.sourceFrame}:null,hairPolicyVersion:localFinish?head.hairPolicyVersion:mode==='female'?HAIR_DESIGN_VERSION+'-female-reference-v1':HAIR_DESIGN_VERSION,processedOriginalSource:result.layer.source};
    const previousNameplate=nameplateForLayer(head);
    if(previousNameplate?.template===nameplateTemplate(replacement))replacement.khakiNameplate=previousNameplate;
-   const finishedReplacement=mode==='male'&&replacement.portraitFramingVersion==='seedream-lab-native-frame-v1'?{...replacement,mask:null,warpSource:null,warpBaseMask:null,eraseRestoreSource:null,warpRestoreBase:null}:await preserveLocalSkinLook(head,replacement,{render:onMakeup,mix:mixMakeupLookSources,toSource:surfaceURL});
+   const finishedReplacement=(mode==='male'&&replacement.portraitFramingVersion==='seedream-lab-native-frame-v1'||!localFinish&&!reused&&mode==='female'&&replacement.portraitFramingVersion==='seedream-lab-preframed-v1')?{...replacement,mask:null,warpSource:null,warpBaseMask:null,eraseRestoreSource:null,warpRestoreBase:null}:await preserveLocalSkinLook(head,replacement,{render:onMakeup,mix:mixMakeupLookSources,toSource:surfaceURL});
    assertAppearanceCurrent();
    let next=replaceHairstyleLayer(previous,head.id,finishedReplacement);
    const previousOutfit=selectedOutfit(previous);

@@ -1,6 +1,6 @@
 import {PORTRAIT_AI_OUTPUT_SIZE} from './seedream-pro-payload.js';
 import {preserveExactFemalePixels} from './female-exact-matting.js';
-import {prepareCurrentFemaleForeground} from './female-current-output.js';
+import {prepareCurrentFemaleForeground,frameProductionLabFinal} from './female-current-output.js';
 import {hasFemaleExactPromptMarker,usesFemaleExactPrompt} from './female-portrait-prompt.js';
 import {FEMALE_LAB_PROCESS_VERSION} from './female-portrait-prompt.js';
 import {parseFemaleFaceEvidence} from './female-preplaced-face-contract.js';
@@ -250,7 +250,10 @@ export async function processProductionPortrait({input,fields,root,removeBackgro
  // legacy paired Makeup, reference boards or automatic repair generations.
  if(usesFemaleExactPrompt(fields)){
   const result=await generateExactFemalePortrait({input,fields,root,key,chosen:requestedHair,currentHair,requestPortrait,onStage,removeBackground});
-  await onStage('matting');const foreground=await prepareCurrentFemaleForeground(result.png,removeBackground);await onStage('edges');return foreground;
+  await onStage('matting');const foreground=await prepareCurrentFemaleForeground(result.png,removeBackground);
+  // Only new female jobs marked by the server use the same bicubic viewport as the lab.
+  const delivered=fields.femaleFrameVersion==='seedream-lab-preframed-v1'?await frameProductionLabFinal(foreground):foreground;
+  await onStage('edges');return delivered;
  }
  if(usesMaleLabProcess(fields)){
   const result=await generateExactMalePortrait({input,fields,root,key,chosen:requestedHair,requestPortrait,onStage,removeBackground});
