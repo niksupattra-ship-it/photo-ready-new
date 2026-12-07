@@ -673,6 +673,9 @@ app.post('/api/ai-jobs',(req,res,next)=>{
    const existing=await getAiJobBySubmission(walletId(req),submissionId);
    if(existing)return res.status(202).set('Cache-Control','private, no-store').json({jobId:existing.id,status:existing.status,downloadWorkId:existing.downloadWorkId||'',trialPreview:existing.trialPreview,recovered:true});
   }
+  // New Thai full-outfit jobs must not silently run an obsolete generation route.
+  // Recover a submitted job above, even when it used an older contract; reject only NEW jobs, before reserving any entitlement.
+  if(req.body.thaiOutfitAiVersion==='th-full-outfit-ai-v1'&&req.body.portraitComposition==='en-outfit-body-v1'&&((req.body.portraitMode==='male'&&!usesMaleLabProcess(req.body))||(req.body.portraitMode==='female'&&!usesFemaleExactPrompt(req.body))))return res.status(400).json({error:'invalid_portrait',message:'กรุณารีเฟรชหน้าเว็บเพื่อใช้ขั้นตอนสร้างภาพล่าสุด'});
   const creditKind=req.body?.creditKind==='hairstyle'?'hairstyle':'ai-finish';
   req.body.downloadWorkId=await recoverPortraitWork(downloadPolicy,walletId(req),req.body);
   await loadCurrentHairReference(req.body,walletId(req),getAiJobResult);
