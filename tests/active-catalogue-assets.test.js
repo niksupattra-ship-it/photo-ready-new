@@ -56,3 +56,11 @@ test('Thai male free replacement is first in live/lab menus while the English co
  for(const id of ['seedream-33','seedream-34'])assert(basicThaiHairRequestAllowed({hairId:id,neckOutfitReferencePath:'/same.png'},'hairstyle',['/same.png']));
  assert.equal(basicThaiHairRequestAllowed({hairId:'seedream-82',neckOutfitReferencePath:'/same.png'},'hairstyle',['/same.png']),false);
 });
+
+test('Thai women picker places the selected two existing hairstyles third and fourth without changing access',async()=>{
+ const lab=await buildProLabCatalogue();
+ const visible=lab.hairs.filter(h=>h.gender==='female').map(h=>h.id);
+ assert.deepEqual(visible.slice(0,4),['seedream-80','seedream-79','seedream-15','seedream-43']);
+ assert.equal(new Set(visible).size,visible.length);
+ for(const id of ['seedream-15','seedream-43'])assert.equal(productionHair(id).gender,'female');
+});
