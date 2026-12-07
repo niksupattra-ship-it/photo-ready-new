@@ -4,6 +4,7 @@ import {femaleBytesHash} from './female-request-proof.js';
 import {protectedImagePreview,PROTECTED_PREVIEW_VERSION} from './protected-image-preview.js';
 import {FEMALE_CURRENT_PROMPT_CACHE_KEY} from './female-prompt-cache-key.js';
 import {usesFemaleExactPrompt} from './female-portrait-prompt.js';
+import {usesMaleLabProcess} from './male-lab-contract.js';
 import {registerSeedreamProLab} from './seedream-pro-lab.js';
 import {registerFemaleProductionLab} from './female-production-lab.js';
 import {registerApimartLab} from './apimart-lab.js';
@@ -654,7 +655,7 @@ app.post('/api/ai-jobs',(req,res,next)=>{
  let createdJobId=null,creditUse=null,stage='validate';const started=Date.now();
  const logStage=(next,extra={})=>{stage=next;console.info('AI submit:',JSON.stringify({stage,elapsedMs:Date.now()-started,...extra}))};
  try{
-  if(usesFemaleExactPrompt(req.body)){
+  if(usesFemaleExactPrompt(req.body)||req.body.portraitMode==='male'&&req.body.maleLabProcessVersion){
    delete req.body.keepCurrentHair;
    delete req.body.preserveHairJobId;
   }
@@ -672,6 +673,9 @@ app.post('/api/ai-jobs',(req,res,next)=>{
    const existing=await getAiJobBySubmission(walletId(req),submissionId);
    if(existing)return res.status(202).set('Cache-Control','private, no-store').json({jobId:existing.id,status:existing.status,downloadWorkId:existing.downloadWorkId||'',trialPreview:existing.trialPreview,recovered:true});
   }
+  // New Thai full-outfit jobs must not silently run an obsolete generation route.
+  // Recover a submitted job above, even when it used an older contract; reject only NEW jobs, before reserving any entitlement.
+  if(req.body.thaiOutfitAiVersion==='th-full-outfit-ai-v1'&&req.body.portraitComposition==='en-outfit-body-v1'&&((req.body.portraitMode==='male'&&!usesMaleLabProcess(req.body))||(req.body.portraitMode==='female'&&!usesFemaleExactPrompt(req.body))))return res.status(400).json({error:'invalid_portrait',message:'กรุณารีเฟรชหน้าเว็บเพื่อใช้ขั้นตอนสร้างภาพล่าสุด'});
   const creditKind=req.body?.creditKind==='hairstyle'?'hairstyle':'ai-finish';
   req.body.downloadWorkId=await recoverPortraitWork(downloadPolicy,walletId(req),req.body);
   await loadCurrentHairReference(req.body,walletId(req),getAiJobResult);
@@ -695,7 +699,8 @@ app.post('/api/ai-jobs',(req,res,next)=>{
   // beginWork verifies the immutable raw-source hash and wallet ownership first.
   // Original-AI jobs then use those proven original bytes, even for an older
   // work whose separate canonical input was previously levelled or encoded.
-  const pinned=requiresOriginalPortraitInput(req.body)?originalSource:await downloadPolicy.inputForWork(walletId(req),downloadWorkId),fields={...req.body,downloadWorkId,femalePromptCacheKey:usesFemaleExactPrompt(req.body)?FEMALE_CURRENT_PROMPT_CACHE_KEY:null,femaleFrameVersion:usesFemaleExactPrompt(req.body)?'seedream-lab-preframed-v1':null,delivery_pending:true,delivery_confirmed:false};
+  // Existing field name is retained for saved-job compatibility; it now describes the shared lab viewport for either gender.
+  const pinned=requiresOriginalPortraitInput(req.body)?originalSource:await downloadPolicy.inputForWork(walletId(req),downloadWorkId),fields={...req.body,downloadWorkId,femalePromptCacheKey:usesFemaleExactPrompt(req.body)?FEMALE_CURRENT_PROMPT_CACHE_KEY:null,femaleFrameVersion:(usesFemaleExactPrompt(req.body)||usesMaleLabProcess(req.body))?'seedream-lab-preframed-v1':null,delivery_pending:true,delivery_confirmed:false};
   // Only the immutable, owned work input reaches generation. A raw-upload proof
   // does not authorize substituting unrelated pixels beside that proof.
    if(!pinned.buffer.equals(image.buffer)){

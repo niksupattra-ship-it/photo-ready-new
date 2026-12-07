@@ -323,8 +323,8 @@ async function waitForAiJob(jobId,onStatus,operation=activeProcessOperation,sele
    if(j.femaleFinishSingleVersion)blob.idpromFemaleFinishSingleVersion=j.femaleFinishSingleVersion;
    if(j.femaleEyeStyle==='makeup')blob.idpromMakeupPolicyVersion=j.makeupPolicyVersion||null;
    if(j.femalePromptCacheKey)blob.idpromFemalePromptCacheKey=j.femalePromptCacheKey;
-   if(j.portraitMode==='female'&&j.femaleFrameVersion==='seedream-lab-preframed-v1')blob.idpromEnglishFramingVersion=j.femaleFrameVersion;
-   if(j.maleLabProcessVersion===MALE_LAB_PROCESS_VERSION){blob.idpromMaleLabProcessVersion=j.maleLabProcessVersion;blob.idpromEnglishFramingVersion='seedream-lab-native-frame-v1';}
+   if(j.femaleFrameVersion==='seedream-lab-preframed-v1')blob.idpromEnglishFramingVersion=j.femaleFrameVersion;
+   if(j.maleLabProcessVersion===MALE_LAB_PROCESS_VERSION){blob.idpromMaleLabProcessVersion=j.maleLabProcessVersion;if(blob.idpromEnglishFramingVersion!=='seedream-lab-preframed-v1')blob.idpromEnglishFramingVersion='seedream-lab-native-frame-v1';}
    blob.idpromEnglishProportionCorrection=j.proportionCorrection;
    return blob;
   }
@@ -6082,7 +6082,7 @@ const selectionScope=liveLegacyWarningScope(),sequence=++photoPickSequenceRef.cu
   let completed=false,failureStage='generation';
   try{
    let nextMaster,generatedResult=null;
-   if(cached){nextMaster=cached.master;if(sharedStudioSkinSource(nextMaster)&&(!hasOriginalPortraitAiFinish(nextMaster,finishStyle)||portraitMakeupNeedsUpdate(nextMaster))){const base=nextMaster;nextMaster=await finishSharedStudioSkin(base,{style:finishStyle,prepare:prepareSharedPortraitMakeup,toBlob:canvasPng,signal:{get aborted(){return Boolean(activeProcessOperation?.cancelled)}}});portraitGeometryBases.set(nextMaster,portraitGeometryBases.get(base)||base)}}else{
+   if(cached){nextMaster=cached.master;if(nextMaster.idpromEnglishFramingVersion!=='seedream-lab-preframed-v1'&&sharedStudioSkinSource(nextMaster)&&(!hasOriginalPortraitAiFinish(nextMaster,finishStyle)||portraitMakeupNeedsUpdate(nextMaster))){const base=nextMaster;nextMaster=await finishSharedStudioSkin(base,{style:finishStyle,prepare:prepareSharedPortraitMakeup,toBlob:canvasPng,signal:{get aborted(){return Boolean(activeProcessOperation?.cancelled)}}});portraitGeometryBases.set(nextMaster,portraitGeometryBases.get(base)||base)}}else{
      // Only the untouched first upload is submitted for the new hairstyle.
      const aiHeadNeck=await aiFinishPortrait(firstUploadedPhoto,id||'',{portraitMode,femaleEyeStyle:finishStyle,maleHairReplacement:/^manhair-\d{2}$/.test(id||''),creditKind:'hairstyle',sourceJobId,freeOppositeFinish,templatePath:template,onJobStatus:(status,stage)=>{if(status==='queued')setProgressStage(18,'กำลังรอคิว');else if(stage==='matting')setProgressStage(65,'กำลังแยกพื้นหลัง');else if(stage==='edges')setProgressStage(78,'กำลังเก็บขอบ');else if(stage==='makeup')setProgressStage(85,'กำลังเตรียมภาพแต่งหน้า');else if(status==='processing')setProgressStage(42,'กำลังปรับทรงผมและผิว')}});
      generatedResult=aiHeadNeck;

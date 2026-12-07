@@ -257,7 +257,10 @@ export async function processProductionPortrait({input,fields,root,removeBackgro
  }
  if(usesMaleLabProcess(fields)){
   const result=await generateExactMalePortrait({input,fields,root,key,chosen:requestedHair,requestPortrait,onStage,removeBackground});
-  await onStage('matting');const foreground=await prepareCurrentFemaleForeground(result.png,removeBackground);await onStage('edges');return foreground;
+  await onStage('matting');const foreground=await prepareCurrentFemaleForeground(result.png,removeBackground);
+  // New male jobs use the same server-side lossless foreground framing as the owner lab; legacy queued jobs retain their prior contract.
+  const delivered=fields.femaleFrameVersion==='seedream-lab-preframed-v1'?await frameProductionLabFinal(foreground):foreground;
+  await onStage('edges');return delivered;
  }
  const requestedMaleAuto=requestedHair?.autoHair==='english-male';
  const chosen=requestedMaleAuto?null:requestedHair;
