@@ -976,7 +976,7 @@ export function StudioEditor({purchaseSourcePickerRef,onLoadCleanOutput,onDownlo
    const heads=next.filter(l=>l.kind==='head'&&l.portraitComposition===ENGLISH_BODY_PORTRAIT_VERSION);
    const head=heads.length===1?heads[0]:null,asset=head&&map.get(head.id);
    const rearHairFrame=head?.hairReferenceContractVersion==='thai-female-exact-three-ref-pro-v12-age-face-lock';
-   if(head?.hairReferenceContractVersion!==FEMALE_LAB_PROCESS_VERSION&&(rearHairFrame||head?.thaiRealFaceVersion===THAI_REAL_FACE_VERSION&&head.portraitFramingVersion!=='seedream-lab-native-frame-v1' )&&asset?.original&&!asset.warped){
+   if(head?.portraitFramingVersion!=='seedream-lab-preframed-v1'&&head?.hairReferenceContractVersion!==FEMALE_LAB_PROCESS_VERSION&&(rearHairFrame||head?.thaiRealFaceVersion===THAI_REAL_FACE_VERSION&&head.portraitFramingVersion!=='seedream-lab-native-frame-v1' )&&asset?.original&&!asset.warped){
     const im=asset.original,c=Object.assign(document.createElement('canvas'),{width:im.width,height:im.height});
     try{
      const ctx=c.getContext('2d',{willReadFrequently:true});ctx.drawImage(im,0,0);
