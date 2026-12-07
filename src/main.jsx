@@ -1723,7 +1723,7 @@ function femaleFinishMetadata(master,head={}){
  const reference=head.femaleFinishReference||master?.idpromFemaleFinishReference;
  return {...(isFemaleFinishProfile(profile)?{femaleFinishProfile:profile}:{}),...(isFemaleFinishReference(reference)?{femaleFinishReference:reference}:{})};
 }
-function femaleHairContractMetadata(master){const version=master?.idpromMakeupPolicyVersion;return typeof version==='string'&&version.startsWith('thai-female-exact-three-ref-')?{hairReferenceContractVersion:version}:{}}
+function femaleHairContractMetadata(master){const version=master?.idpromMakeupPolicyVersion;return typeof version==='string'&&(version===FEMALE_EXACT_PROMPT_VERSION||version.startsWith('thai-female-exact-three-ref-'))?{hairReferenceContractVersion:version}:{}}
 function femaleFinishHeadMetadata(master,head={}){const metadata=femaleFinishMetadata(master,head);return Object.keys(metadata).length?{...metadata,portraitMode:'female',femaleEyeStyle:'makeup',initialFemaleEyeStyle:'makeup'}:{}}
 function femaleFinishAnchor(source,master,head={}){const metadata=femaleFinishMetadata(master,head);const legacyBaseSource=!metadata.femaleFinishProfile&&head.makeupStyles?.look&&typeof head.makeupBaseSource==='string'&&/^data:image\/(png|jpeg|webp);base64,/.test(head.makeupBaseSource)?head.makeupBaseSource:null;return {source,master,...metadata,...(legacyBaseSource?{legacyBaseSource}:{})}}
 async function runFemaleFinishWorker(input,profile){
