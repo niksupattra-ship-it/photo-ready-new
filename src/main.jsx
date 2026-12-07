@@ -323,6 +323,7 @@ async function waitForAiJob(jobId,onStatus,operation=activeProcessOperation,sele
    if(j.femaleFinishSingleVersion)blob.idpromFemaleFinishSingleVersion=j.femaleFinishSingleVersion;
    if(j.femaleEyeStyle==='makeup')blob.idpromMakeupPolicyVersion=j.makeupPolicyVersion||null;
    if(j.femalePromptCacheKey)blob.idpromFemalePromptCacheKey=j.femalePromptCacheKey;
+   if(j.portraitMode==='female'&&j.femaleFrameVersion==='seedream-lab-preframed-v1')blob.idpromEnglishFramingVersion=j.femaleFrameVersion;
    if(j.maleLabProcessVersion===MALE_LAB_PROCESS_VERSION){blob.idpromMaleLabProcessVersion=j.maleLabProcessVersion;blob.idpromEnglishFramingVersion='seedream-lab-native-frame-v1';}
    blob.idpromEnglishProportionCorrection=j.proportionCorrection;
    return blob;
@@ -601,10 +602,11 @@ async function composePortrait(headBlob,adjust={scale:1,x:0,y:0},templatePath='/
  if(headBlob.idpromPortraitComposition===ENGLISH_BODY_PORTRAIT_VERSION){
   const image=await decodedPortraitImage(headBlob),w=image.naturalWidth||image.width,h=image.naturalHeight||image.height;
   let scale=Math.min(900/w,1200/h),hX=(900-w*scale)/2,hY=(1200-h*scale)/2;
-  const completedLabFrame=headBlob.idpromMakeupPolicyVersion===FEMALE_EXACT_PROMPT_VERSION;
+  const preframed=headBlob.idpromEnglishFramingVersion==='seedream-lab-preframed-v1';
+  const completedLabFrame=preframed||headBlob.idpromMakeupPolicyVersion===FEMALE_EXACT_PROMPT_VERSION;
   // Position the complete native master like a Studio layer: one X/Y scale,
   // 7% crown clearance and lower/side overflow kept outside the viewport.
-  if(completedLabFrame||headBlob.idpromMaleLabProcessVersion===MALE_LAB_PROCESS_VERSION){
+  if(!preframed&&(completedLabFrame||headBlob.idpromMaleLabProcessVersion===MALE_LAB_PROCESS_VERSION)){
    const {width,height}=portraitCanvasSize(w,h),left=Math.floor((width-w)/2),top=Math.floor((height-h)/2);
    const native=canvasFor(width,height),ctx=native.getContext('2d',{willReadFrequently:true});
    try{
@@ -1234,7 +1236,7 @@ async function renderAdjustedFinal(headMasterBlob,lock,adjust,collarWarp=0,neckA
  if(headMasterBlob.idpromPortraitComposition===ENGLISH_BODY_PORTRAIT_VERSION){
   const image=await decodedPortraitImage(headMasterBlob),w=image.naturalWidth||image.width,h=image.naturalHeight||image.height;
   if(!studioLayers){
-   const {width,height}=headMasterBlob.idpromEnglishFramingVersion==='seedream-lab-native-frame-v1'?portraitCanvasSize(w,h):{width:lock.W,height:lock.H};
+   const {width,height}=['seedream-lab-native-frame-v1','seedream-lab-preframed-v1'].includes(headMasterBlob.idpromEnglishFramingVersion)?portraitCanvasSize(w,h):{width:lock.W,height:lock.H};
    const output=canvasFor(width,height),ctx=output.getContext('2d');
    ctx.imageSmoothingQuality='high';ctx.setTransform(width/lock.W,0,0,height/lock.H,0,0);
    if(backgroundPath){const bg=await loadImage(backgroundPath);ctx.drawImage(bg,0,0,lock.W,lock.H)}
@@ -3095,7 +3097,7 @@ async function aiFinishPortrait(originalFile,hairId,options={}){
   assertCurrentOperation();
   if(thaiWholeOutfit&&gender==='female'||result.idpromMaleLabProcessVersion===MALE_LAB_PROCESS_VERSION){
    result.idpromPortraitComposition=ENGLISH_BODY_PORTRAIT_VERSION;
-   result.idpromEnglishFramingVersion='seedream-lab-native-frame-v1';
+   if(result.idpromEnglishFramingVersion!=='seedream-lab-preframed-v1')result.idpromEnglishFramingVersion='seedream-lab-native-frame-v1';
    return result;
   }
   const bodyPortrait=englishPreviewEnabled()||thaiWholeOutfit;
@@ -6050,7 +6052,7 @@ const selectionScope=liveLegacyWarningScope(),sequence=++photoPickSequenceRef.cu
  };
  const changeHair=async id=>changeHairForStudio(id);
  const fitChangedHairMaster=async(master,previous,template)=>{
-  if(master.idpromMaleLabProcessVersion===MALE_LAB_PROCESS_VERSION||master.idpromEnglishFramingVersion==='seedream-lab-native-frame-v1'&&master.idpromPortraitComposition===ENGLISH_BODY_PORTRAIT_VERSION)return (await composePortrait(master,{scale:1,x:0,y:0},template,{placementOnly:true})).lock;
+  if(master.idpromMaleLabProcessVersion===MALE_LAB_PROCESS_VERSION||['seedream-lab-native-frame-v1','seedream-lab-preframed-v1'].includes(master.idpromEnglishFramingVersion)&&master.idpromPortraitComposition===ENGLISH_BODY_PORTRAIT_VERSION)return (await composePortrait(master,{scale:1,x:0,y:0},template,{placementOnly:true})).lock;
   const base=sharedStudioSkinSource(master);if(base&&base===sharedStudioSkinSource(previous.master))return previous.lock;
   if(master.idpromStudioSkinVersion===ORIGINAL_PORTRAIT_AI_VERSION&&previous.lock.femaleHeadFitVersion!=='female-collar-v1'){return (await composePortrait(master,{scale:1,x:0,y:0},template,{placementOnly:true})).lock;}
   const oldBase=portraitGeometryBases.get(previous.master)||previous.master,newBase=portraitGeometryBases.get(master)||master;
@@ -6564,7 +6566,7 @@ const selectionScope=liveLegacyWarningScope(),sequence=++photoPickSequenceRef.cu
     master=await finishFirstPortraitMaster(aiHead);
    }
    failureStage='compose';
-   const nativeLabFrame=master.idpromEnglishFramingVersion==='seedream-lab-native-frame-v1'||portraitMode==='female'&&!englishPreviewEnabled()&&master.idpromPortraitComposition===ENGLISH_BODY_PORTRAIT_VERSION;
+   const nativeLabFrame=['seedream-lab-native-frame-v1','seedream-lab-preframed-v1'].includes(master.idpromEnglishFramingVersion)||portraitMode==='female'&&!englishPreviewEnabled()&&master.idpromPortraitComposition===ENGLISH_BODY_PORTRAIT_VERSION;
    const prepareLayers=async()=>{
     const composed=cached&&!nativeLabFrame?{lock:cached.lock}:await composePortrait(master,{scale:1,x:0,y:0},template,{placementOnly:true});
     const layers=[];layers.headOnly=true;
