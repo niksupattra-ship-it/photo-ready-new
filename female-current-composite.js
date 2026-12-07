@@ -1,4 +1,5 @@
-import {createFixedFemaleLabBase} from './female-lab-fixed-guide.js';
+import {createFixedFemaleLabBase,fitLabHairBehindFace} from './female-lab-fixed-guide.js';
+import {fitFemaleTrialNativeHair} from './female-trial-native-hair.js';
 import {prepareFemaleFace} from './female-preplaced-face.js';
 import {FEMALE_55_LAB_PROMPT,female55LabPayloadFrom} from './female-55-lab-prompt.js';
 import {FEMALE_GUIDE_HEAD_MULTIPLIER,FEMALE_GUIDE_NECK_RISE} from './female-guide-settings.js';
@@ -8,7 +9,7 @@ export async function createCurrentFemaleGuide({files,fields},guideHeadMultiplie
  const person=files?.person?.[0]?.buffer,outfit=files?.outfit?.[0]?.buffer,hair=files?.hair?.[0]?.buffer;
  if(!person?.length||!outfit?.length)throw Error('Missing composite references');
  const face=files?.face?.[0]?.buffer||await prepareFemaleFace(person,fields?.femalePreplacedFace);
- return createFixedFemaleLabBase(outfit,face,hair||null,fields?.femalePreplacedFace,2,1.045,hairScaleMultiplier,.162,guideHeadMultiplier,hairDownOffset,neckRise,face,hairFitter,{...guideOptions,templatePath:fields?.neckOutfitReferencePath,uploadName:files?.outfit?.[0]?.originalname});
+ return createFixedFemaleLabBase(outfit,face,hair||null,fields?.femalePreplacedFace,2,1.045,hairScaleMultiplier,.162,guideHeadMultiplier,hairDownOffset,neckRise,face,hairFitter??(guideOptions?.matchOutfitHead?fitLabHairBehindFace:fitFemaleTrialNativeHair),{...guideOptions,templatePath:fields?.neckOutfitReferencePath,uploadName:files?.outfit?.[0]?.originalname});
 }
 const fromGuide=female55LabPayloadFrom(()=>{throw Error('Missing complete guide');},FEMALE_55_LAB_PROMPT);
 export async function currentFemaleCompositePayload(options){

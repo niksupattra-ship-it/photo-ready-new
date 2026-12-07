@@ -3,7 +3,6 @@ import {PRODUCTION_LAB_FLASH_PROMPT} from './female-lab-flash-prompt.js';
 import {completeCurrentFemaleResult} from './female-current-output.js';
 import {createCurrentFemaleGuide,currentFemaleCompositePayload} from './female-current-composite.js';
 import multer from 'multer';
-import {fitFemaleTrialNativeHair} from './female-trial-native-hair.js';
 import {fileURLToPath} from 'node:url';
 import {registerFemaleLabTransport} from './female-full-lab-transport.js';
 import {MALE_LAB_PROMPT,MALE_LAB_FLASH_PROMPT} from './male-lab-contract.js';
@@ -32,9 +31,8 @@ export function registerFemaleProductionLab(app,{removeBackground, ...options}={
   try{
    if(error||!req.files?.outfit?.[0]||!req.files?.person?.[0])throw Error('Missing references');
    const earSource=await removeBackground(req.files.person[0].buffer);
-   const nativeHair=req.query.hairPixels==='native';
-   if(nativeHair)res.set('X-IDPROM-Guide-Hair','native-png-v1');
-   res.type('png').send(await createCurrentFemaleGuide({files:req.files,fields:req.body},undefined,undefined,undefined,undefined,nativeHair?fitFemaleTrialNativeHair:undefined,{earSource}));
+   res.set('X-IDPROM-Guide-Hair','native-png-v1');
+   res.type('png').send(await createCurrentFemaleGuide({files:req.files,fields:req.body},undefined,undefined,undefined,undefined,undefined,{earSource}));
   }catch{res.status(400).json({error:'เตรียมไกด์ไม่ได้ กรุณาใช้รูปหน้าตรงและเลือกชุดใหม่'});}
  }));
  registerFemaleLabTransport(app,{...options,route,fieldLimit:5,extraFiles:['guide'],flashFinish:true,flashPrompt:PRODUCTION_LAB_FLASH_PROMPT,payloadFor:productionLabPayload,processResult:png=>completeCurrentFemaleResult(png,removeBackground)});

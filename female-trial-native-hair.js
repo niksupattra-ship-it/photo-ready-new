@@ -1,7 +1,7 @@
 import sharp from 'sharp';
 import {measureLabHair,labHeadAnchors,labHairRegistration,placeNativeCatalogueHairAtFit} from './female-lab-fixed-guide.js';
 
-// Experiment only. Measurement is read-only; it cannot change source RGB/alpha.
+// Approved shared female guide. Measurement is read-only; it cannot change source RGB/alpha.
 // Keep the existing face-relative registration, but render from the original
 // PNG, trimming only completely transparent padding and using one uniform scale.
 export async function fitFemaleTrialNativeHair(hair,target,evidence=null,renderScale=1,hairScale=1,hairLift=.082){

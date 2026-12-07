@@ -192,7 +192,7 @@ test('current female guide scales the head and hair 3% and raises the chin 2% of
   let face,hairLayer;
   const png=await createCurrentFemaleGuide(options,scale,undefined,undefined,rise,async (...args)=>{
    face=args[1];
-   hairLayer=await fitLabHairBehindFace(...args);
+   hairLayer=await (await import('../female-trial-native-hair.js')).fitFemaleTrialNativeHair(...args);
    return hairLayer;
   });
   return {png,face,hair:await sharp(hairLayer.input).metadata(),hairTop:hairLayer.top};
@@ -402,7 +402,7 @@ test('all four khaki templates balance intact face scale against the visible gar
    const w=(point(454).x-point(234).x)*g.q,h=(point(152).y-point(10).y)*g.q;
    const fields={femalePreplacedFace:JSON.stringify(e),neckOutfitReferencePath:path};
    const options={files:{person:[{buffer:person}],outfit:[{buffer:outfit}],hair:[{buffer:hair}]},fields};
-   let target;const png=await createCurrentFemaleGuide(options,undefined,undefined,undefined,undefined,async(...args)=>{target=args[1];return fitLabHairBehindFace(...args)});
+   let target;const png=await createCurrentFemaleGuide(options,undefined,undefined,undefined,undefined,async(...args)=>{target=args[1];return (await import('../female-trial-native-hair.js')).fitFemaleTrialNativeHair(...args)});
    const scaleX=target.width/g.width,scaleY=target.height/g.height;
    assert(Math.abs(scaleX-scaleY)<=Math.max(1/g.width,1/g.height)+.006,'intact crop must use a single scale');
    const params={span,measuredWidth:w,measuredHeight:h,cropWidth:g.width,cropHeight:g.height};
@@ -442,7 +442,7 @@ test('female selected hair guide ignores all original ear-side source pixels on 
  assert.deepEqual(await createCurrentFemaleGuide(options,undefined,undefined,undefined,undefined,undefined,{earSource:sourcePatch}),baseline);
 });
 
- test('female trial native PNG path retains source pixels and does not replace the production fitter',async()=>{
+ test('female native PNG path retains source pixels and is the shared production and trial fitter',async()=>{
  const {fitFemaleTrialNativeHair}=await import('../female-trial-native-hair.js');
  const {placeNativeCatalogueHairAtFit}=await import('../female-lab-fixed-guide.js');
  const target={left:250,top:200,width:220,height:300,cx:360};
@@ -457,4 +457,17 @@ test('female selected hair guide ignores all original ear-side source pixels on 
  }
  const page=await readFile(new URL('../public/female-production-lab.html',import.meta.url),'utf8');assert.match(page,/data-native-hair="on"/);
  for(const name of ['male-production-lab.html','female-guide-edit-lab.html'])assert.doesNotMatch(await readFile(new URL('../public/'+name,import.meta.url),'utf8'),/data-native-hair="on"/);
+});
+
+test('live female guide defaults to the same native PNG fitter as trial without a query flag',async()=>{
+ const {createCurrentFemaleGuide}=await import('../female-current-composite.js');
+ const {fitFemaleTrialNativeHair}=await import('../female-trial-native-hair.js');
+ const outfit=await asset('government-uniforms/female-operational.png');
+ for(const id of [15,43]){
+  const selected=await asset('seedream-hairstyles/references/'+id+'.png');
+  const options={files:{person:[{buffer:person}],outfit:[{buffer:outfit}],hair:[{buffer:selected}]},fields};
+  const live=await createCurrentFemaleGuide(options);
+  const trial=await createCurrentFemaleGuide(options,undefined,undefined,undefined,undefined,fitFemaleTrialNativeHair);
+  assert.deepEqual(live,trial);
+ }
 });
