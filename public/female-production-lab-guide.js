@@ -13,7 +13,10 @@ async function preview(){
  status.textContent='กำลังจัดไกด์ใบหน้า–คอใหม่ตามชุด…';
  try{
   const data=new FormData();data.set('person',person);data.set('outfit',outfit);if(hair)data.set('hair',hair);await prepareLabSubmission(data);if(current!==sequence)return;
-  const r=await fetch((document.documentElement.dataset.endpoint||'/api/female-production-lab')+'/guide',{method:'POST',body:data,signal:AbortSignal.any([active.signal,AbortSignal.timeout(30000)])});
+  const root=document.documentElement.dataset;
+  const endpoint=root.endpoint||'/api/female-production-lab';
+  const nativeHair=endpoint==='/api/female-production-lab'&&root.nativeHair==='on';
+  const r=await fetch(endpoint+'/guide'+(nativeHair?'?hairPixels=native':''),{method:'POST',body:data,signal:AbortSignal.any([active.signal,AbortSignal.timeout(30000)])});
   if(!r.ok)throw Error('เตรียมไกด์ไม่สำเร็จ กรุณาเลือกรูปหน้าตรงและชุดใหม่');
   const blob=await r.blob();if(current!==sequence)return;guideBlob=blob;guideInputs=[person,outfit,hair];url=URL.createObjectURL(blob);image.src=url;image.hidden=false;download.href=url;download.hidden=false;
   status.textContent=hair?'ภาพที่ 1 ที่ส่งให้ AI จริง · วางผมทับใบหน้า · ชุดอยู่บนสุด':'ไกด์เบื้องต้น · เลือกทรงผมเพื่อดูไกด์สุดท้าย';

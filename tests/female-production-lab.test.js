@@ -38,7 +38,8 @@ test('production lab guide is the only 5.5 input; Flash receives only its comple
  assert.equal(FEMALE_PRODUCTION_EXPERIMENT_PROMPT,FEMALE_55_LAB_PROMPT);
  assert.equal(await (await fetch(base+'/flash-prompt')).text(),PRODUCTION_LAB_FLASH_PROMPT);
  const f=new FormData();for(const [name,data]of [['person',person],['outfit',outfit],['hair',hair]])f.set(name,new Blob([data],{type:'image/png'}),name+'.png');f.set('femalePreplacedFace',JSON.stringify(evidence));
- const response=await fetch(base+'/guide',{method:'POST',body:f});assert.equal(response.status,200);const guide=Buffer.from(await response.arrayBuffer());assert.deepEqual(guide,await createCurrentFemaleGuide({files:{person:[{buffer:person}],outfit:[{buffer:outfit}],hair:[{buffer:hair}]},fields},undefined,undefined,undefined,undefined,undefined,{earSource}));
+ const {fitFemaleTrialNativeHair}=await import('../female-trial-native-hair.js');
+ const response=await fetch(base+'/guide?hairPixels=native',{method:'POST',body:f});assert.equal(response.status,200);assert.equal(response.headers.get('x-idprom-guide-hair'),'native-png-v1');const guide=Buffer.from(await response.arrayBuffer());assert.deepEqual(guide,await createCurrentFemaleGuide({files:{person:[{buffer:person}],outfit:[{buffer:outfit}],hair:[{buffer:hair}]},fields},undefined,undefined,undefined,undefined,fitFemaleTrialNativeHair,{earSource}));
  assert.equal(earMattes,1,'source ear matte is prepared once for the guide');
  const request=new FormData(),id=randomUUID();request.set('key','inert-test-key');request.set('requestId',id);request.set('guide',new Blob([guide],{type:'image/png'}),'guide.png');
  assert.equal((await fetch(base,{method:'POST',body:request})).status,202);
@@ -439,4 +440,21 @@ test('female selected hair guide ignores all original ear-side source pixels on 
  const baseline=await createCurrentFemaleGuide(options);
  const sourcePatch=await sharp({create:{width:480,height:640,channels:4,background:'#725044'}}).png().toBuffer();
  assert.deepEqual(await createCurrentFemaleGuide(options,undefined,undefined,undefined,undefined,undefined,{earSource:sourcePatch}),baseline);
+});
+
+ test('female trial native PNG path retains source pixels and does not replace the production fitter',async()=>{
+ const {fitFemaleTrialNativeHair}=await import('../female-trial-native-hair.js');
+ const {placeNativeCatalogueHairAtFit}=await import('../female-lab-fixed-guide.js');
+ const target={left:250,top:200,width:220,height:300,cx:360};
+ for(const id of [15,43,80]){
+  const original=await asset('seedream-hairstyles/references/'+id+'.png');
+  const m=await measureLabHair(original);assert(m);
+  const source=m.calibration||{forehead:{x:m.center,y:m.forehead},left:{x:m.anchor.left,y:m.anchor.y},right:{x:m.anchor.right,y:m.anchor.y}};
+  const fit=labHairRegistration(labHeadAnchors(target,null),source,target,1,.162);
+  const expected=await placeNativeCatalogueHairAtFit(original,fit,2);
+  const actual=await fitFemaleTrialNativeHair(original,target,null,2,1,.162);
+  assert.deepEqual(actual,expected);
+ }
+ const page=await readFile(new URL('../public/female-production-lab.html',import.meta.url),'utf8');assert.match(page,/data-native-hair="on"/);
+ for(const name of ['male-production-lab.html','female-guide-edit-lab.html'])assert.doesNotMatch(await readFile(new URL('../public/'+name,import.meta.url),'utf8'),/data-native-hair="on"/);
 });
