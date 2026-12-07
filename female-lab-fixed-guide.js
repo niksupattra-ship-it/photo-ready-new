@@ -374,7 +374,7 @@ export function raiseGuideHeadForNeck(target,rise=0){
 export function extendedGuideNeckBacking({cx,span,chin,collar,colour,renderScale=LAB_GUIDE_RENDER_SCALE,growth=1}){
  return Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${W*renderScale}" height="${H*renderScale}" viewBox="0 0 768 1024"><path ${growth===1?'':`transform="translate(${cx} ${chin}) scale(${growth}) translate(${-cx} ${-chin})"`} d="M ${cx-span*.10} ${chin-span*.03} L ${cx-span*.12} ${collar+span*.10} L ${cx-span*.22} ${collar+span*.22} L ${cx-span*.27} ${Math.min(H,collar+span*.65)} L ${cx+span*.27} ${Math.min(H,collar+span*.65)} L ${cx+span*.22} ${collar+span*.22} L ${cx+span*.12} ${collar+span*.10} L ${cx+span*.10} ${chin-span*.03} Z" fill="${colour}"/></svg>`);
 }
-export async function createFixedFemaleLabBase(outfit,face,hair=null,evidence=null,renderScale=LAB_GUIDE_RENDER_SCALE,headScale=1,hairScale=1,hairLift=.082,guideHeadMultiplier=1,hairDownOffset=0,neckRise=0,neckColourFace=face,hairFitter=fitLabHairBehindFace,{fillNeck=true,earSource=null,templatePath,uploadName,matchOutfitHead=false}={}){
+export async function createFixedFemaleLabBase(outfit,face,hair=null,evidence=null,renderScale=LAB_GUIDE_RENDER_SCALE,headScale=1,hairScale=1,hairLift=.082,guideHeadMultiplier=1,hairDownOffset=0,neckRise=0,neckColourFace=face,hairFitter=fitLabHairBehindFace,{fillNeck=true,earSource=null,templatePath,uploadName,matchOutfitHead=false,preserveSourceEars=false}={}){
  if(![1,LAB_GUIDE_RENDER_SCALE].includes(renderScale))throw Error('Invalid guide render scale');
  const canonical=await reference();
  const adaptive=renderScale===2&&headScale===1.045&&hairLift===.162;
@@ -452,10 +452,10 @@ export async function createFixedFemaleLabBase(outfit,face,hair=null,evidence=nu
  const garmentLayer=await renderRegisteredGarment(outfit,layout,garment,renderScale);
  const faceImage=renderScale===1?target.placed:await sharp(face).resize({width:target.width*renderScale,height:target.height*renderScale,fit:'fill'}).png().toBuffer();
  const faceLayer={input:faceImage,left:target.left*renderScale,top:target.top*renderScale};
- // A selected hairstyle authorizes only its own PNG. Never composite original
- // ear-side source patches, which may carry residual original scalp hair.
- // Keep the no-selected-hair path unchanged.
- const ears=!hair&&!khaki&&earSource&&evidence?await visibleEarLayer(earSource,evidence,target,renderScale):null;
+ // Male guides retain original visible ear skin using the bounded source-alpha
+ // and skin-color mask. The selected hair PNG still covers the ears where it
+ // actually overlaps them. Female selected-hair behavior remains unchanged.
+ const ears=(preserveSourceEars||!hair&&!khaki)&&earSource&&evidence?await visibleEarLayer(earSource,evidence,target,renderScale):null;
  // Lab only: composite neck, original face, selected hair, then garment.
  // The topmost garment occludes any overlapping hair; no layer moves.
  return sharp({create:{width:W*renderScale,height:H*renderScale,channels:4,background:'#ffffff'}}).composite([...(fillNeck?[{input:neck}]:[]),...(ears?[ears]:[]),faceLayer,...(hairLayer?[{input:hairLayer.input,left:hairLayer.left,top:hairLayer.top}]:[]),garmentLayer]).png().toBuffer();
