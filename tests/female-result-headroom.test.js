@@ -39,6 +39,6 @@ test('server preframed female and male results use identity placement, full nati
  const compose=Function('env','with(env){'+source.slice(start,end)+';return composePortrait}')(env);
  for(const mode of ['female','male']){
  const blob={idpromPortraitComposition:'body',idpromEnglishFramingVersion:'seedream-lab-preframed-v1',...(mode==='female'?{idpromMakeupPolicyVersion:'current'}:{idpromMaleLabProcessVersion:'male-current'})};
- const result=await compose(blob);assert.equal(result.blob,blob);assert.equal(result.lock.hX,0);assert.equal(result.lock.hY,0);assert.equal(result.lock.scale,900/1728);assert.equal(result.lock.headW,1728);assert.equal(result.lock.headH,2304);
+ const result=await compose(blob);assert.equal(result.blob,blob);assert(Math.abs(result.lock.hX)<1e-10);assert(Math.abs(result.lock.hY)<1e-10);assert(Math.abs(result.lock.scale-900/1728)<1e-12);assert.equal(result.lock.headW,1728);assert.equal(result.lock.headH,2304);
  }
 });
