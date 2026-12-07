@@ -16,18 +16,33 @@ test('all portrait reservations use APIMart by default; explicit public rollback
  assert.equal(portraitProviderForUsage('paid_abc',{env:rollback,byteplus:b,apimart:a}).requestPortrait,b);
  assert.equal(portraitProviderForUsage(valid,{env:rollback,byteplus:b,apimart:a}).requestPortrait,a);
 });
-test('female 5.5 and Flash keep exact current prompts, references and sizes',async()=>{
- const png=Buffer.from('test-image');
- const base={model:FEMALE_PORTRAIT_MODEL,prompt:FEMALE_PORTRAIT_PROMPT,image:['data:image/png;base64,'+png.toString('base64')],size:NATIVE_PORTRAIT_OUTPUT_SIZE,output_format:'png',response_format:'b64_json',watermark:false};
- const first={key:'apimart',prompt:base.prompt,femalePreplacedVersion:FEMALE_LAB_PROCESS_VERSION,preparedFemalePayload:base};
- const second={key:'apimart',portrait:png,prompt:PRODUCTION_LAB_FLASH_PROMPT,outputSize:NATIVE_PORTRAIT_OUTPUT_SIZE,singleAttempt:true};
- for(const [opts,model] of [[first,'seedream-5-5'],[second,'seedream-5-0-flash']]){
-  const original=seedreamReviewPayload(opts),expected=privateApimartPayload(opts);
-  assert.equal(expected.model,model);assert.equal(expected.prompt,original.prompt);assert.equal(expected.size,original.size);assert.deepEqual(expected.image_urls,Array.isArray(original.image)?original.image:[original.image]);
-  let calls=0;const result=await requestPrivateApimartPortrait(opts,{generate:async({key,payload})=>{calls++;assert.equal(key,'apimart');assert.deepEqual(payload,expected);return png}});assert.equal(calls,1);assert.deepEqual(result.png,png);
+test('APIMart female and male use 1.5K base and 2K Flash with unchanged prompts and references',async()=>{
+ const {MALE_LAB_PROMPT,MALE_LAB_FLASH_PROMPT}=await import('../male-lab-contract.js');
+ const guide=Buffer.from('fixture-guide'),basePng=Buffer.from('fixture-base'),finished=Buffer.from('fixture-finish');
+ for(const gender of ['female','male']){
+  const female=gender==='female',prompt=female?FEMALE_PORTRAIT_PROMPT:MALE_LAB_PROMPT;
+  const base={model:FEMALE_PORTRAIT_MODEL,prompt,image:['data:image/png;base64,'+guide.toString('base64')],size:female?NATIVE_PORTRAIT_OUTPUT_SIZE:'1344x1792',output_format:'png',response_format:'b64_json',watermark:false};
+  const first={key:'apimart',prompt,...(female?{femalePreplacedVersion:FEMALE_LAB_PROCESS_VERSION,preparedFemalePayload:base}:{preparedMalePayload:base})};
+  const calls=[];
+  const generate=async({key,payload})=>{assert.equal(key,'apimart');calls.push(payload);return payload.model==='seedream-5-5'?basePng:finished};
+  const result=await requestPrivateApimartPortrait(first,{generate});
+  const second={key:'apimart',portrait:result.png,prompt:female?PRODUCTION_LAB_FLASH_PROMPT:MALE_LAB_FLASH_PROMPT,outputSize:NATIVE_PORTRAIT_OUTPUT_SIZE,singleAttempt:true,...(female?{femaleFinishingVersion:FEMALE_LAB_PROCESS_VERSION}:{})};
+  const final=await requestPrivateApimartPortrait(second,{generate});
+  assert.deepEqual(calls.map(p=>p.model),['seedream-5-5','seedream-5-0-flash']);
+  assert.deepEqual(calls.map(p=>p.size),['1344x1792','1728x2304']);
+  for(const [i,opts] of [first,second].entries()){
+   const original=seedreamReviewPayload(opts);
+   assert.equal(calls[i].prompt,original.prompt);
+   assert.deepEqual(calls[i].image_urls,Array.isArray(original.image)?original.image:[original.image]);
+   assert.equal(calls[i].n,1);assert.equal(calls[i].watermark,false);assert.equal(calls[i].output_format,'png');
+  }
+  assert.deepEqual(calls[1].image_urls,['data:image/png;base64,'+basePng.toString('base64')]);
+  assert.equal(base.size,female?NATIVE_PORTRAIT_OUTPUT_SIZE:'1344x1792');
+  assert.deepEqual(final.png,finished);
  }
+ const legacy={portrait:guide,prompt:'legacy',outputSize:'2K'};
+ assert.equal(privateApimartPayload(legacy).size,'2K');
 });
-
 
 test('Runway only replaces the validated current composite paths when explicitly enabled',async()=>{
  const {MALE_LAB_PROCESS_VERSION}=await import('../male-lab-contract.js');

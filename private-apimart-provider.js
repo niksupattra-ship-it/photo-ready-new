@@ -21,7 +21,10 @@ export function privateApimartPayload(options){
  if(!model)throw Error('Unsupported private APIMart model');
  const image_urls=Array.isArray(original.image)?original.image:[original.image];
  if(!image_urls.length||image_urls.length>10||image_urls.some(v=>typeof v!=='string'||!v.startsWith('data:image/')))throw Error('Unsupported private APIMart image references');
- return {model,prompt:original.prompt,image_urls,size:original.size,output_format:'png',watermark:false,n:1};
+ // APIMart must match Runway's two-stage resolution for both genders.
+ // Only the 5.5 output size changes; the composite guide and Flash stay intact.
+ const size=model==='seedream-5-5'?'1344x1792':original.size;
+ return {model,prompt:original.prompt,image_urls,size,output_format:'png',watermark:false,n:1};
 }
 export async function requestPrivateApimartPortrait(options,{generate=requestApimart}={}){
  if(!options.key)throw Object.assign(Error('ยังไม่ได้ตั้งค่า APIMART_API_KEY'),{status:503});
