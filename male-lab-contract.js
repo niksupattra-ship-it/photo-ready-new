@@ -133,7 +133,7 @@ export const MALE_GUIDE_HAIR_DOWN=.142;
 export const MALE_GUIDE_HAIR_SCALE=1.12;
 export const MALE_GUIDE_NECK_RISE=.02;
 export const usesMaleLabProcess=fields=>fields?.maleLabProcessVersion===MALE_LAB_PROCESS_VERSION&&fields?.portraitMode==='male'&&fields?.portraitComposition==='en-outfit-body-v1'&&(fields?.thaiOutfitAiVersion==='th-full-outfit-ai-v1'||fields?.interfaceLanguage==='en')&&fields?.keepCurrentHair!=='1'&&!fields?.preserveHairJobId;
-export const MALE_GUIDE_REVISION='male-reference-png-ear-crown-coverage-v23-selected-reference-only';
+export const MALE_GUIDE_REVISION='male-reference-png-ear-crown-coverage-v24-preserve-source-ears';
 // Change result reuse when the prompt changes while preserving the lookup key
 // of a submitted job that may still be finishing.
 export const maleLabCacheRevision=(enabled,gender,{forSubmission=false}={})=>gender!=='male'?[]:enabled
