@@ -33,10 +33,12 @@ test('actual female and male compose/render keep the native blob and complete St
  }
 });
 
-test('server preframed female result uses identity placement, full native output and no second frame fit',async()=>{
+test('server preframed female and male results use identity placement, full native output and no second frame fit',async()=>{
  const source=await readFile(new URL('../src/main.jsx',import.meta.url),'utf8'),start=source.indexOf('async function composePortrait('),end=source.indexOf('\nasync function ',start+30);
  const image={naturalWidth:1728,naturalHeight:2304},env={ENGLISH_HEAD_PORTRAIT_VERSION:'head',ENGLISH_BODY_PORTRAIT_VERSION:'body',FEMALE_EXACT_PROMPT_VERSION:'current',MALE_LAB_PROCESS_VERSION:'male-current',decodedPortraitImage:async()=>image,canvasFor:()=>assert.fail('A preframed image must not be re-fitted')};
  const compose=Function('env','with(env){'+source.slice(start,end)+';return composePortrait}')(env);
- const blob={idpromPortraitComposition:'body',idpromEnglishFramingVersion:'seedream-lab-preframed-v1',idpromMakeupPolicyVersion:'current'};
+ for(const mode of ['female','male']){
+ const blob={idpromPortraitComposition:'body',idpromEnglishFramingVersion:'seedream-lab-preframed-v1',...(mode==='female'?{idpromMakeupPolicyVersion:'current'}:{idpromMaleLabProcessVersion:'male-current'})};
  const result=await compose(blob);assert.equal(result.blob,blob);assert.equal(result.lock.hX,0);assert.equal(result.lock.hY,0);assert.equal(result.lock.scale,900/1728);assert.equal(result.lock.headW,1728);assert.equal(result.lock.headH,2304);
+ }
 });
