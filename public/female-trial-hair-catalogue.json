@@ -6,8 +6,8 @@
       "gender": "female",
       "group": "hair",
       "groupName": "ทรงผมทดลอง 100",
-      "preview": "/assets/female-trial-hair/previews/100.webp",
-      "reference": "/assets/female-trial-hair/references/100.png",
+      "preview": "/assets/seedream-hairstyles/previews/100.webp",
+      "reference": "/assets/seedream-hairstyles/references/100.png",
       "sha256": "00e322ecbe04fcc127da1532fb89c1d77ebc5c5684757eb0bf414d4c24008bcb"
     },
     {
@@ -16,8 +16,8 @@
       "gender": "female",
       "group": "hair",
       "groupName": "ทรงผมทดลอง 101",
-      "preview": "/assets/female-trial-hair/previews/101.webp",
-      "reference": "/assets/female-trial-hair/references/101.png",
+      "preview": "/assets/seedream-hairstyles/previews/101.webp",
+      "reference": "/assets/seedream-hairstyles/references/101.png",
       "sha256": "d5877fc15c42c82fb07daf8d58186bf6ee19cad837987c10a97949cc50bd7987"
     },
     {
@@ -26,8 +26,8 @@
       "gender": "female",
       "group": "hair",
       "groupName": "ทรงผมทดลอง 102",
-      "preview": "/assets/female-trial-hair/previews/102.webp",
-      "reference": "/assets/female-trial-hair/references/102.png",
+      "preview": "/assets/seedream-hairstyles/previews/102.webp",
+      "reference": "/assets/seedream-hairstyles/references/102.png",
       "sha256": "c060c74b27ce7b5b0f669fe5dbf6a0c1a212bd2f2920cff1202a782e5f2e041b"
     },
     {
@@ -36,8 +36,8 @@
       "gender": "female",
       "group": "hair",
       "groupName": "ทรงผมทดลอง 103",
-      "preview": "/assets/female-trial-hair/previews/103.webp",
-      "reference": "/assets/female-trial-hair/references/103.png",
+      "preview": "/assets/seedream-hairstyles/previews/103.webp",
+      "reference": "/assets/seedream-hairstyles/references/103.png",
       "sha256": "5ceefafebdbb32310106b2ca3e5eadfe411704477cabf46e2102e8de722cc328"
     }
   ]

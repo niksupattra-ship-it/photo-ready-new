@@ -481,6 +481,7 @@ test('female owner lab adds four separate native PNG hairstyles to its existing 
  assert.deepEqual(catalogue.hairs.map(x=>x.id),['female-trial-100','female-trial-101','female-trial-102','female-trial-103']);
  for(const item of catalogue.hairs){
   assert.equal(item.gender,'female');assert(item.reference.endsWith('.png'));assert(item.preview.endsWith('.webp'));
+  assert(item.reference.startsWith('/assets/seedream-hairstyles/references/'));assert(item.preview.startsWith('/assets/seedream-hairstyles/previews/'));
   const bytes=await readFile(new URL('../public'+item.reference,import.meta.url));
   assert.equal(createHash('sha256').update(bytes).digest('hex'),item.sha256);
   const meta=await sharp(bytes).metadata();assert.equal(meta.format,'png');assert.equal(meta.width,1024);assert.equal(meta.height,1024);assert(meta.hasAlpha);
