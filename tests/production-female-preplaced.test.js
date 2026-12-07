@@ -173,3 +173,13 @@ test('male composite accepts every current uploaded hairstyle and rejects retire
  for(const id of [66,71,72,73,74,75,76,77,78])assert.throws(()=>resolveMaleCompositeHair(productionHair('seedream-'+id)));
  assert.throws(()=>resolveMaleCompositeHair({...productionHair('seedream-33'),file:'99.png'}));
 });
+
+test('new female live output is the same framed transparent foreground as the lab',async()=>{
+ const {productionLabResult}=await import('../female-production-lab.js');
+ const {compositeFemaleLabBackground}=await import('../female-lab-output.js');
+ const mask=await sharp({create:{width:450,height:600,channels:4,background:'#fff'}}).extend({left:15,right:15,top:20,bottom:20,background:'#00000000'}).png().toBuffer();
+ const main=await processProductionPortrait({input,fields:{...fields,femaleFrameVersion:'seedream-lab-preframed-v1'},root,key:'inert',removeBackground:async()=>mask,requestPortrait:async()=>({png})});
+ const expected=await frameProductionLabFinal((await preserveExactFemalePixels(png,mask)).png);
+ assert.deepEqual(main,expected);
+ assert.deepEqual(await compositeFemaleLabBackground(main),await productionLabResult(png,async()=>mask));
+});
