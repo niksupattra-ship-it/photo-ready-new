@@ -16,9 +16,11 @@ test('current female prompt, cache identity and male generator retain their appr
  const {PRODUCTION_LAB_FLASH_PROMPT}=await import('../female-lab-flash-prompt.js');
  assert.equal(hash(PRODUCTION_LAB_FLASH_PROMPT),'98eed4e23cca894fcae4ef5b7c4f60f86baaaeddce8c04e192a234ec8c1a1954','Keep the unchanged legacy APIMart Flash prompt');
  const {RUNWAY_FEMALE_FLASH_PROMPT,RUNWAY_FEMALE_FLASH_ROSY_SOURCE,RUNWAY_MALE_FLASH_PROMPT}=await import('../runway-portrait-prompts.js');
- assert.equal(RUNWAY_FEMALE_FLASH_PROMPT.length,3929);
+ const {FEMALE_RUNWAY_LAB_ALIGNMENT_PROMPT}=await import('../female-runway-lab-alignment-prompt.js');
+ assert.equal(RUNWAY_FEMALE_FLASH_PROMPT.length,3987);
+ assert.equal(RUNWAY_FEMALE_FLASH_PROMPT,FEMALE_RUNWAY_LAB_ALIGNMENT_PROMPT);
  assert.equal(RUNWAY_FEMALE_FLASH_ROSY_SOURCE.length,4202);
- assert(RUNWAY_FEMALE_FLASH_PROMPT.endsWith('Return exactly ONE realistic, professionally retouched studio ID portrait.'));
+ assert(RUNWAY_FEMALE_FLASH_PROMPT.endsWith('Return one realistic studio portrait.'));
  assert.equal(RUNWAY_MALE_FLASH_PROMPT.length,3724);
  const {MALE_LAB_FLASH_PROMPT,MALE_LAB_FLASH_PREVIOUS_PROMPT}=await import('../male-lab-contract.js');
  const {RUNWAY_MALE_FLASH_PREVIOUS_PROMPT}=await import('../runway-portrait-prompts.js');
