@@ -10,7 +10,7 @@ import {shouldRecoverHairSubmission} from '../src/female-hair-submission.js';
 import {THAI_OUTFIT_AI_VERSION} from '../thai-outfit-ai-policy.js';
 const hash=bytes=>createHash('sha256').update(bytes).digest('hex');
 test('current female prompt, cache identity and male generator retain their approved bytes',async()=>{
- assert.equal(hash(FEMALE_PORTRAIT_PROMPT),'c54d1450ca5a065a6cb2ab494a3ac5c2bf33b0d0da249d2f0149ed48ebb57682','Use the exact current production-lab base prompt');
+ assert.equal(hash(FEMALE_PORTRAIT_PROMPT),'271d398ab10452cf2c14a1a37a380a0f5e4e44d6795fd85147d6a47aa0a7ab34','Use the exact current production-lab base prompt');
  assert.notEqual(FEMALE_CURRENT_PROMPT_CACHE_KEY,'female-prompt-9db379cf89c33b35');
  assert.notEqual(FEMALE_CURRENT_PROMPT_CACHE_KEY,'female-prompt-4685021441c27773','The replaced Flash prompt must not reuse its previous cache identity');
  const {PRODUCTION_LAB_FLASH_PROMPT}=await import('../female-lab-flash-prompt.js');
@@ -66,9 +66,11 @@ test('English creation accepts only the current contract for the selected gender
  }
 });
 
-test('the composite alone supplies face, selected hair, garment and fixed framing',()=>{
+test('the composite alone supplies face, selected hair, garment and fixed framing',async()=>{
  for(const text of ['single supplied composite guide','Preserve the original face, eyebrows, eyes, gaze','original proportions, framing, and background','Do not add, extend, or create any new hair strands'])assert(FEMALE_PORTRAIT_PROMPT.includes(text));
  assert(!FEMALE_PORTRAIT_PROMPT.includes('Image 2'));
+ assert(!FEMALE_PORTRAIT_PROMPT.includes('Refine only the internal photographic texture of the existing hair.'));
+ assert.equal(FEMALE_PORTRAIT_PROMPT,(await import('../female-composite-prompt.js')).FEMALE_55_LAB_PROMPT);
 });
 
 test('retired Flash and four-reference contracts cannot submit or recover guide-only jobs',async()=>{

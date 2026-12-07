@@ -5,8 +5,6 @@ Copy the hairstyle exactly as shown. Treat its existing outline as an absolutely
 
 Preserve the exact original hair characteristics. Straight hair must remain perfectly straight. Curved or wavy hair must retain only its existing curvature and wave pattern. Do not introduce new curves, waves, curls, bends, or changes in strand direction.
 
-Refine only the internal photographic texture of the existing hair. Render fine, delicate, realistic individual hair strands with soft tonal transitions, subtle strand separation, natural highlights, and realistic photographic depth.
-
 Make the hair appear naturally soft and smooth without altering its original shape, strand arrangement, direction, curvature, or volume. Softness must come exclusively from realistic texture and gentle tonal transitions, not from changing the physical shape of the hair.
 
 Avoid stiff, rigid, artificial, plastic-like, overly sharp, clumped, or wig-like hair textures.
