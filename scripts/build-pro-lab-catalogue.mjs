@@ -20,4 +20,22 @@ export async function buildProLabCatalogue(){
  for(const item of [...outfits,...hairs]){if(!item.reference.startsWith('/assets/')||item.reference.includes('..'))throw Error('Invalid catalogue path');const bytes=await readFile(new URL('public'+item.reference,root));item.sha256=createHash('sha256').update(bytes).digest('hex');}
  return {outfits,hairs};
 }
-if(process.argv[1]===fileURLToPath(import.meta.url)){const catalogue=await buildProLabCatalogue();await writeFile(new URL('../public/seedream-pro-lab-catalogue.json',import.meta.url),JSON.stringify(catalogue,null,2)+'\n');console.log(`Pro Lab catalogue: ${catalogue.outfits.length} outfits, ${catalogue.hairs.length} original hairstyle references`);}
+// Re-hash the exact current native trial files on each build; never resize or
+// modify them and never add these trial entries to the production catalogue.
+export async function refreshFemaleTrialHairCatalogue(){
+ const url=new URL('../public/female-trial-hair-catalogue.json',import.meta.url);
+ const catalogue=JSON.parse(await readFile(url,'utf8'));
+ if(!Array.isArray(catalogue.hairs)||catalogue.hairs.length!==4)throw Error('Invalid female trial catalogue');
+ const seen=new Set();
+ for(const item of catalogue.hairs){
+  const id=/^female-trial-(10[0-3])$/.exec(item.id)?.[1];
+  if(!id||seen.has(id)||item.gender!=='female'||item.reference!=='/assets/seedream-hairstyles/references/'+id+'.png'||item.preview!=='/assets/seedream-hairstyles/previews/'+id+'.webp')throw Error('Invalid female trial hair mapping');
+  seen.add(id);
+  const bytes=await readFile(new URL('../public'+item.reference,import.meta.url));
+  await readFile(new URL('../public'+item.preview,import.meta.url));
+  item.sha256=createHash('sha256').update(bytes).digest('hex');
+ }
+ await writeFile(url,JSON.stringify(catalogue,null,2)+'\n');
+ return catalogue;
+}
+if(process.argv[1]===fileURLToPath(import.meta.url)){const catalogue=await buildProLabCatalogue();await refreshFemaleTrialHairCatalogue();await writeFile(new URL('../public/seedream-pro-lab-catalogue.json',import.meta.url),JSON.stringify(catalogue,null,2)+'\n');console.log(`Pro Lab catalogue: ${catalogue.outfits.length} outfits, ${catalogue.hairs.length} original hairstyle references`);}

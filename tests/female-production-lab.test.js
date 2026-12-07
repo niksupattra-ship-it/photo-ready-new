@@ -484,7 +484,7 @@ test('female owner lab adds four separate native PNG hairstyles to its existing 
   assert(item.reference.startsWith('/assets/seedream-hairstyles/references/'));assert(item.preview.startsWith('/assets/seedream-hairstyles/previews/'));
   const bytes=await readFile(new URL('../public'+item.reference,import.meta.url));
   assert.equal(createHash('sha256').update(bytes).digest('hex'),item.sha256);
-  const meta=await sharp(bytes).metadata();assert.equal(meta.format,'png');assert.equal(meta.width,1024);assert.equal(meta.height,1024);assert(meta.hasAlpha);
+  const meta=await sharp(bytes).metadata();assert.equal(meta.format,'png');assert(meta.width>0&&meta.height>0);assert(meta.hasAlpha);
   const preview=await sharp(await readFile(new URL('../public'+item.preview,import.meta.url))).metadata();assert.equal(preview.format,'webp');assert.equal(preview.width,480);assert.equal(preview.height,480);
  }
  const {PRODUCTION_HAIR_CATALOG}=await import('../hairstyle-catalog.js');
