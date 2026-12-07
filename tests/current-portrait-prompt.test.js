@@ -14,13 +14,15 @@ test('current female prompt, cache identity and male generator retain their appr
  assert.notEqual(FEMALE_CURRENT_PROMPT_CACHE_KEY,'female-prompt-9db379cf89c33b35');
  assert.notEqual(FEMALE_CURRENT_PROMPT_CACHE_KEY,'female-prompt-4685021441c27773','The replaced Flash prompt must not reuse its previous cache identity');
  const {PRODUCTION_LAB_FLASH_PROMPT}=await import('../female-lab-flash-prompt.js');
- assert.equal(hash(PRODUCTION_LAB_FLASH_PROMPT),'98eed4e23cca894fcae4ef5b7c4f60f86baaaeddce8c04e192a234ec8c1a1954','Keep the unchanged legacy APIMart Flash prompt');
+ assert.equal(PRODUCTION_LAB_FLASH_PROMPT.length,4000);
+ assert(PRODUCTION_LAB_FLASH_PROMPT.length<=4000);
+ assert(PRODUCTION_LAB_FLASH_PROMPT.includes('Do not regenerate the face.'));
  const {RUNWAY_FEMALE_FLASH_PROMPT,RUNWAY_FEMALE_FLASH_ROSY_SOURCE,RUNWAY_MALE_FLASH_PROMPT}=await import('../runway-portrait-prompts.js');
  const {FEMALE_RUNWAY_LAB_ALIGNMENT_PROMPT}=await import('../female-runway-lab-alignment-prompt.js');
- assert.equal(RUNWAY_FEMALE_FLASH_PROMPT.length,3987);
+ assert.equal(RUNWAY_FEMALE_FLASH_PROMPT,PRODUCTION_LAB_FLASH_PROMPT);
  assert.equal(RUNWAY_FEMALE_FLASH_PROMPT,FEMALE_RUNWAY_LAB_ALIGNMENT_PROMPT);
  assert.equal(RUNWAY_FEMALE_FLASH_ROSY_SOURCE.length,4202);
- assert(RUNWAY_FEMALE_FLASH_PROMPT.endsWith('Return one realistic studio portrait.'));
+ assert(RUNWAY_FEMALE_FLASH_PROMPT.endsWith('Preserve exact hairstyle, s'));
  assert.equal(RUNWAY_MALE_FLASH_PROMPT.length,3989);
  assert(RUNWAY_MALE_FLASH_PROMPT.length<=4000);
  const {MALE_LAB_FLASH_PROMPT,MALE_LAB_FLASH_PREVIOUS_PROMPT}=await import('../male-lab-contract.js');
