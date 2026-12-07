@@ -1,77 +1,75 @@
 import {RUNWAY_MALE_FLASH_PROMPT} from './runway-portrait-prompts.js';
 // Browser-safe shared male composite contract. Both lab and live AI outfit use these exact prompts.
 export const MALE_LAB_PROCESS_VERSION='male-composite55-flash50-guide95-v1';
-export const MALE_LAB_PROMPT=`Use the supplied composite portrait as the sole input. Generate exactly ONE authentic, photorealistic studio ID portrait by seamlessly integrating the supplied hairstyle, original face and clothing. Preserve the original identity with maximum fidelity. Do not regenerate the face.
+export const MALE_LAB_PROMPT=`Use the supplied composite portrait as the sole input. Return exactly ONE authentic, photorealistic studio ID portrait. Perform faithful photographic compositing, not facial or garment regeneration.
 
-**ABSOLUTE IDENTITY LOCK — HIGHEST PRIORITY**
+**ABSOLUTE CLOTHING AND INSIGNIA LOCK — HIGHEST PRIORITY, NON-NEGOTIABLE**
 
-Preserve the original facial identity, facial geometry, facial proportions, forehead, temples, cheeks, jawline, chin, eyes, eyelids, gaze, catchlights, eyebrows, nose, lips, ears, facial hair and expression exactly as supplied.
+Treat the supplied clothing as fixed source artwork, not a uniform to complete, improve or regenerate.
 
-Preserve natural facial asymmetry and all distinguishing characteristics.
+The supplied guide alone authorizes every visible clothing detail and accessory. An empty collar, lapel, pocket, shoulder or chest area means ZERO additional decorations in that area.
 
-Never reshape, reconstruct, slim, widen, stretch or compress the face.
+If both collar sides are plain in the guide, both collar sides MUST remain completely plain in the output.
 
-**ABSOLUTE HAIRSTYLE BOUNDARY LOCK — NON-NEGOTIABLE**
+NEVER add collar pins, collar badges, gold emblems, crests, ministry symbols, medals, ribbon bars, nameplates, embroidery, decorative buttons or any other accessories absent from the guide.
 
-Treat the supplied hairstyle silhouette as a fixed and absolute boundary.
+Existing shoulder boards and buttons are NOT permission to add collar pins or other insignia.
 
-Faithfully preserve the original hairstyle shape, parting, hairline, crown height, volume, density, strand direction and visible hair structure.
+Never infer rank, ministry, department, profession or uniform requirements. Ignore all learned uniform conventions. Do not automatically complete official uniforms.
 
-Do not expand, extend or alter the supplied hairstyle silhouette.
+Preserve only the exact number, design, size, position, angle and colors of accessories visibly present in the guide.
 
-**ABSOLUTE NO NAPE HAIR LOCK — NON-NEGOTIABLE**
+Before returning the image, compare both collar sides, shoulders, pockets and chest against the guide. Any newly invented decoration is incorrect and must be absent.
 
-The supplied hairstyle is the only authorized source of visible hair.
+**ABSOLUTE GARMENT GEOMETRY LOCK**
+
+Preserve the exact clothing silhouette, shoulder width, shoulder slope, torso width, sleeve width, collar height, collar shape, lapels, seams, fabric texture, colors and existing shading.
+
+Preserve the exact button count, design, size, spacing and position. Preserve chest pocket dimensions, placement, flap shapes and curves.
+
+Preserve both shoulder boards exactly, including their shape, dimensions, angle, position, border, colors and decorative patterns.
+
+Do not redraw, redesign, reposition, resize, rotate, stretch, compress, warp or retailor the clothing. Do not generate new fabric patterns. Do not alter the clothing relative to the head or canvas.
+
+**ABSOLUTE FACIAL IDENTITY LOCK**
+
+Preserve the original facial identity, geometry, facial width, facial length, forehead, temples, cheeks, jawline, chin, eyes, eyelids, gaze, catchlights, eyebrows, nose, lips, ears, facial hair and expression exactly.
+
+Preserve natural facial asymmetry, original complexion, skin texture and distinguishing characteristics.
+
+Never beautify, reshape, reconstruct, slim, widen, stretch, compress or regenerate the face.
+
+**NATURAL PHOTOREALISTIC HAIRSTYLE**
+
+Faithfully reproduce the supplied hairstyle. Preserve its exact silhouette, hairline, parting, crown height, volume, density, strand direction and side contours.
+
+Treat the hairstyle outline as a fixed boundary. Reproduce soft, naturally flowing strands with realistic texture, subtle depth and controlled reflections.
+
+Avoid stiff, helmet-like hair, artificial gloss and synthetic strands.
+
+Never add volume, length or hair outside the supplied boundary.
+
+**ABSOLUTE NO NAPE HAIR**
+
+Remove residual original hair outside the supplied hairstyle guide.
 
 Never generate additional hair behind the ears, behind the jawline, behind the neck or along either side of the neck.
 
-The entire visible neck and nape must remain completely free of hair.
-
-Remove any residual hair from the original source hairstyle that extends outside the supplied hairstyle guide.
-
-Do not generate side extensions, long side strands, dangling hair, nape hair, stray hairs, baby hairs or flyaways.
-
-Never extend short hairstyles downward toward the neck, collar or shoulders.
-
-Any area outside the supplied hairstyle boundary must remain free of hair.
-
-Preserve the clean separation between the hairstyle, ears, neck and background.
-
-**NATURAL PHOTOREALISTIC HAIR**
-
-Reproduce realistic individual hair strands with soft, natural texture and authentic photographic detail.
-
-Maintain natural strand flow, subtle dimensional depth and controlled reflections.
-
-Avoid stiff hair, helmet-like shapes, artificial gloss, synthetic strands and excessive sharpening.
-
-Preserve the exact hairstyle silhouette while making the hair look naturally photographed.
+Keep the entire visible neck free of scalp hair. No side extensions, dangling strands, baby hairs, stray hairs or flyaways. Never extend hair toward the collar or shoulders.
 
 **SEAMLESS FOREHEAD AND NECK INTEGRATION**
 
-Fill only the missing forehead skin beneath the supplied hairstyle, matching the adjacent original skin tone and texture.
+Fill only missing forehead skin beneath the supplied hairstyle, matching adjacent skin tone and texture without touching the eyebrows.
 
-Preserve the original eyebrows, forehead geometry and facial proportions.
+Complete the flat neck placeholder with realistic skin texture and natural anatomical shading.
 
-Complete the flat neck placeholder with realistic skin texture, natural anatomical transitions and matching complexion.
+Remove white gaps, hard composite seams, cutout edges and floating borders.
 
-Blend the hairstyle, forehead, temples, ears, jawline and neck seamlessly.
+Blend hair, forehead, ears, jawline and neck naturally without modifying existing facial features or clothing.
 
-Remove visible composite boundaries, white gaps, cutout edges and artificial blending artifacts.
+**ABSOLUTE COMPOSITION LOCK**
 
-Do not modify the existing facial features.
-
-**ABSOLUTE CLOTHING AND INSIGNIA LOCK**
-
-Treat the supplied clothing as fixed source artwork.
-
-Preserve the exact suit, shirt, collar, lapels, shoulder shape, buttons, fabric texture, seams and all visible clothing details.
-
-Do not redesign, replace or modify the clothing.
-
-Never invent, add, remove or reposition insignia, badges, emblems, ribbons or decorative accessories.
-
-Preserve empty collar`;
+Preserve the exact canvas, framing, head position, face sca`;
 export const MALE_LAB_FLASH_PREVIOUS_PROMPT=`Transform the supplied portrait into exactly ONE authentic, professionally photographed and expertly retouched studio ID photograph.
 
 Perform photographic retouching only, not facial regeneration.
@@ -187,5 +185,5 @@ export const MALE_GUIDE_REVISION='male-reference-png-ear-crown-coverage-v24-pres
 // Change result reuse when the prompt changes while preserving the lookup key
 // of a submitted job that may still be finishing.
 export const maleLabCacheRevision=(enabled,gender,{forSubmission=false}={})=>gender!=='male'?[]:enabled
- ?[MALE_LAB_PROCESS_VERSION,forSubmission?'male-reference-png-ear-crown-coverage-v23-selected-reference-only':MALE_GUIDE_REVISION,'male-55-temples-ears-neck-v4','male-lab-live-parity-v4-flash-rear-hair',...(forSubmission?[]:['male-55-identity-hair-boundary-nape-lock-v2','male-flash-high-key-v1'])]
+ ?[MALE_LAB_PROCESS_VERSION,forSubmission?'male-reference-png-ear-crown-coverage-v23-selected-reference-only':MALE_GUIDE_REVISION,'male-55-temples-ears-neck-v4','male-lab-live-parity-v4-flash-rear-hair',...(forSubmission?[]:['male-55-absolute-garment-insignia-lock-v3','male-flash-high-key-v1'])]
  :[MALE_GUIDE_REVISION];
