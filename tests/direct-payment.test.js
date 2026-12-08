@@ -22,7 +22,7 @@ for(const [name,mutate] of [
  ['missing reference',r=>{r.data.rawSlip.transRef=''}]
 ])test('reject '+name,()=>{const x=receipt();mutate(x);assert.throws(()=>validateDirectSlip(x,order))});
 test('API key stays server side; provider receives exact server order amount and account flags',async()=>{
- let called=0;const provider=createEasySlip({apiKey:'fixture-secret',promptpayId:phone,fetchImpl:async(url,opts)=>{called++;assert.equal(url,'https://api.easyslip.com/v2/verify/bank');assert.equal(opts.headers.Authorization,'Bearer fixture-secret');assert.equal(opts.body.get('matchAmount'),'159');assert.equal(opts.body.get('matchAccount'),'true');assert.equal(opts.body.get('checkDuplicate'),'true');return {ok:true,json:async()=>receipt()}}});
+ let called=0;const provider=createEasySlip({apiKey:'fixture-secret',promptpayId:phone,fetchImpl:async(url,opts)=>{called++;assert.equal(url,'https://api.easyslip.com/v2/verify/bank');assert.equal(opts.headers.Authorization,'Bearer fixture-secret');const body=JSON.parse(opts.body);assert.equal(body.matchAmount,159);assert.equal(body.matchAccount,true);assert.equal(body.checkDuplicate,true);assert.equal(opts.headers['Content-Type'],'application/json');assert.equal(body.base64,Buffer.from('test').toString('base64'));return {ok:true,json:async()=>receipt()}}});
  assert.deepEqual(directPromptpayId(phone),{msisdn:phone});
  const evidence=await provider.verify({buffer:Buffer.from('test'),mimetype:'image/png'},{intent_id:'es_test',created_at:order.createdAt},159);
  assert.match(evidence.referenceHash,/^[a-f0-9]{64}$/);assert.equal(called,1);
@@ -102,3 +102,6 @@ test('switching an unpaid direct order keeps the original receipt verifiable and
  assert.equal(blocked.id,current.id);
  }finally{await pool.end()}
 });
+
+test('domestic bank receipts without optional currency metadata still require a verified exact amount and recipient',()=>{const x=receipt();delete x.data.rawSlip.countryCode;delete x.data.rawSlip.amount.local;assert.match(validateDirectSlip(x,order).referenceHash,/^[a-f0-9]{64}$/);delete x.data.matchedAccount;assert.throws(()=>validateDirectSlip(x,order),/direct_slip_account_unmatched/)});
+test('cached checks are refreshed once when verified bank amount matches but cached order differs',async()=>{let calls=0;const provider=createEasySlip({apiKey:'fixture',promptpayId:phone,fetchImpl:async(url,opts)=>{calls++;const body=JSON.parse(opts.body);assert.equal(body.checkDuplicate,calls===1);const x=receipt();if(calls===1){x.data.isDuplicate=true;x.data.amountInOrder=99;x.data.isAmountMatched=false}return {ok:true,json:async()=>x}}});assert.match((await provider.verify({buffer:Buffer.from('test'),mimetype:'image/png'},{intent_id:'es_test',created_at:order.createdAt},159)).referenceHash,/^[a-f0-9]{64}$/);assert.equal(calls,2)});

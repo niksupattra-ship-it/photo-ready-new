@@ -25,7 +25,14 @@ function matchesMasked(mask,full){
 }
 export function validateDirectSlip(body,{amount,createdAt,now=Date.now(),promptpayId,registeredAccount}){
  const d=body?.data,raw=d?.rawSlip,m=d?.matchedAccount,receiver=raw?.receiver;
- if(body?.success!==true||!raw||!m||d.isAmountMatched!==true||d.amountInOrder!==amount||d.amountInSlip!==amount||raw.amount?.amount!==amount||raw.countryCode!=='TH'||raw.amount?.local?.currency!=='THB'||raw.amount.local.amount!==amount)throw failure('direct_slip_amount_or_account');
+ // The bank's primary amount is mandatory. Some domestic receipts omit
+ // countryCode or the converted/local amount. Absence is not a mismatch.
+ const present=v=>v!==undefined&&v!==null&&v!=='';
+ const equalAmount=v=>typeof v==='number'&&Number.isFinite(v)&&v===amount;
+ if(body?.success!==true||!raw)throw failure('direct_slip_unverified');
+ if(!equalAmount(raw.amount?.amount)||present(d.amountInSlip)&&!equalAmount(d.amountInSlip)||present(d.amountInOrder)&&!equalAmount(d.amountInOrder)||d.isAmountMatched===false)throw failure('direct_slip_amount_mismatch');
+ if(present(raw.countryCode)&&raw.countryCode!=='TH'||present(raw.amount?.local?.currency)&&raw.amount.local.currency!=='THB'||present(raw.amount?.local?.amount)&&raw.amount.local.currency==='THB'&&!equalAmount(raw.amount.local.amount))throw failure('direct_slip_currency_mismatch');
+ if(!m)throw failure('direct_slip_account_unmatched');
  const registered=digits(m.bankNumber),proxy=receiver?.account?.proxy,account=receiver?.account?.bank?.account;
  const pp=directPromptpayId(promptpayId),ppNumber=pp.msisdn||pp.natId;
  // Require an explicit registered account match plus independently matching
@@ -74,12 +81,19 @@ export function createEasySlip({apiKey,promptpayId,fetchImpl=fetch}={}){
   },
   async verify(file,order,amount){
    if(!file?.buffer||file.buffer.length>MAX_SLIP||!['image/jpeg','image/png','image/webp'].includes(file.mimetype))throw failure('direct_slip_image');
-   const form=new FormData();
-   form.set('image',new Blob([file.buffer],{type:file.mimetype}),'slip.'+({ 'image/jpeg':'jpg','image/png':'png','image/webp':'webp'}[file.mimetype]));
-   form.set('matchAccount','true');form.set('matchAmount',String(amount));form.set('checkDuplicate','true');form.set('remark',order.intent_id);
-   const out=await request('/v2/verify/bank',form);
+   // Send typed values rather than multipart strings. Cached checks can
+   // reflect an earlier expected amount/account; re-evaluate them once.
+   const body={base64:file.buffer.toString('base64'),matchAccount:true,matchAmount:amount,checkDuplicate:true,remark:order.intent_id};
+   const check=()=>request('/v2/verify/bank',JSON.stringify(body),{'Content-Type':'application/json'});
+   let out=await check();
    const account=health?.account||null;
-   return validateDirectSlip(out,{amount,createdAt:order.created_at,promptpayId,registeredAccount:account});
+   const verify=()=>validateDirectSlip(out,{amount,createdAt:order.created_at,promptpayId,registeredAccount:account});
+   try{return verify()}catch(error){
+    if(out?.success===true&&out.data?.isDuplicate===true&&['direct_slip_account_unmatched','direct_slip_amount_mismatch'].includes(error.code)&&out.data.rawSlip?.amount?.amount===amount){
+     body.checkDuplicate=false;out=await check();return verify();
+    }
+    throw error;
+   }
   }
  };return api;
 }
@@ -89,6 +103,10 @@ export function registerDirectPayment(app,{store,provider,packageFor,creditPaid,
  const errors={
   direct_payment_not_owned:'ไม่พบรายการชำระเงินของบัญชีนี้',
   direct_slip_amount_or_account:'ยอดเงินหรือบัญชีรับเงินไม่ตรงกับรายการ กรุณาตรวจสอบสลิปเดิม',
+  direct_slip_unverified:'ธนาคารยังไม่ยืนยันธุรกรรม กรุณาตรวจสอบสลิปเดิม ไม่ต้องโอนซ้ำ',
+  direct_slip_amount_mismatch:'ยอดเงินในสลิปไม่ตรงกับราคาแพ็กเกจ กรุณาแนบสลิปยอดเดิม',
+  direct_slip_currency_mismatch:'ข้อมูลสกุลเงินในสลิปไม่ตรง กรุณาติดต่อทีมงาน ไม่ต้องโอนซ้ำ',
+  direct_slip_account_unmatched:'EasySlip ยังจับคู่บัญชีรับเงินไม่ได้ กรุณาติดต่อทีมงาน ไม่ต้องโอนซ้ำ',
   direct_slip_receiver_mismatch:'ยังยืนยันบัญชีผู้รับไม่ได้ กรุณาติดต่อทีมงาน ไม่ต้องโอนซ้ำ',
   direct_slip_time_mismatch:'วันเวลาบนสลิปไม่ตรงกับรายการ กรุณาติดต่อทีมงาน ไม่ต้องโอนซ้ำ',
   direct_slip_already_used:'สลิปนี้เคยถูกใช้แล้ว กรุณาติดต่อทีมงาน ไม่ต้องโอนซ้ำ',
@@ -139,7 +157,7 @@ export function registerDirectPayment(app,{store,provider,packageFor,creditPaid,
    const evidence=await provider.verify(req.file,row,packageFor(row.package_id).price);
    const claim=await store.claimDirect(row,evidence);
    return res.json(await settle(row,claim));
-  }catch(e){return sendError(res,e)}
+  }catch(e){console.warn('IDPROM EasySlip verification',JSON.stringify({code:Object.hasOwn(errors,e.code)?e.code:'direct_provider_unavailable',httpStatus:Number(e.status)||503}));return sendError(res,e)}
  });
  return {start,describe:async row=>({...summary(row),qrImage:null,expired:true,previousOrders:await previous(row)}),configured:()=>Boolean(enabled),enabled:()=>enabled&&provider.valid(),ready:async()=>Boolean(enabled&&provider.valid()&&await provider.ready()),async status(req,res,id){res.set('Cache-Control','no-store');try{const row=await owned(req,id),claim=await store.directClaim(row.id);return res.json(claim?await settle(row,claim):{...summary(row),paymentIntentId:id,ok:false,status:'requires_action',qrImage:null,paymentProcessing:true})}catch(e){return sendError(res,e)}},async confirm(req,res,id){res.set('Cache-Control','no-store');try{const row=await owned(req,id);return res.json(await settle(row,await store.directClaim(row.id)))}catch(e){return sendError(res,e)}},async retry(){
   if(!store.pendingDirectClaims)return;
