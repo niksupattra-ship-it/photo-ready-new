@@ -10,6 +10,7 @@ import {once} from 'node:events';
 import {readFile,writeFile} from 'node:fs/promises';
 import express from 'express';
 import {createPackageUnlockCodeStore,normalizePackageUnlockCode,hashPackageUnlockCode} from '../package-unlock-code-store.js';
+import {ACCOUNT_CREDIT_CODE_PACKAGE,isAccountCreditCode} from '../package-unlock-code-format.js';
 import {registerPackageUnlockCodeApi} from '../package-unlock-code-api.js';
 import {THAI_ACCOUNT_AUTO5_PACKAGE,THAI_PHOTO_ONLY_PACKAGE,THAI_WORK_AUTO5_PACKAGE} from '../package-rules.js';
 import {PACKAGE_UNLOCK_CODES,readConfiguredPackageUnlockCodes} from '../package-unlock-codes.js';
@@ -29,6 +30,8 @@ const pool={query,async connect(){return {query,release(){releaseCount++}}}};
 const accounts=Object.fromEntries(['a','b','other'].map(key=>[key,{id:'user-'+key,email:key+'@example.invalid',wallet_id:'wallet-'+key}]));
 const tokens=Object.fromEntries(['basic','premium','upgrade','extra89','extra159','retry','other','standalone'].map((key,index)=>[key,'ID'+(key.includes('159')||['premium','upgrade','retry'].includes(key)?'159':'89')+'-FIXTURE-'+String(index).padStart(6,'0')]));
 const codes=Object.values(tokens).map(code=>({codeHash:hashPackageUnlockCode(code),packageId:code.startsWith('ID159-')?'159':'89'}));
+const creditPromoFixture='IDP2-FIXTURE-ACCOUNT-CREDIT';
+codes.push({codeHash:hashPackageUnlockCode(creditPromoFixture),packageId:ACCOUNT_CREDIT_CODE_PACKAGE,accountCredits:2});
 const scalar=async(sql,args=[])=>(await query(sql,args)).rows[0];
 const count=async()=>Number((await scalar('SELECT count(*)::int AS n FROM package_unlock_code_redemptions')).n);
 const check=async(name,test)=>{await test();cases.push(name);console.log('PASS '+name)};
@@ -47,10 +50,17 @@ try{
  CREATE TABLE payments(session_id text PRIMARY KEY,wallet_id text NOT NULL);
  CREATE TABLE download_payment_receipts(wallet_id text,work_scope text,package_id text,overlap boolean,refund_status text);
  CREATE TABLE thai_work_ai_grants(wallet_id text,work_id text,quantity integer);
+ CREATE TABLE thai_work_replacements(work_id text PRIMARY KEY,wallet_id text NOT NULL,payment_id text NOT NULL);
  CREATE TABLE promo_redemptions(code text PRIMARY KEY,wallet_id text NOT NULL);
+ CREATE TABLE package_unlock_code_redemptions(
+  code_hash text PRIMARY KEY CHECK(code_hash ~ '^[a-f0-9]{64}$'),
+  package_id text NOT NULL CHECK(package_id IN ('89','99','159')),
+  user_id text NOT NULL,wallet_id text NOT NULL REFERENCES wallets(id),
+  work_scope text NOT NULL,job_id text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now());
  CREATE TABLE paid_image_unlocks(wallet_id text NOT NULL,job_id text NOT NULL,full_edit boolean NOT NULL DEFAULT false,PRIMARY KEY(wallet_id,job_id));
  CREATE TABLE credit_usage(id text PRIMARY KEY,wallet_id text NOT NULL,usage_id text,status text NOT NULL);
- CREATE TABLE ai_jobs(id text PRIMARY KEY,wallet_id text NOT NULL,usage_id text NOT NULL,status text NOT NULL);
+ CREATE TABLE ai_jobs(id text PRIMARY KEY,wallet_id text NOT NULL,usage_id text NOT NULL,status text NOT NULL,fields jsonb DEFAULT '{}'::jsonb);
  CREATE TABLE saved_studio_work(id text PRIMARY KEY,wallet_id text NOT NULL,name text NOT NULL,project jsonb NOT NULL);`);
  for(const account of Object.values(accounts)){
   await query('INSERT INTO wallets(id) VALUES($1)',[account.wallet_id]);
@@ -71,7 +81,7 @@ try{
  new Function('env',`with(env){${serverSource.slice(a,b)}}`)({
   app,FEMALE_SINGLE_FINISH_VERSION,protectedImagePreview,PROTECTED_PREVIEW_VERSION,walletId:req=>req.accountUser?.wallet_id||req.get('X-Wallet-Id')||'',getWallet:async wallet=>({walletId:wallet,processRemaining:0}),
   accountPolicy:req=>requestDownloadPolicy(req,policy),downloadPolicy:policy,getAiJobResult:async(id,wallet)=>jobs.get(id)?.wallet_id===wallet?jobs.get(id):null,
-  authUser:async req=>req.accountUser,walletHasAccount:async()=>true,claimTrialImage:async()=>false
+  authUser:async req=>req.accountUser,walletHasAccount:async()=>true,claimTrialImage:async()=>false,recordAiPhotoUse:async()=>{}
  });
  server=http.createServer(app);server.listen(0,'127.0.0.1');await once(server,'listening');const origin='http://127.0.0.1:'+server.address().port;
  const request=async(path,{session='a',body,headers={},method=body?'POST':'GET'}={})=>{
@@ -81,8 +91,11 @@ try{
  const redeem=(code,jobId='basic',options={})=>request('/api/package-codes/redeem',{...options,body:{code,jobId,...options.body}});
  const walletsBefore=(await query('SELECT * FROM wallets ORDER BY id')).rows;
  await check('legacy catalogue stays intact and short batches are accepted through private configuration',async()=>{
-  assert.equal(PACKAGE_UNLOCK_CODES.length,80);
-  assert.equal(new Set(PACKAGE_UNLOCK_CODES.map(row=>row.codeHash)).size,80);
+  const creditBatch=PACKAGE_UNLOCK_CODES.filter(row=>row.packageId===ACCOUNT_CREDIT_CODE_PACKAGE);
+  assert.equal(PACKAGE_UNLOCK_CODES.length-creditBatch.length,80);
+  assert.equal(new Set(PACKAGE_UNLOCK_CODES.map(row=>row.codeHash)).size,PACKAGE_UNLOCK_CODES.length);
+  assert.equal(creditBatch.length,20);
+  assert(creditBatch.every(row=>row.accountCredits===2));
   assert.equal(PACKAGE_UNLOCK_CODES.filter(row=>row.packageId==='89').length,10);
   assert.equal(PACKAGE_UNLOCK_CODES.filter(row=>row.workAi10).length,20);
   assert.deepEqual(readConfiguredPackageUnlockCodes(undefined),[]);
@@ -209,7 +222,6 @@ try{
  ]});
  await check('current 99 code releases the selected render only, even when a sibling is generated',async()=>{
   const wallet=accounts.a.wallet_id,scope=await addJob('a','latest99');await addJob('a','latest99-peer',{scope});
-  await db.exec("ALTER TABLE ai_jobs ADD COLUMN fields jsonb DEFAULT '{}'::jsonb");
   await addJob('a','source-only');
   await query("UPDATE ai_jobs SET fields=jsonb_build_object('source_only',true) WHERE id='source-only'");
   await assert.rejects(latest.redeem(accounts.a,latest99,'source-only'),{code:'image_not_owned'});
@@ -256,6 +268,26 @@ try{
   await assert.rejects(latest.redeem(accounts.a,topUp,'latest99'),{code:'package_code_used'});
   assert.equal(await count(),before+1);assert.equal((await balance()).thai_auto_remaining,5);
   assert.equal((await scalar('SELECT thai_auto_remaining FROM wallets WHERE id=$1',[accounts.b.wallet_id])).thai_auto_remaining,0);
+  assert.equal((await scalar('SELECT count(*)::int AS n FROM payments')).n,0);
+ });
+ await check('two-credit promo updates only the signed-in account balance, once globally',async()=>{
+  const wallet=accounts.a.wallet_id,before=await count(),balance=()=>scalar('SELECT thai_auto_remaining FROM wallets WHERE id=$1',[wallet]);
+  const starting=(await balance()).thai_auto_remaining;
+  assert(isAccountCreditCode('  '+creditPromoFixture.toLowerCase()+'  '));
+  assert.equal((await redeem(creditPromoFixture,'',{session:null})).status,401);
+  assert.equal((await redeem(creditPromoFixture,'basic')).data.error,'package_code_account_only');
+  injectTopUpFailure=true;
+  assert.equal((await redeem(creditPromoFixture,'')).status,503);
+  assert.equal(await count(),before);
+  assert.equal((await balance()).thai_auto_remaining,starting);
+  assert.deepEqual((await redeem(creditPromoFixture,'')).data,{
+   ok:true,packageId:ACCOUNT_CREDIT_CODE_PACKAGE,workScope:'account:promo-credit',jobId:'',
+   reused:false,accountCredits:2,thaiAutoRemaining:starting+2
+  });
+  assert.equal((await redeem(creditPromoFixture,'')).data.reused,true);
+  assert.equal((await redeem(creditPromoFixture,'',{session:'b'})).data.error,'package_code_used');
+  assert.equal((await balance()).thai_auto_remaining,starting+2);
+  assert.equal(await count(),before+1);
   assert.equal((await scalar('SELECT count(*)::int AS n FROM payments')).n,0);
  });
  const result={passed:cases.length,failed:0,scope:'Actual code store, route, existing output rights/result/suit HTTP handlers and download-policy SQL. Only auth/session/provider inputs use local fixtures; no production code, customer account, payment, live AI or database is used.',cases};
