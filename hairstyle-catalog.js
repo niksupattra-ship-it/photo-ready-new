@@ -3,6 +3,10 @@ import {ENGLISH_FEMALE_HAIR_CATALOG,englishFemaleHairInstruction} from './englis
 import {ENGLISH_MALE_HAIR_CATALOG,RETIRED_ENGLISH_MALE_HAIR_CATALOG,englishMaleHairInstruction} from './english-male-hair-catalog.js';
 // Current hairstyle choices; reference PNGs are never replaced by face previews.
 export const PRODUCTION_HAIR_CATALOG=[
+ {"id":"seedream-100","gender":"female","name":"รวบผมแสกกลาง","file":"100.png","src":"/assets/seedream-hairstyles/previews/100.webp","nativeFemaleGuide":true,"referenceSha256":"6729c0c4122573d5583d8b216d6e70614b1516f97cef56eea52c9f7206e9c354"},
+ {"id":"seedream-101","gender":"female","name":"รวบผมแสกข้าง","file":"101.png","src":"/assets/seedream-hairstyles/previews/101.webp","nativeFemaleGuide":true,"referenceSha256":"3427cf7a44698efe73069a59861b816d348809df405a60f8eb07dee3e0ef448b"},
+ {"id":"seedream-102","gender":"female","name":"ถักเปียคาดศีรษะ","file":"102.png","src":"/assets/seedream-hairstyles/previews/102.webp","nativeFemaleGuide":true,"referenceSha256":"d61c2f3e41c363337f12e5542ba355d886faf2fa1daa18556861c8947a8379fe"},
+ {"id":"seedream-103","gender":"female","name":"ผมยาวตรงแสกข้าง","file":"103.png","src":"/assets/seedream-hairstyles/previews/103.webp","nativeFemaleGuide":true,"referenceSha256":"5ceefafebdbb32310106b2ca3e5eadfe411704477cabf46e2102e8de722cc328"},
  {id:'seedream-80',gender:'female',name:'ผมยาวแสกกลางใหม่',file:'80.png',src:'/assets/seedream-hairstyles/previews/80.webp'},
  {id:'seedream-81',gender:'female',name:'ผมสั้นรวบเรียบใหม่',file:'81.png',src:'/assets/seedream-hairstyles/previews/81.webp'},
  {"id": "thai-male-auto", "gender": "male", "hidden": true, "name": "ผมชายอัตโนมัติ", "promptOnly": true, "autoHair": "english-male", "src": "/assets/seedream-hairstyles/previews/thai-male-auto-formal.webp"},
@@ -48,6 +52,9 @@ export function firstGenerationHairFor(gender,thaiMale=false){return gender==='f
 
 export const HAIR_DESIGN_VERSION='selected-silhouette-v29-face-only-compact-source';
 const compact={
+ "seedream-100":["gathered","compact centre-parted gathered hairstyle; preserve the selected reference silhouette and exact part"],
+ "seedream-101":["gathered","compact side-parted gathered hairstyle; preserve the selected reference silhouette and exact part"],
+ "seedream-102":["gathered","braided crown hairstyle gathered close to the scalp; preserve the exact braid arrangement and silhouette"],
  'seedream-81':['gathered','sleek dark hair with a soft near-centre side part, smooth compact crown, sides swept behind the ears and fully gathered out of view; no hanging hair, fringe or visible bun'],
  'seedream-79':['gathered','sleek near-centre side part with the exact gentle diagonal crown sweep, dark hair lying close to the scalp and fully gathered invisibly behind the head, open forehead, clear ears and completely bare neck; no braids, fringe, visible bun, ponytail or hanging lengths'],
  'seedream-40':['gathered','sleek centre-parted hair swept close to the scalp, ends tucked invisibly behind the skull above the nape with no neck bun, open forehead, clean visible ears and no hanging rear lengths'],
@@ -63,6 +70,7 @@ const compact={
  'seedream-24':['bob','short textured chin-length bob with a light fringe'],
 };
 const longDesigns={
+ 'seedream-103':"long straight side-parted hair; preserve the exact part and straight lengths shown in the reference",
  'seedream-80':'long straight dark hair with a centre part, smooth crown and full rear lengths behind the shoulders, matching the exact selected reference ends',
  "seedream-42": "sleek straight dark hair with a precise centre part, a low compact crown, sides tucked behind both visible ears and long smooth rear panels ending at the exact reference length; no forehead fringe or added volume",
  "seedream-43": "straight dark brown hair with a slightly off-centre side part and a gentle diagonal crown sweep, both ears visible with sides tucked behind them, smooth rear panels and the exact inward-tapered reference ends; no forehead fringe or added volume",
