@@ -6,7 +6,7 @@ const root=new URL('..',import.meta.url).pathname.replace(/\/$/,''),maskDirector
 const only=process.argv.find(arg=>arg.startsWith('--ids='))?.slice(6).split(',');
 const evidence=JSON.parse(await readFile(maskDirectory+'/evidence.json','utf8')),hash=b=>createHash('sha256').update(b).digest('hex'),manifest=only?JSON.parse(await readFile(out+'/manifest.json','utf8')):{version:'picker-hair-v1',entries:{}};
 if(only?.some(id=>!PRODUCTION_HAIR_CATALOG.some(item=>item.id===id&&!item.promptOnly)))throw Error('Unknown catalogue hair ID');
-for(const item of PRODUCTION_HAIR_CATALOG.filter(item=>!item.promptOnly&&(!only||only.includes(item.id)))){
+for(const item of PRODUCTION_HAIR_CATALOG.filter(item=>!item.nativeFemaleGuide&&!item.promptOnly&&(!only||only.includes(item.id)))){
  const preview=await readFile(root+'/public'+item.src),raw=await sharp(preview).ensureAlpha().raw().toBuffer({resolveWithObject:true});
  const mask=await sharp(item.id==='seedream-07'?await readFile(root+'/public/assets/seedream-hairstyles/references/7-preview-hair.png'):await readFile(maskDirectory+'/'+item.id+'.png')).ensureAlpha().raw().toBuffer({resolveWithObject:true});
  if(raw.info.width!==mask.info.width||raw.info.height!==mask.info.height)throw Error('Mask dimensions '+item.id);
