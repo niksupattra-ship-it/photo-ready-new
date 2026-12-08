@@ -1,0 +1,127 @@
+import crypto from 'node:crypto';
+import multer from 'multer';
+
+const ROOT='https://api.easyslip.com';
+const MAX_SLIP=4*1024*1024;
+const ORDER_TTL=24*60*60*1000;
+const failure=(code,status=400)=>Object.assign(Error(code),{code,status});
+const digits=s=>String(s||'').replace(/[^0-9]/g,'');
+export function directPromptpayId(value){
+ const s=String(value||'').trim().replace(/[ -]/g,'');
+ if(/^0\d{9}$/.test(s))return {msisdn:s};
+ if(/^\d{13}$/.test(s))return {natId:s};
+ throw failure('direct_promptpay_config',503);
+}
+function parseTags(payload){
+ if(typeof payload!=='string'||payload.length>512)throw failure('direct_qr_invalid',503);
+ const tags=new Map();
+ for(let i=0;i<payload.length;){const tag=payload.slice(i,i+2),n=payload.slice(i+2,i+4);if(!/^\d{2}$/.test(tag)||!/^\d{2}$/.test(n)||tags.has(tag)||i+4+Number(n)>payload.length)throw failure('direct_qr_invalid',503);tags.set(tag,payload.slice(i+4,i+4+Number(n)));i+=4+Number(n)}
+ return tags;
+}
+function matchesMasked(mask,full){
+ const value=String(mask||'').replace(/[ -]/g,'').toLowerCase(),number=digits(full);
+ if(!/^\d+$/.test(number)||! /^[0-9x*]+$/.test(value)||value.length!==number.length||digits(value).length<4)return false;
+ return [...value].every((ch,i)=>ch==='x'||ch==='*'||ch===number[i]);
+}
+export function validateDirectSlip(body,{amount,createdAt,now=Date.now(),promptpayId}){
+ const d=body?.data,raw=d?.rawSlip,m=d?.matchedAccount,receiver=raw?.receiver;
+ if(body?.success!==true||!raw||!m||d.isAmountMatched!==true||d.amountInOrder!==amount||d.amountInSlip!==amount||raw.amount?.amount!==amount||raw.countryCode!=='TH'||raw.amount?.local?.currency!=='THB'||raw.amount.local.amount!==amount)throw failure('direct_slip_amount_or_account');
+ const registered=digits(m.bankNumber),proxy=receiver?.account?.proxy,account=receiver?.account?.bank?.account;
+ const pp=directPromptpayId(promptpayId),ppNumber=pp.msisdn||pp.natId;
+ // Require an explicit registered account match plus independently matching
+ // visible account/proxy digits; a fuzzy name match alone never authorizes credit.
+ const sameBank=String(m.bank?.code||'')!==''&&String(m.bank.code)===String(receiver?.bank?.id||'');
+ if(!registered||!sameBank||!(matchesMasked(account,registered)||registered===ppNumber&&matchesMasked(proxy?.account,registered)))throw failure('direct_slip_receiver_mismatch');
+ if(proxy?.account&&['MSISDN','NATID'].includes(proxy.type)&&!matchesMasked(proxy.account,ppNumber))throw failure('direct_slip_receiver_mismatch');
+ const date=Date.parse(raw.date),start=new Date(createdAt).getTime();
+ if(!Number.isFinite(start)||!Number.isFinite(date)||date<start-30000||date>now+30000||date>start+ORDER_TTL)throw failure('direct_slip_time_mismatch');
+ if(typeof raw.transRef!=='string'||! /^[A-Za-z0-9_-]{5,128}$/.test(raw.transRef)||! /^\d{3}$/.test(String(raw.sender?.bank?.id||'')))throw failure('direct_slip_reference_invalid');
+ return {referenceHash:crypto.createHash('sha256').update(raw.sender.bank.id+':'+raw.transRef).digest('hex'),date:new Date(date).toISOString(),providerDuplicate:d.isDuplicate===true};
+}
+export function createEasySlip({apiKey,promptpayId,fetchImpl=fetch}={}){
+ const valid=()=>{try{return Boolean(apiKey&&directPromptpayId(promptpayId))}catch{return false}};
+ async function request(path,body,headers={}){
+  if(!valid())throw failure('direct_promptpay_config',503);
+  let response,out;try{response=await fetchImpl(ROOT+path,{method:'POST',headers:{Authorization:'Bearer '+apiKey,...headers},body,redirect:'error',signal:AbortSignal.timeout(20000)});out=await response.json()}catch{throw failure('direct_provider_unavailable',503)}
+  if(!response.ok)throw failure(response.status===404?'direct_slip_not_found':'direct_provider_unavailable',response.status===404?422:503);
+  return out;
+ }
+ return {valid,
+  async qr(amount){
+   const id=directPromptpayId(promptpayId);
+   const result=await request('/v1/qr/generate',JSON.stringify({type:'PROMPTPAY',...id,amount}),{'Content-Type':'application/json'});
+   const d=result?.data,t=parseTags(d?.payload),target=parseTags(t.get('29'));
+   if(result.status!==200||d.mime!=='image/png'||typeof d.image!=='string'||d.image.length>512000||!/^iVBORw0KGgo[A-Za-z0-9+/=]+$/.test(d.image)||t.get('53')!=='764'||t.get('58')!=='TH'||Number(t.get('54'))!==amount||target.get('00')!=='A000000677010111'||(id.msisdn?target.get('01')!=='0066'+id.msisdn.slice(1):target.get('02')!==id.natId))throw failure('direct_qr_invalid',503);
+   return 'data:image/png;base64,'+d.image;
+  },
+  async verify(file,order,amount){
+   if(!file?.buffer||file.buffer.length>MAX_SLIP||!['image/jpeg','image/png','image/webp'].includes(file.mimetype))throw failure('direct_slip_image');
+   const form=new FormData();
+   form.set('image',new Blob([file.buffer],{type:file.mimetype}),'slip');
+   form.set('matchAccount','true');form.set('matchAmount',String(amount));form.set('checkDuplicate','true');form.set('remark',order.intent_id);
+   const out=await request('/v2/verify/bank',form);
+   return validateDirectSlip(out,{amount,createdAt:order.created_at,promptpayId});
+  }
+ };
+}
+
+export function registerDirectPayment(app,{store,provider,packageFor,creditPaid,recordDownloadRefund,enabled}){
+ const upload=multer({storage:multer.memoryStorage(),limits:{fileSize:MAX_SLIP,files:1,fields:0,parts:1}});
+ const errors={
+  direct_payment_not_owned:'ไม่พบรายการชำระเงินของบัญชีนี้',
+  direct_slip_amount_or_account:'ยอดเงินหรือบัญชีรับเงินไม่ตรงกับรายการ กรุณาตรวจสอบสลิปเดิม',
+  direct_slip_receiver_mismatch:'ยังยืนยันบัญชีผู้รับไม่ได้ กรุณาติดต่อทีมงาน ไม่ต้องโอนซ้ำ',
+  direct_slip_time_mismatch:'วันเวลาบนสลิปไม่ตรงกับรายการ กรุณาติดต่อทีมงาน ไม่ต้องโอนซ้ำ',
+  direct_slip_already_used:'สลิปนี้เคยถูกใช้แล้ว กรุณาติดต่อทีมงาน ไม่ต้องโอนซ้ำ',
+  direct_slip_not_found:'ยังไม่พบธุรกรรมจากธนาคาร กรุณาตรวจสอบสลิปเดิมอีกครั้ง',
+  direct_slip_image:'กรุณาแนบสลิป JPG, PNG หรือ WebP ขนาดไม่เกิน 4 MB',
+  direct_verify_limited:'ตรวจสอบหลายครั้งแล้ว กรุณาติดต่อทีมงาน ไม่ต้องโอนซ้ำ',
+  direct_payment_expired:'รายการนี้หมดเวลาสร้าง QR แล้ว หากจ่ายแล้วให้แนบสลิปเดิม ไม่ต้องโอนซ้ำ',
+  direct_payment_unconfirmed:'ยังไม่ได้ยืนยันยอด กรุณาแนบสลิปเดิม ไม่ต้องโอนซ้ำ'
+ };
+ const sendError=(res,e)=>{const code=errors[e.code]?e.code:'direct_provider_unavailable';return res.status(e.status||503).json({error:code,message:errors[code]||'ยังยืนยันรายการไม่ได้ กรุณาลองอีกครั้งหรือติดต่อทีมงาน หากโอนแล้วไม่ต้องโอนซ้ำ'})};
+ const owned=async(req,id)=>{
+  if(!req.accountUser||!/^es_[a-f0-9]{36}$/.test(id))throw failure('direct_payment_not_owned',403);
+  const row=await store.findByIntent(id);
+  if(!row||row.channel!=='direct'||row.wallet_id!==req.accountUser.wallet_id)throw failure('direct_payment_not_owned',403);
+  return row;
+ };
+ const summary=row=>({sessionId:row.intent_id,directCheckout:true,packageKey:row.package_id,packageId:packageFor(row.package_id).price===99?'99':'159',jobId:row.job_id,amount:packageFor(row.package_id).price});
+ const settle=async(row,claim)=>{
+  if(!claim||claim.order_id!==row.id||claim.wallet_id!==row.wallet_id)throw failure('direct_payment_unconfirmed',409);
+  const out=await creditPaid(row.wallet_id,row.intent_id,row.package_id,row.job_id);
+  if(out.overlap&&recordDownloadRefund)await recordDownloadRefund(row.intent_id,'manual_review','','direct_transfer_manual_refund');
+  await store.bind(row.id,{id:row.intent_id,status:'succeeded'});
+  await store.close(row.id,row.intent_id);
+  return {ok:true,status:'succeeded',...summary(row),...out};
+ };
+ const start=async(row)=>{
+  if(row.channel!=='direct')throw failure('direct_payment_not_owned',409);
+  const id='es_'+row.id.slice(4);
+  row=await store.bind(row.id,{id,status:row.state==='succeeded'?'succeeded':'requires_action'});
+  const claim=await store.directClaim(row.id);
+  if(claim)return settle(row,claim);
+  if(!enabled||!provider.valid())throw failure('direct_promptpay_config',503);
+  if(!row.active||Date.now()-new Date(row.created_at).getTime()>ORDER_TTL)return {...summary(row),qrImage:null,expired:true};
+  return {...summary(row),qrImage:await provider.qr(packageFor(row.package_id).price)};
+ };
+ app.post('/api/payments/direct/:id/verify',async(req,res)=>{
+  res.set('Cache-Control','no-store');
+  try{
+   const row=await owned(req,req.params.id),existing=await store.directClaim(row.id);
+   if(existing)return res.json(await settle(row,existing));
+   if(!row.active)throw failure('direct_payment_expired',409);
+   if(!provider.valid())throw failure('direct_promptpay_config',503);
+   await new Promise((resolve,reject)=>upload.single('image')(req,res,e=>e?reject(failure('direct_slip_image')):resolve()));
+   if(!req.file)throw failure('direct_slip_image');
+   await store.limitDirectVerification(row.id,row.wallet_id);
+   const evidence=await provider.verify(req.file,row,packageFor(row.package_id).price);
+   const claim=await store.claimDirect(row,evidence);
+   return res.json(await settle(row,claim));
+  }catch(e){return sendError(res,e)}
+ });
+ return {start,enabled:()=>enabled&&provider.valid(),async confirm(req,res,id){res.set('Cache-Control','no-store');try{const row=await owned(req,id);return res.json(await settle(row,await store.directClaim(row.id)))}catch(e){return sendError(res,e)}},async retry(){
+  if(!store.pendingDirectClaims)return;
+  for(const row of await store.pendingDirectClaims())try{await settle(row,await store.directClaim(row.id))}catch{console.warn('IDPROM direct payment reconciliation pending')}
+ }};
+}
