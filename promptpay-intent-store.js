@@ -37,7 +37,7 @@ export function createPromptpayIntentStore(pool,{prepare=async()=>{}}={}){
   }catch(error){await c.query('ROLLBACK');throw error}finally{c.release()}
  };
  return {ready,
-  async reserve({walletId,scope,packageId,jobId,email,attempt,channel='promptpay',payload=null,switchDirectId='',switchLegacyCheckoutId=''}){
+  async reserve({walletId,scope,packageId,jobId,email,attempt,channel='promptpay',payload=null,switchDirectId='',directOnly=false}){
    return transaction(walletId,scope,async c=>{
     // A stale client can retry an old basic checkout after the price cutover.
     // Keep its exact historical reservation/key even when its public alias now
@@ -45,21 +45,27 @@ export function createPromptpayIntentStore(pool,{prepare=async()=>{}}={}){
     const replayPackages=THAI_BASIC_CHECKOUT_IDS.includes(packageId)?THAI_BASIC_CHECKOUT_IDS:THAI_WORK_CHECKOUT_IDS.includes(packageId)?THAI_WORK_CHECKOUT_IDS:[packageId];
     const replay=await c.query('SELECT * FROM promptpay_work_intents WHERE wallet_id=$1 AND package_id=ANY($2::text[]) AND attempt_key=$3 ORDER BY created_at,id LIMIT 1',[walletId,replayPackages,attempt]);
     if(replay.rows[0]){if(replay.rows[0].work_scope!==scope)throw Error('payment_attempt_mismatch');return replay.rows[0]}
-    const watched=await c.query('SELECT * FROM promptpay_work_intents WHERE wallet_id=$1 AND work_scope=$2 AND watch_pending ORDER BY created_at,id LIMIT 1',[walletId,scope]);
-    if(watched.rows[0])return watched.rows[0];
+    // Stripe is retired for new purchases. Preserve old rows, release only
+    // their active-checkout slot, and continue reconciliation of bound receipts.
+    // Unbound abandoned reservations were never exposed as a payable session.
+    let legacyPaymentReview=false;
+    if(directOnly&&channel==='direct'){
+     await c.query("UPDATE promptpay_work_intents SET active=false,watch_pending=CASE WHEN intent_id IS NOT NULL THEN true ELSE watch_pending END,state=CASE WHEN intent_id IS NULL AND state='creating' THEN 'checkout_superseded_unbound' ELSE state END,updated_at=now() WHERE wallet_id=$1 AND work_scope=$2 AND active AND channel<>'direct'",[walletId,scope]);
+     const legacy=await c.query("SELECT 1 FROM promptpay_work_intents WHERE wallet_id=$1 AND work_scope=$2 AND channel<>'direct' AND watch_pending AND intent_id IS NOT NULL AND state NOT IN ('succeeded','canceled','expired') LIMIT 1",[walletId,scope]);
+     legacyPaymentReview=legacy.rowCount>0;
+    }else{
+     const watched=await c.query('SELECT * FROM promptpay_work_intents WHERE wallet_id=$1 AND work_scope=$2 AND watch_pending ORDER BY created_at,id LIMIT 1',[walletId,scope]);
+     if(watched.rows[0])return watched.rows[0];
+    }
+    const withReview=row=>legacyPaymentReview?{...row,legacyPaymentReview:true}:row;
     const active=await c.query('SELECT * FROM promptpay_work_intents WHERE wallet_id=$1 AND work_scope=$2 AND active FOR UPDATE',[walletId,scope]);
     const current=active.rows[0];
-    // A customer explicitly choosing PromptPay may leave an unbound legacy
-    // card reservation behind. Keep the record; never cancel or replace a bound
-    // provider session or an order that needs payment review.
-    if(current&&channel==='direct'&&switchLegacyCheckoutId===current.id&&current.channel==='checkout'&&!current.intent_id&&!current.watch_pending&&current.state==='creating'&&current.job_id===jobId){
-     await c.query("UPDATE promptpay_work_intents SET active=false,state='checkout_superseded_unbound',updated_at=now() WHERE id=$1",[current.id]);
-    }else if(current){
-     if(!switchDirectId||current.channel!=='direct'||channel!=='direct'||current.intent_id!==switchDirectId||current.job_id!==jobId||current.package_id===packageId)return current;
+    if(current){
+     if(!switchDirectId||current.channel!=='direct'||channel!=='direct'||current.intent_id!==switchDirectId||current.job_id!==jobId||current.package_id===packageId)return withReview(current);
      // Supersede the display, not the bank transfer. The old slip remains
      // verifiable under its original order. Never switch a claimed transfer.
      const claimed=await c.query('SELECT 1 FROM direct_slip_claims WHERE order_id=$1',[current.id]);
-     if(claimed.rowCount||current.state==='succeeded'||current.direct_verified_at&&Date.now()-new Date(current.direct_verified_at).getTime()<60000)return current;
+     if(claimed.rowCount||current.state==='succeeded'||current.direct_verified_at&&Date.now()-new Date(current.direct_verified_at).getTime()<60000)return withReview(current);
      await c.query("UPDATE promptpay_work_intents SET active=false,state='direct_switched',updated_at=now() WHERE id=$1",[current.id]);
     }
     if(jobId){
@@ -73,7 +79,7 @@ export function createPromptpayIntentStore(pool,{prepare=async()=>{}}={}){
     const key=crypto.createHash('sha256').update(channel==='checkout'?JSON.stringify(['idprom_checkout_v1',walletId,packageId,jobId,attempt]):'idprom_promptpay_v1'+walletId+packageId+attempt).digest('hex');
     const inserted=await c.query(`INSERT INTO promptpay_work_intents(id,wallet_id,work_scope,package_id,job_id,email,attempt_key,idempotency_key,channel,payload)
      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING *`,['pqr_'+crypto.randomBytes(18).toString('hex'),walletId,scope,packageId,jobId,email,attempt,key,channel,payload]);
-    return inserted.rows[0];
+    return withReview(inserted.rows[0]);
    });
   },
   async previousDirectOrders(row){await ready();return (await pool.query("SELECT * FROM promptpay_work_intents WHERE wallet_id=$1 AND work_scope=$2 AND job_id=$3 AND channel='direct' AND state='direct_switched' AND intent_id IS NOT NULL AND created_at>now()-interval '7 days' ORDER BY created_at DESC LIMIT 12",[row.wallet_id,row.work_scope,row.job_id])).rows},
