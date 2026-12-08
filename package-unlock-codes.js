@@ -1,3 +1,4 @@
+import {ACCOUNT_CREDIT_CODE_PACKAGE} from './package-unlock-code-format.js';
 import {THAI_PHOTO_ONLY_PACKAGE,THAI_WORK_AUTO5_PACKAGE} from './package-rules.js';
 
 // Approved one-use work-unlock codes. Plaintext codes are never shipped to clients.
@@ -87,6 +88,27 @@ export const PACKAGE_UNLOCK_CODES=Object.freeze([
  Object.freeze({codeHash:"6321e6d3f4f63ca8d011f91083c3d952ecdffe6099d5822284d0d06eb59f5034",packageId:"159",packageKey:THAI_WORK_AUTO5_PACKAGE}),
  Object.freeze({codeHash:"6116a443de2c0ae605fa9ab4338c792a6ea2579c2fd9467872ac8a94d7da99a7",packageId:"159",packageKey:THAI_WORK_AUTO5_PACKAGE}),
  Object.freeze({codeHash:"a20495c67c8a4cab07540d8ef309981ce3d993795539bf9511115904640d136a",packageId:"159",packageKey:THAI_WORK_AUTO5_PACKAGE}),
+ // Single-use December 2026 account promotions.
+ Object.freeze({codeHash:"f1804a568090fa6730b9e19cd6d88bd73a9d134b18dd91a28e09f33cbb15ae9d",packageId:ACCOUNT_CREDIT_CODE_PACKAGE,accountCredits:2}),
+ Object.freeze({codeHash:"7d280ae27322b0dc6e6f93d8bd9d15bc9dcb93170cc9f71d0cd5aedbeda289ef",packageId:ACCOUNT_CREDIT_CODE_PACKAGE,accountCredits:2}),
+ Object.freeze({codeHash:"a92f2a365db44ed940d52314c9483883b5cdb7656b71f714c9f0a103e58219e9",packageId:ACCOUNT_CREDIT_CODE_PACKAGE,accountCredits:2}),
+ Object.freeze({codeHash:"3fe34c6de4122ef07d21f2151156bdb75aa0a93d6882352e21a1d7fdbe238d32",packageId:ACCOUNT_CREDIT_CODE_PACKAGE,accountCredits:2}),
+ Object.freeze({codeHash:"623bc39582d1fc72a4032d47fcd30dba37f2c0628873f1ec0e7a71b28977eb6e",packageId:ACCOUNT_CREDIT_CODE_PACKAGE,accountCredits:2}),
+ Object.freeze({codeHash:"c266d503c2291274647c1f9ea32f024b3f7a3bed1fcfc86f681e78c55cc31572",packageId:ACCOUNT_CREDIT_CODE_PACKAGE,accountCredits:2}),
+ Object.freeze({codeHash:"be9efacaba302761f6fcc02dc971f20177af7bc8e61dbf7e616d9c3176d456c6",packageId:ACCOUNT_CREDIT_CODE_PACKAGE,accountCredits:2}),
+ Object.freeze({codeHash:"663fb867c1a61e9e94ae0c23ac5f0b6ff2e132e520f6998110152e31f05f4662",packageId:ACCOUNT_CREDIT_CODE_PACKAGE,accountCredits:2}),
+ Object.freeze({codeHash:"b7465172d659df853662fca1554c1fa72e47bb4e0f8ffddfa1c29fe9504aa3cb",packageId:ACCOUNT_CREDIT_CODE_PACKAGE,accountCredits:2}),
+ Object.freeze({codeHash:"831f24bace6ad0cc80a6f52db9fe64d41cd7aa52416d30f92c38a3ad42bef860",packageId:ACCOUNT_CREDIT_CODE_PACKAGE,accountCredits:2}),
+ Object.freeze({codeHash:"7b02d36372246b55eddb688fa01edfc69bbcd4ab5316f9747bb388ca7aa4f865",packageId:ACCOUNT_CREDIT_CODE_PACKAGE,accountCredits:2}),
+ Object.freeze({codeHash:"9bd73aeca8a6bb6bc8456e8a9fc662bbe366bc5a7a61c801d5dd44da34a08a85",packageId:ACCOUNT_CREDIT_CODE_PACKAGE,accountCredits:2}),
+ Object.freeze({codeHash:"1ca0dd226cb70e1205df7aa2cba76d9b8ea9f51ad3d1b23783dcc1e736a62dc7",packageId:ACCOUNT_CREDIT_CODE_PACKAGE,accountCredits:2}),
+ Object.freeze({codeHash:"5d29061ef3eeea4b38a0cf7fe9e48390d7524d24608b4fc5cb9456b1fd031218",packageId:ACCOUNT_CREDIT_CODE_PACKAGE,accountCredits:2}),
+ Object.freeze({codeHash:"f024402d87c64dfb99da378390cac2edfe4a225682aebe234a1fed7d8b0b61cc",packageId:ACCOUNT_CREDIT_CODE_PACKAGE,accountCredits:2}),
+ Object.freeze({codeHash:"d0469165985783631a9d2bc4bbac2a1a86c1a776e205f6ee02700800e794563a",packageId:ACCOUNT_CREDIT_CODE_PACKAGE,accountCredits:2}),
+ Object.freeze({codeHash:"d24bfb3d5f3de0282201c7f5f7d2b70263db5119d237a21a115a423d1b973fe2",packageId:ACCOUNT_CREDIT_CODE_PACKAGE,accountCredits:2}),
+ Object.freeze({codeHash:"b40574e642cd77f8a902578ca273aff22140dd49a126c0d01cfd23ff257cdbe8",packageId:ACCOUNT_CREDIT_CODE_PACKAGE,accountCredits:2}),
+ Object.freeze({codeHash:"13598dc9adbdaf6b8a546c07ceeaec7affb8ffc1fa9380500be20eb02ccbdd01",packageId:ACCOUNT_CREDIT_CODE_PACKAGE,accountCredits:2}),
+ Object.freeze({codeHash:"5d2d636931b0bb321210c622d0ae18ff9db4d301094f4c169a20bdad5d26c5ee",packageId:ACCOUNT_CREDIT_CODE_PACKAGE,accountCredits:2}),
 ]);
 
 // Keep short-code digests in server configuration instead of the public repo.

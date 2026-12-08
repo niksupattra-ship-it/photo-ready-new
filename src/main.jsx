@@ -1,5 +1,6 @@
 import {collarPinsForUniform,collarPinPairForUniform,isKhakiUniform,khakiChestCenter,khakiRibbonCenter,KHAKI_COLLAR_PLACEMENT,KHAKI_CHEST_SIZE_SCALE} from './khaki-insignia.js';
-import {THAI_PHOTO_ONLY_PACKAGE,THAI_WORK_AUTO5_PACKAGE,THAI_ACCOUNT_AUTO5_PACKAGE,thaiWorkEditQuantity} from '../package-rules.js';
+import {THAI_PHOTO_ONLY_PACKAGE,THAI_WORK_AUTO5_PACKAGE,THAI_ACCOUNT_AUTO5_PACKAGE,THAI_AUTO5_CREDITS,thaiWorkEditQuantity} from '../package-rules.js';
+import {ACCOUNT_CREDIT_CODE_PACKAGE,isAccountCreditCode} from '../package-unlock-code-format.js';
 import {planGuideEditLabFrame,portraitCanvasSize} from './portrait-full-frame.js';
 import {protectedPreviewMetadata} from './protected-output-contract.js';
 import {FEMALE_CURRENT_PROMPT_CACHE_KEY} from '../female-prompt-cache-key.js';
@@ -4566,15 +4567,16 @@ function App(){
  };
  const openPackageCode=()=>{if(packageCodeBusyRef.current)return;setAccountMenuOpen(false);setRightsOpen(false);setPackageCodeMessage('');setPackageCodeResult(null);setPackageCodeOpen(true)};
  const submitPackageCode=async()=>{
-  if(outputChangePending()){setPackageCodeMessage('กรุณารอให้รูปและทรงผมใหม่พร้อมก่อนปลดล็อก');return}
+  const code=packageCodeInput.trim(),creditPromo=isAccountCreditCode(code);
+  if(!creditPromo&&outputChangePending()){setPackageCodeMessage('กรุณารอให้รูปและทรงผมใหม่พร้อมก่อนปลดล็อก');return}
 
   if(packageCodeBusyRef.current)return;
   if(!authToken()){setPackageCodeMessage('กรุณาเข้าสู่ระบบก่อนใช้โค้ด');return}
-  const code=packageCodeInput.trim(),jobId=packageCodeJob();
+  const jobId=creditPromo?'':packageCodeJob();
   if(!code){setPackageCodeMessage('กรุณากรอกโค้ด');return}
   if(checkoutBusyRef.current||checkoutReturnRef.current){setPackageCodeMessage('กำลังตรวจสอบสิทธิ์งานนี้ กรุณารอสักครู่แล้วลองอีกครั้ง');return}
   const scope=walletScope(authToken(),currentWalletId()),workScope=savedWorkOpenRequestRef.current;
-  const current=()=>scope===walletScope(authToken(),currentWalletId())&&workScope===savedWorkOpenRequestRef.current&&(!jobId||jobId===currentOutputJobRef.current)&&packageCodeJob()===jobId;
+  const current=()=>scope===walletScope(authToken(),currentWalletId())&&(creditPromo||(workScope===savedWorkOpenRequestRef.current&&(!jobId||jobId===currentOutputJobRef.current)&&packageCodeJob()===jobId));
   const ensureCurrent=()=>{if(!current())throw Error('บัญชีหรืองานเปลี่ยนแล้ว กรุณาเปิดรูปเดิมแล้วใช้โค้ดอีกครั้ง')};
   packageCodeBusyRef.current=true;checkoutBusyRef.current=true;setPackageCodeBusy(true);setPackageCodeMessage('');setPackageCodeResult(null);
   try{
@@ -4591,14 +4593,17 @@ function App(){
    const {response,data}=await withDeadline(async()=>{const response=await portraitFetch('/api/package-codes/redeem',{method:'POST',headers:{...walletHeaders(),'Content-Type':'application/json'},body:JSON.stringify({code,jobId})},15000);return {response,data:await response.json()}},{timeoutMs:18000,message:'ยังตรวจสอบโค้ดไม่สำเร็จ กรุณาลองอีกครั้ง ไม่ต้องชำระเงินซ้ำ',code:'PACKAGE_CODE_TIMEOUT'});
    ensureCurrent();
    if(!response.ok)throw Error(data?.message||'ใช้โค้ดไม่สำเร็จ กรุณาลองอีกครั้ง');
-   if(data?.ok!==true||!['99','89','159'].includes(data.packageId)||data.jobId!==jobId)throw Error('ยังยืนยันสิทธิ์จากโค้ดไม่ได้ กรุณาลองอีกครั้ง ไม่ต้องชำระเงินซ้ำ');
+   if(data?.ok!==true||data.jobId!==jobId)throw Error('ยังยืนยันสิทธิ์จากโค้ดไม่ได้ กรุณาลองอีกครั้ง ไม่ต้องชำระเงินซ้ำ');
    if(!jobId){
-    if(data.packageId!=='159'||data.packageKey!==THAI_ACCOUNT_AUTO5_PACKAGE||!Number.isSafeInteger(data.thaiAutoRemaining)||data.thaiAutoRemaining<0)throw Error('ยังยืนยันเครดิตจากโค้ดไม่ได้ กรุณาลองอีกครั้ง');
+    const credits=creditPromo?data.accountCredits:THAI_AUTO5_CREDITS;
+    const validOffer=creditPromo?data.packageId===ACCOUNT_CREDIT_CODE_PACKAGE:data.packageId==='159'&&data.packageKey===THAI_ACCOUNT_AUTO5_PACKAGE;
+    if(!validOffer||!Number.isSafeInteger(credits)||credits<=0||!Number.isSafeInteger(data.thaiAutoRemaining)||data.thaiAutoRemaining<0)throw Error('ยังยืนยันเครดิตจากโค้ดไม่ได้ กรุณาลองอีกครั้ง');
     await refreshWallet({throwOnError:true});ensureCurrent();
     setPackageCodeInput('');setBuyOpen(false);
-    setPackageCodeResult({packageId:'159',accountTopUp:true,reused:data.reused===true,remaining:data.thaiAutoRemaining});
+    setPackageCodeResult({packageId:data.packageId,accountTopUp:true,reused:data.reused===true,credits,remaining:data.thaiAutoRemaining});
     return;
    }
+   if(!['99','89','159'].includes(data.packageId))throw Error('ยังยืนยันสิทธิ์จากโค้ดไม่ได้ กรุณาลองอีกครั้ง ไม่ต้องชำระเงินซ้ำ');
    const photoOnly=data.packageKey===THAI_PHOTO_ONLY_PACKAGE;
    const currentPackage=photoOnly||data.packageKey===THAI_WORK_AUTO5_PACKAGE;
    const right=await verifyOutputRights(jobId);ensureCurrent();
