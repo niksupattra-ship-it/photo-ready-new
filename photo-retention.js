@@ -38,7 +38,7 @@ const candidates=`WITH
    AND COALESCE(GREATEST(d.expires_at,a.expires_at,p.created_at+$3::int*interval '1 day',
     CASE WHEN left(j.usage_id,4)='use_' THEN j.created_at+$3::int*interval '1 day' END),
     GREATEST(j.updated_at,j.photo_used_at,w.photo_used_at)+interval '24 hours') <= now()
-   AND NOT EXISTS (SELECT 1 FROM promptpay_work_intents i WHERE i.wallet_id=j.wallet_id AND i.active
+   AND NOT EXISTS (SELECT 1 FROM promptpay_work_intents i WHERE i.wallet_id=j.wallet_id AND (i.active OR i.watch_pending)
     AND (i.job_id=j.id OR i.work_scope=m.work_id))
  ),
  work_candidates AS (
@@ -51,7 +51,7 @@ const candidates=`WITH
     WHERE m.wallet_id=w.wallet_id AND m.work_id=w.id
      AND (j.status IN ('queued','processing') OR j.result IS NOT NULL OR j.result_makeup IS NOT NULL
       OR GREATEST(j.updated_at,j.photo_used_at)+interval '24 hours' > now() AND d.expires_at IS NULL))
-   AND NOT EXISTS (SELECT 1 FROM promptpay_work_intents i WHERE i.wallet_id=w.wallet_id AND i.active
+   AND NOT EXISTS (SELECT 1 FROM promptpay_work_intents i WHERE i.wallet_id=w.wallet_id AND (i.active OR i.watch_pending)
     AND (i.work_scope=w.id OR EXISTS (SELECT 1 FROM download_work_jobs m
      WHERE m.wallet_id=w.wallet_id AND m.work_id=w.id AND m.job_id=i.job_id)))
  )`;

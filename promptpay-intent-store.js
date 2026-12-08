@@ -61,6 +61,22 @@ export function createPromptpayIntentStore(pool,{prepare=async()=>{}}={}){
   async close(id,intentId){await ready();await pool.query('UPDATE promptpay_work_intents SET active=false,watch_pending=false,updated_at=now() WHERE id=$1 AND intent_id=$2',[id,intentId])},
   async findByIntent(intentId){await ready();return (await pool.query('SELECT * FROM promptpay_work_intents WHERE intent_id=$1',[intentId])).rows[0]||null},
   async findActive(walletId,scope){await ready();return (await pool.query('SELECT * FROM promptpay_work_intents WHERE wallet_id=$1 AND work_scope=$2 AND active',[walletId,scope])).rows[0]||null},
+  async latestPhotoReceipt(walletId){
+   await ready();
+   const {rows}=await pool.query(`SELECT i.intent_id,i.job_id,i.package_id,
+    CASE WHEN p.session_id IS NOT NULL THEN 'succeeded' ELSE i.state END AS state
+    FROM promptpay_work_intents i
+    JOIN ai_jobs j ON j.id=i.job_id AND j.wallet_id=i.wallet_id
+    LEFT JOIN payments p ON p.session_id=i.intent_id AND p.wallet_id=i.wallet_id
+    WHERE i.wallet_id=$1 AND i.channel='promptpay' AND i.intent_id IS NOT NULL
+     AND i.package_id=ANY($2::text[]) AND i.created_at>now()-interval '7 days'
+     AND j.status='completed' AND NOT (j.fields ? 'photoExpired') AND octet_length(j.result)>0
+     AND ((i.active OR i.watch_pending) OR p.session_id IS NOT NULL)
+     AND NOT EXISTS (SELECT 1 FROM purchased_photo_files f WHERE f.wallet_id=i.wallet_id
+      AND i.job_id=ANY(f.job_ids) AND f.image IS NOT NULL AND f.expires_at>now())
+    ORDER BY i.created_at DESC,i.id DESC LIMIT 1`,[walletId,THAI_CHECKOUT_IDS]);
+   return rows[0]||null;
+  },
   async pendingSettlements(){
    await ready();
    // Claim a small oldest-checked batch atomically. Touch even failed provider
@@ -79,6 +95,7 @@ export function createPromptpayIntentStore(pool,{prepare=async()=>{}}={}){
   async watchPending({walletId,scope,intent}){
    return transaction(walletId,scope,async c=>{
     const known=await c.query('SELECT * FROM promptpay_work_intents WHERE intent_id=$1',[intent.id]);if(known.rows[0])return known.rows[0];
+    await c.query('SELECT id FROM wallets WHERE id=$1 FOR UPDATE',[walletId]);
     const q=await c.query(`INSERT INTO promptpay_work_intents(id,wallet_id,work_scope,package_id,job_id,email,attempt_key,idempotency_key,intent_id,state,active,watch_pending)
      VALUES($1,$2,$3,$4,$5,$6,$7,'',$8,$9,false,true) ON CONFLICT(intent_id) DO NOTHING RETURNING *`,['pqr_'+crypto.randomBytes(18).toString('hex'),walletId,scope,intent.metadata.package_id,intent.metadata.job_id||'','','watch:'+intent.id,intent.id,intent.status]);return q.rows[0]||(await c.query('SELECT * FROM promptpay_work_intents WHERE intent_id=$1',[intent.id])).rows[0];
    });

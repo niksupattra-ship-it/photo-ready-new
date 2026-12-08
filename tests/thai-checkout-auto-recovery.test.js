@@ -8,29 +8,37 @@ const start=source.indexOf(' // Check stored PromptPay in the background only.')
 assert(start>0&&end>start);
 const record={walletId:'member',jobId:'job-a',paymentIntentId:'pi_fixture',packageKey:'download_159_work_auto5_v1',status:'requires_action',qrImage:'old-qr'};
 const topup={...record,jobId:'',packageKey:THAI_ACCOUNT_AUTO5_PACKAGE};
-function fixture({stored=record,latest={status:'requires_action'},draft=true,httpOk=true,overrides={}}={}){
+function fixture({stored=record,latest={status:'requires_action'},draft=true,serverReceipt=null,httpOk=true,overrides={}}={}){
  let cleanup,run,raw=stored?JSON.stringify(stored):null,requests=0,rights=[],removed=[],recovery=null,ui=[],listeners={};
  const env={THAI_ACCOUNT_AUTO5_PACKAGE,authToken:()=> 'token',currentWalletId:()=> 'member',walletScope:(a,b)=>JSON.stringify([a,b]),qrPaymentRef:{current:null},checkoutBusyRef:{current:false},authSubmitBusyRef:{current:false},checkoutReturnRef:{current:null},
   document:{visibilityState:'visible',addEventListener:(key,fn)=>{listeners[key]=fn},removeEventListener:()=>{}},window:{addEventListener:(key,fn)=>{listeners[key]=fn},removeEventListener:()=>{}},
   AbortController,setInterval:fn=>{run=fn;return 1},clearInterval:()=>{},useEffect:fn=>{cleanup=fn()},appStorage:{getItem:key=>key==='idprom_pending_qr_v1'?raw:null,setItem:(key,value)=>{raw=value},removeItem:key=>{removed.push(key);if(key==='idprom_pending_qr_v1')raw=null}},
   setCheckoutRecovery:value=>{recovery=value},setCheckoutRecoveryMessage:()=>{},setBuyOpen:v=>ui.push(['dialog',v]),setQrPayment:v=>ui.push(['qr',v]),setScreen:v=>ui.push(['screen',v]),acceptWalletRights:v=>rights.push(v),
   loadPurchaseDraft:async()=>draft?{walletId:'member',jobId:'job-a',studio:{layers:[{}]}}:null,walletHeaders:()=>({}),authHeaders:()=>({}),
-  requestPromptpay:async()=>{requests++;return {response:{ok:httpOk},data:{paymentIntentId:'pi_fixture',qrImage:'live-qr',...latest}}},...overrides};
+  requestPromptpay:async url=>{requests++;return {response:{ok:httpOk},data:url.endsWith('/recovery')?{payment:serverReceipt}:{paymentIntentId:'pi_fixture',qrImage:'live-qr',...latest}}},...overrides};
  Function('env','with(env){'+source.slice(start,end)+'}')(env);
  const flush=async()=>{for(let i=0;i<12;i++)await Promise.resolve()};
  return {env,flush,run:async()=>{run();await flush()},focus:async()=>{listeners.focus();await flush()},dispose:()=>cleanup(),ui,rights,removed,requests:()=>requests,recovery:()=>recovery,raw:()=>raw,setRaw:v=>{raw=v}};
 }
 test('normal entry and pending photo or account checkout never open QR or replace editor',async()=>{
  for(const stored of [null,record,topup])for(const status of ['requires_action','processing']){
-  const f=fixture({stored,latest:{status}});await f.flush();assert.deepEqual(f.ui,[]);assert.equal(f.requests(),stored?1:0);
+  const f=fixture({stored,latest:{status}});await f.flush();assert.deepEqual(f.ui,[]);assert.equal(f.requests(),1);
   if(stored){assert.equal(f.recovery().paymentIntentId,stored.paymentIntentId);assert.equal(f.recovery().qrImage,null);assert.equal(f.removed.length,0)}
   f.dispose();
  }
  assert(!source.includes('automaticCheckoutRecoveryRef'));
 });
+test('a lost browser receipt can be found from the owned server reservation without opening checkout',async()=>{
+ for(const status of ['requires_action','processing','succeeded']){
+  const f=fixture({stored:null,draft:false,serverReceipt:record,latest:{status,ok:status==='succeeded'}});
+  await f.flush();assert.equal(f.requests(),2);assert.equal(f.recovery().status,status);
+  assert.equal(f.recovery().qrImage,null);assert.equal(JSON.parse(f.raw()).paymentIntentId,record.paymentIntentId);assert.deepEqual(f.ui,[]);f.dispose();
+ }
+ const f=fixture({stored:null,serverReceipt:{...record,walletId:'foreign'}});await f.flush();assert.equal(f.requests(),1);assert.equal(f.recovery(),null);assert.equal(f.raw(),null);f.dispose();
+});
 test('paid account top-up refreshes rights silently and removes only the settled receipt',async()=>{
  const f=fixture({stored:topup,latest:{ok:true,status:'succeeded',thaiAutoRemaining:5}});await f.flush();
- assert.equal(f.rights.length,1);assert.equal(f.rights[0].thaiAutoRemaining,5);assert.equal(f.raw(),null);assert.deepEqual(f.ui,[]);await f.run();assert.equal(f.requests(),1);f.dispose();
+ assert.equal(f.rights.length,1);assert.equal(f.rights[0].thaiAutoRemaining,5);assert.equal(f.raw(),null);assert.deepEqual(f.ui,[]);await f.run();assert.equal(f.requests(),2);await f.run();assert.equal(f.requests(),2);f.dispose();
 });
 test('paid photo remains available for explicit recovery even when local draft is missing',async()=>{
  const f=fixture({draft:false,latest:{ok:true,status:'succeeded',jobId:'job-a'}});await f.flush();

@@ -121,8 +121,14 @@ setTimeout(()=>void activateSupportDownloadCredits(),1500).unref();
 async function stripePost(endpoint,params,idempotencyKey){
   const key=process.env.STRIPE_SECRET_KEY;if(!key)throw new Error("ยังไม่ได้ตั้งค่า STRIPE_SECRET_KEY");
   const body=new URLSearchParams();for(const [k,v] of Object.entries(params))if(v!==undefined&&v!==null)body.append(k,String(v));
-  const r=await fetch(`https://api.stripe.com/v1/${endpoint}`,{method:"POST",headers:{Authorization:`Bearer ${key}`,"Content-Type":"application/x-www-form-urlencoded",...(idempotencyKey?{"Idempotency-Key":idempotencyKey}:{})},body,signal:AbortSignal.timeout(20000)});
-  const data=await r.json();if(!r.ok)throw new Error(data?.error?.message||"Stripe request failed");return data
+  const signal=AbortSignal.timeout(20000);
+  for(let attempt=0;;attempt++){
+   const r=await fetch(`https://api.stripe.com/v1/${endpoint}`,{method:"POST",headers:{Authorization:`Bearer ${key}`,"Content-Type":"application/x-www-form-urlencoded",...(idempotencyKey?{"Idempotency-Key":idempotencyKey}:{})},body,signal});
+   const data=await r.json();if(r.ok)return data;
+   const busy=r.status===409&&Boolean(idempotencyKey)&&(data?.error?.type==='idempotency_error'||data?.error?.code==='idempotency_key_in_use');
+   if(!busy||attempt>=2)throw Object.assign(Error(busy?'Stripe request in progress':'Stripe request failed'),{code:busy?'idempotency_key_in_use':data?.error?.code});
+   await new Promise(resolve=>setTimeout(resolve,250*(attempt+1)));
+  }
 }
 async function stripeGet(endpoint){
   const key=process.env.STRIPE_SECRET_KEY;if(!key)throw new Error("ยังไม่ได้ตั้งค่า STRIPE_SECRET_KEY");
