@@ -37,7 +37,7 @@ export function createPromptpayIntentStore(pool,{prepare=async()=>{}}={}){
   }catch(error){await c.query('ROLLBACK');throw error}finally{c.release()}
  };
  return {ready,
-  async reserve({walletId,scope,packageId,jobId,email,attempt,channel='promptpay',payload=null,switchDirectId=''}){
+  async reserve({walletId,scope,packageId,jobId,email,attempt,channel='promptpay',payload=null,switchDirectId='',switchLegacyCheckoutId=''}){
    return transaction(walletId,scope,async c=>{
     // A stale client can retry an old basic checkout after the price cutover.
     // Keep its exact historical reservation/key even when its public alias now
@@ -47,9 +47,14 @@ export function createPromptpayIntentStore(pool,{prepare=async()=>{}}={}){
     if(replay.rows[0]){if(replay.rows[0].work_scope!==scope)throw Error('payment_attempt_mismatch');return replay.rows[0]}
     const watched=await c.query('SELECT * FROM promptpay_work_intents WHERE wallet_id=$1 AND work_scope=$2 AND watch_pending ORDER BY created_at,id LIMIT 1',[walletId,scope]);
     if(watched.rows[0])return watched.rows[0];
-    const active=await c.query('SELECT * FROM promptpay_work_intents WHERE wallet_id=$1 AND work_scope=$2 AND active',[walletId,scope]);
+    const active=await c.query('SELECT * FROM promptpay_work_intents WHERE wallet_id=$1 AND work_scope=$2 AND active FOR UPDATE',[walletId,scope]);
     const current=active.rows[0];
-    if(current){
+    // A customer explicitly choosing PromptPay may leave an unbound legacy
+    // card reservation behind. Keep the record; never cancel or replace a bound
+    // provider session or an order that needs payment review.
+    if(current&&channel==='direct'&&switchLegacyCheckoutId===current.id&&current.channel==='checkout'&&!current.intent_id&&!current.watch_pending&&current.state==='creating'&&current.job_id===jobId){
+     await c.query("UPDATE promptpay_work_intents SET active=false,state='checkout_superseded_unbound',updated_at=now() WHERE id=$1",[current.id]);
+    }else if(current){
      if(!switchDirectId||current.channel!=='direct'||channel!=='direct'||current.intent_id!==switchDirectId||current.job_id!==jobId||current.package_id===packageId)return current;
      // Supersede the display, not the bank transfer. The old slip remains
      // verifiable under its original order. Never switch a claimed transfer.
@@ -90,7 +95,7 @@ export function createPromptpayIntentStore(pool,{prepare=async()=>{}}={}){
    if(!q.rows.length)throw Object.assign(Error('direct_verify_limited'),{code:'direct_verify_limited',status:429});
   },
   async pendingDirectClaims(){await ready();return (await pool.query("SELECT i.* FROM promptpay_work_intents i JOIN direct_slip_claims d ON d.order_id=i.id WHERE i.channel='direct' AND (i.active OR i.state='direct_switched') ORDER BY d.created_at LIMIT 10")).rows},
-  async bind(id,intent){await ready();const q=await pool.query("UPDATE promptpay_work_intents SET intent_id=COALESCE(intent_id,$2),state=CASE WHEN state='direct_switched' AND $3<>'succeeded' THEN state ELSE $3 END,updated_at=now() WHERE id=$1 AND (intent_id IS NULL OR intent_id=$2) RETURNING *",[id,intent.id,intent.status]);if(!q.rows[0])throw Error('payment_reservation_mismatch');return q.rows[0]},
+  async bind(id,intent){await ready();const q=await pool.query("UPDATE promptpay_work_intents SET intent_id=COALESCE(intent_id,$2),state=CASE WHEN state='direct_switched' AND $3<>'succeeded' THEN state ELSE $3 END,updated_at=now() WHERE id=$1 AND state<>'checkout_superseded_unbound' AND (intent_id IS NULL OR intent_id=$2) RETURNING *",[id,intent.id,intent.status]);if(!q.rows[0])throw Error('payment_reservation_mismatch');return q.rows[0]},
   async close(id,intentId){await ready();await pool.query('UPDATE promptpay_work_intents SET active=false,watch_pending=false,updated_at=now() WHERE id=$1 AND intent_id=$2',[id,intentId])},
   async findByIntent(intentId){await ready();return (await pool.query('SELECT * FROM promptpay_work_intents WHERE intent_id=$1',[intentId])).rows[0]||null},
   async findActive(walletId,scope){await ready();return (await pool.query('SELECT * FROM promptpay_work_intents WHERE wallet_id=$1 AND work_scope=$2 AND active',[walletId,scope])).rows[0]||null},
