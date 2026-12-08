@@ -40,7 +40,21 @@ export async function settlePromptpay(intent,creditPaid,options={}){
  if(CURRENT.has(packageId)&&options.onSettlement)return afterGrant(reconciled,()=>options.onSettlement(intent,reconciled));
  return reconciled;
 }
-function details(intent){const qr=intent.status==='requires_action'?intent.next_action?.promptpay_display_qr_code:null,expiry=qrExpiry(intent),waiting=intent.status==='processing'||intent.status==='requires_action'&&((expiry!==null&&Date.now()>=expiry)||!qr?.image_url_png);return {paymentIntentId:intent.id,status:intent.status,amount:intent.amount/100,qrImage:waiting?null:qr?.image_url_png||null,expiresAt:waiting?null:qr?.expires_at||null,paymentProcessing:waiting,jobId:intent.metadata?.job_id||'',packageId:publicPackageId(intent.metadata?.package_id),packageKey:intent.metadata?.package_id}}
+function stripePromptpayInstructions(value){
+ try{
+  const url=new URL(value);
+  if(url.protocol==='https:'&&!url.username&&!url.password&&!url.port&&(url.hostname==='stripe.com'||url.hostname.endsWith('.stripe.com')))return url.href;
+ }catch{}
+ return null;
+}
+function details(intent){
+ const qr=intent.status==='requires_action'?intent.next_action?.promptpay_display_qr_code:null;
+ const expiry=qrExpiry(intent),waiting=intent.status==='processing'||intent.status==='requires_action'&&((expiry!==null&&Date.now()>=expiry)||!qr?.image_url_png);
+ const hostedQr=qr&&!waiting?stripePromptpayInstructions(qr.hosted_instructions_url):null;
+ return {paymentIntentId:intent.id,status:intent.status,amount:intent.amount/100,qrImage:waiting?null:qr?.image_url_png||null,
+  ...(hostedQr?{hostedQr}:{}),expiresAt:waiting?null:qr?.expires_at||null,paymentProcessing:waiting,
+  jobId:intent.metadata?.job_id||'',packageId:publicPackageId(intent.metadata?.package_id),packageKey:intent.metadata?.package_id};
+}
 export function registerPromptpayApi(app,{validateWorkAiPurchase=async()=>true,hasWorkAiPurchase=async()=>false,stripePost,stripeGet,ensureWallet,getAiJobPhotoAvailability,creditPaid,isUnlocked=async()=>false,isPremium=async()=>false,scopeForJob=async(w,id)=>'job:'+id,walletRights=async()=>({}),intentStore=promptpayIntentStore,recordDownloadRefund,pendingDownloadRefunds=async()=>[],observeStatus=()=>{},appUrl=''}={}){
  let reconciliationFlight=null;
  const missingPhoto=async(wallet,jobId,offer)=>{
@@ -101,13 +115,13 @@ export function registerPromptpayApi(app,{validateWorkAiPurchase=async()=>true,h
    const stopped=allowCancel?await cancel(intent):intent;if(row)await intentStore.bind(row.id,stopped);
    if(stopped.status==='succeeded')return resolve(stopped,{row,requestedJobId});
    if(row&&stopped.status==='canceled')await intentStore.close(row.id,intent.id);
-   return {...details(stopped),...await walletRights(wid),ok:true,status:'work_unlocked',paidElsewhere:true,unlocked:true,premiumHair:await isPremium(wid,jobId),qrImage:null,workId:scope,paymentProcessing:!['canceled','succeeded'].includes(stopped.status),...(requestedJobId?{requestedJobId}:{})};
+   return {...details(stopped),...await walletRights(wid),ok:true,status:'work_unlocked',paidElsewhere:true,unlocked:true,premiumHair:await isPremium(wid,jobId),qrImage:null,hostedQr:null,workId:scope,paymentProcessing:!['canceled','succeeded'].includes(stopped.status),...(requestedJobId?{requestedJobId}:{})};
   }
   const expired=intent.next_action?.promptpay_display_qr_code?.expires_at;
   if(allowCancel&&((expired&&expired*1000<=Date.now())||intent.status==='requires_payment_method'))intent=await cancel(intent);
   if(row){await intentStore.bind(row.id,intent);if(intent.status==='canceled')await intentStore.close(row.id,intent.id)}
   if(intent.status==='succeeded')return resolve(intent,{row,requestedJobId});
-  return {...details(intent),...(row?.watch_pending?{qrImage:null,expiresAt:null,paymentProcessing:!['canceled','succeeded'].includes(intent.status)}:{}),ok:false,workId:scope,...(requestedJobId?{requestedJobId}:{})};
+  return {...details(intent),...(row?.watch_pending?{qrImage:null,hostedQr:null,expiresAt:null,paymentProcessing:!['canceled','succeeded'].includes(intent.status)}:{}),ok:false,workId:scope,...(requestedJobId?{requestedJobId}:{})};
  };
  const getIntent=async row=>{
   if(row.intent_id)return stripeGet('payment_intents/'+row.intent_id);
@@ -206,7 +220,7 @@ export function registerPromptpayApi(app,{validateWorkAiPurchase=async()=>true,h
    else if(old.status!=='canceled'){
     const found=await locate(old),out=await resolve(found.intent,{row:found.row,requestedJobId:jobId});
     if(out.ok&&await covered(user.wallet_id,jobId,offer.id))return res.json(out);
-    if(!out.ok&&out.status!=='canceled')return res.json({...out,qrImage:null,expiresAt:null,paymentProcessing:true});
+    if(!out.ok&&out.status!=='canceled')return res.json({...out,qrImage:null,hostedQr:null,expiresAt:null,paymentProcessing:true});
    }   }
   }
   if(await covered(user.wallet_id,jobId,offer.id))return res.status(409).json({error:'already_unlocked',message:'งานนี้ปลดล็อกแล้ว กรุณาดาวน์โหลดโดยไม่ต้องชำระซ้ำ'});
@@ -242,7 +256,9 @@ export function registerPromptpayApi(app,{validateWorkAiPurchase=async()=>true,h
   res.set('Cache-Control','no-store');const found=await locate(await owned(req));
   observeStatus(found.intent,'status');
   const out=await resolve(found.intent,{row:found.row,allowCancel:req.query?.observe!=='1'});
-  res.json(found.conflict&&!out.ok&&out.status!=='canceled'?{...out,qrImage:null,expiresAt:null,paymentProcessing:true}:out);
+  if(found.conflict&&!out.ok&&out.status!=='canceled')return res.json({...out,qrImage:null,hostedQr:null,expiresAt:null,paymentProcessing:true});
+  if(req.query?.observe==='1'&&out.hostedQr)return res.json({...out,hostedQr:null});
+  res.json(out);
  }catch(e){console.error('IDPROM checkout: QR status',e);if(e.code==='idempotency_key_in_use')return retryProvider(res);res.status(e.message==='payment_not_owned'?403:400).json({error:e.message,message:'ตรวจสอบการชำระเงินไม่สำเร็จ กรุณาลองอีกครั้ง'})}});
  app.post('/api/payments/promptpay/:id/cancel',async(req,res)=>{try{
   const intent=await owned(req),row=await intentStore.findByIntent(intent.id);
@@ -253,12 +269,12 @@ export function registerPromptpayApi(app,{validateWorkAiPurchase=async()=>true,h
   if(canceled.status==='succeeded')return res.json(await resolve(canceled,{row}));if(canceled.status!=='canceled')return res.status(409).json({error:'payment_processing',message:'ยังยืนยันรายการเดิมไม่ได้ ไม่ต้องชำระเงินซ้ำ'});res.json({...details(canceled),ok:false});
  }catch(e){console.error('IDPROM checkout: QR cancel',e);res.status(400).json({error:'cancel_failed',message:'ยังปิดรายการเดิมไม่ได้ กรุณาตรวจสอบการชำระเงินอีกครั้ง'})}});
  app.get('/api/payments/promptpay/:id/image',async(req,res)=>{try{
-  const found=await locate(await owned(req)),out=await resolve(found.intent,{row:found.row});if(out.ok||out.status==='canceled'||found.conflict||out.paymentProcessing)return res.status(409).json({error:'already_unlocked_or_closed',...out,qrImage:null});
+  const found=await locate(await owned(req)),out=await resolve(found.intent,{row:found.row});if(out.ok||out.status==='canceled'||found.conflict||out.paymentProcessing)return res.status(409).json({error:'already_unlocked_or_closed',...out,qrImage:null,hostedQr:null});
   const raw=out.qrImage;if(!raw)return res.sendStatus(404);
   const url=new URL(raw);if(url.protocol!=='https:'||!['stripe.com','stripecdn.com'].some(host=>url.hostname===host||url.hostname.endsWith('.'+host)))throw Error('invalid_qr_host');
   const response=await fetch(url,{redirect:'error',signal:AbortSignal.timeout(15000)});if(!response.ok||!response.headers.get('content-type')?.startsWith('image/png'))throw Error('qr_download_failed');
   const bytes=Buffer.from(await response.arrayBuffer());if(bytes.length>2*1024*1024)throw Error('qr_too_large');
-  res.set({'Content-Type':'image/png','Content-Disposition':'attachment; filename="IDPROM-PromptPay.png"','Cache-Control':'no-store'}).send(bytes);
+  res.set({'Content-Type':'image/png','Content-Disposition':`attachment; filename="IDPROM-PromptPay-${found.intent.id.slice(3).slice(-8)}.png"`,'Cache-Control':'no-store'}).send(bytes);
  }catch(e){console.error('IDPROM checkout: QR image',e);res.status(400).json({error:'qr_download_failed'})}});
  return {settleSession,settleIntent:intent=>settlePromptpay(intent,creditPaid,settlementOptions),retryReconciliations(){
   if(reconciliationFlight)return reconciliationFlight;

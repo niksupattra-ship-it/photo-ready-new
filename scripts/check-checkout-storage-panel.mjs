@@ -56,7 +56,7 @@ await test('blocked database falls back to session and closes any late connectio
 function panelEnv(packageId='89'){
  const effects=[],requests=[],intervals=[],clearedIntervals=new Set(),events={focus:[],visibilitychange:[]},messages=[],checking=[],payment={paymentIntentId:'pi_fixture',walletId:'A',packageId,amount:Number(packageId)},settlement=deferred();let paid=0,received;
  const removeListener=(name,fn)=>{const index=events[name].indexOf(fn);if(index>=0)events[name].splice(index,1)};
- const e={payment,coveredRef:{current:false},setCovered:()=>{},callbacks:{current:{headers:()=>({'X-Wallet-Id':'A'}),onPaid:async(...args)=>{paid++;received=args;return settlement.promise}}},checkRef:{current:null},lifecycleRef:{current:null},downloadRef:{current:null},actionRef:{current:null},setExpired:()=>{},setNeedsSignIn:()=>{},setProcessing:()=>{},setQrImage:()=>{},setImageError:()=>{},setDownloading:()=>{},setMessage:value=>messages.push(value),setChecking:value=>checking.push(value),AbortController,Date,encodeURIComponent,requestPromptpay:(url,options)=>{const d=deferred();requests.push({url,options,...d});return d.promise},useEffect:effect=>effects.push(effect),setInterval:fn=>{intervals.push(fn);return intervals.length},clearInterval:id=>clearedIntervals.add(id),window:{addEventListener:(name,fn)=>events[name].push(fn),removeEventListener:removeListener},document:{visibilityState:'visible',addEventListener:(name,fn)=>events[name].push(fn),removeEventListener:removeListener}};
+ const e={payment,coveredRef:{current:false},setCovered:()=>{},callbacks:{current:{headers:()=>({'X-Wallet-Id':'A'}),onPaid:async(...args)=>{paid++;received=args;return settlement.promise}}},checkRef:{current:null},lifecycleRef:{current:null},downloadRef:{current:null},actionRef:{current:null},setExpired:()=>{},setNeedsSignIn:()=>{},setProcessing:()=>{},setQrImage:()=>{},setHostedQr:()=>{},setImageError:()=>{},setDownloading:()=>{},setMessage:value=>messages.push(value),setChecking:value=>checking.push(value),AbortController,Date,encodeURIComponent,requestPromptpay:(url,options)=>{const d=deferred();requests.push({url,options,...d});return d.promise},useEffect:effect=>effects.push(effect),setInterval:fn=>{intervals.push(fn);return intervals.length},clearInterval:id=>clearedIntervals.add(id),window:{addEventListener:(name,fn)=>events[name].push(fn),removeEventListener:removeListener},document:{visibilityState:'visible',addEventListener:(name,fn)=>events[name].push(fn),removeEventListener:removeListener}};
  const start=panelSource.indexOf(' useEffect(()=>{'),end=panelSource.indexOf('\n const download=',start);assert(start>=0&&end>start);new Function('env',`with(env){${panelSource.slice(start,end)}}`)(e);const cleanup=effects[0]();
  return {e,requests,events,messages,checking,payment,settlement,cleanup,paid:()=>paid,received:()=>received,intervals,clearedIntervals};
 }
@@ -98,6 +98,16 @@ await test('closed QR download refreshes settled rights instead of suggesting a 
  const start=panelSource.indexOf(' const download=async'),end=panelSource.indexOf('\n const changePackage=',start);const download=new Function('env',`with(env){${panelSource.slice(start,end)};return download}`)(e.e);
  const pending=download();await tick();e.requests[1].resolve({response:{ok:false,status:409},data:new Blob(['closed'])});await tick();assert.equal(e.requests.length,3);assert(!e.messages.some(m=>m.includes('ถ่ายภาพหน้าจอ')));
  e.requests[2].resolve({response:{ok:true},data:{ok:true,status:'work_unlocked',paymentIntentId:'pi_fixture'}});await tick();assert.equal(e.paid(),1);e.settlement.resolve();await pending;assert.equal(delivered.length,0);assert.equal(e.e.coveredRef.current,true);e.cleanup();
+});
+await test('saved QR identifies its payment and cannot appear after the customer reports payment',async()=>{
+ const e=panelEnv(),files=[];e.e.deliverImage=(_blob,name)=>files.push(name);
+ const start=panelSource.indexOf(' const download=async'),end=panelSource.indexOf('\n const changePackage=',start);
+ const download=new Function('env',`with(env){${panelSource.slice(start,end)};return download}`)(e.e);
+ const response={response:{ok:true},data:new Blob(['current QR'],{type:'image/png'})};
+ const first=download();await tick();e.requests[1].resolve(response);await first;
+ assert.deepEqual(files,['IDPROM-PromptPay-fixture.png']);
+ const late=download();await tick();e.e.checkRef.current(true);e.requests[2].resolve(response);await late;
+ assert.equal(files.length,1);e.cleanup();
 });
 for(const terminal of ['canceled','expired'])await test('closed 89/159 '+terminal+' receipts stop timer/focus checks only after an authoritative response',async()=>{
  for(const packageId of ['89','159']){

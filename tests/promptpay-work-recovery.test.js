@@ -106,9 +106,9 @@ test('an active PromptPay QR cannot be canceled by an older client while a trans
  assert.equal(cancellations,0);
 });
 
-function safetyFixture({conflict=false,covered=false,expiry=Math.floor(Date.now()/1000)+600,refreshStatus=null,postFails=false}={}){
+function safetyFixture({conflict=false,covered=false,expiry=Math.floor(Date.now()/1000)+600,refreshStatus=null,postFails=false,hostedQr='https://payments.stripe.com/promptpay/fixture'}={}){
  const routes={},posts=[],watches=[],closed=[];let grants=0,reads=0,watched=null;
- let intent={id:'pi_safety',status:'requires_action',amount:15900,amount_received:0,currency:'thb',metadata:{flow:'idprom_promptpay_v1',wallet_id:'wallet',job_id:'job',package_id:'download_159_work_auto5_v1'},next_action:{promptpay_display_qr_code:{expires_at:expiry,image_url_png:'https://stripe.com/qr.png'}}};
+ let intent={id:'pi_safety',status:'requires_action',amount:15900,amount_received:0,currency:'thb',metadata:{flow:'idprom_promptpay_v1',wallet_id:'wallet',job_id:'job',package_id:'download_159_work_auto5_v1'},next_action:{promptpay_display_qr_code:{expires_at:expiry,image_url_png:'https://stripe.com/qr.png',hosted_instructions_url:hostedQr}}};
  const row={id:'row',intent_id:intent.id,wallet_id:'wallet',work_scope:'work',job_id:'job',package_id:intent.metadata.package_id,channel:'promptpay'};
  const store={findByIntent:async()=>conflict?watched:row,adopt:async()=>({...row,intent_id:'pi_canonical'}),watchPending:async({intent})=>{watches.push(intent.id);return watched={...row,watch_pending:true}},bind:async()=>{},close:async(...args)=>{closed.push(args);return true},findActive:async()=>row,finishReconcile:async()=>{},pendingSettlements:async()=>[row],pendingReconciliations:async()=>[],reserve:async()=>row};
  const api=registerPromptpayApi({post:(p,h)=>routes['POST '+p]=h,get:(p,h)=>routes['GET '+p]=h},{intentStore:store,stripeGet:async()=>{reads++;if(refreshStatus&&reads>=2)intent={...intent,status:refreshStatus,amount_received:refreshStatus==='succeeded'?15900:0};return intent},stripePost:async path=>{posts.push(path);if(postFails){intent={...intent,status:'succeeded',amount_received:15900};throw Error('Stripe race')}return intent={...intent,status:'canceled'}},scopeForJob:async()=> 'work',hasWorkAiPurchase:async()=>covered,walletRights:async()=>({}),creditPaid:async()=>{grants++;return {workRemaining:5}}});
@@ -126,4 +126,14 @@ test('passive page status does not cancel an expired QR and still settles a conf
  const f=safetyFixture({expiry:Math.floor(Date.now()/1000)-660});
  assert.equal((await f.call('GET','',{observe:'1'})).data.paymentProcessing,true);assert.deepEqual(f.posts,[]);
  f.setStatus('succeeded');assert.equal((await f.call('GET','',{observe:'1'})).data.ok,true);assert.equal(f.grants(),1);
+});
+test('Stripe-hosted instructions are available only for the active, verified payment',async()=>{
+ const url='https://payments.stripe.com/promptpay/fixture',active=safetyFixture();
+ assert.equal((await active.call()).data.hostedQr,url);
+ assert.equal((await active.call('GET','',{observe:'1'})).data.hostedQr,null);
+ for(const hostedQr of ['http://payments.stripe.com/fixture','https://stripe.com.invalid/fixture','https://fixture@stripe.com/']){
+  const invalid=safetyFixture({hostedQr});assert.equal((await invalid.call()).data.hostedQr,undefined);
+ }
+ for(const options of [{conflict:true},{covered:true},{expiry:Math.floor(Date.now()/1000)-60}])assert(!(await safetyFixture(options).call()).data.hostedQr);
+ active.setStatus('succeeded');assert(!(await active.call()).data.hostedQr);
 });
