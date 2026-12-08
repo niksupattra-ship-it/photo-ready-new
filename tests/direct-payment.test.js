@@ -48,3 +48,28 @@ test('durable claim cannot be reused by a second wallet; retry of same order is 
  assert.ok(!(await store.pendingSettlements()).some(x=>x.channel==='direct'));
  }finally{await pool.end()}
 });
+
+test('live readiness requires active branch, quota, a linked receiver and both correct QR amounts; caches requests',async()=>{
+ const calls=[];
+ const provider=createEasySlip({apiKey:'fixture',promptpayId:phone,fetchImpl:async(url,opts)=>{
+  calls.push(url);
+  if(url.endsWith('/v2/info'))return {ok:true,json:async()=>({success:true,data:{branch:{isActive:true},application:{quota:{remaining:40}}}})};
+  if(url.includes('/v2/bank-accounts'))return {ok:true,json:async()=>({success:true,data:{total:1,items:[{bankCode:'004',bankNumber:'0000123456'}]}})};
+  const amount=JSON.parse(opts.body).amount,price=amount.toFixed(2),payload='00020101021229370016A00000067701011101130066800000000530376454'+String(price.length).padStart(2,'0')+price+'5802TH';
+  return {ok:true,json:async()=>({status:200,data:{mime:'image/png',image:'iVBORw0KGgoAAAA=',payload}})};
+ }});
+ assert.equal((await provider.ready()).bankCode,'004');
+ assert.equal(calls.length,4);
+ assert.equal((await provider.ready()).bankCode,'004');assert.equal(calls.length,4);
+ await provider.qr(159);assert.equal(calls.length,4);
+});
+test('empty quota or unavailable account disables new QR checkout',async()=>{
+ let calls=0;
+ const provider=createEasySlip({apiKey:'fixture',promptpayId:phone,fetchImpl:async(url)=>{calls++;
+ return {ok:true,json:async()=>url.endsWith('/v2/info')?{success:true,data:{branch:{isActive:true},application:{quota:{remaining:0}}}}:{success:true,data:{total:0,items:[]}}};
+ }});
+ assert.equal(await provider.ready(),null);assert.equal(await provider.ready(),null);assert.equal(calls,2);
+});
+test('a slip matched to an unrelated registered account cannot authorize a pinned recipient',()=>{
+ assert.throws(()=>validateDirectSlip(receipt(),{...order,registeredAccount:{bankCode:'004',bankNumber:'1111111111'}}));
+});
