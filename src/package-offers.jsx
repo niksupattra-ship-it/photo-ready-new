@@ -60,9 +60,9 @@ function EnglishOffers({preview,payBusy,payMsg,hasTrial,startCheckout,onBackToPh
  </div>;
 }
 
-export function PackageOffers({preview,latestPreview,payBusy,payMsg,hasTrial,diamondHairOffer=false,showSinglePhoto=false,trialLimit=false,creditBalance=0,premiumCreditBalance=0,onUseCredit,startCheckout,onOpenCode,onBackToPhoto,onReceiveTrialPhoto,isAuthenticated=true,premiumState={}}){
+export function PackageOffers({preview,latestPreview,payBusy,payMsg,hasTrial,diamondHairOffer=false,showSinglePhoto=false,trialLimit=false,accountCreditLimit=false,creditBalance=0,premiumCreditBalance=0,onUseCredit,startCheckout,onOpenCode,onBackToPhoto,onReceiveTrialPhoto,isAuthenticated=true,premiumState={}}){
  const english=englishPreviewEnabled();
- const hasPhoto=Boolean(hasTrial&&preview),photoOnly=hasPhoto&&showSinglePhoto;
+ const hasPhoto=!accountCreditLimit&&Boolean(hasTrial&&preview),photoOnly=hasPhoto&&showSinglePhoto;
  const [selection,setSelected]=useState(photoOnly?'99':'159');
  const [directAvailable,setDirectAvailable]=useState(false),[directConfigured,setDirectConfigured]=useState(false),[methodsLoaded,setMethodsLoaded]=useState(false);
  useEffect(()=>{if(english)return;let active=true;fetch('/api/payments/methods',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(data=>{if(active){setDirectAvailable(data?.directPromptpay===true);setDirectConfigured(data?.directConfigured===true||data?.directPromptpay===true);setMethodsLoaded(true)}}).catch(()=>{if(active)setMethodsLoaded(true)});return()=>{active=false}},[english]);
@@ -78,7 +78,7 @@ export function PackageOffers({preview,latestPreview,payBusy,payMsg,hasTrial,dia
  const showLatest=selected==='159'&&Boolean(latestPreview);
  const displayedPreview=showLatest?latestPreview:preview;
  return <div className="idprom-ready-offer paired-offers thai-promptpay-offers">
-  <header className={'offer-step'+(trialLimit?' offer-trial-limit':'')}><h2>{trialLimit?THAI_DAILY_TRIAL_MESSAGE:heading}</h2></header>
+  <header className={'offer-step'+(trialLimit||accountCreditLimit?' offer-trial-limit':'')}><h2>{accountCreditLimit?'เครดิตตัดต่ออัตโนมัติหมดแล้ว':trialLimit?THAI_DAILY_TRIAL_MESSAGE:heading}</h2></header>
   <div className={'offer-choice-layout'+(hasPhoto?'':' offer-without-photo')}>
    {hasPhoto&&<figure className="offer-preview"><img src={displayedPreview} alt="รูปที่จะซื้อ"/>{onOpenCode&&<figcaption><button type="button" className="offer-code-entry" disabled={payBusy} onClick={onOpenCode}>ใส่โค้ด</button></figcaption>}</figure>}
    <div className="offer-selection">
