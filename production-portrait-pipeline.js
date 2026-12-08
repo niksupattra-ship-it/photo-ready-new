@@ -308,7 +308,7 @@ export async function processProductionPortrait({input,fields,root,removeBackgro
   prompt+='\nFEMALE DEFAULT HAIRSTYLE — FULLY GATHERED: No hairstyle-reference image is supplied. The no-hairstyle-selected option REQUIRES neatly gathered, short-looking compact hair with both ears and the full neck exposed, regardless of whether Image 1 has long or short hair. Image 1 anchors the person, natural hair colour, hairline and parting where compatible with this gathering; it does NOT require retaining loose source lengths, fringe over the face, source volume or the source hairstyle. Keep the existing cosmetic finish, anatomy, neckline cutout and ear-jewellery removal requirements.\n';
  }
  const pickerGuide=Boolean(chosen?.id?.startsWith('seedream-')&&fields.hairReferenceVersion===HAIR_REFERENCE_VERSION);
- const catalogueGuide=pickerGuide||Boolean(maleTrialHairForId(chosen?.id));
+ const catalogueGuide=pickerGuide||Boolean(chosen?.nativeFemaleGuide)||Boolean(maleTrialHairForId(chosen?.id));
  const reference=chosen&&!catalogueGuide&&!chosen.promptOnly?await readFile(chosen.referenceDirectory==='hair'?path.join(root,'public','assets','hair',chosen.file):path.join(root,'public','assets','seedream-hairstyles','references',chosen.file)):null;
  let hair=catalogueGuide?await loadCatalogueHairGuide(chosen.id,root):reference&&chosen?.referenceDirectory==='hair'?await prepareFreePngReference(reference,chosen.id):reference&&bounded&&!chosen.hidden?await prepareCatalogueHairOnly(reference,chosen.id,root):reference;
  const explicitIdentityBox=parsePortraitIdentityBox(fields.faceIdentityBox);
@@ -371,7 +371,7 @@ FINAL CORRECTION FOR THIS SELECTED SIDE-PARTED GATHERED STYLE: From the front, s
   if(!bounded&&!(singlePass&&fields.femaleEyeStyle==='makeup'))prompt+='\n'+(preparedNatural?NATURAL_PREPARED_PRIORITY:preparedMakeup?ORIGINAL_AI_PREPARED_SKIN_PRIORITY:ORIGINAL_AI_TARGET_PRIORITY);
  }
  if(!preparedNatural&&needsNaturalClearSkin(fields)){prompt+='\n'+NATURAL_CLEAR_SKIN_PRIORITY;prompt=naturalSpotRepairPrompt(prompt,fields);}
- const compactHairBoard=Boolean(pickerGuide&&!chosen?.sharedMale&&['short','gathered'].includes(selectedHairDesign(chosen)?.kind));
+ const compactHairBoard=Boolean(pickerGuide&&!chosen?.nativeFemaleGuide&&!chosen?.sharedMale&&['short','gathered'].includes(selectedHairDesign(chosen)?.kind));
  if(compactHairBoard)hair=await thaiCompactHairReference({selected:chosen,hair,root});
  if(pickerGuide)prompt+='\n'+(bounded?'':catalogueHairInstruction(chosen,selectedHairDesign(chosen)?.kind))+'\n'+PICKER_HAIR_PRIORITY;
  if(completeNeck)prompt=completeThaiNeckPrompt(prompt);
@@ -595,7 +595,7 @@ async function processEnglishStudioPortrait({input,fields,root,removeBackground,
   if(isThaiOutfitAi(fields)&&fields.thaiOutfitAppearanceVersion!=='th-full-outfit-english-renderer-v6'&&keepCurrentHair&&!currentHair)return sharp(input.buffer).rotate().resize({width:1024,height:1536,fit:'inside',withoutEnlargement:true}).png().toBuffer();
   if(keepCurrentHair&&currentHair)return sharp(currentHair,{limitInputPixels:33554432}).resize({width:1024,height:1024,fit:'inside',withoutEnlargement:true}).flatten({background:'#356bd8'}).png().toBuffer();
   if(!chosen)return null;
-  if(maleTrialHairForId(chosen.id)||chosen.id.startsWith('seedream-')&&fields.hairReferenceVersion===HAIR_REFERENCE_VERSION)return loadCatalogueHairGuide(chosen.id,root);
+  if(chosen.nativeFemaleGuide||maleTrialHairForId(chosen.id)||chosen.id.startsWith('seedream-')&&fields.hairReferenceVersion===HAIR_REFERENCE_VERSION)return loadCatalogueHairGuide(chosen.id,root);
   const buffer=await readFile(chosen.referenceDirectory==='hair'?path.join(root,'public/assets/hair',chosen.file):path.join(root,'public/assets/seedream-hairstyles/references',chosen.file));
   return chosen.referenceDirectory==='hair'?prepareFreePngReference(buffer,chosen.id):buffer;
  })();
@@ -703,7 +703,7 @@ ${usesUnifiedThaiBodyGeometry(fields)?'':` PROPORTION CHECK: Measure cheek-to-ch
  if(usesThaiSingleSkinCollarSeam(fields))prompt+=thaiSingleSkinCollarSeamInstruction();
  if(usesCleanThaiNecklineReference(fields))prompt+=CLEAN_NECK_REFERENCE_POLICY;
  if(isThaiOutfitAi(fields)&&fields.thaiCollarlessVersion===THAI_COLLARLESS_VERSION&&chosen&&!keepCurrentHair){
-  if(fields.hairReferenceVersion===HAIR_REFERENCE_VERSION&&!chosen?.sharedMale&&['short','gathered'].includes(selectedHairDesign(chosen)?.kind))prompt+='\n'+THAI_COMPACT_HAIR_REFERENCE_CONTEXT;
+  if(fields.hairReferenceVersion===HAIR_REFERENCE_VERSION&&!chosen?.nativeFemaleGuide&&!chosen?.sharedMale&&['short','gathered'].includes(selectedHairDesign(chosen)?.kind))prompt+='\n'+THAI_COMPACT_HAIR_REFERENCE_CONTEXT;
   prompt+='\nFINAL COMPLETE GARMENT / SELECTED HAIR CONTRACT: Removing old source hair exposes the NEW selected garment, never a hole. Reconstruct both COMPLETE shoulders, shoulder boards, collar and jacket fabric beneath every removed hair section from the real outfit reference. Background must remain OUTSIDE the true garment silhouette; never paint a blue/background notch inside either shoulder, collar or epaulette. No transparent bite, missing fabric, cut-off shoulder board or hair-shaped hole. The hair reference board supplies hairstyle and its absence only; its blue background and reference clothing never replace any garment pixels. Finish this in the SAME generation, without a pasted garment, repair mask or second AI call.\n'+selectedHairBoundaryInstruction(chosen,{portraitMode:selected.gender,english:false,referenceBoard:fields.hairReferenceVersion===HAIR_REFERENCE_VERSION&&!chosen?.sharedMale&&['short','gathered'].includes(selectedHairDesign(chosen)?.kind)});
  }
 

@@ -474,7 +474,7 @@ test('live female guide defaults to the same native PNG fitter as trial without 
  }
 });
 
-test('female owner lab adds four separate native PNG hairstyles to its existing picker only',async()=>{
+test('female owner lab and live catalogue share four exact native PNG hairstyles',async()=>{
  const html=await readFile(new URL('../public/female-production-lab.html',import.meta.url),'utf8');
  const male=await readFile(new URL('../public/male-production-lab.html',import.meta.url),'utf8');
  const catalogue=JSON.parse(await readFile(new URL('../public/female-trial-hair-catalogue.json',import.meta.url),'utf8'));
@@ -490,5 +490,7 @@ test('female owner lab adds four separate native PNG hairstyles to its existing 
   const preview=await sharp(await readFile(new URL('../public'+item.preview,import.meta.url))).metadata();assert.equal(preview.format,'webp');assert.equal(preview.width,480);assert.equal(preview.height,480);
  }
  const {PRODUCTION_HAIR_CATALOG}=await import('../hairstyle-catalog.js');
- assert(!JSON.stringify(PRODUCTION_HAIR_CATALOG).includes('female-trial-'));
+ const {productionHair,THAI_FREE_FEMALE_HAIR_IDS,isTrialHairAllowed,downloadHairAllowed}=await import('../hairstyle-catalog.js');
+ const {loadCatalogueHairGuide}=await import('../catalogue-hair-guide.js');
+ for(const item of catalogue.hairs){const id=item.id.replace('female-trial-','seedream-'),live=productionHair(id);assert(live?.nativeFemaleGuide);assert.equal(live.src,item.preview);assert.equal(live.referenceSha256,item.sha256);assert(!THAI_FREE_FEMALE_HAIR_IDS.includes(id));assert(isTrialHairAllowed(id));assert(downloadHairAllowed(id));assert.equal(createHash('sha256').update(await loadCatalogueHairGuide(id,new URL('..',import.meta.url).pathname)).digest('hex'),item.sha256);}
 });

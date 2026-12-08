@@ -17,11 +17,11 @@ const picker=$('catalogue-dialog'),grid=$('catalogue-grid'),pickerStatus=$('cata
 async function loadLabCatalogue(){
  const read=async url=>{const response=await fetch(url,{cache:'no-store'});if(!response.ok)throw Error('โหลดตัวเลือกไม่สำเร็จ');return response.json();};
  const catalogue=await read(labConfig.catalogueUrl||'/seedream-pro-lab-catalogue.json');
- // Only the female owner lab opts in; never alter the shared live hair catalogue.
+ // Keep original lab IDs for compatibility, without duplicate live tiles.
  if(labConfig.trialHairCatalogue&&labEndpoint==='/api/female-production-lab'){
   const extra=await read(labConfig.trialHairCatalogue);
   if(!Array.isArray(extra.hairs)||extra.hairs.length!==4||extra.hairs.some(item=>item.gender!=='female'||catalogue.hairs.some(old=>old.id===item.id)))throw Error('Invalid female trial catalogue');
-  return {...catalogue,hairs:[...extra.hairs,...catalogue.hairs]};
+  return {...catalogue,hairs:[...extra.hairs,...catalogue.hairs.filter(item=>!extra.hairs.some(native=>native.reference===item.reference))]};
  }
  return catalogue;
 }

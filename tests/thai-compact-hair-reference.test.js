@@ -11,7 +11,7 @@ import {thaiCompactHairReference,THAI_COMPACT_HAIR_REFERENCE_CONTEXT} from '../t
 
 const root=new URL('..',import.meta.url).pathname;
 const manifest=JSON.parse(await readFile(path.join(root,'public/assets/catalogue-hair-guides/v1/manifest.json'),'utf8'));
-const ids=PRODUCTION_HAIR_CATALOG.filter(h=>!h.hidden&&h.interfaceLanguage!=='en'&&h.id.startsWith('seedream-')&&['short','gathered'].includes(selectedHairDesign(h)?.kind)).map(h=>h.id);
+const ids=PRODUCTION_HAIR_CATALOG.filter(h=>!h.nativeFemaleGuide&&!h.hidden&&h.interfaceLanguage!=='en'&&h.id.startsWith('seedream-')&&['short','gathered'].includes(selectedHairDesign(h)?.kind)).map(h=>h.id);
 const digest=bytes=>createHash('sha256').update(bytes).digest('hex');
 const temp=await mkdtemp(path.join(tmpdir(),'compact-hair-context-'));
 after(()=>rm(temp,{recursive:true,force:true}));
@@ -80,3 +80,5 @@ test('only immutable manifest metadata is cached; each use still verifies the cu
  await writeFile(path.join(fixtureRoot,'public',selected.src.slice(1)),Buffer.from('changed after first read'));
  await assert.rejects(thaiCompactHairReference({selected,hair,root:fixtureRoot}),{code:'hairstyle_boundary_reference_unavailable'});
 });
+
+test('native female trial hair remains the exact original PNG without a donor context board',async()=>{for(const selected of PRODUCTION_HAIR_CATALOG.filter(h=>h.nativeFemaleGuide)){const hair=await loadCatalogueHairGuide(selected.id,root);assert.equal(await thaiCompactHairReference({selected,hair,root}),hair);assert.equal(digest(hair),selected.referenceSha256);}});
