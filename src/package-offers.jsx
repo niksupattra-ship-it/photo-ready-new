@@ -64,8 +64,8 @@ export function PackageOffers({preview,latestPreview,payBusy,payMsg,hasTrial,dia
  const english=englishPreviewEnabled();
  const hasPhoto=Boolean(hasTrial&&preview),photoOnly=hasPhoto&&showSinglePhoto;
  const [selection,setSelected]=useState(photoOnly?'99':'159');
- const [directAvailable,setDirectAvailable]=useState(false),[directConfigured,setDirectConfigured]=useState(true),[methodsLoaded,setMethodsLoaded]=useState(false),[paymentMethod,setPaymentMethod]=useState('direct');
- useEffect(()=>{let active=true;fetch('/api/payments/methods',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(data=>{if(active){setDirectAvailable(data?.directPromptpay===true);setDirectConfigured(data?.directConfigured!==false);setMethodsLoaded(true)}}).catch(()=>{if(active)setMethodsLoaded(true)});return()=>{active=false}},[]);
+ const [directAvailable,setDirectAvailable]=useState(false),[directConfigured,setDirectConfigured]=useState(false),[methodsLoaded,setMethodsLoaded]=useState(false);
+ useEffect(()=>{if(english)return;let active=true;fetch('/api/payments/methods',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(data=>{if(active){setDirectAvailable(data?.directPromptpay===true);setDirectConfigured(data?.directConfigured===true||data?.directPromptpay===true);setMethodsLoaded(true)}}).catch(()=>{if(active)setMethodsLoaded(true)});return()=>{active=false}},[english]);
  useEffect(()=>{setSelected(photoOnly?'99':'159')},[photoOnly]);
  const selected=photoOnly?selection:'159';
  if(english)return <EnglishOffers preview={preview} payBusy={payBusy} payMsg={payMsg} hasTrial={hasTrial} startCheckout={startCheckout} onBackToPhoto={onBackToPhoto} premiumState={premiumState} diamondHairOffer={diamondHairOffer}/>;
@@ -73,25 +73,33 @@ export function PackageOffers({preview,latestPreview,payBusy,payMsg,hasTrial,dia
  const premiumCredits=Math.max(0,Math.floor(Number(premiumCreditBalance)||0)),credits=Math.max(0,Math.floor(Number(creditBalance)||0))+premiumCredits;
  const usePremium=isAuthenticated&&premiumCredits>0;
  const showMessage=payMsg&&!['สร้างและปรับแต่งฟรี','เลือกแพ็กเกจเพื่อ'].some(p=>payMsg.startsWith(p));
- const choose=price=>{setSelected(price);startCheckout(price==='159'&&!hasPhoto?THAI_ACCOUNT_AUTO5_PACKAGE:price,false,directConfigured?paymentMethod:'card')};
+ const choose=price=>{if(payBusy||!directConfigured)return;setSelected(price);startCheckout(price==='159'&&!hasPhoto?THAI_ACCOUNT_AUTO5_PACKAGE:price,false,'direct')};
  const heading=hasPhoto?'เลือกรูปแบบรับภาพ':'เติมเครดิตตัดต่ออัตโนมัติ';
  const showLatest=selected==='159'&&Boolean(latestPreview);
  const displayedPreview=showLatest?latestPreview:preview;
- return <div className="idprom-ready-offer paired-offers">
+ return <div className="idprom-ready-offer paired-offers thai-promptpay-offers">
   <header className={'offer-step'+(trialLimit?' offer-trial-limit':'')}><h2>{trialLimit?THAI_DAILY_TRIAL_MESSAGE:heading}</h2></header>
   <div className={'offer-choice-layout'+(hasPhoto?'':' offer-without-photo')}>
    {hasPhoto&&<figure className="offer-preview"><img src={displayedPreview} alt="รูปที่จะซื้อ"/>{onOpenCode&&<figcaption><button type="button" className="offer-code-entry" disabled={payBusy} onClick={onOpenCode}>ใส่โค้ด</button></figcaption>}</figure>}
    <div className="offer-selection">
-   {directConfigured&&<fieldset style={{border:0,padding:0,margin:'0 0 12px'}}><legend>ช่องทางชำระเงิน</legend><label style={{display:'block'}}><input type="radio" name="idprom-payment-method" checked={paymentMethod==='direct'} onChange={()=>setPaymentMethod('direct')} disabled={disabled}/> พร้อมเพย์ · แนบสลิป</label><label style={{display:'block'}}><input type="radio" name="idprom-payment-method" checked={paymentMethod==='card'} onChange={()=>setPaymentMethod('card')} disabled={disabled}/> บัตรเครดิต / เดบิต</label>{paymentMethod==='direct'&&<small role="status">{!methodsLoaded?'กำลังตรวจสอบพร้อมเพย์…':!directAvailable?'พร้อมเพย์ยังไม่พร้อม กรุณาลองอีกครั้ง หรือเลือกชำระด้วยบัตรด้วยตนเอง':''}</small>}</fieldset>}
+   <div className="thai-promptpay-method">
+    <h3>ช่องทางชำระเงิน</h3>
+    <div className="thai-promptpay-method-card">
+     <span className="thai-promptpay-wordmark" aria-hidden="true">พร้อมเพย์<strong>Prompt<span>Pay</span></strong></span>
+     <div><strong>พร้อมเพย์</strong><span>สแกน QR · แนบสลิป</span></div>
+     <span className="thai-promptpay-selected" aria-label="เลือกพร้อมเพย์แล้ว">✓</span>
+    </div>
+    {!methodsLoaded?<p role="status" className="thai-promptpay-status">กำลังตรวจสอบพร้อมเพย์…</p>:!directAvailable?<p role="status" className="thai-promptpay-status">พร้อมเพย์ยังไม่พร้อม กรุณาลองใหม่ หากชำระแล้วไม่ต้องโอนซ้ำ</p>:null}
+   </div>
    <div className="offer-pair" role="radiogroup" aria-label="เลือกแพ็กเกจ">
     {OFFERS.filter(offer=>photoOnly||offer.price==='159').map(offer=><section key={offer.price} className={'offer-card'+(offer.price==='159'?' premium':'')+(selected===offer.price?' selected':'')} aria-label={offer.name+' '+offer.price+' บาท'}>
-     <label className="offer-choice-label"><input type="radio" name="photo-package" value={offer.price} checked={selected===offer.price} disabled={disabled} onChange={()=>setSelected(offer.price)} aria-label={'โปร '+offer.price+' บาท'}/><span className="offer-copy"><span className="offer-price">{offer.price} <small>บาท</small>{offer.price==='159'&&<OfferDiamond/>}</span><strong className="offer-name">{offer.price==='159'?(hasPhoto?'รับรูปนี้ + ตัดต่ออัตโนมัติ 5 ครั้ง':'เติมเครดิตตัดต่ออัตโนมัติ 5 ครั้ง'):offer.name}</strong><span className="offer-features">{(offer.price==='159'&&hasPhoto?offer.features+' · สำหรับต้นฉบับเดิมภายใน 7 วัน':offer.features).split(' · ').map(feature=><span key={feature}>{feature}</span>)}</span></span></label>
-     <button type="button" className="ready-pay" disabled={disabled} onClick={()=>choose(offer.price)}>{payBusy?'กำลังเตรียม…':'เลือกโปร '+offer.price+' บาท'}</button>
+     <label className="offer-choice-label"><input type="radio" name="photo-package" value={offer.price} checked={selected===offer.price} disabled={disabled} onChange={()=>setSelected(offer.price)} aria-label={'โปร '+offer.price+' บาท'}/><span className="offer-copy"><span className="offer-price">{offer.price} <small>บาท</small>{offer.price==='159'&&<OfferDiamond/>}</span><strong className="offer-name">{offer.price==='159'?(hasPhoto?'รับรูปนี้ + ตัดต่ออัตโนมัติ 5 ครั้ง':'เติมเครดิตตัดต่ออัตโนมัติ 5 ครั้ง'):offer.name}</strong>{offer.price==='99'&&<span className="offer-features"><span>{offer.features}</span></span>}</span></label>
+     <button type="button" className="ready-pay" disabled={disabled||!directConfigured} onClick={()=>choose(offer.price)}>{payBusy?'กำลังเตรียม…':'เลือกโปร '+offer.price+' บาท'}</button>
      {offer.price==='99'&&<button type="button" className="single-photo-back" disabled={disabled} onClick={()=>onBackToPhoto?.('99')}>← ย้อนกลับไปแก้ไขรูปนี้</button>}
     </section>)}
    </div>
     <div className="idprom-thai-package-cta">
-     <button type="button" className="idprom-thai-checkout-next" disabled={disabled} onClick={()=>choose(selected)}>{payBusy?'กำลังเตรียม…':`ดำเนินการต่อ · ฿${selected}`}</button>
+     <button type="button" className="idprom-thai-checkout-next" disabled={disabled||!directConfigured} onClick={()=>choose(selected)}>{payBusy?'กำลังเตรียม…':`ชำระผ่านพร้อมเพย์ · ฿${selected}`}</button>
      {trialLimit&&hasPhoto&&onReceiveTrialPhoto&&<button type="button" className="single-photo-back" disabled={disabled} onClick={onReceiveTrialPhoto}>รับรูปนี้</button>}
      {!hasPhoto&&onOpenCode&&<button type="button" className="offer-code-entry" disabled={payBusy} onClick={onOpenCode}>ใส่โค้ด</button>}
     </div>
@@ -101,6 +109,6 @@ export function PackageOffers({preview,latestPreview,payBusy,payMsg,hasTrial,dia
   {photoOnly&&isAuthenticated&&credits>0&&<div className="ready-credit"><span>สิทธิ์คงเหลือ {credits} งาน</span><button type="button" disabled={disabled} onClick={()=>onUseCredit({premium:usePremium})}>ใช้ 1 สิทธิ์{usePremium?'โปร 159':''}รับรูปนี้</button></div>}
   {showMessage&&<p role="status" className="ready-message">{payMsg}</p>}
   <ServiceTermsLink/>
-  <div className="offer-payment-method"><span>{directConfigured&&paymentMethod==='direct'?'พร้อมเพย์เข้าบัญชีร้าน · ตรวจสอบสลิปผ่าน EasySlip':'ชำระด้วยบัตรเครดิต / เดบิต ผ่าน Stripe'}</span></div>
+
  </div>;
 }

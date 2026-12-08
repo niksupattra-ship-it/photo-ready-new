@@ -212,3 +212,77 @@
  .package-choice-modal:has(.paired-offers) .idprom-thai-package-cta{margin-top:14px}
 }
 .package-choice-modal .offer-step.offer-trial-limit h2{font-size:clamp(16px,3.8vw,20px);text-align:center}
+
+/* Thai package selection only: keep the preview and all purchase choices
+   in one compact panel. Prices occupy a real grid column, never an overlay. */
+.package-choice-modal:has(.thai-promptpay-offers) .offer-choice-label{
+ display:grid;grid-template-columns:20px minmax(0,1fr);align-items:center;gap:10px;
+}
+.package-choice-modal:has(.thai-promptpay-offers) .offer-choice-label input{
+ margin:0;width:19px;height:19px;accent-color:#7838c7;
+}
+.package-choice-modal:has(.thai-promptpay-offers) .offer-copy{
+ display:grid;grid-template-columns:minmax(0,1fr) auto;
+ align-items:center;gap:3px 10px;width:100%;min-width:0;
+}
+.package-choice-modal:has(.thai-promptpay-offers) .offer-name{
+ grid-column:1;grid-row:1;font-size:15px;line-height:1.4;font-weight:800;
+ padding:0;margin:0;overflow-wrap:anywhere;color:#2d2140;
+}
+.package-choice-modal:has(.thai-promptpay-offers) .offer-price{
+ grid-column:2;grid-row:1 / span 2;position:static;
+ display:flex;align-items:center;justify-content:flex-end;gap:4px;
+ font-size:26px;white-space:nowrap;line-height:1.15;color:#7534c6;
+}
+.package-choice-modal:has(.thai-promptpay-offers) .offer-price small{font-size:12px}
+.package-choice-modal:has(.thai-promptpay-offers) .offer-diamond{
+ width:19px;height:17px;flex:0 0 19px;margin:0;
+}
+.package-choice-modal:has(.thai-promptpay-offers) .offer-features{
+ grid-column:1;grid-row:2;display:block;padding:0;margin:0;
+ font-size:11px;line-height:1.4;color:#665a77;
+}
+.package-choice-modal:has(.thai-promptpay-offers) .offer-features>span{white-space:normal}
+.package-choice-modal:has(.thai-promptpay-offers) .offer-card{
+ padding:13px 12px;min-height:66px;border-radius:12px;
+}
+.package-choice-modal:has(.thai-promptpay-offers) .offer-pair{gap:10px}
+.thai-promptpay-method{margin-bottom:13px}
+.thai-promptpay-method h3{font-size:13px;font-weight:750;color:#30243e;margin:0 0 7px}
+.thai-promptpay-method-card{
+ display:grid;grid-template-columns:auto minmax(0,1fr) 20px;
+ align-items:center;gap:10px;padding:10px 12px;
+ border:1.5px solid #b592eb;border-radius:12px;background:#f8f4ff;
+}
+.thai-promptpay-wordmark{
+ display:flex;flex-direction:column;align-items:flex-end;
+ background:#fff;border:1px solid #145078;border-radius:5px;
+ padding:3px 5px;color:#17496e;font-size:8px;font-weight:750;line-height:1.15;
+}
+.thai-promptpay-wordmark strong{font-size:13px;white-space:nowrap;font-weight:800}
+.thai-promptpay-wordmark strong span{color:#136f9d}
+.thai-promptpay-method-card>div{display:grid;gap:3px;color:#30243e;min-width:0}
+.thai-promptpay-method-card>div>strong{font-size:15px;font-weight:800}
+.thai-promptpay-method-card>div>span{font-size:11px;color:#6b5b84}
+.thai-promptpay-selected{
+ display:grid;place-items:center;width:20px;height:20px;border-radius:50%;
+ background:#7738c5;color:#fff;font-size:13px;font-weight:800;
+}
+.thai-promptpay-status{font-size:12px;color:#915332;line-height:1.45;margin:6px 0 0}
+@media(max-width:640px){
+ .package-choice-modal:has(.thai-promptpay-offers) .offer-step{min-height:46px;margin-bottom:10px;font-size:17px}
+ .package-choice-modal:has(.thai-promptpay-offers) .offer-preview{max-width:94px;margin:0 auto 10px}
+ .package-choice-modal:has(.thai-promptpay-offers) .offer-preview img{max-height:124px}
+ .package-choice-modal:has(.thai-promptpay-offers) .offer-code-entry{min-height:32px;padding:5px 13px;margin-top:6px}
+ .package-choice-modal:has(.thai-promptpay-offers) .offer-card{padding:12px 10px}
+ .package-choice-modal:has(.thai-promptpay-offers) .offer-copy{gap:3px 7px}
+ .package-choice-modal:has(.thai-promptpay-offers) .offer-price{font-size:23px}
+ .package-choice-modal:has(.thai-promptpay-offers) .offer-name{font-size:14px}
+ .package-choice-modal:has(.thai-promptpay-offers) .idprom-thai-package-cta{margin-top:12px}
+ .package-choice-modal:has(.thai-promptpay-offers) .idprom-thai-checkout-next{min-height:48px;font-size:14px}
+}
+@media(max-width:360px){
+ .package-choice-modal:has(.thai-promptpay-offers) .offer-price{font-size:21px;gap:3px}
+ .package-choice-modal:has(.thai-promptpay-offers) .offer-diamond{width:15px;height:14px;flex-basis:15px}
+ .package-choice-modal:has(.thai-promptpay-offers) .offer-name{font-size:13px}
+}
