@@ -37,7 +37,12 @@ with sync_playwright() as pw:
     p.evaluate('(state)=>{const v=JSON.parse(localStorage.getItem("idprom_pending_qr_v1"));v.status=state;v.packageId="99";v.amount=99;localStorage.setItem("idprom_pending_qr_v1",JSON.stringify(v))}',state)
     p.reload(wait_until='domcontentloaded');p.locator('main.idstudio .studio-stage>canvas').wait_for(state='attached')
     if state=='requires_action':expect(p.locator('.idprom-qr-panel')).to_be_visible()
-    elif state=='canceled':expect(p.locator('.paired-offers')).to_be_visible()
+    elif state=='canceled':
+     notice=p.get_by_role('dialog',name='QR รายการเดิมหมดอายุหรือถูกยกเลิก',exact=True)
+     expect(notice).to_be_visible()
+     expect(p.locator('.paired-offers')).to_have_count(0)
+     notice.get_by_role('button',name='ตกลง').click()
+     expect(notice).to_have_count(0)
     else:
      expect(p.locator('.paired-offers')).to_have_count(0);expect(p.locator('.idprom-preview-watermark:visible')).to_have_count(0)
     assert any(c['path']=='/api/payments/promptpay/pi_fixture' for c in calls)

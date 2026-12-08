@@ -20,3 +20,18 @@
  .idprom-account-flow-dialog .credit-modal-close{min-width:44px;min-height:44px;right:8px;top:6px}
  .idprom-account-flow-dialog .credit-modal{max-height:calc(100dvh - 28px);overflow-y:auto;box-sizing:border-box}
 }
+
+.idprom-account-notice-overlay{
+ min-height:100%;display:grid;place-items:center;box-sizing:border-box;
+ padding:16px;background:#071018b8;
+}
+.idprom-account-notice-card{
+ width:min(100%,390px);box-sizing:border-box;padding:24px;border-radius:20px;
+ background:#fff;color:#251747;text-align:center;box-shadow:0 20px 50px #17132c40;
+}
+.idprom-account-notice-card h2{margin:0 0 10px;font-size:21px}
+.idprom-account-notice-card p{margin:0;line-height:1.6}
+.idprom-account-notice-card button{
+ margin-top:20px;min-height:44px;padding:8px 24px;border:0;border-radius:10px;
+ background:#7134c3;color:#fff;font:inherit;cursor:pointer;
+}
