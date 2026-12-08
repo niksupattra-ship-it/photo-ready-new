@@ -234,6 +234,8 @@ export function registerPromptpayApi(app,{validateWorkAiPurchase=async()=>true,h
   const intent=await owned(req),row=await intentStore.findByIntent(intent.id);
   if(intent.status==='succeeded'||(CURRENT.has(intent.metadata?.package_id)&&await covered(req.accountUser.wallet_id,intent.metadata.job_id,intent.metadata.package_id)))return res.json(await resolve(intent,{row}));
   if(intent.status==='processing')return res.status(409).json({error:'payment_processing',message:'กำลังยืนยันยอด กรุณารอและตรวจสอบอีกครั้ง ไม่ต้องจ่ายซ้ำ'});
+  const qr=intent.next_action?.promptpay_display_qr_code;
+  if(intent.status==='requires_action'&&(!qr?.expires_at||qr.expires_at*1000>Date.now()))return res.status(409).json({error:'payment_qr_active',message:'QR เดิมยังไม่หมดอายุ หากจ่ายแล้วให้ตรวจสอบรายการเดิม ไม่ต้องชำระเงินซ้ำ'});
   const canceled=await cancel(intent);if(row){await intentStore.bind(row.id,canceled);if(canceled.status==='canceled')await intentStore.close(row.id,intent.id)}
   if(canceled.status==='succeeded')return res.json(await resolve(canceled,{row}));res.json({...details(canceled),ok:false});
  }catch(e){console.error('IDPROM checkout: QR cancel',e);res.status(400).json({error:'cancel_failed',message:'ยังปิดรายการเดิมไม่ได้ กรุณาตรวจสอบการชำระเงินอีกครั้ง'})}});
