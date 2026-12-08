@@ -52,6 +52,14 @@ await check('PromptPay requires an integer received amount and rejects incomplet
 // Use the production route bodies with fake authenticated accounts and a local
 // gateway. No application server imports, environment secrets or remote calls.
 const source=await readFile(new URL('../server.js',import.meta.url),'utf8');
+await check('Stripe contention retries the exact same request and idempotency key',async()=>{
+ const calls=[];
+ const post=new Function('process','fetch','setTimeout',source.slice(source.indexOf('async function stripePost('),source.indexOf('async function stripeGet('))+';return stripePost')({env:{STRIPE_SECRET_KEY:'fixture'}},async(url,options)=>{
+  calls.push([url,options.headers['Idempotency-Key'],options.body.toString()]);
+  return calls.length===1?{status:409,ok:false,json:async()=>({error:{type:'idempotency_error'}})}:{status:200,ok:true,json:async()=>({id:'pi_fixture'})};
+ },fn=>fn());
+ assert.equal((await post('payment_intents',{amount:9900},'frozen-key')).id,'pi_fixture');assert.equal(calls.length,2);assert.deepEqual(calls[1],calls[0]);
+});
 const app=express(),ledger=new Map(),gateway=new Map(),posted=[];
 let createResult;
 const creditPaid=async(walletId,id,packageId,jobId)=>{

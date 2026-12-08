@@ -21,7 +21,7 @@ try{
   CREATE TABLE thai_work_ai_grants(payment_id text,wallet_id text,work_id text,expires_at timestamptz);
   CREATE TABLE thai_work_replacements(wallet_id text,work_id text,payment_id text);
   CREATE TABLE purchased_photo_files(wallet_id text,work_scope text,job_ids text[],expires_at timestamptz);
-  CREATE TABLE promptpay_work_intents(wallet_id text,work_scope text,job_id text,active boolean);
+  CREATE TABLE promptpay_work_intents(wallet_id text,work_scope text,job_id text,active boolean,watch_pending boolean DEFAULT false);
   INSERT INTO wallets VALUES('wallet');
  `);
  async function photo(name,age,{status='completed',used=null,usage='trial_test',fields={}}={}){
@@ -43,7 +43,7 @@ try{
  await photo('archive-paid',2*24);
  await query("INSERT INTO download_works VALUES('orphan','wallet',now()-interval '25 hours','source','image/png',NULL)");
  await db.exec(`
-  INSERT INTO promptpay_work_intents VALUES ('wallet','pending-payment','pending-payment',true);
+  INSERT INTO promptpay_work_intents VALUES ('wallet','pending-payment','pending-payment',false,true);
   INSERT INTO paid_image_unlocks VALUES
    ('paid-active','wallet',now()-interval '6 days',false,true),
    ('paid-expired','wallet',now()-interval '7 days 1 hour',true,false);
@@ -63,7 +63,7 @@ try{
  assert.equal(idle.fields.submissionId,'proof');
  assert.equal(idle.fields.femaleMakeupReference,undefined);
  assert.equal(await retention.purge(),0);
- await query("UPDATE promptpay_work_intents SET active=false WHERE job_id='pending-payment'");
+ await query("UPDATE promptpay_work_intents SET watch_pending=false WHERE job_id='pending-payment'");
  assert.equal(await retention.purge(),2);
  assert.equal((await query("SELECT count(*)::int AS count FROM paid_image_unlocks")).rows[0].count,2);
  console.log('PASS: idle, recent activity, pending payment, paid expiry, earlier work and ledger metadata');

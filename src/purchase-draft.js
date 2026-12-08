@@ -61,6 +61,18 @@ export async function savePurchaseDraft(value,{allowMemoryFallback=false}={}){
  }catch(primaryError){
   // Preserve the complete project in this tab, including original blobs. Never silently discard edits.
   try{await saveSessionDraft(value);return {storage:'session',persistent:true,primaryCode:primaryError?.name||'Error'}}catch(backupError){
+   // Some browsers invalidate the original file handle while the full Studio
+   // render is still readable. Keep its layers and download choices intact.
+   if(backupError?.name==='NotReadableError'&&value.studio?.layers?.length){
+    const deliveryDraft={...value,studio:{...value.studio,sourcePhoto:null},originalFile:null,canonicalInput:null};
+    try{
+     const storage=await draftTransaction(STORE,'readwrite',store=>store.put(deliveryDraft,'current')).then(()=>{
+      try{sessionStorage.removeItem(BACKUP)}catch{}return 'indexeddb';
+     },async()=>{await saveSessionDraft(deliveryDraft);return 'session'});
+     if(memoryDraft===value)memoryDraft=deliveryDraft;
+     return {storage,persistent:true,primaryCode:primaryError?.name||'Error',backupCode:backupError.name};
+    }catch{}
+   }
    const details={primaryCode:primaryError?.name||'Error',backupCode:backupError?.name||'Error'};
    if(allowMemoryFallback)return {storage:'memory',persistent:false,...details};
    const failure=Error('Cannot persist checkout draft');failure.name='DraftStorageError';Object.assign(failure,details);throw failure;

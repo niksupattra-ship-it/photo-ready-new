@@ -28,6 +28,17 @@ await test('storage quota denial prevents durable checkout and preserves complet
 await test('session backup restores original blobs after IndexedDB denial',async()=>{
  const e=draftEnv(),photo=new Blob(['fixture-photo'],{type:'image/png'}),saving=e.savePurchaseDraft({walletId:'A',jobId:'A',originalFile:photo});await tick();e.opens[0].error=new DOMException('denied','SecurityError');e.opens[0].onerror();const result=await saving;assert.equal(result.storage,'session');const restored=draftEnv();for(const [key,value] of e.session)restored.session.set(key,value);const draft=await restored.loadPurchaseDraft();assert.equal(draft.jobId,'A');assert.equal(await draft.originalFile.text(),'fixture-photo');
 });
+await test('a broken original upload can be omitted while preserving the exact edited delivery draft',async()=>{
+ const e=draftEnv(),file=new Blob(['original']);
+ file.arrayBuffer=async()=>{throw new DOMException('original file moved','NotReadableError')};
+ const layers=[{kind:'head',jobId:'job-original',source:'data:image/png;base64,fixture'}];
+ const saving=e.savePurchaseDraft({walletId:'owner',jobId:'job-original',originalFile:file,studio:{sourcePhoto:file,layers}});
+ await tick();e.opens[0].error=new DOMException('invalid input','DataError');e.opens[0].onerror();
+ await tick();e.opens[1].onblocked();
+ const backup=await saving;assert.equal(backup.storage,'session');assert.equal(backup.backupCode,'NotReadableError');
+ const fresh=draftEnv();for(const [key,value] of e.session)fresh.session.set(key,value);
+ const draft=await fresh.loadPurchaseDraft();assert.deepEqual(draft.studio.layers,layers);assert.equal(draft.originalFile,null);
+});
 await test('a compressed checkout backup restores exact edits when the plain draft exceeds quota',async()=>{
  const e=draftEnv(),photo=new Blob(['fixture-photo'],{type:'image/png'});
  const draft={jobId:'compressed',originalFile:photo,studio:{layers:[{source:'data:image/png;base64,'+'a'.repeat(20000)}]}};
