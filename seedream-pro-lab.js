@@ -2,9 +2,9 @@ import multer from 'multer';
 import sharp from 'sharp';
 import {createHash} from 'node:crypto';
 import {seedreamProPayload} from './seedream-pro-payload.js';
+import {requestRunwayPayload} from './runway-composite-provider.js';
 
 export {PRO_LAB_MODEL} from './seedream-pro-payload.js';
-const endpoint='https://ark.ap-southeast.bytepluses.com/api/v3/images/generations';
 export async function proLabPayload({prompt,order='person-outfit-hair',files}){
  if(typeof prompt!=='string'||!prompt.trim()||prompt.length>20000)throw Error('กรุณากรอก Prompt');
  if(!['outfit-person-hair','person-outfit-hair'].includes(order))throw Error('ลำดับภาพไม่ถูกต้อง');
@@ -47,15 +47,7 @@ export function registerSeedreamProLab(app,{fetchImpl=fetch,timeoutMs=240000,ttl
    const job={fingerprint};jobs.set(id,job);setTimeout(()=>jobs.delete(id),ttlMs).unref();
    res.status(202).json({id});
    void(async()=>{try{
-    const response=await fetchImpl(endpoint,{method:'POST',headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},body,signal:AbortSignal.timeout(timeoutMs)});
-    const result=await response.json();
-    // Provider errors may echo input. Never include credentials in responses/logs.
-    if(!response.ok)throw Error(String(result?.error?.message||'AI ประมวลผลไม่สำเร็จ').replaceAll(key,'[redacted]').slice(0,800));
-    const encoded=result?.data?.[0]?.b64_json;
-    if(typeof encoded!=='string')throw Error('AI ไม่ได้ส่งภาพ PNG กลับมา');
-    const png=Buffer.from(encoded,'base64');
-    if(!png.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10])))throw Error('AI ส่งไฟล์ภาพไม่สมบูรณ์');
-    job.png=png;
+    job.png=(await requestRunwayPayload({key,payload,fetchImpl,timeoutMs})).png;
    }catch(error){job.error=error?.name==='TimeoutError'?'AI ใช้เวลาเกิน 4 นาที':String(error?.message||'เชื่อมต่อ AI ไม่สำเร็จ').replaceAll(key,'[redacted]').slice(0,800);}})();
   }catch{res.status(400).json({error:'กรุณาตรวจ Prompt ลำดับภาพ และไฟล์ภาพทั้ง 3 รูป'});}
  }));
