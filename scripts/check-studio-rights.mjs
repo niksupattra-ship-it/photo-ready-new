@@ -9,8 +9,8 @@ assert.deepEqual(summary({processRemaining:-1.4,trialAvailable:false,trialRemain
 assert.deepEqual(summary({processRemaining:0},true),{credits:'∞',trial:'∞'});
 const editor=await readFile(new URL('../src/studio-editor.jsx',import.meta.url),'utf8');
 assert.equal(editor.split('onRights={onOpenRights||onRequestUnlock}').length-1,2);
-assert(editor.includes('if(closeCropOnPurchase)setDownloadCrop(null);onRequestUnlock?.()'));
+assert.match(editor,/if\(result\.purchase\)\{[\s\S]{0,200}if\(closeCropOnPurchase\)setDownloadCrop\(null\);[\s\S]{0,200}onRequestUnlock\?\.\(/);
 const main=await readFile(new URL('../src/main.jsx',import.meta.url),'utf8');
 assert(main.includes('onOpenRights={()=>setRightsOpen(true)}'));
-assert(main.includes("onPackages={()=>{setRightsOpen(false);setPayMsg('');setBuyOpen(true)}}"));
+assert(main.includes('onPackages={()=>{setRightsOpen(false);requestDownloadUnlock()}}'));
 console.log('PASS: exact paid and daily trial balances, private mode, both Studio menus open rights, packages remain an explicit action.');
