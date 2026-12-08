@@ -4700,9 +4700,11 @@ function App(){
  const showDownloadProblem=(failure,{retry}={})=>{
   const en=englishPreviewEnabled();
   const localized={auth_required:'Sign in with the account you used to pay or redeem the code.',output_not_found:'Open Purchased Photos in the account you used to pay or redeem the code.',photo_expired:'This photo is past the seven-day storage period.',paid_output_pending:'Check your original payment before downloading again.',rights_unavailable:'Download access could not be verified. Try again without making another payment.'};
-  const signIn=failure?.code==='auth_required';
+  const owner=currentOutputOwnerRef.current;
+  const differentOwner=failure?.code==='output_not_found'&&owner.jobId===currentOutputJobRef.current&&Boolean(owner.walletId)&&owner.walletId!==currentWalletId();
+  const signIn=failure?.code==='auth_required'||differentOwner;
   const history=failure?.code==='output_not_found'||failure?.code==='photo_expired';
-  setDownloadNotice({state:'error',title:en?'Could not download the photo':'ยังดาวน์โหลดรูปไม่ได้',message:(en&&localized[failure?.code])||failure?.message||downloadRightsFailure().message,
+  setDownloadNotice({state:'error',title:en?'Could not download the photo':'ยังดาวน์โหลดรูปไม่ได้',message:differentOwner?(en?'This photo belongs to the previous account. Sign in with that account and select Download again.':'รูปนี้สร้างจากบัญชีเดิม กรุณาเข้าสู่ระบบด้วยบัญชีเดิม แล้วกดดาวน์โหลดอีกครั้ง หากยังไม่ได้ซื้อ ระบบจะแสดงแพ็กเกจให้เลือก'):(en&&localized[failure?.code])||failure?.message||downloadRightsFailure().message,
    ...(signIn?{action:()=>openDownloadSignIn(),actionLabel:en?'Sign in':'เข้าสู่ระบบ'}:history?{action:()=>{setDownloadNotice(null);openPurchasedPhotos()},actionLabel:en?'Open Purchased Photos':'เปิดรูปที่ซื้อแล้ว'}:retry?{action:()=>{setDownloadNotice(null);void retry()},actionLabel:en?'Retry download':'ลองดาวน์โหลดอีกครั้ง'}:{})});
  };
  const DownloadNoticeUI=()=>{
@@ -5130,6 +5132,25 @@ function App(){
   return embedded?content:<AccountFlowDialog label={authMode==='register'?'สมัครสมาชิก IDพร้อม':'เข้าสู่ระบบ IDพร้อม'} busy={authBusy} initialFocus="#idprom-auth-email" onClose={()=>{if(authSubmitBusyRef.current)return;setAuthOpen(false);setPendingPackage(null)}}><div className="credit-modal-backdrop idprom-auth-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget&&!authSubmitBusyRef.current){setAuthOpen(false);setPendingPackage(null)}}}>{content}</div></AccountFlowDialog>;
  };
  const logout=()=>{clearPurchasedEditorPrefetch();cancelPurchasedOpening();activePurchasedPhotoRef.current=null;if(activeProcessOperation&&!activeProcessOperation.finished&&!activeProcessOperation.settled)cancelProgress();closeReceivePhoto();setPurchasedPhotosOpen(false);setCheckoutPreview(null);setPackageCodeRecovery(null);setPackageCodeRecoveryMessage('');setPackageCodeInput('');setPackageCodeResult(null);setPackageCodeMessage('');setPackageCodeOpen(false);appStorage.removeItem(PRIVATE_TRIAL_KEY);setPrivateTrialActive(false);activeSavedDownloadWork='';walletRefreshRef.current.invalidate();authClaimRef.current=null;setQrPayment(null);setCheckoutRecovery(null);setCheckoutRecoveryMessage('');setPendingLegacyCheckout(null);setPurchaseEditing(false);setWalletBalance({scope:'',data:null,error:''});setFeatureSession(false);setFreeFeatureSession(false);appStorage.removeItem(AUTH_TOKEN_KEY);try{refreshDownloadAuditSession()}catch{}appStorage.removeItem('idprom_account_email');appStorage.removeItem(WALLET_KEY);setRights({generationRemaining:0,hairRemaining:0,unlockedJobIds:[],editableJobIds:[]});setAccountEmail('');setAccountMenuOpen(false);refreshWallet()};
+ const logoutFromMemberMenu=()=>{
+  // Signing out creates a fresh anonymous wallet. Never leave an old account's
+  // processed output selectable for checkout in that new wallet.
+  if(currentOutputJobRef.current||studioData||firstUploadedPhotoRef.current){
+   if(!window.confirm('ออกจากระบบและกลับหน้าแรก? รูปที่ยังไม่ได้บันทึกในหน้านี้อาจหายไป'))return;
+   logout();
+   ++savedWorkOpenRequestRef.current;
+   currentOutputJobRef.current='';currentOutputTrialRef.current=false;studioTrialRef.current=false;
+   currentOutputOwnerRef.current={jobId:'',walletId:''};
+   setOutputJobId('');setTrialPreview(false);setDownloadUnlockSignal(null);setDownloadNotice(null);
+   setBuyOpen(false);setAuthOpen(false);setPendingPackage(null);
+   setStudioData(null);setScreen('home');
+   firstUploadedPhotoRef.current=null;editCache.current=null;setF(null);setA(undefined);setB(undefined);
+   setCheckoutPreview(null);savedWorkIdRef.current='';restoredCheckoutRef.current=null;
+   studioDraftRef.current=null;paymentStudioRef.current=null;
+   return;
+  }
+  logout();
+ };
  const AccountUI=()=>{
   const loggedIn=Boolean(authToken());
   const initial=(accountEmail||'ส').trim().charAt(0).toUpperCase();
@@ -5154,7 +5175,7 @@ function App(){
      {loggedIn?<button type="button" onClick={()=>{setAccountMenuOpen(false);openPurchasedPhotos()}}>รูปที่ซื้อแล้ว</button>:<button type="button" onClick={openAuth}>เข้าสู่ระบบ / สมัครสมาชิก</button>}
      {loggedIn&&checkoutRecovery?.walletId===currentWalletId()&&<button type="button" onClick={()=>{setAccountMenuOpen(false);void resumeStoredCheckout()}}>ตรวจสอบรายการชำระเงินเดิม</button>}
      <button type="button" className="idprom-package-code-open" onClick={openPackageCode}>ใส่โค้ด</button>
-     {loggedIn&&<button type="button" onClick={logout}>ลงชื่อออก</button>}
+     {loggedIn&&<button type="button" onClick={logoutFromMemberMenu}>ลงชื่อออก</button>}
     </div>
    </section>}
   </div>;
@@ -6170,7 +6191,7 @@ const selectionScope=liveLegacyWarningScope(),sequence=++photoPickSequenceRef.cu
      if(activeProcessOperation!==operation||firstUploadedPhotoRef.current!==firstUploadedPhoto||hairResultScope()!==requestScope)throw Error('บัญชี รูปต้นฉบับ หรืองานเปลี่ยนแล้ว กรุณาเลือกใหม่');
      assertProcessActive(operation);
      beginOptionRender();editCache.current={...current,master:nextMaster,lock:nextLock};
-     currentOutputJobRef.current=jobId;currentOutputTrialRef.current=isTrial;studioTrialRef.current=isTrial;
+     currentOutputJobRef.current=jobId;currentOutputOwnerRef.current={jobId,walletId:currentWalletId()};currentOutputTrialRef.current=isTrial;studioTrialRef.current=isTrial;
      setOutputJobId(jobId);setTrialPreview(isTrial);setHairId(id||'');
      if(hairResultMode(id,portraitMode)==='female')firstUploadedPhoto.idpromFemaleEyeStyle=finishStyle;
      const entry=rememberHairResult(id,nextMaster,portraitMode,finishStyle,outfitReferencePath);entry.confirmed=true;
@@ -6647,7 +6668,7 @@ const selectionScope=liveLegacyWarningScope(),sequence=++photoPickSequenceRef.cu
     file.idpromPortraitMode=portraitMode;file.idpromFemaleEyeStyle=femaleEyeStyle;firstUploadedPhotoRef.current=file;setF(file);
     initialFemaleMakeupRef.current=portraitMode==='female'&&femaleEyeStyle==='makeup'?femaleFinishAnchor(file,master):null;
     editCache.current={master,lock:composed.lock};initialProcessedMasterRef.current=master;
-    currentOutputJobRef.current=jobId;currentOutputTrialRef.current=isTrial;studioTrialRef.current=isTrial;
+    currentOutputJobRef.current=jobId;currentOutputOwnerRef.current={jobId,walletId:currentWalletId()};currentOutputTrialRef.current=isTrial;studioTrialRef.current=isTrial;
     setOutputJobId(jobId);setTrialPreview(isTrial);setLiveCanvasVisible(false);
     liveAdjustRef.current={scale:1,x:0,y:0,rotation:0};setHeadAdjust({...liveAdjustRef.current});
     liveCollarWarpRef.current=0;setCollarWarp(0);liveCollarHeightRef.current=0;setCollarHeight(0);
