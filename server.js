@@ -10,6 +10,7 @@ import {registerFemaleProductionLab} from './female-production-lab.js';
 import {registerApimartLab} from './apimart-lab.js';
 import {registerFemaleGuideEditLab} from './female-guide-edit-lab.js';
 import {seedreamLabPayload} from './seedream-review-transport.js';
+import {requestRunwayPayload} from './runway-composite-provider.js';
 import {sanitizeAiError} from './ai-error-sanitizer.js';
 import {isThaiPremiumJobSuit} from './thai-female-suit-policy.js';
 import {basicThaiHairRequestAllowed,THAI_BASIC_AI_MESSAGE} from './thai-basic-ai-policy.js';
@@ -468,15 +469,13 @@ app.post('/api/seedream-sandbox',seedreamSandboxUpload.fields([{name:'person',ma
  const {randomUUID}=await import('node:crypto');const id=randomUUID(),job={};sandboxJobs.set(id,job);setTimeout(()=>sandboxJobs.delete(id),600000).unref();
  res.status(202).json({id});
  void (async()=>{try{
- const response=await fetch('https://ark.ap-southeast.bytepluses.com/api/v3/images/generations',{method:'POST',headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},signal:AbortSignal.timeout(240000),body:JSON.stringify(seedreamLabPayload(prompt,image))});
- const body=await response.json();if(!response.ok)throw Error(String(body?.error?.message||'Seedream request failed').slice(0,1000));
- const raw=body?.data?.[0]?.b64_json;if(!raw)throw Error('Seedream did not return an image');job.png=Buffer.from(raw,'base64');
+ job.png=(await requestRunwayPayload({key,payload:seedreamLabPayload(prompt,image)})).png;
  }catch(e){job.error=String(e.message||'Request failed').slice(0,1000)}})();
  }catch(e){res.status(400).json({error:String(e.message||'Request failed').slice(0,1000)})}
 });
 
 registerSeedreamProLab(app);
-registerFemaleProductionLab(app,{removeBackground:buffer=>modnetRemoveBackground(buffer,{refine:false}),runwayFemaleOwner:req=>isPrivateOwner(req,walletId(req)),runwayMaleOwner:process.env.IDPROM_MALE_RUNWAY_LAB==='1'?req=>isPrivateOwner(req,walletId(req)):null});
+registerFemaleProductionLab(app,{removeBackground:buffer=>modnetRemoveBackground(buffer,{refine:false}),runwayFemaleOwner:req=>isPrivateOwner(req,walletId(req)),runwayMaleOwner:req=>isPrivateOwner(req,walletId(req))});
 registerApimartLab(app,{removeBackground:buffer=>modnetRemoveBackground(buffer,{refine:false})});
 registerFemaleGuideEditLab(app,{removeBackground:buffer=>modnetRemoveBackground(buffer,{refine:false})});
 
@@ -497,7 +496,7 @@ app.post("/api/remove-background",upload.single("image"),async(req,res)=>{
 
 
 // V114: separate provider engine; no Hair Donor, no mask upload, no implicit fallback.
-app.get("/api/hairstyle/providers",(req,res)=>res.json(providerStatus()));
+app.get("/api/hairstyle/providers",(req,res)=>res.json({selected:"runway",providers:{runway:{configured:Boolean(process.env.RUNWAYML_API_SECRET)}}}));
 // Public generation uses durable, owned AI jobs. The old synchronous transports
 // returned clean pixels without a download grant; reject them before AI/credits.
 app.post(['/api/hairstyle/edit','/api/ai-finish','/api/job-outfit/generate'],(_req,res)=>res.status(410).set('Cache-Control','no-store').json({error:'async_jobs_required',message:'กรุณารีเฟรชหน้าเว็บเพื่อใช้ระบบสร้างภาพล่าสุด'}));
@@ -609,7 +608,7 @@ app.post('/api/job-outfit/generate',upload.fields([{name:'image',maxCount:1},{na
    // Publish the pending promise before reserving credit or starting AI. Concurrent taps
    // and HTTP retries must share the same reservation and provider request.
    current=Promise.resolve().then(async()=>{
-    if(!process.env.ARK_API_KEY)throw Object.assign(Error('AI ใส่ชุดยังไม่พร้อม'),{status:503,publicMessage:'AI ใส่ชุดยังไม่พร้อม'});
+    if(!process.env.RUNWAYML_API_SECRET)throw Object.assign(Error('AI ใส่ชุดยังไม่พร้อม'),{status:503,publicMessage:'AI ใส่ชุดยังไม่พร้อม'});
     let paidUse=null;
     const scope=await downloadPolicy.scopeForJob(wid,jobId);
     if(await downloadPolicy.basicThaiAiWork(wid,scope))throw Object.assign(Error('thai_basic_free_hair_only'),{status:403,publicMessage:THAI_BASIC_AI_MESSAGE});
@@ -619,7 +618,7 @@ app.post('/api/job-outfit/generate',upload.fields([{name:'image',maxCount:1},{na
      if(!paidUse.usageId)throw Object.assign(Error('credits_exhausted'),{status:402,publicMessage:'No Premium AI generations left. Manual outfit selection remains available.'});
     }
     try{
-     const result=await generateJobOutfit({root:dir,templatePath,image:req.files.image[0].buffer,head:req.files.head[0].buffer,placement:req.body?.placement,headFrame:req.body?.headFrame,key:process.env.ARK_API_KEY,removeBackground:buffer=>modnetRemoveBackground(buffer,{refine:false})});
+     const result=await generateJobOutfit({root:dir,templatePath,image:req.files.image[0].buffer,head:req.files.head[0].buffer,placement:req.body?.placement,headFrame:req.body?.headFrame,key:process.env.RUNWAYML_API_SECRET,removeBackground:buffer=>modnetRemoveBackground(buffer,{refine:false})});
      if(!result?.png?.length)throw Error('AI did not return a completed photo');
      if(paidUse)await commitCredit(paidUse.usageId);
      return result;

@@ -5,15 +5,16 @@ import {FEMALE_55_LAB_PROMPT} from './female-55-lab-prompt.js';
 import {PRODUCTION_LAB_FLASH_PROMPT} from './female-lab-flash-prompt.js';
 import {MALE_LAB_PROMPT,MALE_LAB_FLASH_PROMPT} from './male-lab-contract.js';
 import {completeCurrentFemaleResult} from './female-current-output.js';
-import {apimartPayload,requestApimart} from './apimart-lab-transport.js';
+import {requestRunwayFemaleImage} from './runway-female-lab-transport.js';
+import {RUNWAY_FEMALE_FLASH_PROMPT,RUNWAY_MALE_FLASH_PROMPT} from './runway-portrait-prompts.js';
 const route='/api/apimart-lab';
-const prompts={female:{base:FEMALE_55_LAB_PROMPT,flash:PRODUCTION_LAB_FLASH_PROMPT,size:'1728x2304'},male:{base:MALE_LAB_PROMPT,flash:MALE_LAB_FLASH_PROMPT,size:'1344x1792'}};
-export function registerApimartLab(app,{removeBackground,generate=requestApimart}={}){
+const prompts={female:{base:FEMALE_55_LAB_PROMPT,flash:RUNWAY_FEMALE_FLASH_PROMPT,size:'1344x1792'},male:{base:MALE_LAB_PROMPT,flash:RUNWAY_MALE_FLASH_PROMPT,size:'1344x1792'}};
+export function registerApimartLab(app,{removeBackground,generate=requestRunwayFemaleImage}={}){
  const jobs=new Map();let running=false;
  function gate(req,res,next){
   res.set('Cache-Control','no-store');
   const expected=String(process.env.IDPROM_PRIVATE_TRIAL_KEY||''),supplied=String(req.get('X-Lab-Access')||'');
-  if(!expected||!process.env.APIMART_API_KEY)return res.status(503).json({error:'Lab not configured'});
+  if(!expected||!process.env.RUNWAYML_API_SECRET)return res.status(503).json({error:'Lab not configured'});
   if(!supplied||Buffer.byteLength(supplied)!==Buffer.byteLength(expected)||!timingSafeEqual(Buffer.from(supplied),Buffer.from(expected)))return res.status(403).json({error:'Invalid private lab access key'});
   next();
  }
@@ -38,12 +39,12 @@ export function registerApimartLab(app,{removeBackground,generate=requestApimart
   setTimeout(()=>jobs.delete(id),900000).unref();
   res.status(202).json({id});
   void(async()=>{try{
-   const cfg=prompts[gender],key=process.env.APIMART_API_KEY;
-   if(mode!=='flash'){png=await generate({key,payload:apimartPayload({model:'seedream-5-5',prompt:cfg.base,png,size:cfg.size})});job.base=png;}
-   if(mode!=='base'){job.phase='flash';png=await generate({key,payload:apimartPayload({model:'seedream-5-0-flash',prompt:cfg.flash,png,size:'1728x2304'})});job.flash=png;}
+   const cfg=prompts[gender],key=process.env.RUNWAYML_API_SECRET;
+   if(mode!=='flash'){png=await generate({key,prompt:cfg.base,png,stage:'base'});job.base=png;}
+   if(mode!=='base'){job.phase='flash';png=await generate({key,prompt:cfg.flash,png,stage:'flash'});job.flash=png;}
    if(mode==='both'){job.phase='postprocess';png=await completeCurrentFemaleResult(png,removeBackground);}
    job.result=png;job.phase='completed';
-  }catch(e){job.phase='failed';job.error='APIMart '+(e?.name==='TimeoutError'||e?.name==='AbortError'?'timeout':/^(APIMart HTTP \d+|APIMart code \d+|APIMart task failed: [a-zA-Z0-9_-]+|Image download HTTP \d+|APIMart returned no image|APIMart did not return task ID)$/.test(e?.message||'')?e.message:'generation or postprocessing failed');}
+  }catch(e){job.phase='failed';job.error='Runway '+(e?.name==='TimeoutError'||e?.name==='AbortError'?'timeout':/^(Runway HTTP \d+|Runway task (FAILED|CANCELED|CANCELLED))$/.test(e?.message||'')?e.message:'generation or postprocessing failed');}
   finally{running=false;}})();
  }));
  app.get(route+'/:id',gate,(req,res)=>{const j=jobs.get(req.params.id);if(!j)return res.status(404).json({error:'งานหมดอายุ'});res.json({phase:j.phase,error:j.error,base:!!j.base,flash:!!j.flash,result:!!j.result});});

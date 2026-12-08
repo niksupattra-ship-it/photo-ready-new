@@ -58,7 +58,7 @@ import {MALE_SHAVE_POLICY} from './male-shave-policy.js';
 import sharp from 'sharp';
 import path from 'node:path';
 import {readFile,access} from 'node:fs/promises';
-import {requestReviewSeedream} from './seedream-review-transport.js';
+import {requestRunwayCompositePortrait} from './runway-composite-provider.js';
 import {femaleFinishFor,FEMALE_MAKEUP_TEXTURE_PRIORITY,FEMALE_MAKEUP_SOURCE_LOCK} from './review-portrait-finish.js';
 import {productionHair,selectedHairDesign,selectedHairInstruction,selectedHairPlacement} from './hairstyle-catalog.js';
 import {HAIR_REFERENCE_VERSION,catalogueHairInstruction,PICKER_HAIR_PRIORITY,SOFT_HAIR_TEXTURE_POLICY} from './catalogue-hair-policy.js';
@@ -240,7 +240,7 @@ const SINGLE_PASS_MAKEUP_APPEARANCE_CONTEXT='SELECTED MAKEUP APPEARANCE: The fin
 function onePassMakeupPriority(english=false){
  return '\nSELECTED MAKEUP — SAME-GENERATION INPUT CONTEXT: The input is this customer\'s original photograph, not a completed Natural image. Generate the selected hairstyle, required portrait composition and requested Makeup finish together in THIS SAME image request. The uploaded person alone supplies identity, facial anatomy, expression, eye geometry, gaze and authentic complexion. The single Makeup finish specification below is the only active skin-surface, cosmetics and skin-light appearance instruction. Treat original or cropped upload images as identity and authentic complexion references, not a demand to copy individual temporary acne detail or lighting contrast on superficial skin creases. Prior Natural/no-cosmetics descriptions are inactive for this selected Makeup finish. Keep natural pores, identifying features, anatomical folds and actual age. Do not create a preliminary Natural portrait or a second edit. '+(english?'The selected garment and composition guide control the existing outfit, its native lighting and head/body placement.':'The selected hairstyle and existing head/neck cutout instructions control hair design and portrait composition.');
 }
-export async function processProductionPortrait({input,fields,root,removeBackground,key,onStage=async()=>{},onMakeupVariant,currentHair=null,requestPortrait=requestReviewSeedream}){
+export async function processProductionPortrait({input,fields,root,removeBackground,key,onStage=async()=>{},onMakeupVariant,currentHair=null,requestPortrait=requestRunwayCompositePortrait}){
  fields=thaiOutfitGenerationFields(fields);
  if(hasFemaleExactPromptMarker(fields)){if(!usesFemaleExactPrompt(fields))throw Error('คำสั่งผู้หญิงไม่ตรงรุ่น กรุณารีเฟรชหน้าเว็บ');fields={...fields,femaleEyeStyle:'makeup'};}
  if(fields.portraitMode==='female'&&isThaiOutfitAi(fields)&&fields.portraitComposition==='en-outfit-body-v1'&&!usesFemaleExactPrompt(fields))throw Error('คำสั่งผู้หญิงไม่ตรงรุ่น กรุณารีเฟรชหน้าเว็บ');

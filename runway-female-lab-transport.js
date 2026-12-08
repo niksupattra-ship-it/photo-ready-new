@@ -53,9 +53,11 @@ async function referenceUri(png,stage,json,fetchImpl,signal){
  }
  throw Error('Runway upload failed');
 }
-export async function requestRunwayFemaleImage({key,prompt,png,stage,fetchImpl=fetch,timeoutMs=240000,pollMs=5000}){
- if(!key||!Buffer.isBuffer(png)||!prompt||prompt.length>4000||!['base','flash'].includes(stage))throw Error('Invalid Runway request');
- const model=stage==='base'?'seedream5.5':'seedream5_flash',ratio=stage==='base'?'1344:1792':'1728:2304';
+export async function requestRunwayFemaleImage({key,prompt,png,images,stage,model:requestedModel,ratio:requestedRatio,fetchImpl=fetch,timeoutMs=240000,pollMs=5000}){
+ const inputs=images??[png];
+ if(!key||!Array.isArray(inputs)||inputs.length<1||inputs.length>10||inputs.some(image=>!Buffer.isBuffer(image)||!image.length)||typeof prompt!=='string'||!prompt.trim()||prompt.length>4000||!['base','flash'].includes(stage))throw Error('Invalid Runway request');
+ const model=requestedModel||(stage==='base'?'seedream5.5':'seedream5_flash'),ratio=requestedRatio||(stage==='base'?'1344:1792':'1728:2304');
+ if(!['seedream5.5','seedream5_flash'].includes(model))throw Error('Unsupported Runway model');
  const headers={Authorization:'Bearer '+key,'X-Runway-Version':'2024-11-06','Content-Type':'application/json'};
  const signal=AbortSignal.timeout(timeoutMs);
  async function json(url,options){
@@ -63,9 +65,9 @@ export async function requestRunwayFemaleImage({key,prompt,png,stage,fetchImpl=f
   if(!response.ok)throw Error('Runway HTTP '+response.status);
   return response.json();
  }
- const reference=await referenceUri(png,stage,json,fetchImpl,signal);
- const payload={model,ratio,promptText:prompt,referenceImages:[{uri:reference.uri}],outputCount:1,outputFormat:'png'};
- console.info('Runway image reference:',JSON.stringify({stage,method:reference.method,bytes:png.length}));
+ const references=[];
+ for(const input of inputs){const reference=await referenceUri(input,stage,json,fetchImpl,signal);references.push({uri:reference.uri});console.info('Runway image reference:',JSON.stringify({stage,method:reference.method,bytes:input.length}));}
+ const payload={model,ratio,promptText:prompt,referenceImages:references,outputCount:1,outputFormat:'png'};
  // No automatic resubmission or paid fallback.
  const task=await json(endpoint+'/text_to_image',{method:'POST',body:JSON.stringify(payload)});
  if(typeof task.id!=='string'||! /^[a-zA-Z0-9_-]{1,150}$/.test(task.id))throw Error('Runway missing task ID');

@@ -4,11 +4,10 @@ import {createHash} from 'node:crypto';
 import {femaleRequestProof,logFemaleRequestProof} from './female-request-proof.js';
 
 import {finishFemaleLabWithFlash,LAB_FLASH_MODEL,PRODUCTION_LAB_FLASH_PROMPT} from './female-lab-flash-finish.js';
-import {requestReviewSeedream} from './seedream-review-transport.js';
+import {requestRunwayCompositePortrait,requestRunwayPayload} from './runway-composite-provider.js';
 import {runMaleCompositeGeneration} from './male-current-composite.js';
 import {FEMALE_LAB_PROCESS_VERSION} from './female-portrait-prompt.js';
 import {proLabPayload} from './seedream-pro-lab.js';
-const endpoint='https://ark.ap-southeast.bytepluses.com/api/v3/images/generations';
 
 // Separate BYOK experiment: never touches production prompts, wallet or matting.
 export function registerFemaleLabTransport(app,{fetchImpl=fetch,timeoutMs=240000,ttlMs=600000,route='/api/seedream-pro-lab',payloadFor=proLabPayload,extraFiles=[],fieldLimit=4,flashFinish=false,flashPrompt=PRODUCTION_LAB_FLASH_PROMPT,processResult=async png=>png,runwayFemaleOwner=null,runwayMaleOwner=null,runwayGenerate=requestRunwayFemaleImage}={}){
@@ -67,7 +66,7 @@ export function registerFemaleLabTransport(app,{fetchImpl=fetch,timeoutMs=240000
      return;
     }
     if(route==='/api/male-production-lab'){
-     const result=await runMaleCompositeGeneration({preparedMalePayload:payload,key,requestPortrait:args=>requestReviewSeedream(args,{fetchImpl,timeoutMs}),onStage:async stage=>{job.phase=stage},onBase:async png=>{job.basePng=png}});
+     const result=await runMaleCompositeGeneration({preparedMalePayload:payload,key,requestPortrait:args=>requestRunwayCompositePortrait(args,{fetchImpl,timeoutMs}),onStage:async stage=>{job.phase=stage},onBase:async png=>{job.basePng=png}});
      job.phase='postprocess';
      job.png=await processResult(result.png,{files:req.files,fields:req.body,payload});
      job.flashStatus='success';
@@ -76,26 +75,19 @@ export function registerFemaleLabTransport(app,{fetchImpl=fetch,timeoutMs=240000
     if(proof&&!experimental){
      // Both current female labs and production use exactly one provider transport.
      // Lab credentials and jobs remain isolated from production wallet data.
-     const {png}=await requestReviewSeedream({key,prompt:payload.prompt,preparedFemalePayload:payload,femalePreplacedVersion:FEMALE_LAB_PROCESS_VERSION,singleAttempt:true},{fetchImpl,timeoutMs,logProof:false});
+     const {png}=await requestRunwayCompositePortrait({key,prompt:payload.prompt,preparedFemalePayload:payload,femalePreplacedVersion:FEMALE_LAB_PROCESS_VERSION,singleAttempt:true},{fetchImpl,timeoutMs,logProof:false});
      job.png=await processResult(png,{files:req.files,fields:req.body,payload});
      logFemaleRequestProof('lab',proof,{phase:'result',requestId:id,png,delivered:job.png});
      return;
     }
-    const response=await fetchImpl(endpoint,{method:'POST',headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},body,signal:AbortSignal.timeout(timeoutMs)});
-    const result=await response.json();
-    // Provider errors may echo input. Never include credentials in responses/logs.
-    if(!response.ok)throw Error(String(result?.error?.message||'AI ประมวลผลไม่สำเร็จ').replaceAll(key,'[redacted]').slice(0,800));
-    const encoded=result?.data?.[0]?.b64_json;
-    if(typeof encoded!=='string')throw Error('AI ไม่ได้ส่งภาพ PNG กลับมา');
-    const png=Buffer.from(encoded,'base64');
-    if(!png.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10])))throw Error('AI ส่งไฟล์ภาพไม่สมบูรณ์');
+    const {png}=await requestRunwayPayload({key,payload,fetchImpl,timeoutMs,generate:runwayGenerate});
     const directFlash=flashEnabled&&['/api/female-production-lab','/api/male-production-lab'].includes(route);
     const basePng=directFlash?png:await processResult(png,{files:req.files,fields:req.body,payload});
     if(proof)logFemaleRequestProof('lab',proof,{phase:'result',requestId:id,png,delivered:basePng});
     if(!flashEnabled){job.png=basePng;return;}
     job.basePng=basePng;job.phase='flash';
     try{
-     const edited=await finishFemaleLabWithFlash(basePng,{key,fetchImpl,timeoutMs,prompt:flashPrompt,allowDifferentSize:directFlash});
+     const edited=await finishFemaleLabWithFlash(basePng,{key,fetchImpl,timeoutMs,prompt:flashPrompt,allowDifferentSize:true,requestPortrait:(args)=>requestRunwayCompositePortrait(args,{fetchImpl,timeoutMs})});
      job.phase='postprocess';
      const finalPng=directFlash?await processResult(edited,{files:req.files,fields:req.body,payload}):edited;
      job.flashStatus='success';job.png=finalPng;

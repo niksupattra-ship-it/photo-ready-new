@@ -2,7 +2,7 @@ import {thaiPortraitSkinInstruction} from './thai-portrait-polish.js';
 import {thaiSoftEyeMakeupInstruction} from './thai-soft-eye-makeup.js';
 import {usesThaiBodyGeometry} from './thai-body-geometry-policy.js';
 import {createAiMakeupVariant} from './ai-portrait-makeup.js';
-import {requestReviewSeedream} from './seedream-review-transport.js';
+import {requestRunwayCompositePortrait} from './runway-composite-provider.js';
 import {isEnglishBodyPortrait} from './male-portrait-prompt.js';
 import {usesEnglishStudioFinish} from './english-studio-finish-policy.js';
 import {isEnglishHeadPortrait} from './english-head-portrait.js';
@@ -20,7 +20,7 @@ export const shouldUseNaturalMasterMakeup=(fields,finish)=>
  fields?.portraitMode==='female'&&fields?.femaleFinishSingleVersion==='female-single-finish-v1'&&
  fields?.femaleEyeStyle==='natural'&&finish==='makeup';
 
-export async function generateMakeupFromCompletedNatural({natural,fields,key,requestPortrait=requestReviewSeedream}){
+export async function generateMakeupFromCompletedNatural({natural,fields,key,requestPortrait=requestRunwayCompositePortrait}){
  if(!shouldUseNaturalMasterMakeup(fields,'makeup')||!Buffer.isBuffer(natural)||natural.length===0)throw Error('Natural master is unavailable for AI makeup');
  const english=usesEnglishStudioFinish(fields)||isEnglishHeadPortrait(fields)||isEnglishBodyPortrait(fields);
  const headOnly=english&&isEnglishHeadPortrait(fields);
