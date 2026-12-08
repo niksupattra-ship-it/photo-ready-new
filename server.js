@@ -63,6 +63,7 @@ import {checkoutPackage,packageFor} from './package-rules.js';
 import {registerUser,loginUser,authUser,walletHasAccount,createPasswordReset,resetPassword} from "./auth-store.js";
 
 import {hasPrivateTrial,isPrivateOwner,registerPrivateTrial} from "./private-trial.js";
+import {isUnlimitedPreview,unlimitedPreviewRights,unlimitedPreviewCredit} from "./unlimited-preview.js";
 import {requestDownloadPolicy} from './account-feature-policy.js';
 import pg from 'pg';
 import {createPremiumDownloadCredits} from './premium-download-credits.js';
@@ -189,13 +190,13 @@ app.post("/api/payments/confirm",async(req,res)=>{
   res.json({ok:true,...out,packageKey:session.metadata?.package_id,jobId:String(session.metadata?.job_id||'')});
   }catch(e){console.error("Stripe confirm:",e);const status=e.status||500;res.status(status).json({error:status<500?e.message:"payment_confirm_failed",message:e.message||"ตรวจสอบการชำระเงินไม่สำเร็จ"})}
 });
-app.post("/api/wallet",async(req,res)=>{const current=walletId(req);const w=current&&await getWallet(current)||await newWallet();res.json({...w,...await trialOptionAccess(w.walletId,trialDeviceFingerprint(req,res,w.walletId)),...await accountPolicy(req).summary(w.walletId)})});
+app.post("/api/wallet",async(req,res)=>{const current=walletId(req);const w=current&&await getWallet(current)||await newWallet();res.json({...w,...await trialOptionAccess(w.walletId,trialDeviceFingerprint(req,res,w.walletId)),...await accountPolicy(req).summary(w.walletId),...unlimitedPreviewRights(req,w.walletId)})});
 // A credit display reads current counters without migrations or image-right repair.
 app.get('/api/wallet/balance',async(req,res)=>{const started=Date.now();res.set('Cache-Control','no-store');try{
  const id=walletId(req);if(!id)return res.status(404).json({error:'wallet_not_found'});
  const data=await getWalletBalance(id,trialDeviceFingerprint(req,res,id));
  if(!data)return res.status(404).json({error:'wallet_not_found'});
- res.json({...data,...await accountPolicy(req).summary(id)});
+ res.json({...data,...await accountPolicy(req).summary(id),...unlimitedPreviewRights(req,id)});
 }catch(error){const stage=['wallet_counter','trial_policy'].includes(error.balanceStage)?error.balanceStage:'credit_read',code=/^[A-Z0-9_]{1,32}$/.test(String(error.code||''))?String(error.code):'READ_UNAVAILABLE';console.error('Wallet balance:',JSON.stringify({stage,code,elapsedMs:Date.now()-started}));res.status(503).json({error:'wallet_balance_unavailable',stage,code,message:'ยังอ่านเครดิตไม่ได้ กรุณาลองอีกครั้ง'})}});
 // Credit refreshes need balances and rights, not the account-history query.
 // The default route retains history for existing account views.
@@ -204,7 +205,7 @@ app.get("/api/wallet",async(req,res)=>{res.set("Cache-Control","no-store");try{
  const summary=req.query?.summary==='1';
  const [w,trial,history]=await Promise.all([getWallet(id),trialOptionAccess(id,trialDeviceFingerprint(req,res,id)),summary?undefined:walletHistory(id)]);
  if(!w)return res.status(404).json({error:"wallet_not_found"});
- res.json({...w,...trial,...await accountPolicy(req).summary(id),...(summary?{}:{history})});
+ res.json({...w,...trial,...await accountPolicy(req).summary(id),...unlimitedPreviewRights(req,id),...(summary?{}:{history})});
 }catch(e){console.error("Wallet:",e);res.status(500).json({error:"wallet_storage_failed"})}});
 registerPrivateTrial(app,{walletId,getWallet,appUrl:APP_URL});
 app.post("/api/promo/free199",async(req,res)=>{try{const wid=walletId(req);if(!wid)return res.status(400).json({error:"wallet_required"});const out=await redeemPromo199(wid,req.body?.code);if(!out.ok){const messages={invalid:"โค้ดไม่ถูกต้อง",used:"โค้ดนี้ถูกใช้แล้ว",wallet_used:"เครื่องนี้เคยรับเครดิตโค้ดฟรีแล้ว"};return res.status(409).json({error:out.reason,message:messages[out.reason]||"ใช้โค้ดไม่ได้"})}res.json(out)}catch(e){console.error("Free 199 promo:",e);res.status(500).json({error:"promo_failed",message:"ใช้โค้ดไม่สำเร็จ"})}});
@@ -299,6 +300,8 @@ async function requireCredit(req,res,kind){
      if(credit?.usageId)return {...credit,trialPreview:false};
     }
    }
+   // Preview allowance never overrides an owned paid-work grant, legacy paid source, or available paid credits.
+   if(!englishRequest&&isUnlimitedPreview(req,wid)&&!thaiWallet?.usdPremiumPurchased&&!(uploaded?.buffer&&await downloadPolicy.paidWorkForSource(wid,uploaded.buffer,req.files?.originalSource?.[0]?.buffer||null)))return unlimitedPreviewCredit();
    if(!englishRequest&&(thaiWallet?.hasThaiAutoCredits||thaiWallet?.thaiAutoRemaining>0)){
     const authenticated=req.accountUser?.wallet_id===wid;
     res.status(authenticated?402:401).json(authenticated
@@ -540,10 +543,11 @@ app.get('/api/thai-outfit-ai/access',async(req,res)=>{
   }
   if(req.accountUser?.wallet_id===wid){
    const legacy=await getWallet(wid),remaining=Number(legacy?.generationRemaining||0)+Number(legacy?.hairRemaining||0);
-   if(legacy?.thaiAutoRemaining>0||legacy?.hasThaiAutoCredits&&!remaining)return res.set('Cache-Control','private, no-store').json({allowed:legacy.thaiAutoRemaining>0,paid:true,remaining:legacy.thaiAutoRemaining,accountCredits:true});
+   if(legacy?.thaiAutoRemaining>0||legacy?.hasThaiAutoCredits&&!remaining&&(ownsPaidPhoto||!isUnlimitedPreview(req,wid)))return res.set('Cache-Control','private, no-store').json({allowed:legacy.thaiAutoRemaining>0,paid:true,remaining:legacy.thaiAutoRemaining,accountCredits:true});
    if(remaining>0)return res.set('Cache-Control','private, no-store').json({allowed:true,paid:true,remaining,legacyCredits:true});
   }
   if(ownsPaidPhoto&&!await downloadPolicy.photoOnly(wid,jobId))return res.set('Cache-Control','private, no-store').json({allowed:true,remaining:null});
+  if(!ownsPaidPhoto&&isUnlimitedPreview(req,wid))return res.set('Cache-Control','private, no-store').json({allowed:true,remaining:null,unlimitedPreview:true});
   return res.set('Cache-Control','private, no-store').json(await thaiDailyOutfitAiAccess(wid,trialDeviceFingerprint(req,res,wid)));
  }catch(error){console.warn('Thai outfit quota unavailable',error.code||'unavailable');return res.status(503).set('Cache-Control','no-store').json({allowed:false,remaining:0})}
 });
@@ -830,11 +834,11 @@ app.post('/api/ai-jobs/:id/finish',async(req,res)=>{
   const [paid,wallet]=await Promise.all([downloadPolicy.allowedJobs(wid,[id]),getWallet(wid)]);
   const work=paid&&await thaiWorkAiAccess(wid,await downloadPolicy.scopeForJob(wid,id));
   const privateTrial=privateGenerationAccess(req,wid);
-  const accountCredit=!work?.owned&&!privateTrial&&(wallet?.thaiAutoRemaining>0||wallet?.hasThaiAutoCredits&&!wallet.generationRemaining&&!wallet.hairRemaining);
+  const accountCredit=!work?.owned&&!privateTrial&&(wallet?.thaiAutoRemaining>0||wallet?.hasThaiAutoCredits&&!wallet.generationRemaining&&!wallet.hairRemaining&&(paid||!isUnlimitedPreview(req,wid)));
   if((work?.owned||accountCredit)&&req.accountUser?.wallet_id!==wid)return res.status(401).json({error:'auth_required'});
   const free=!accountCredit&&(!paid||await downloadPolicy.photoOnly(wid,id))&&!wallet?.usdPremiumPurchased&&!privateTrial;
   const fingerprint=free?trialDeviceFingerprint(req,res,wid):null;
-  const reserve=free?db=>reserveTrialPreview(wid,fingerprint,db):null;
+  const reserve=free?db=>!paid&&isUnlimitedPreview(req,wid)?unlimitedPreviewCredit():reserveTrialPreview(wid,fingerprint,db):null;
   const reserveAccount=accountCredit?db=>reserveThaiAccountCredit(wid,'ai-finish',db):null;
   const result=await queueFemaleAlternateFinish(id,wid,finish,hair,outfit,reserve,reserveAccount,work?.owned&&work.remaining===0);
   if(result.status===202)setImmediate(()=>runFemaleAlternateFinish(req.params.id));
