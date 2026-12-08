@@ -66,7 +66,7 @@ export function createEasySlip({apiKey,promptpayId,fetchImpl=fetch}={}){
 }
 
 export function registerDirectPayment(app,{store,provider,packageFor,creditPaid,recordDownloadRefund,enabled}){
- const upload=multer({storage:multer.memoryStorage(),limits:{fileSize:MAX_SLIP,files:1,fields:0,parts:1}});
+ const upload=multer({storage:multer.memoryStorage(),limits:{fileSize:MAX_SLIP,files:1,fields:0,parts:2}});
  const errors={
   direct_payment_not_owned:'ไม่พบรายการชำระเงินของบัญชีนี้',
   direct_slip_amount_or_account:'ยอดเงินหรือบัญชีรับเงินไม่ตรงกับรายการ กรุณาตรวจสอบสลิปเดิม',
@@ -90,10 +90,9 @@ export function registerDirectPayment(app,{store,provider,packageFor,creditPaid,
  const settle=async(row,claim)=>{
   if(!claim||claim.order_id!==row.id||claim.wallet_id!==row.wallet_id)throw failure('direct_payment_unconfirmed',409);
   const out=await creditPaid(row.wallet_id,row.intent_id,row.package_id,row.job_id);
-  if(out.overlap&&recordDownloadRefund)await recordDownloadRefund(row.intent_id,'manual_review','','direct_transfer_manual_refund');
   await store.bind(row.id,{id:row.intent_id,status:'succeeded'});
   await store.close(row.id,row.intent_id);
-  return {ok:true,status:'succeeded',...summary(row),...out};
+  return {ok:true,status:'succeeded',paymentIntentId:row.intent_id,...summary(row),...out};
  };
  const start=async(row)=>{
   if(row.channel!=='direct')throw failure('direct_payment_not_owned',409);
@@ -120,7 +119,7 @@ export function registerDirectPayment(app,{store,provider,packageFor,creditPaid,
    return res.json(await settle(row,claim));
   }catch(e){return sendError(res,e)}
  });
- return {start,enabled:()=>enabled&&provider.valid(),async confirm(req,res,id){res.set('Cache-Control','no-store');try{const row=await owned(req,id);return res.json(await settle(row,await store.directClaim(row.id)))}catch(e){return sendError(res,e)}},async retry(){
+ return {start,enabled:()=>enabled&&provider.valid(),async status(req,res,id){res.set('Cache-Control','no-store');try{const row=await owned(req,id),claim=await store.directClaim(row.id);return res.json(claim?await settle(row,claim):{...summary(row),paymentIntentId:id,ok:false,status:'requires_action',qrImage:null,paymentProcessing:true})}catch(e){return sendError(res,e)}},async confirm(req,res,id){res.set('Cache-Control','no-store');try{const row=await owned(req,id);return res.json(await settle(row,await store.directClaim(row.id)))}catch(e){return sendError(res,e)}},async retry(){
   if(!store.pendingDirectClaims)return;
   for(const row of await store.pendingDirectClaims())try{await settle(row,await store.directClaim(row.id))}catch{console.warn('IDPROM direct payment reconciliation pending')}
  }};
