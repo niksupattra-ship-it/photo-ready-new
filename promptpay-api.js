@@ -208,7 +208,11 @@ export function registerPromptpayApi(app,{validateWorkAiPurchase=async()=>true,h
   if(pending){
    if(!/^pi_[A-Za-z0-9]+$/.test(pending))throw Error('invalid_payment_id');
    const old=await stripeGet('payment_intents/'+pending);
-   if(old.metadata?.flow!==FLOW||old.metadata?.wallet_id!==user.wallet_id||!CURRENT.has(old.metadata?.package_id))throw Error('payment_not_owned');
+   if(old.id!==pending||old.metadata?.flow!==FLOW||old.metadata?.wallet_id!==user.wallet_id||!CURRENT.has(old.metadata?.package_id))throw Error('payment_not_owned');
+   if(offer.accountEdits&&old.metadata.package_id===offer.id&&old.status==='succeeded'){
+    const row=await intentStore.findByIntent(old.id);
+    return res.json(await resolve(old,{row}));
+   }
    // A prior QR for a different work remains untouched. Recover the active
    // payment for this work from the server-side coordinator below.
    let oldScope;try{oldScope=await paymentScope(user.wallet_id,old.metadata.job_id,old.metadata.package_id)}catch(error){if(error.status!==404)throw error}
@@ -276,7 +280,10 @@ export function registerPromptpayApi(app,{validateWorkAiPurchase=async()=>true,h
   const bytes=Buffer.from(await response.arrayBuffer());if(bytes.length>2*1024*1024)throw Error('qr_too_large');
   res.set({'Content-Type':'image/png','Content-Disposition':`attachment; filename="IDPROM-PromptPay-${found.intent.id.slice(3).slice(-8)}.png"`,'Cache-Control':'no-store'}).send(bytes);
  }catch(e){console.error('IDPROM checkout: QR image',e);res.status(400).json({error:'qr_download_failed'})}});
- return {settleSession,settleIntent:intent=>settlePromptpay(intent,creditPaid,settlementOptions),retryReconciliations(){
+ return {settleSession,async settleIntent(intent){
+  observeStatus(intent,'webhook');
+  return settlePromptpay(intent,creditPaid,settlementOptions);
+ },retryReconciliations(){
   if(reconciliationFlight)return reconciliationFlight;
   reconciliationFlight=(async()=>{
   if(intentStore.pendingSettlements){

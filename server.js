@@ -224,11 +224,13 @@ function logPromptpayStatus(intent,source){
  const reference=crypto.createHash('sha256').update(String(intent.id)).digest('hex').slice(0,12),now=Date.now();
  const state=String(intent.status||'').replace(/[^a-z_]/g,'').slice(0,30);
  const amountReceived=Number.isSafeInteger(intent.amount_received)?intent.amount_received:null;
- const signature=state+':'+amountReceived,previous=paymentStatusLog.get(reference);
+ const statusCode=value=>typeof value==='string'&&/^[a-z0-9_]{1,64}$/.test(value)?value:undefined;
+ const failureCode=statusCode(intent.last_payment_error?.code),cancellationReason=statusCode(intent.cancellation_reason);
+ const signature=JSON.stringify([state,amountReceived,failureCode,cancellationReason]),previous=paymentStatusLog.get(reference);
  if(previous?.signature===signature&&now-previous.at<5*60*1000)return;
  if(paymentStatusLog.size>=1000)paymentStatusLog.delete(paymentStatusLog.keys().next().value);
  paymentStatusLog.set(reference,{signature,at:now});
- console.info('IDPROM PromptPay status',JSON.stringify({reference,source,state,amountReceived,live:intent.livemode===true,chargeAttached:Boolean(intent.latest_charge)}));
+ console.info('IDPROM PromptPay status',JSON.stringify({reference,source,state,amountReceived,live:intent.livemode===true,chargeAttached:Boolean(intent.latest_charge),failureCode,cancellationReason}));
 }
 paymentApi=registerPromptpayApi(app,{validateWorkAiPurchase:thaiWorkAiPurchaseAllowed,hasWorkAiPurchase:async(wallet,work)=>(await thaiWorkAiAccess(wallet,work)).owned,stripePost,stripeGet,ensureWallet,getAiJobPhotoAvailability,creditPaid,recordDownloadRefund,pendingDownloadRefunds,observeStatus:logPromptpayStatus,appUrl:APP_URL,scopeForJob:(wid,id)=>downloadPolicy.scopeForJob(wid,id),walletRights:getWallet,isUnlocked:(wid,id)=>downloadPolicy.allowed(wid,id),isPremium:(wid,id)=>downloadPolicy.premiumHair(wid,id)});
 const reconcilePayments=()=>{void paymentApi.retryReconciliations().catch(error=>console.warn('IDPROM payment reconciliation:',error.code||'storage_unavailable'))};
