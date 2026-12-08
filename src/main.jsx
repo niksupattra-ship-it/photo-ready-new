@@ -4038,7 +4038,16 @@ function App(){
  const [qrPayment,renderQrPayment]=useState(null);const qrPaymentRef=useRef(null),qrSettlementRef=useRef(new Map()),checkoutBusyRef=useRef(false),checkoutReturnRef=useRef(null),checkoutMethodRef=useRef('direct');
  const [checkoutRecovery,setCheckoutRecovery]=useState(null),[checkoutRecoveryBusy,setCheckoutRecoveryBusy]=useState(false),[checkoutRecoveryMessage,setCheckoutRecoveryMessage]=useState('');const checkoutRecoveryBusyRef=useRef(false),checkoutReturnCheckRef=useRef(null);
  const [pendingLegacyCheckout,setPendingLegacyCheckout]=useState(null);
- const setQrPayment=payment=>{qrPaymentRef.current=payment;renderQrPayment(payment)};
+ const setQrPayment=payment=>{
+  if(payment?.directCheckout&&/^es_[a-f0-9]{36}$/.test(payment.sessionId||'')){
+   payment={...payment,paymentIntentId:payment.sessionId,accountScope:walletScope(authToken(),currentWalletId())};
+   if(payment.walletId===currentWalletId())try{
+    const {sessionId,paymentIntentId,walletId,jobId,packageKey,packageId,amount,status,expired,legacyPaymentReview}=payment;
+    appStorage.setItem('idprom_pending_qr_v1',JSON.stringify({sessionId,paymentIntentId,walletId,jobId,packageKey,packageId,amount,directCheckout:true,status:status||'requires_action',expired,legacyPaymentReview,qrImage:null}));
+   }catch{}
+  }
+  qrPaymentRef.current=payment;renderQrPayment(payment);
+ };
  const [rightsOpen,setRightsOpen]=useState(false);
  const[rights,setRights]=useState({generationRemaining:0,hairRemaining:0,unlockedJobIds:[],editableJobIds:[]}),[buyOpen,setBuyOpen]=useState(false),[payBusy,setPayBusy]=useState(false),[payMsg,setPayMsg]=useState('');
  const[authOpen,setAuthOpen]=useState(false),[authMode,setAuthMode]=useState('register'),[authEmail,setAuthEmail]=useState(''),[authPassword,setAuthPassword]=useState(''),[showPassword,setShowPassword]=useState(false),[authBusy,setAuthBusy]=useState(false),[authMsg,setAuthMsg]=useState(''),[pendingPackage,setPendingPackage]=useState(null);
@@ -4940,10 +4949,9 @@ function App(){
   }finally{checkoutBusyRef.current=false;setPayBusy(false)}
  };
  const startCheckout=async(packageId,authenticated=false,paymentMethod)=>{
-  if(paymentMethod==='card'||paymentMethod==='direct')checkoutMethodRef.current=paymentMethod;else if(!authenticated)checkoutMethodRef.current='direct';
-  const checkoutMethod=checkoutMethodRef.current;
+  const checkoutMethod='direct';
   if(outputChangePending()){setPayMsg(englishPreviewEnabled()?'Finish processing your photo before checkout.':'กรุณารอให้รูปและทรงผมใหม่พร้อมก่อนปลดล็อก');return}
-  if(packageId==='usd_single_690_v2'||packageId==='usd_premium_1490_v2')return startEnglishCheckout(packageId,authenticated);
+  if(packageId==='usd_single_690_v2'||packageId==='usd_premium_1490_v2'){setPayMsg('ขณะนี้ให้บริการเฉพาะเว็บภาษาไทย');return}
 
   // New basic purchases use the current price; frozen QR/Checkout receipts
   // retain their original amount when resumed below.
@@ -4992,28 +5000,8 @@ function App(){
     ensureCurrent();return;
    }
    if(!topUp&&!checkoutJobId)throw Error('กรุณาสร้างรูปให้สำเร็จก่อนปลดล็อกดาวน์โหลด');
-   // Resume only an explicitly requested checkout for the same account and image.
-   let storedPayment=null;try{storedPayment=JSON.parse(appStorage.getItem('idprom_pending_qr_v1')||'null')}catch{}
-   if(storedPayment?.walletId===checkoutWallet&&storedPayment.jobId===checkoutJobId&&/^(?:pi_[A-Za-z0-9]+|es_[a-f0-9]{36})$/.test(storedPayment.paymentIntentId||'')){
-    const {response:pendingResponse,data:pendingStatus}=await requestPromptpay('/api/payments/promptpay/'+encodeURIComponent(storedPayment.paymentIntentId),{headers:{...walletHeaders(),...authHeaders()}});
-    ensureCurrent();
-    if(!pendingResponse.ok)throw Error(pendingStatus?.message||'ยังตรวจสอบรายการเดิมไม่ได้ กรุณาลองอีกครั้ง ไม่ต้องชำระซ้ำ');
-    if(exactPhoto&&pendingStatus?.jobId!==checkoutJobId)throw Object.assign(Error('รายการชำระเงินเป็นของรูปอื่น กรุณากลับไปตรวจสอบรายการเดิม'),{code:'checkout_photo_mismatch'});
-    if(pendingStatus?.ok===true&&['succeeded','work_unlocked'].includes(pendingStatus.status)){
-     acceptWalletRights(pendingStatus);
-     if(topUp&&pendingStatus.packageKey===THAI_ACCOUNT_AUTO5_PACKAGE&&Number.isSafeInteger(pendingStatus.thaiAutoRemaining)&&pendingStatus.thaiAutoRemaining===0){
-      // This receipt is already settled and its credits were used. A new
-      // explicit top-up must not replay the old settled attempt.
-      appStorage.removeItem('idprom_pending_qr_v1');appStorage.removeItem('idprom_qr_attempt_v1');appStorage.removeItem('idprom_card_attempt_v1');
-      const settledId=storedPayment.paymentIntentId;setCheckoutRecovery(previous=>previous?.paymentIntentId===settledId?null:previous);setThaiEditBalance(null);storedPayment=null;
-     }else if(storedPayment.packageId===packageId||topUp&&pendingStatus.packageKey===THAI_ACCOUNT_AUTO5_PACKAGE||(packageId==='99'&&['99','89','119','159'].includes(storedPayment.packageId))){const payment={...storedPayment,...pendingStatus,walletId:checkoutWallet,jobId:checkoutJobId,paymentJobId:pendingStatus.paymentJobId||pendingStatus.jobId||storedPayment.paymentJobId||checkoutJobId,recovered:true};setQrPayment(payment);await finishQrPayment(pendingStatus,payment);return}
-    }else if(pendingStatus?.status==='processing'||pendingStatus?.paymentProcessing===true||pendingStatus?.status==='requires_action'){
-     setQrPayment({...storedPayment,...pendingStatus,walletId:checkoutWallet,jobId:checkoutJobId,paymentJobId:pendingStatus.paymentJobId||pendingStatus.jobId||storedPayment.paymentJobId||checkoutJobId,recovered:true});setPayMsg('');setBuyOpen(true);return;
-    }else if(['canceled','expired'].includes(pendingStatus?.status)){
-     appStorage.removeItem('idprom_pending_qr_v1');appStorage.removeItem('idprom_qr_attempt_v1');
-     storedPayment=null;
-    }else throw Error('กำลังตรวจสอบรายการเดิม กรุณาลองอีกครั้ง ไม่ต้องชำระซ้ำ');
-   }
+   // New purchases are always reserved by the server in the direct channel.
+   // The separate recovery action handles already-paid or unverified receipts.
    let serverPhotoReady=false;
    if(!topUp){
     const existingRight=await verifyOutputRights(checkoutJobId,{prepareCheckout:true});ensureCurrent();
@@ -5023,7 +5011,7 @@ function App(){
     serverPhotoReady=existingRight.photoAvailable===true;
    }
    stage='save_draft';
-   try{const pending=JSON.parse(appStorage.getItem('idprom_card_attempt_v1')||'null');if((pending?.scope===attemptScope||(packageId==='99'&&['89','119'].some(id=>pending?.scope===JSON.stringify([checkoutWallet,id,checkoutJobId]))))&&typeof pending.id==='string'&&pending.id&&Date.now()-pending.at<3600000)attemptId=pending.id;else appStorage.setItem('idprom_card_attempt_v1',JSON.stringify({scope:attemptScope,id:attemptId,at:Date.now()}))}catch{appStorage.setItem('idprom_card_attempt_v1',JSON.stringify({scope:attemptScope,id:attemptId,at:Date.now()}))}
+   try{const pending=JSON.parse(appStorage.getItem('idprom_direct_attempt_v2')||'null');if((pending?.scope===attemptScope||(packageId==='99'&&['89','119'].some(id=>pending?.scope===JSON.stringify([checkoutWallet,id,checkoutJobId]))))&&typeof pending.id==='string'&&pending.id&&Date.now()-pending.at<3600000)attemptId=pending.id;else appStorage.setItem('idprom_direct_attempt_v2',JSON.stringify({scope:attemptScope,id:attemptId,at:Date.now()}))}catch{appStorage.setItem('idprom_direct_attempt_v2',JSON.stringify({scope:attemptScope,id:attemptId,at:Date.now()}))}
    let checkoutSnapshot,sessionOnlyDraft=false;
    if(!topUp)try{checkoutSnapshot=paymentStudioRef.current?.()||null;
     if(studioData&&exactPhoto&&(!checkoutSnapshot?.layers?.some(l=>l.jobId===checkoutJobId)||checkoutSnapshot.layers.some(l=>l.jobId&&l.jobId!==checkoutJobId)))throw Object.assign(Error('กรุณาปิดหน้าชำระเงินแล้วเลือกรูปที่ต้องการอีกครั้ง'),{code:'checkout_photo_changed'});
@@ -5036,17 +5024,14 @@ function App(){
    ensureCurrent();
    if(!topUp)restoredCheckoutRef.current=checkoutSnapshot;
    stage='create_session';
-   const openPayment=(extra={})=>requestPromptpay('/api/payments/checkout',{method:'POST',headers:{...walletHeaders(),...authHeaders(),'Content-Type':'application/json','X-Checkout-Attempt':attemptId},body:JSON.stringify({packageId,jobId:checkoutJobId,exactPhoto,embedded:true,paymentMethod:checkoutMethod,...extra})});
+   const openPayment=(extra={})=>requestPromptpay('/api/payments/checkout',{method:'POST',headers:{...walletHeaders(),...authHeaders(),'Content-Type':'application/json','X-Checkout-Attempt':attemptId},body:JSON.stringify({packageId,jobId:checkoutJobId,exactPhoto,paymentMethod:checkoutMethod,...extra})});
    let {response:r,data}=await openPayment();
    ensureCurrent();
-   if(r.status===409&&data?.error==='direct_legacy_unbound'){
-    const oldId=data.legacyReservationId;
-    if(checkoutMethod!=='direct'||!/^pqr_[a-f0-9]{36}$/.test(oldId||''))throw Error('ยังตรวจสอบรายการเดิมไม่ได้ กรุณาติดต่อทีมงาน');
-    if(!window.confirm('พบรายการเปิดหน้าชำระเงินเดิมที่ยังไม่สำเร็จ\n\nกด ตกลง เฉพาะเมื่อยังไม่ได้ชำระเงิน เพื่อเปิด QR พร้อมเพย์ใหม่\nหากเงินถูกหักแล้ว กด ยกเลิก และติดต่อทีมงานพร้อมหลักฐาน ไม่ต้องจ่ายซ้ำ')){setPayMsg('หากชำระแล้ว กรุณาติดต่อทีมงานพร้อมสลิป ไม่ต้องโอนซ้ำ');return;}
-    ensureCurrent();
+   if(r.status===409&&data?.error==='payment_expired'){
+    // A stale legacy attempt must not be replayed; retry once with a fresh ID.
     attemptId=globalThis.crypto?.randomUUID?.()||Date.now()+'-'+Math.random().toString(36).slice(2);
-    try{appStorage.setItem('idprom_card_attempt_v1',JSON.stringify({scope:attemptScope,id:attemptId,at:Date.now()}))}catch{}
-    ({response:r,data}=await openPayment({switchLegacyCheckoutId:oldId,confirmUnpaid:true}));
+    try{appStorage.setItem('idprom_direct_attempt_v2',JSON.stringify({scope:attemptScope,id:attemptId,at:Date.now()}))}catch{}
+    ({response:r,data}=await openPayment());
     ensureCurrent();
    }
    if(r.status===409&&data?.error==='direct_package_switch_required'){
@@ -5057,18 +5042,18 @@ function App(){
     }
     ensureCurrent();
     attemptId=globalThis.crypto?.randomUUID?.()||Date.now()+'-'+Math.random().toString(36).slice(2);
-    try{appStorage.setItem('idprom_card_attempt_v1',JSON.stringify({scope:attemptScope,id:attemptId,at:Date.now()}))}catch{}
+    try{appStorage.setItem('idprom_direct_attempt_v2',JSON.stringify({scope:attemptScope,id:attemptId,at:Date.now()}))}catch{}
     ({response:r,data}=await openPayment({switchDirectId:old.sessionId,confirmUnpaid:true}));
     ensureCurrent();
    }
    httpStatus=r.status;stage='read_response';
    if(r.status===409&&data?.error==='already_unlocked'){stage='verify_paid_output';await completeAlreadyPaid();return}
-   if(r.status===409&&data?.error==='payment_expired')try{appStorage.removeItem('idprom_card_attempt_v1')}catch{}
+   if(r.status===409&&data?.error==='payment_expired')try{appStorage.removeItem('idprom_direct_attempt_v2')}catch{}
    if(r.status===401){appStorage.removeItem(AUTH_TOKEN_KEY);try{refreshDownloadAuditSession()}catch{}setPendingPackage(packageId);setAuthMode('login');setAuthMsg(data?.message||'กรุณาเข้าสู่ระบบใหม่');setAuthOpen(true)}
    if(!r.ok){stage='create_session';const failure=Error(data?.message||data?.error||'สร้างรายการชำระเงินไม่สำเร็จ');failure.code=data?.error;throw failure}
    if(topUp&&data?.packageKey!==THAI_ACCOUNT_AUTO5_PACKAGE)throw Error('รายการเติมเครดิตไม่ตรง กรุณาตรวจสอบรายการเดิม');
    if(exactPhoto&&data?.jobId!==checkoutJobId)throw Object.assign(Error('รายการชำระเงินเป็นของรูปอื่น กรุณากลับไปตรวจสอบรายการเดิม'),{code:'checkout_photo_mismatch'});
-   if(data?.ok===true&&data.status==='succeeded'&&data.sessionId){await recoverCheckoutReturn(data.sessionId);return}
+   if(data?.ok===true&&data.status==='succeeded'&&/^es_[a-f0-9]{36}$/.test(data.sessionId||'')){await recoverCheckoutReturn(data.sessionId);return}
    stage='redirect';
    if(data?.directCheckout===true){
     if(!/^es_[a-f0-9]{36}$/.test(data.sessionId||'')||data.amount!==Number(topUp?'159':packageId)||(!data.expired&&!/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(data.qrImage||'')))throw Error('ยังเปิด QR พร้อมเพย์ไม่ได้ กรุณาลองรายการเดิมอีกครั้ง');
@@ -5076,16 +5061,7 @@ function App(){
     setQrPayment({...data,directCheckout:true,walletId:checkoutWallet,accountScope,jobId:checkoutJobId,packageId:data.packageId||packageId,sessionOnlyDraft});
     setPayMsg('');setBuyOpen(true);return;
    }
-   if(data?.embedded===true){
-    if(!/^cs_[A-Za-z0-9_]+$/.test(data.sessionId||'')||!data.clientSecret?.startsWith(data.sessionId+'_secret_')||!/^pk_(?:live|test)_[A-Za-z0-9]+$/.test(data.publishableKey||'')||data.amount!==Number(packageId===THAI_ACCOUNT_AUTO5_PACKAGE?'159':packageId))throw Error('ยังเปิดหน้าชำระเงินไม่ได้ กรุณาลองใหม่');
-    analyticsCheckout(packageId,data.sessionId);
-    setQrPayment({...data,cardCheckout:true,walletId:checkoutWallet,accountScope,jobId:checkoutJobId,packageId:data.packageId||packageId,sessionOnlyDraft});
-    setPayMsg('');setBuyOpen(true);return;
-   }
-   let url;try{url=new URL(data?.url)}catch{}
-   if(url?.origin!=='https://checkout.stripe.com'||url.username||url.password||!/^cs_[A-Za-z0-9_]+$/.test(data?.sessionId||''))throw Error('ลิงก์ชำระเงินไม่ถูกต้อง กรุณาลองใหม่');
-   analyticsCheckout(packageId,data.sessionId);
-   window.location.assign(url.href);
+   throw Error('ยังเปิดพร้อมเพย์ไม่ได้ กรุณาลองอีกครั้ง หากโอนแล้วไม่ต้องโอนซ้ำ');
   }catch(e){
    const code=String(e.code||e.name||'checkout_failed').slice(0,80);
    analyticsEvent('idprom_checkout_error',{error_stage:stage,error_code:code,http_status:httpStatus,package_id:packageId,attempt_id:attemptId});
@@ -5140,7 +5116,11 @@ function App(){
   ensureCurrent();
   if(jobId&&jobId===currentOutputJobRef.current)setPurchaseEditing(data.packageKey!==THAI_PHOTO_ONLY_PACKAGE);
   analyticsPurchase(sessionId);
-  try{appStorage.removeItem('idprom_usd_checkout_attempt_v1');appStorage.removeItem('idprom_card_attempt_v1')}catch{}
+  try{appStorage.removeItem('idprom_usd_checkout_attempt_v1');appStorage.removeItem('idprom_card_attempt_v1');appStorage.removeItem('idprom_direct_attempt_v2')}catch{}
+  try{
+   const stored=JSON.parse(appStorage.getItem('idprom_pending_qr_v1')||'null');
+   if(stored?.walletId===currentWalletId()&&stored.paymentIntentId===sessionId){appStorage.removeItem('idprom_pending_qr_v1');setCheckoutRecovery(previous=>previous?.paymentIntentId===sessionId?null:previous)}
+  }catch{}
   setPayMsg(jobId?(englishPreviewEnabled()?'Your photo is unlocked and ready to download.':'ปลดล็อกดาวน์โหลดงานที่ชำระแล้ว'):'เพิ่มเครดิตในบัญชีแล้ว');setBuyOpen(false);
   history.replaceState({},'',location.pathname+(englishPreviewEnabled()?'?lang=en':''));return true;
  };
@@ -5298,6 +5278,7 @@ function App(){
    if(!response.ok)throw Error(data?.message||'ยังตรวจสอบรายการเดิมไม่ได้ กรุณาลองอีกครั้ง ไม่ต้องชำระซ้ำ');
    if(data?.paymentIntentId!==stored.paymentIntentId||(data.jobId&&data.jobId!==stored.jobId))throw Error('รายการชำระเงินไม่ตรงกับรูปที่เลือก กรุณาตรวจสอบรายการเดิม');
    const settled=data?.ok===true&&['succeeded','work_unlocked'].includes(data.status),expired=['canceled','expired'].includes(data?.status);
+   if(!settled&&!expired&&!data.directCheckout)throw Error('รายการจากช่องทางเดิมอยู่ระหว่างตรวจสอบ หากชำระแล้วกรุณาติดต่อทีมงาน ไม่ต้องโอนซ้ำ');
    if(!settled&&!expired&&data.paymentProcessing!==true&&!['requires_action','processing'].includes(data?.status))throw Error('ยังตรวจสอบสถานะรายการเดิมไม่ได้ กรุณาลองอีกครั้ง ไม่ต้องชำระซ้ำ');
    if(!stored.jobId&&stored.packageKey===THAI_ACCOUNT_AUTO5_PACKAGE){
     if(data.packageKey!==THAI_ACCOUNT_AUTO5_PACKAGE||data.jobId)throw Error('รายการเติมเครดิตไม่ตรง กรุณาตรวจสอบรายการเดิม');
@@ -5327,18 +5308,7 @@ function App(){
   }catch(error){if(scope===walletScope(authToken(),currentWalletId())){const message=error.message||'ยังเปิดงานเดิมไม่ได้ กรุณาลองอีกครั้ง ไม่ต้องชำระซ้ำ';setCheckoutRecoveryMessage(message);setPayMsg(message);setBuyOpen(qrPaymentRef.current?.paymentIntentId===candidate.paymentIntentId)}}
   finally{checkoutRecoveryBusyRef.current=false;checkoutBusyRef.current=false;setCheckoutRecoveryBusy(false);setPayBusy(false)}
  };
- const continueLegacyCheckout=async()=>{
-  const pending=pendingLegacyCheckout;if(!pending||checkoutBusyRef.current)return;
-  const ensureCurrent=()=>{if(!authToken()||pending.accountScope!==walletScope(authToken(),currentWalletId())||pending.walletId!==currentWalletId()||pending.jobId!==currentOutputJobRef.current||pending.workScope!==savedWorkOpenRequestRef.current)throw Error('บัญชีหรืองานเปลี่ยนแล้ว กรุณาเปิดงานเดิมก่อนดำเนินการชำระเงินต่อ')};
-  checkoutBusyRef.current=true;setPayBusy(true);
-  try{
-   ensureCurrent();const url=new URL(pending.url);if(url.origin!=='https://checkout.stripe.com'||url.username||url.password)throw Error('ลิงก์ชำระเงินเดิมไม่ถูกต้อง กรุณาตรวจสอบรายการอีกครั้ง');
-   const draft=await loadPurchaseDraft();ensureCurrent();
-   if(!draft||draft.walletId!==pending.walletId||draft.jobId!==pending.jobId||!(draft.studio?.layers?.length||(draft.classicMaster&&draft.classicLock)))throw Error('ยังไม่พบรูปสำรองของรายการเดิม กรุณาเปิดงานเดิมแล้วลองอีกครั้ง ไม่ต้องชำระซ้ำ');
-   window.location.assign(url.href);
-  }catch(error){if(pending.accountScope===walletScope(authToken(),currentWalletId()))setPayMsg(error.message||'ยังเปิดรายการเดิมไม่ได้ กรุณาลองอีกครั้ง ไม่ต้องชำระซ้ำ')}
-  finally{checkoutBusyRef.current=false;setPayBusy(false)}
- };
+ const continueLegacyCheckout=async()=>{setPendingLegacyCheckout(null);setPayMsg('หากเคยชำระรายการเดิมแล้ว กรุณาติดต่อทีมงานพร้อมหลักฐาน ไม่ต้องโอนซ้ำ')};
  // Check stored PromptPay in the background only. Never open a dialog, change
  // the editor or cancel a payment as a side effect of entering the website.
  useEffect(()=>{
