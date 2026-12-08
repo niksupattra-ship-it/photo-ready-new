@@ -202,7 +202,7 @@ export function registerPromptpayApi(app,{validateWorkAiPurchase=async()=>true,h
   if(!wallet)return res.status(401).json({error:'auth_required'});
   try{
    const row=await intentStore.latestPhotoReceipt(wallet);
-   res.json({payment:row?{walletId:wallet,paymentIntentId:row.intent_id,jobId:row.job_id,packageKey:row.package_id,packageId:publicPackageId(row.package_id),status:row.state,qrImage:null}:null});
+   res.json({payment:row?{walletId:wallet,paymentIntentId:row.intent_id,jobId:row.job_id,packageKey:row.package_id,packageId:publicPackageId(row.package_id),status:row.state,qrImage:null,...(row.channel==='direct'?{directCheckout:true,sessionId:row.intent_id,amount:packageFor(row.package_id).price}:{})}:null});
   }catch(error){warnReconciliation(error);res.status(503).json({error:'payment_recovery_unavailable'})}
  });
  app.get('/api/payments/promptpay/:id',async(req,res)=>{if(direct&&/^es_[a-f0-9]{36}$/.test(req.params.id))return direct.status(req,res,req.params.id);try{
