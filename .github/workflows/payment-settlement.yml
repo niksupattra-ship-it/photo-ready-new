@@ -33,6 +33,6 @@ jobs:
         run: node scripts/check-payment-settlement.mjs
       - name: Verify payment recovery and customer delivery
         if: always()
-        run: node --test --test-concurrency=1 tests/card-checkout-payment.test.js tests/promptpay-work-recovery.test.js tests/thai-checkout-auto-recovery.test.js tests/paid-checkout-resource-recovery.test.js tests/payment-suit-conditions.test.js tests/purchased-archive-retry.test.js
+        run: node --test --test-concurrency=1 tests/download-account-checkout.test.js tests/card-checkout-payment.test.js tests/promptpay-work-recovery.test.js tests/thai-checkout-auto-recovery.test.js tests/paid-checkout-resource-recovery.test.js tests/payment-suit-conditions.test.js tests/purchased-archive-retry.test.js
       - name: Build checkout client
         run: npx vite build
