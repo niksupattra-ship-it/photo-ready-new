@@ -199,9 +199,8 @@ export function registerDirectPayment(app,{store,provider,packageFor,creditPaid,
  const previous=async row=>store.previousDirectOrders?(await store.previousDirectOrders(row)).map(old=>({...summary(old),qrImage:null,expired:true})):[];
  const settle=async(row,claim)=>{
   if(!claim||claim.order_id!==row.id||claim.wallet_id!==row.wallet_id)throw failure('direct_payment_unconfirmed',409);
-  const out=await creditPaid(row.wallet_id,row.intent_id,row.package_id,row.job_id);
-  await store.bind(row.id,{id:row.intent_id,status:'succeeded'});
-  await store.close(row.id,row.intent_id);
+  const out=await creditPaid(row.wallet_id,row.intent_id,row.package_id,row.job_id,{includeImageEntitlements:!packageFor(row.package_id).accountEdits});
+  if(row.active||row.state!=='succeeded')await store.settleDirect(row.id,row.intent_id);
   return {ok:true,status:'succeeded',paymentIntentId:row.intent_id,...summary(row),...out};
  };
  const start=async(row)=>{
@@ -229,10 +228,12 @@ export function registerDirectPayment(app,{store,provider,packageFor,creditPaid,
    await new Promise((resolve,reject)=>upload.single('image')(req,res,e=>e?reject(failure('direct_slip_image')):resolve()));
    if(!req.file)throw failure('direct_slip_image');
    await store.limitDirectVerification(row.id,row.wallet_id);
+   const verifyStarted=performance.now();
    const evidence=await provider.verify(req.file,row,packageFor(row.package_id).price);
+   const verifiedAt=performance.now();
    const claim=await store.claimDirect(row,evidence);
    const result=await settle(row,claim);
-   console.info('IDPROM EasySlip verification',JSON.stringify({reference,code:'confirmed',packageId:row.package_id}));
+   console.info('IDPROM EasySlip verification',JSON.stringify({reference,code:'confirmed',packageId:row.package_id,providerMs:Math.round(verifiedAt-verifyStarted),settlementMs:Math.round(performance.now()-verifiedAt)}));
    return res.json(result);
   }catch(e){console.warn('IDPROM EasySlip verification',JSON.stringify({reference,code:Object.hasOwn(errors,e.code)?e.code:'direct_provider_unavailable',httpStatus:Number(e.status)||503,...(e.currencyDiagnostic?{currencyDiagnostic:e.currencyDiagnostic}:{}),...(e.receiverDiagnostic?{receiverDiagnostic:e.receiverDiagnostic}:{}),...(e.timeDiagnostic?{timeDiagnostic:e.timeDiagnostic}:{})}));return sendError(res,e)}
  });
