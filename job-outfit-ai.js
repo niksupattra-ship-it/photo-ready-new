@@ -2,7 +2,7 @@ import {PORTRAIT_AI_OUTPUT_SIZE} from './seedream-pro-payload.js';
 import sharp from 'sharp';
 import path from 'node:path';
 import {readFile} from 'node:fs/promises';
-import {requestReviewSeedream} from './seedream-review-transport.js';
+import {requestRunwayCompositePortrait} from './runway-composite-provider.js';
 
 // Only job-application outfits; student / government templates never reach this route.
 export function isJobOutfitTemplate(value){
@@ -142,7 +142,7 @@ export async function generateJobOutfit({root,templatePath,image,head,placement,
   throw Object.assign(Error('ขนาดต้นแบบชุดไม่ถูกต้อง'),{status:400});
  const reference=await sharp(template).flatten({background:'#ffffff'}).png().toBuffer();
  const faceOnly=await protectedJobHead(head,frame,width,height);
- const generated=await requestReviewSeedream({
+ const generated=await requestRunwayCompositePortrait({
   key,prompt:OUTFIT_PROMPT,size:PORTRAIT_AI_OUTPUT_SIZE,portrait:image,portraitMime:'image/png',
   hair:reference,identity:faceOnly
  });
@@ -155,5 +155,5 @@ export async function generateJobOutfit({root,templatePath,image,head,placement,
  verifySilhouette(pixels,refPixels,refInfo,coords,width,height);
  const rgba=await sharp(pixels,{raw:{width,height,channels:4}}).png().toBuffer();
  const png=await preserveOriginalHead(rgba,faceOnly,frame,width,height);
- return {png,provider:'seedream-job-outfit-transparent-v2',requestId:generated.requestId};
+ return {png,provider:'runway-job-outfit-transparent-v2',requestId:generated.requestId};
 }
