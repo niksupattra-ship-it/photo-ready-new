@@ -10,6 +10,8 @@ on:
       - 'src/promptpay*'
       - 'src/card-checkout*'
       - 'direct-payment.js'
+      - 'unlimited-preview.js'
+      - 'src/studio-rights-dialog.jsx'
       - 'src/direct-checkout*'
       - 'src/main.jsx'
       - 'src/package-offers.jsx'
@@ -56,5 +58,7 @@ jobs:
         env:
           DIRECT_TEST_DATABASE_URL: postgres://test:test@localhost:5432/direct_test
         run: node --check direct-payment.js && node --test --test-concurrency=1 tests/direct-payment.test.js
+      - name: Verify unlimited preview remains separate from paid delivery
+        run: node --test tests/unlimited-preview-payment.test.js && node scripts/check-studio-rights.mjs
       - name: Build checkout client
         run: npx vite build
