@@ -28,7 +28,7 @@ test('Thai creation and catalogue hairstyle changes share one free trial',async(
  const server=await readFile(new URL('../server.js',import.meta.url),'utf8'),start=server.indexOf('async function requireCredit(req,res,kind){'),end=server.indexOf('\nconst upload=multer(',start);
  let remaining=1;
  const identity={fingerprint:'fixture-device',networkKey:'fixture-network'};
- const deps={crypto,walletId:()=> 'wallet-fixture',isPrivateOwner:()=>false,downloadHairAllowed,PRODUCTION_HAIR_CATALOG,getWallet:async()=>({}),THAI_DAILY_TRIAL_MESSAGE:'Daily limit',trialDeviceFingerprint:()=>identity,reserveTrialPreview:async(_wallet,requestIdentity)=>{
+ const deps={crypto,walletId:()=> 'wallet-fixture',isPrivateOwner:()=>false,isUnlimitedPreview:()=>false,downloadHairAllowed,PRODUCTION_HAIR_CATALOG,getWallet:async()=>({}),THAI_DAILY_TRIAL_MESSAGE:'Daily limit',trialDeviceFingerprint:()=>identity,reserveTrialPreview:async(_wallet,requestIdentity)=>{
   assert.equal(requestIdentity,identity);
   return remaining>0?{usageId:'fixture_'+--remaining,trialPreview:true}:null;
  }};

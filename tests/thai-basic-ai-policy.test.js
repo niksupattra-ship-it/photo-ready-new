@@ -22,7 +22,7 @@ const server=await readFile(new URL('../server.js',import.meta.url),'utf8');
 function authorization({basic=true,bundle={owned:false}}={}){
  const events=[];
  const deps={crypto,downloadHairAllowed:()=>true,PRODUCTION_HAIR_CATALOG,THAI_FREE_FEMALE_HAIR_IDS,THAI_FREE_MALE_HAIR_IDS,basicThaiHairRequestAllowed,THAI_BASIC_AI_MESSAGE,
-  walletId:()=> 'wallet',isPrivateOwner:()=>false,reserveThaiWorkAi:async()=>bundle,
+  walletId:()=> 'wallet',isPrivateOwner:()=>false,isUnlimitedPreview:()=>false,reserveThaiWorkAi:async()=>bundle,
   downloadPolicy:{paidWorkForSource:async()=> 'photo',basicThaiAiWork:async(wallet,work)=>{events.push(['work',wallet,work]);return basic?{templates:[template]}:null}},
   accountPolicy:()=>({canGeneratePremiumHair:async()=>false}),isThaiPremiumJobSuit:()=>false,
   trialDeviceFingerprint:()=> 'fixture-device',reserveTrialPreview:async()=>{events.push(['trial']);return {trialPreview:true}},getWallet:async()=>({})};
