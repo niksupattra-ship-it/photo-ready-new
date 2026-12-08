@@ -128,6 +128,7 @@ import{createRoot}from'react-dom/client';
 import {loadVisionRuntime,createCompatibleVisionModel} from './vision-runtime.js';
 import {VISION_WASM_ROOT,FACE_LANDMARK_MODEL,PERSON_SEGMENTATION_MODEL} from './vision-assets.js';
 import'./style.css';
+import './download-notice.css';
 import './home-layout.css';
 import './member-menu.css';
 import './trial-choice.css';
@@ -4706,9 +4707,15 @@ function App(){
  };
  const DownloadNoticeUI=()=>{
   if(!downloadNotice||downloadNotice.archiveId&&receivePhoto?.id===downloadNotice.archiveId)return null;
-  const isError=downloadNotice.state==='error',close=()=>setDownloadNotice(null);
-  const card=<section className="studio-processing-card" role={isError?'alertdialog':'dialog'} aria-modal="true" aria-labelledby="preview-download-title" aria-busy={!isError}><h2 id="preview-download-title">{downloadNotice.title}</h2><p role={!isError?'status':undefined} aria-live="polite">{downloadNotice.message}</p>{isError&&<div style={{display:'flex',gap:8,flexWrap:'wrap',justifyContent:'center',marginTop:20}}>{(downloadNotice.action||downloadNotice.onRetry)&&<button autoFocus onClick={downloadNotice.action||downloadNotice.onRetry}>{downloadNotice.actionLabel||'ลองเก็บประวัติอีกครั้ง'}</button>}<button autoFocus={!downloadNotice.action&&!downloadNotice.onRetry} onClick={close}>{englishPreviewEnabled()?'Close':'ปิด'}</button></div>}</section>;
-  const overlay=<div className="studio-processing-overlay" style={{zIndex:31000}}>{card}</div>;
+  const isError=downloadNotice.state==='error',close=()=>setDownloadNotice(null),action=downloadNotice.action||downloadNotice.onRetry,en=englishPreviewEnabled();
+  const card=<section className="idprom-download-notice" data-state={isError?'error':'progress'} role={isError?'alertdialog':'dialog'} aria-modal="true" aria-labelledby="preview-download-title" aria-describedby="preview-download-description" aria-busy={!isError}>
+   {isError&&<button type="button" className="idprom-download-notice-close" aria-label={en?'Close':'ปิด'} onClick={close}>×</button>}
+   <div className="idprom-download-notice-icon" aria-hidden="true">{isError?<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v4m0 4h.01"/></svg>:<span className="idprom-download-notice-spinner"/>}</div>
+   <h2 id="preview-download-title">{downloadNotice.title}</h2>
+   <p id="preview-download-description" role={!isError?'status':undefined} aria-live="polite">{downloadNotice.message}</p>
+   {isError&&<div className="idprom-download-notice-actions">{action&&<button type="button" className="idprom-download-notice-primary" autoFocus onClick={action}>{downloadNotice.actionLabel||(en?'Retry saving':'ลองเก็บประวัติอีกครั้ง')}<span aria-hidden="true">→</span></button>}<button type="button" className="idprom-download-notice-secondary" autoFocus={!action} onClick={close}>{en?'Close':'ปิด'}</button></div>}
+  </section>;
+  const overlay=<div className="idprom-download-notice-overlay">{card}</div>;
   return isError?<AccountFlowDialog label={downloadNotice.title} onClose={close}>{overlay}</AccountFlowDialog>:overlay;
  };
  // Pre-load purchased editable projects before the Edit button is pressed.
