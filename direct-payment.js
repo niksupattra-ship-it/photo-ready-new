@@ -106,6 +106,7 @@ export function registerDirectPayment(app,{store,provider,packageFor,creditPaid,
   return row;
  };
  const summary=row=>({sessionId:row.intent_id,directCheckout:true,packageKey:row.package_id,packageId:packageFor(row.package_id).price===99?'99':'159',jobId:row.job_id,amount:packageFor(row.package_id).price});
+ const previous=async row=>store.previousDirectOrders?(await store.previousDirectOrders(row)).map(old=>({...summary(old),qrImage:null,expired:true})):[];
  const settle=async(row,claim)=>{
   if(!claim||claim.order_id!==row.id||claim.wallet_id!==row.wallet_id)throw failure('direct_payment_unconfirmed',409);
   const out=await creditPaid(row.wallet_id,row.intent_id,row.package_id,row.job_id);
@@ -119,9 +120,10 @@ export function registerDirectPayment(app,{store,provider,packageFor,creditPaid,
   row=await store.bind(row.id,{id,status:row.state==='succeeded'?'succeeded':'requires_action'});
   const claim=await store.directClaim(row.id);
   if(claim)return settle(row,claim);
-  if(!row.active||Date.now()-new Date(row.created_at).getTime()>ORDER_TTL)return {...summary(row),qrImage:null,expired:true};
-  if(!enabled||!provider.valid()||!await provider.ready())return {...summary(row),qrImage:null,expired:true};
-  return {...summary(row),qrImage:await provider.qr(packageFor(row.package_id).price)};
+  const previousOrders=await previous(row);
+  if(!row.active||Date.now()-new Date(row.created_at).getTime()>ORDER_TTL)return {...summary(row),qrImage:null,expired:true,previousOrders};
+  if(!enabled||!provider.valid()||!await provider.ready())return {...summary(row),qrImage:null,expired:true,previousOrders};
+  return {...summary(row),qrImage:await provider.qr(packageFor(row.package_id).price),previousOrders};
  };
  app.get('/api/payments/methods',async(req,res)=>{res.set('Cache-Control','no-store');const ready=Boolean(enabled&&provider.valid()&&await provider.ready());res.json({directConfigured:Boolean(enabled),directPromptpay:ready,reason:enabled&&!ready?provider.reason()||'temporarily_unavailable':null,card:true})});
  app.post('/api/payments/direct/:id/verify',async(req,res)=>{
@@ -129,7 +131,7 @@ export function registerDirectPayment(app,{store,provider,packageFor,creditPaid,
   try{
    const row=await owned(req,req.params.id),existing=await store.directClaim(row.id);
    if(existing)return res.json(await settle(row,existing));
-   if(!row.active)throw failure('direct_payment_expired',409);
+   if(!row.active&&row.state!=='direct_switched')throw failure('direct_payment_expired',409);
    if(!provider.valid())throw failure('direct_promptpay_config',503);
    await new Promise((resolve,reject)=>upload.single('image')(req,res,e=>e?reject(failure('direct_slip_image')):resolve()));
    if(!req.file)throw failure('direct_slip_image');
@@ -139,7 +141,7 @@ export function registerDirectPayment(app,{store,provider,packageFor,creditPaid,
    return res.json(await settle(row,claim));
   }catch(e){return sendError(res,e)}
  });
- return {start,configured:()=>Boolean(enabled),enabled:()=>enabled&&provider.valid(),ready:async()=>Boolean(enabled&&provider.valid()&&await provider.ready()),async status(req,res,id){res.set('Cache-Control','no-store');try{const row=await owned(req,id),claim=await store.directClaim(row.id);return res.json(claim?await settle(row,claim):{...summary(row),paymentIntentId:id,ok:false,status:'requires_action',qrImage:null,paymentProcessing:true})}catch(e){return sendError(res,e)}},async confirm(req,res,id){res.set('Cache-Control','no-store');try{const row=await owned(req,id);return res.json(await settle(row,await store.directClaim(row.id)))}catch(e){return sendError(res,e)}},async retry(){
+ return {start,describe:async row=>({...summary(row),qrImage:null,expired:true,previousOrders:await previous(row)}),configured:()=>Boolean(enabled),enabled:()=>enabled&&provider.valid(),ready:async()=>Boolean(enabled&&provider.valid()&&await provider.ready()),async status(req,res,id){res.set('Cache-Control','no-store');try{const row=await owned(req,id),claim=await store.directClaim(row.id);return res.json(claim?await settle(row,claim):{...summary(row),paymentIntentId:id,ok:false,status:'requires_action',qrImage:null,paymentProcessing:true})}catch(e){return sendError(res,e)}},async confirm(req,res,id){res.set('Cache-Control','no-store');try{const row=await owned(req,id);return res.json(await settle(row,await store.directClaim(row.id)))}catch(e){return sendError(res,e)}},async retry(){
   if(!store.pendingDirectClaims)return;
   for(const row of await store.pendingDirectClaims())try{await settle(row,await store.directClaim(row.id))}catch{console.warn('IDPROM direct payment reconciliation pending')}
  }};
