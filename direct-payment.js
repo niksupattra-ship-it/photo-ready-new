@@ -104,6 +104,7 @@ export function registerDirectPayment(app,{store,provider,packageFor,creditPaid,
   if(!row.active||Date.now()-new Date(row.created_at).getTime()>ORDER_TTL)return {...summary(row),qrImage:null,expired:true};
   return {...summary(row),qrImage:await provider.qr(packageFor(row.package_id).price)};
  };
+ app.get('/api/payments/methods',(req,res)=>{res.set('Cache-Control','no-store');res.json({directPromptpay:enabled&&provider.valid(),card:true})});
  app.post('/api/payments/direct/:id/verify',async(req,res)=>{
   res.set('Cache-Control','no-store');
   try{
