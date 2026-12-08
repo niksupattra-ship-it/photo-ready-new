@@ -88,6 +88,16 @@ test('159-baht account top-up works without a photo, while 99 still needs a comp
  intent={...intent,status:'succeeded',amount_received:15900};
  for(let attempt=0;attempt<2;attempt++){const settled=await request(poll);assert.equal(settled.data.ok,true);assert.equal(settled.data.thaiAutoRemaining,5)}
  assert.equal(grants.size,1);
+ // The worker may have closed the settled reservation before the customer
+ // retries checkout. The exact old receipt still wins over a fresh attempt.
+ row=null;
+ for(let attempt=0;attempt<2;attempt++){
+  const recovered=await request(create,{packageId:THAI_ACCOUNT_AUTO5_PACKAGE,pendingPaymentIntentId:intent.id});
+  assert.equal(recovered.status,200);assert.equal(recovered.data.status,'succeeded');
+  assert.equal(recovered.data.paymentIntentId,intent.id);assert.equal(recovered.data.thaiAutoRemaining,5);
+ }
+ assert.equal((await request(create,{packageId:THAI_ACCOUNT_AUTO5_PACKAGE,pendingPaymentIntentId:intent.id},'other')).status,403);
+ assert.equal(stripeCalls,1);assert.equal(grants.size,1);
 });
 
 test('an active PromptPay QR cannot be canceled by an older client while a transfer may be in flight',async()=>{
