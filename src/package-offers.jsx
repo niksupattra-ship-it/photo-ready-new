@@ -98,6 +98,6 @@ export function PackageOffers({preview,latestPreview,payBusy,payMsg,hasTrial,dia
   {photoOnly&&isAuthenticated&&credits>0&&<div className="ready-credit"><span>สิทธิ์คงเหลือ {credits} งาน</span><button type="button" disabled={disabled} onClick={()=>onUseCredit({premium:usePremium})}>ใช้ 1 สิทธิ์{usePremium?'โปร 159':''}รับรูปนี้</button></div>}
   {showMessage&&<p role="status" className="ready-message">{payMsg}</p>}
   <ServiceTermsLink/>
-  <div className="offer-payment-method"><img src="/assets/payment/promptpay-logo.png" alt="ชำระเงินผ่านพร้อมเพย์"/></div>
+  <div className="offer-payment-method"><span>ชำระด้วยบัตรเครดิต / เดบิต ผ่าน Stripe</span></div>
  </div>;
 }
