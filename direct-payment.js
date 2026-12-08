@@ -207,7 +207,7 @@ export function registerDirectPayment(app,{store,provider,packageFor,creditPaid,
   if(!enabled||!provider.valid()||!await provider.ready())return {...summary(row),qrImage:null,expired:true,previousOrders};
   return {...summary(row),qrImage:await provider.qr(packageFor(row.package_id).price),previousOrders};
  };
- app.get('/api/payments/methods',async(req,res)=>{res.set('Cache-Control','no-store');const ready=Boolean(enabled&&provider.valid()&&await provider.ready());res.json({directConfigured:Boolean(enabled),directPromptpay:ready,reason:enabled&&!ready?provider.reason()||'temporarily_unavailable':null,card:true})});
+ app.get('/api/payments/methods',async(req,res)=>{res.set('Cache-Control','no-store');const ready=Boolean(enabled&&provider.valid()&&await provider.ready());res.json({directConfigured:Boolean(enabled),directPromptpay:ready,reason:enabled&&!ready?provider.reason()||'temporarily_unavailable':null,card:false})});
  app.post('/api/payments/direct/:id/verify',async(req,res)=>{
   res.set('Cache-Control','no-store');
   try{
