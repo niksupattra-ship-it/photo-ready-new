@@ -21,7 +21,7 @@ export async function buildProLabCatalogue(){
  return {outfits,hairs};
 }
 // Re-hash the exact current native trial files on each build; never resize or
-// modify them and never add these trial entries to the production catalogue.
+// modify them. The live catalogue now uses those same native PNG files.
 export async function refreshFemaleTrialHairCatalogue(){
  const url=new URL('../public/female-trial-hair-catalogue.json',import.meta.url);
  const catalogue=JSON.parse(await readFile(url,'utf8'));
