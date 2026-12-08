@@ -121,3 +121,53 @@ test('Runway HEAD rejection falls back to the exact original small PNG',async()=
  assert.deepEqual(await requestRunwayFemaleImage({key:'inert',prompt:'flash',png:base,stage:'flash',fetchImpl,pollMs:1}),png);
  assert.equal(submits,2);
 });
+
+test('Runway retries a rejected submission and rechecks temporary read errors on the accepted task',async()=>{
+ const sharp=(await import('sharp')).default;
+ const {requestRunwayFemaleImage}=await import('../runway-female-lab-transport.js');
+ const png=await sharp({create:{width:12,height:16,channels:3,background:'#abcdef'}}).png().toBuffer();
+ const url='https://example.cloudfront.net/retry-result.png';
+ const attempts=[];
+ let reads=0;
+ const fetchImpl=async(input,options)=>{
+  const path=new URL(input).pathname;
+  attempts.push([options.method||'GET',path]);
+  if(path==='/v1/text_to_image'){
+   if(attempts.length===1)return new Response(null,{status:429,headers:{'Retry-After':'0'}});
+   return Response.json({id:'accepted'});
+  }
+  if(path==='/v1/tasks/accepted'){
+   if(++reads===1)return new Response(null,{status:503,headers:{'Retry-After':'0'}});
+   return Response.json({status:'SUCCEEDED',output:[url]});
+  }
+  assert.equal(String(input),url);
+  return new Response(png);
+ };
+ assert.deepEqual(await requestRunwayFemaleImage({key:'inert',prompt:'retry',png,stage:'base',fetchImpl,pollMs:1}),png);
+ assert.deepEqual(attempts,[
+  ['POST','/v1/text_to_image'],['POST','/v1/text_to_image'],
+  ['GET','/v1/tasks/accepted'],['GET','/v1/tasks/accepted'],['GET','/retry-result.png']
+ ]);
+});
+
+test('Runway submits once when the creation response is ambiguous or asks for a long wait',async()=>{
+ const {requestRunwayFemaleImage}=await import('../runway-female-lab-transport.js');
+ const png=Buffer.from('test reference');
+ for(const [response,message] of [
+  [Response.json(null),'Runway missing task ID'],
+  [Response.json({data:[{b64_json:'legacy'}]}),'Runway missing task ID'],
+  [new Response('<html>'),'Runway invalid API response'],
+  [new Response(null,{status:503}),'Runway HTTP 503'],
+  [new Response(null,{status:429,headers:{'Retry-After':'60'}}),'Runway HTTP 429'],
+ ]){
+  let submits=0;
+  const fetchImpl=async(input,options)=>{
+   assert.equal(new URL(input).pathname,'/v1/text_to_image');
+   assert.equal(options.method,'POST');
+   submits++;
+   return response;
+  };
+  await assert.rejects(requestRunwayFemaleImage({key:'inert',prompt:'base',png,stage:'base',fetchImpl,pollMs:1}),{message});
+  assert.equal(submits,1);
+ }
+});

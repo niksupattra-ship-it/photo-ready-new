@@ -6,6 +6,18 @@ const endpoint='https://api.dev.runwayml.com/v1';
 // exact in-memory PNG from this job; no persistent URL cache or public link.
 const maxDataUri=5_000_000,maxUrlBytes=16_000_000,maxUploadBytes=200_000_000;
 const originalUrls=new WeakMap();
+export function runwayErrorDetail(error){
+ if(['TimeoutError','AbortError'].includes(error?.name))return 'Runway timeout';
+ const message=error?.message||'';
+ return /^(Runway HTTP \d+|Runway image HTTP \d+|Runway task (FAILED|CANCELED|CANCELLED)|Runway missing task ID|Runway invalid API response|Runway invalid output URL|Runway image too large|Runway reference outside upload size limit|Runway upload HTTP \d+|Runway invalid upload response|Runway upload failed|Runway timeout)$/.test(message)?message:'Runway generation failed';
+}
+function retryDelay(response,attempt){
+ const value=response.headers.get('retry-after')?.trim();
+ if(!value)return 1000*2**attempt;
+ if(/^\d+$/.test(value))return Number(value)*1000;
+ const at=Date.parse(value);
+ return Number.isFinite(at)?Math.max(0,at-Date.now()):1000*2**attempt;
+}
 function providerUrl(value){
  let url;try{url=new URL(value)}catch{throw Error('Runway invalid output URL')}
  if(url.protocol!=='https:'||url.username||url.password||url.port||!/(^|\.)(cloudfront\.net|runwayml\.com|runway\.com)$/.test(url.hostname))throw Error('Runway invalid output URL');
@@ -60,20 +72,35 @@ export async function requestRunwayFemaleImage({key,prompt,png,images,stage,mode
  if(!['seedream5.5','seedream5_flash'].includes(model))throw Error('Unsupported Runway model');
  const headers={Authorization:'Bearer '+key,'X-Runway-Version':'2024-11-06','Content-Type':'application/json'};
  const signal=AbortSignal.timeout(timeoutMs);
- async function json(url,options){
-  const response=await fetchImpl(url,{...options,headers,signal,redirect:'error'});
-  if(!response.ok)throw Error('Runway HTTP '+response.status);
-  return response.json();
+ async function json(url,options,retry=false){
+  for(let attempt=0;;attempt++){
+   const response=await fetchImpl(url,{...options,headers,signal,redirect:'error'});
+   if(response.ok){
+    try{return await response.json();}
+    catch(error){if(signal.aborted)throw error;throw Error('Runway invalid API response');}
+   }
+   const error=Object.assign(Error('Runway HTTP '+response.status),{status:502});
+   // A 429 rejects creation. A failed status read can safely use the same ID.
+   // Never resubmit after a timeout, a 5xx on creation, or an invalid 2xx.
+   const canRetry=retry&&(response.status===429||
+    options.method==='GET'&&[500,502,503,504].includes(response.status));
+   if(!canRetry||attempt>=2)throw error;
+   const wait=retryDelay(response,attempt);
+   if(wait>30000)throw error;
+   await response.body?.cancel().catch(()=>{});
+   await delay(wait,undefined,{signal});
+  }
  }
  const references=[];
  for(const input of inputs){const reference=await referenceUri(input,stage,json,fetchImpl,signal);references.push({uri:reference.uri});console.info('Runway image reference:',JSON.stringify({stage,method:reference.method,bytes:input.length}));}
  const payload={model,ratio,promptText:prompt,referenceImages:references,outputCount:1,outputFormat:'png'};
- // No automatic resubmission or paid fallback.
- const task=await json(endpoint+'/text_to_image',{method:'POST',body:JSON.stringify(payload)});
- if(typeof task.id!=='string'||! /^[a-zA-Z0-9_-]{1,150}$/.test(task.id))throw Error('Runway missing task ID');
+ const task=await json(endpoint+'/text_to_image',{method:'POST',body:JSON.stringify(payload)},true);
+ const taskId=task?.id;
+ if(typeof taskId!=='string'||! /^[a-zA-Z0-9_-]{1,150}$/.test(taskId))throw Error('Runway missing task ID');
  while(!signal.aborted){
   await delay(pollMs,undefined,{signal});
-  const state=await json(endpoint+'/tasks/'+encodeURIComponent(task.id),{method:'GET'});
+  const state=await json(endpoint+'/tasks/'+encodeURIComponent(taskId),{method:'GET'},true);
+  if(typeof state?.status!=='string')throw Error('Runway invalid API response');
   if(['FAILED','CANCELED','CANCELLED'].includes(state.status))throw Error('Runway task '+state.status);
   if(state.status!=='SUCCEEDED')continue;
   const url=providerUrl(state.output?.[0]);
