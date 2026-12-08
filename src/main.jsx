@@ -3434,7 +3434,8 @@ async function aiFinishPortraitUncached(originalFile,hairId,options={},neckline=
  if(maleLab)fd.append('maleLabProcessVersion',MALE_LAB_PROCESS_VERSION);
  if(thaiWholeOutfit||maleLab){
   if(selected&&!selected.hidden)fd.append('hairReferenceVersion',HAIR_REFERENCE_VERSION);
-  const measured=await replacementFaceIdentityBox(aiInput,{returnEvidence:true,includeFemalePreparation:portraitMode==='female'||maleLab,includeMaleForehead:maleLab});
+  const measured=await replacementFaceIdentityBox(aiInput,{returnEvidence:true,includeFemalePreparation:portraitMode==='female'||maleLab,includeMaleForehead:maleLab})
+   .catch(error=>{throw analyticsTagError(error,{error_stage:'prepare_guide'})});
   fd.append('faceIdentityBox',JSON.stringify(measured.box));
   if(thaiWholeOutfit)fd.append('thaiAdaptiveFaceGeometry',JSON.stringify(measured.geometry));
   if(measured.femalePreplacedFace)fd.append('femalePreplacedFace',JSON.stringify(measured.femalePreplacedFace));

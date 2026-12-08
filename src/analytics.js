@@ -67,6 +67,7 @@ export function analyticsProcessFailure(error,stage,extra={}){try{
  else if(network)reason='network_error';
  else if(errorStage==='prepare_model')reason='model_initialization_failed';
  else if(validation)reason='input_validation_failed';
+ else if(errorStage==='prepare_guide')reason='guide_preparation_failed';
  else if(errorStage==='prepare_input')reason='input_preparation_failed';
  else if(errorStage==='verify_rights')reason='result_rights_check_failed';
  else if(errorStage==='local_finish')reason='local_finish_failed';
