@@ -674,10 +674,12 @@ app.post('/api/ai-jobs',(req,res,next)=>{
  const started=Date.now(),requestId=crypto.randomBytes(8).toString('hex');
  res.set('X-IDPROM-Request-ID',requestId);
  req.once('aborted',()=>console.warn('AI upload interrupted',JSON.stringify({requestId,elapsedMs:Date.now()-started,expectedBytes:Number(req.get('content-length')||0)})));
+ res.once('finish',()=>{if(res.statusCode>=400)console.info('AI submit response:',JSON.stringify({requestId,status:res.statusCode,elapsedMs:Date.now()-started}));});
  next();
 },upload.fields([{name:'image',maxCount:1},{name:'mask',maxCount:1},{name:'originalSource',maxCount:1}]),async(req,res)=>{
  let createdJobId=null,creditUse=null,stage='validate';const started=Date.now();
- const logStage=(next,extra={})=>{stage=next;console.info('AI submit:',JSON.stringify({stage,elapsedMs:Date.now()-started,...extra}))};
+ const requestId=res.get('X-IDPROM-Request-ID');
+ const logStage=(next,extra={})=>{stage=next;console.info('AI submit:',JSON.stringify({requestId,stage,elapsedMs:Date.now()-started,...extra}))};
  try{
   if(usesFemaleExactPrompt(req.body)||req.body.portraitMode==='male'&&req.body.maleLabProcessVersion){
    delete req.body.keepCurrentHair;
@@ -752,7 +754,7 @@ app.post('/api/ai-jobs',(req,res,next)=>{
    return res.status(202).set('Cache-Control','private, no-store').json({jobId:e.activeJobId,status:existing?.status||'queued',downloadWorkId:existing?.downloadWorkId||'',trialPreview:existing?.trialPreview,recovered:true});
   }
   // Log the failed stage before refund/storage recovery can itself wait.
-  console.error('AI submit:',JSON.stringify({stage,elapsedMs:Date.now()-started,errorCode:String(e.code||'job_create_failed').replace(/[^a-zA-Z0-9_:-]/g,'').slice(0,80)}));
+  console.error('AI submit:',JSON.stringify({requestId,stage,elapsedMs:Date.now()-started,errorCode:String(e.code||'job_create_failed').replace(/[^a-zA-Z0-9_:-]/g,'').slice(0,80)}));
   if(createdJobId)try{await failAiJob(createdJobId,'work_binding_failed')}catch(cleanupError){console.error('AI binding cleanup:',cleanupError.code||'storage_error')}
   if(creditUse)await refundCredit(creditUse.usageId);console.error('Create AI job:',e);
   if(res.headersSent)return;

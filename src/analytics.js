@@ -36,10 +36,11 @@ export function analyticsPurchase(sessionId){try{if(!sessionId||seenPurchases.ha
 
 // Diagnostic annotations stay in memory; original Error objects/messages are unchanged.
 const diagnosticErrors=new WeakMap();
-export function analyticsTagError(error,details){try{if(error&&typeof error==='object')diagnosticErrors.set(error,details)}catch{}return error}
+export function analyticsTagError(error,details){try{if(error&&typeof error==='object')diagnosticErrors.set(error,{...diagnosticErrors.get(error),...details})}catch{}return error}
 export function analyticsProcessFailure(error,stage,extra={}){try{
  const details=error&&typeof error==='object'?diagnosticErrors.get(error)||{}:{};
  const status=Number(details.http_status||error?.status||0);
+ const requestId=/^[a-f0-9]{16}$/.test(details.request_id||'')?details.request_id:'';
  let code='';try{code=JSON.parse(String(error?.message||'')).error||''}catch{}
  code=safeText(error?.code||code);
  const message=String(error?.message||'');
@@ -48,11 +49,10 @@ export function analyticsProcessFailure(error,stage,extra={}){try{
  const validation=/ไม่พบใบหน้า|ตรวจใบหน้า|ตำแหน่งคาง|ตรวจรูปตา|แนวผม|รูปหน้าตรง|face.?detect|invalid image|invalid file/i.test(message);
  const busy=status===429||code==='ACTIVE_AI_JOB';
  const blocked=status===402||code==='credit_required'||code==='private_trial_inactive';
- let errorStage=details.error_stage||stage||'unknown';
- // The Studio's default "generation" covers more than actual model inference.
- // Reclassify only when the error itself supplies unambiguous evidence.
- if(errorStage==='generation'){
-  if(busy||status===402||status===401||status===403)errorStage='submit_job';
+ let errorStage=details.error_stage||error?.idpromProcessStage||error?.stage||stage||'unknown';
+ // Some entry points start preparation before the job request exists.
+ if(['generation','prepare_or_submit','prepare_input'].includes(errorStage)){
+  if(busy||blocked||status===401||status===403)errorStage='submit_job';
   else if(timeout)errorStage='request_timeout';
   else if(network)errorStage='network';
   else if(validation)errorStage='input_validation';
@@ -65,7 +65,13 @@ export function analyticsProcessFailure(error,stage,extra={}){try{
  else if(timeout)reason='request_timeout';
  else if(error?.name==='AbortError')reason='request_aborted';
  else if(network)reason='network_error';
+ else if(errorStage==='prepare_model')reason='model_initialization_failed';
  else if(validation)reason='input_validation_failed';
+ else if(errorStage==='prepare_guide')reason='guide_preparation_failed';
+ else if(errorStage==='prepare_input')reason='input_preparation_failed';
+ else if(errorStage==='verify_rights')reason='result_rights_check_failed';
+ else if(errorStage==='local_finish')reason='local_finish_failed';
+ else if(errorStage==='quality_check')reason='result_validation_failed';
  else if(errorStage==='ai_job')reason='ai_job_failed';
  else if(errorStage==='compose')reason='compose_failed';
  else if(errorStage==='cleanup')reason='local_cleanup_failed';
@@ -74,6 +80,7 @@ export function analyticsProcessFailure(error,stage,extra={}){try{
  analyticsEvent(blocked?'idprom_process_blocked':'idprom_process_error',{
   ...extra,error_stage:errorStage,failure_reason:reason,
   ...(status?{http_status:status}:{}),
-  ...(code?{error_code:code}:{})
+  ...(code?{error_code:code}:{}),
+  ...(requestId?{request_id:requestId}:{})
  });
  }catch{}}
