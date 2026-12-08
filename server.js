@@ -145,6 +145,7 @@ app.post("/api/payments/stripe-webhook",express.raw({type:"application/json"}),a
       if(session.metadata?.wallet_id)await paymentApi.settleSession(session);
     }
     if(event.type==='payment_intent.succeeded'&&session?.metadata?.flow==='idprom_promptpay_v1')await paymentApi.settleIntent(session);
+    if(['payment_intent.payment_failed','payment_intent.processing','payment_intent.canceled'].includes(event.type)&&session?.metadata?.flow==='idprom_promptpay_v1')paymentApi.observeIntent?.(session);
     res.json({received:true});
   }catch(e){console.error("Stripe webhook:",e);res.status(500).send("Webhook failed")}
 });

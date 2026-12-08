@@ -29,7 +29,7 @@ export default function PromptpayPanel({payment,headers,onPaid,onExpired,onSignI
     const canShowQr=!pending&&!customerReportedPayment;
     setExpired(false);setTerminalAfterReport(false);setProcessing(!canShowQr);
     if(canShowQr){setQrImage(data.qrImage||null);setHostedQr(data.hostedQr||null)}else hideQr();
-    setMessage(customerReportedPayment&&data.status==='requires_action'&&!data.paymentProcessing?'Stripe ยังไม่ยืนยันยอด หากบัญชีถูกหักแล้ว กรุณาอย่าจ่ายซ้ำ และแจ้งทีมงานพร้อมสลิป':pending?'กำลังยืนยันการชำระเงิน…':'รอการชำระเงิน');
+    setMessage(data.paymentNeedsReview?'Stripe ยังไม่ยืนยันยอดรายการนี้ หากบัญชีถูกหักแล้ว กรุณาแจ้งทีมงานพร้อมสลิป ไม่ต้องชำระซ้ำ':customerReportedPayment&&data.status==='requires_action'&&!data.paymentProcessing?'Stripe ยังไม่ยืนยันยอด หากบัญชีถูกหักแล้ว กรุณาอย่าจ่ายซ้ำ และแจ้งทีมงานพร้อมสลิป':pending?'กำลังยืนยันการชำระเงิน…':'รอการชำระเงิน');
    }catch(e){if(!stopped&&!request.signal.aborted&&activeCheck===request)setMessage(e.message||'ตรวจสอบไม่สำเร็จ กดตรวจสอบอีกครั้ง')}finally{if(activeCheck===request){activeCheck=null;if(!stopped)setChecking(false)}}
   };
   checkRef.current=(reported=false)=>{
