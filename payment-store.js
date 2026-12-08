@@ -216,7 +216,7 @@ export async function recordDownloadRefund(sessionId,status,refundId='',errorCod
  await ready();await pool.query("UPDATE download_payment_receipts SET refund_status=$2,refund_id=COALESCE(NULLIF($3,''),refund_id),error_code=NULLIF($4,''),updated_at=now() WHERE session_id=$1 AND overlap AND refund_status IN ('pending','failed','manual_review')",[sessionId,status,refundId,String(errorCode).replace(/[^a-zA-Z0-9_:-]/g,'').slice(0,80)]);
 }
 export async function pendingDownloadRefunds(){
- await ready();return (await pool.query("SELECT session_id,wallet_id,work_scope,package_id FROM download_payment_receipts WHERE refund_status='pending' OR (refund_status='failed' AND COALESCE(error_code,'') NOT IN ('provider_refund_failed','provider_refund_canceled')) OR (refund_status='manual_review' AND error_code IS NULL) ORDER BY updated_at,session_id LIMIT 10")).rows;
+ await ready();return (await pool.query("SELECT session_id,wallet_id,work_scope,package_id FROM download_payment_receipts WHERE left(session_id,3)<>'es_' AND (refund_status='pending' OR (refund_status='failed' AND COALESCE(error_code,'') NOT IN ('provider_refund_failed','provider_refund_canceled')) OR (refund_status='manual_review' AND error_code IS NULL)) ORDER BY updated_at,session_id LIMIT 10")).rows;
 }
 
 export async function redeemPromo199(walletId,code){
