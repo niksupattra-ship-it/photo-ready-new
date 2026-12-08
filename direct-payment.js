@@ -31,7 +31,21 @@ export function validateDirectSlip(body,{amount,createdAt,now=Date.now(),promptp
  const equalAmount=v=>typeof v==='number'&&Number.isFinite(v)&&v===amount;
  if(body?.success!==true||!raw)throw failure('direct_slip_unverified');
  if(!equalAmount(raw.amount?.amount)||present(d.amountInSlip)&&!equalAmount(d.amountInSlip)||present(d.amountInOrder)&&!equalAmount(d.amountInOrder)||d.isAmountMatched===false)throw failure('direct_slip_amount_mismatch');
- if(present(raw.countryCode)&&raw.countryCode!=='TH'||present(raw.amount?.local?.currency)&&raw.amount.local.currency!=='THB'||present(raw.amount?.local?.amount)&&raw.amount.local.currency==='THB'&&!equalAmount(raw.amount.local.amount))throw failure('direct_slip_currency_mismatch');
+ // Normalize the Thai ISO alpha and numeric codes; a zero/empty conversion
+ // record on a confirmed domestic transfer is not the actual transfer amount.
+ const normalizeCode=value=>String(value??'').trim().toUpperCase();
+ const country=normalizeCode(raw.countryCode),currency=normalizeCode(raw.amount?.local?.currency);
+ const domestic=['TH','THA','764'].includes(country),baht=['THB','764'].includes(currency);
+ const local=raw.amount?.local?.amount;
+ const noConversion=!present(local)||local===0;
+ const noCurrency=!currency||currency==='000'||currency==='0';
+ const primaryConfirmed=d.isAmountMatched===true&&equalAmount(d.amountInOrder)&&equalAmount(d.amountInSlip);
+ const domesticNoConversion=domestic&&primaryConfirmed&&noConversion&&(baht||noCurrency);
+ if(country&&!domestic||!baht&&!noCurrency||(!baht&&noCurrency&&!noConversion)||present(local)&&!equalAmount(local)&&!domesticNoConversion){
+  const error=failure('direct_slip_currency_mismatch');
+  error.currencyDiagnostic={country:domestic?'TH':country?'other':'absent',currency:baht?'THB':noCurrency?'absent':'other',local:noConversion?'absent_or_zero':equalAmount(local)?'matches':'different',primaryConfirmed};
+  throw error;
+ }
  if(!m)throw failure('direct_slip_account_unmatched');
  const registered=digits(m.bankNumber),proxy=receiver?.account?.proxy,account=receiver?.account?.bank?.account;
  const pp=directPromptpayId(promptpayId),ppNumber=pp.msisdn||pp.natId;
@@ -157,7 +171,7 @@ export function registerDirectPayment(app,{store,provider,packageFor,creditPaid,
    const evidence=await provider.verify(req.file,row,packageFor(row.package_id).price);
    const claim=await store.claimDirect(row,evidence);
    return res.json(await settle(row,claim));
-  }catch(e){console.warn('IDPROM EasySlip verification',JSON.stringify({code:Object.hasOwn(errors,e.code)?e.code:'direct_provider_unavailable',httpStatus:Number(e.status)||503}));return sendError(res,e)}
+  }catch(e){console.warn('IDPROM EasySlip verification',JSON.stringify({code:Object.hasOwn(errors,e.code)?e.code:'direct_provider_unavailable',httpStatus:Number(e.status)||503,...(e.currencyDiagnostic?{currencyDiagnostic:e.currencyDiagnostic}:{})}));return sendError(res,e)}
  });
  return {start,describe:async row=>({...summary(row),qrImage:null,expired:true,previousOrders:await previous(row)}),configured:()=>Boolean(enabled),enabled:()=>enabled&&provider.valid(),ready:async()=>Boolean(enabled&&provider.valid()&&await provider.ready()),async status(req,res,id){res.set('Cache-Control','no-store');try{const row=await owned(req,id),claim=await store.directClaim(row.id);return res.json(claim?await settle(row,claim):{...summary(row),paymentIntentId:id,ok:false,status:'requires_action',qrImage:null,paymentProcessing:true})}catch(e){return sendError(res,e)}},async confirm(req,res,id){res.set('Cache-Control','no-store');try{const row=await owned(req,id);return res.json(await settle(row,await store.directClaim(row.id)))}catch(e){return sendError(res,e)}},async retry(){
   if(!store.pendingDirectClaims)return;
