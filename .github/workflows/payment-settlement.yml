@@ -8,6 +8,7 @@ on:
       - 'payment-store.js'
       - 'server.js'
       - 'src/promptpay*'
+      - 'src/card-checkout*'
       - 'src/main.jsx'
       - 'src/package-offers.jsx'
       - 'tests/*payment*'

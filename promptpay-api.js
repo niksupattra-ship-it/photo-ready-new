@@ -60,7 +60,7 @@ function details(intent){
   ...(hostedQr?{hostedQr}:{}),expiresAt:waiting?null:qr?.expires_at||null,paymentProcessing:waiting,paymentNeedsReview:review,
   jobId:intent.metadata?.job_id||'',packageId:publicPackageId(intent.metadata?.package_id),packageKey:intent.metadata?.package_id};
 }
-export function registerPromptpayApi(app,{validateWorkAiPurchase=async()=>true,hasWorkAiPurchase=async()=>false,stripePost,stripeGet,ensureWallet,getAiJobPhotoAvailability,creditPaid,isUnlocked=async()=>false,isPremium=async()=>false,scopeForJob=async(w,id)=>'job:'+id,walletRights=async()=>({}),intentStore=promptpayIntentStore,recordDownloadRefund,pendingDownloadRefunds=async()=>[],observeStatus=()=>{},appUrl='',cardOnly=false}={}){
+export function registerPromptpayApi(app,{validateWorkAiPurchase=async()=>true,hasWorkAiPurchase=async()=>false,stripePost,stripeGet,ensureWallet,getAiJobPhotoAvailability,creditPaid,isUnlocked=async()=>false,isPremium=async()=>false,scopeForJob=async(w,id)=>'job:'+id,walletRights=async()=>({}),intentStore=promptpayIntentStore,recordDownloadRefund,pendingDownloadRefunds=async()=>[],observeStatus=()=>{},appUrl='',cardOnly=false,cardPublishableKey=''}={}){
  let reconciliationFlight=null;
  const missingPhoto=async(wallet,jobId,offer)=>{
   if(!offer.requiresImage)return null;
@@ -313,13 +313,15 @@ export function registerPromptpayApi(app,{validateWorkAiPurchase=async()=>true,h
   }catch(error){if(recordDownloadRefund)await recordDownloadRefund(receipt.session_id,'failed','',error.code||'verification_unavailable');console.warn('IDPROM refund reconciliation pending',String(error.code||'verification_unavailable').slice(0,40))}
   })().finally(()=>{reconciliationFlight=null});return reconciliationFlight;
  },async checkout(req,res){try{
+  res.set('Cache-Control','no-store');
   const user=req.accountUser;if(!user)return res.status(401).json({error:'auth_required',message:'กรุณาเข้าสู่ระบบก่อนชำระเงิน'});
   const offer=checkoutPackage(req.body?.packageId),jobId=String(req.body?.jobId||'');if(offer.accountEdits&&(!cardOnly||jobId))return res.status(400).json({error:jobId?'unexpected_photo':'promptpay_required'});
   const photoError=await missingPhoto(user.wallet_id,jobId,offer);if(photoError)return rejectPhoto(res,photoError);
   const scope=await paymentScope(user.wallet_id,jobId,offer.id);if(thaiWorkEditQuantity(offer.id)&&(scope.startsWith('job:')||!await validateWorkAiPurchase(user.wallet_id,scope)))return res.status(409).json({error:'photo_work_required'});
   if(await covered(user.wallet_id,jobId,offer.id))return res.status(409).json({error:'already_unlocked',message:'งานนี้ปลดล็อกแล้ว กรุณาดาวน์โหลดโดยไม่ต้องชำระซ้ำ'});
   await ensureWallet(user.wallet_id);const attempt=String(req.get('X-Checkout-Attempt')||crypto.randomBytes(18).toString('hex'));if(!/^[A-Za-z0-9_-]{16,80}$/.test(attempt))return res.status(400).json({error:'invalid_attempt'});
-  const base=appUrl||`${req.protocol}://${req.get('host')}`,payload={mode:'payment','line_items[0][price_data][currency]':'thb','line_items[0][price_data][unit_amount]':offer.price*100,'line_items[0][price_data][product_data][name]':`IDพร้อม — ${offer.name}`,'line_items[0][quantity]':1,'payment_method_types[0]':cardOnly?'card':'promptpay',success_url:`${base}/?payment=success&session_id={CHECKOUT_SESSION_ID}`,cancel_url:`${base}/?payment=cancelled`,'metadata[wallet_id]':user.wallet_id,'metadata[package_id]':offer.id,'metadata[job_id]':jobId};
+  const embedded=cardOnly&&req.body?.embedded===true&&/^pk_(?:live|test)_[A-Za-z0-9]+$/.test(cardPublishableKey);
+  const base=appUrl||`${req.protocol}://${req.get('host')}`,payload={mode:'payment','line_items[0][price_data][currency]':'thb','line_items[0][price_data][unit_amount]':offer.price*100,'line_items[0][price_data][product_data][name]':`IDพร้อม — ${offer.name}`,'line_items[0][quantity]':1,'payment_method_types[0]':cardOnly?'card':'promptpay',...(embedded?{ui_mode:'embedded',redirect_on_completion:'if_required',return_url:`${base}/?payment=success&session_id={CHECKOUT_SESSION_ID}`,customer_email:user.email,locale:'th'}:{success_url:`${base}/?payment=success&session_id={CHECKOUT_SESSION_ID}`,cancel_url:`${base}/?payment=cancelled`}),'metadata[wallet_id]':user.wallet_id,'metadata[package_id]':offer.id,'metadata[job_id]':jobId};
   const row=await intentStore.reserve({walletId:user.wallet_id,scope,packageId:offer.id,jobId,email:user.email,attempt,channel:'checkout',payload});
   if((offer.photoOnly||req.body?.exactPhoto===true||offer.accountEdits)&&row.job_id!==jobId)return res.status(409).json({error:'checkout_photo_mismatch',message:'มีรายการชำระเงินค้างอยู่สำหรับรูปอื่นในงานนี้ กรุณาตรวจสอบหรือยกเลิกรายการเดิมก่อน'});
   if(row.channel!=='checkout')return res.status(409).json({error:'payment_pending_promptpay',paymentIntentId:row.intent_id,message:'มีรายการ PromptPay เดิมค้างอยู่ กรุณาตรวจสอบรายการเดิมก่อน ไม่ต้องชำระซ้ำ'});
@@ -328,6 +330,12 @@ export function registerPromptpayApi(app,{validateWorkAiPurchase=async()=>true,h
   if(session.status==='expired'){await intentStore.close(row.id,session.id);return res.status(409).json({error:'payment_expired',message:'รายการเดิมหมดอายุแล้ว กรุณาเริ่มรายการใหม่'})}
   if(cardOnly&&(!Array.isArray(session.payment_method_types)||session.payment_method_types.length!==1||session.payment_method_types[0]!=='card'))return res.status(409).json({error:'payment_pending_checkout',message:'มีรายการชำระเงินเดิมค้างอยู่ กรุณาติดต่อทีมงานเพื่อตรวจสอบก่อน ไม่ต้องจ่ายซ้ำ'});
   if(cardOnly&&row.package_id!==offer.id)return res.status(409).json({error:'payment_package_mismatch',message:'มีรายการชำระเงินแพ็กเกจเดิมค้างอยู่ กรุณาตรวจสอบรายการเดิมก่อน'});
-  res.json({url:session.url,sessionId:session.id,packageId:publicPackageId(row.package_id),packageKey:row.package_id,jobId:row.job_id,workId:scope});
+  const summary={sessionId:session.id,packageId:publicPackageId(row.package_id),packageKey:row.package_id,jobId:row.job_id,workId:scope,amount:session.amount_total/100};
+  if(session.ui_mode==='embedded'||row.payload?.ui_mode==='embedded'){
+   if(!embedded||session.status!=='open'||typeof session.client_secret!=='string'||!session.client_secret.startsWith(session.id+'_secret_')||session.livemode!==(cardPublishableKey.startsWith('pk_live_')))return res.status(409).json({error:'embedded_checkout_unavailable',message:'ยังเปิดรายการชำระเงินเดิมไม่ได้ กรุณาตรวจสอบรายการเดิม ไม่ต้องชำระซ้ำ'});
+   return res.json({...summary,embedded:true,clientSecret:session.client_secret,publishableKey:cardPublishableKey});
+  }
+  if(!session.url)return res.status(409).json({error:'payment_pending_checkout',message:'กำลังตรวจสอบรายการเดิม ไม่ต้องชำระซ้ำ'});
+  res.json({...summary,url:session.url});
  }catch(error){console.error('Stripe checkout:',error);if(error.status===410)return rejectPhoto(res,'photo_expired');if(error.message==='payment_recovery_required')return res.status(409).json({error:'payment_recovery_required',message:'ยังยืนยันรายการเดิมไม่ได้ กรุณาติดต่อเจ้าหน้าที่เพื่อตรวจสอบรายการ ไม่ต้องชำระเงินซ้ำ'});res.status(400).json({error:'checkout_failed',message:'สร้างรายการชำระเงินไม่สำเร็จ กรุณาลองอีกครั้ง'})}}};
 }
