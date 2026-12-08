@@ -14,6 +14,11 @@ on:
       - 'src/studio-rights-dialog.jsx'
       - 'src/direct-checkout*'
       - 'src/main.jsx'
+      - 'src/paid-photo-auto-download.js'
+      - 'src/purchase-delivery.jsx'
+      - 'purchased-photo-api.js'
+      - 'purchased-photo-store.js'
+      - 'scripts/check-paid-photo-auto-download.mjs'
       - 'src/package-offers.jsx'
       - 'tests/*payment*'
       - 'tests/*checkout*'
@@ -53,6 +58,9 @@ jobs:
       - name: Verify payment recovery and customer delivery
         if: always()
         run: node --test --test-concurrency=1 tests/download-account-checkout.test.js tests/card-checkout-payment.test.js tests/promptpay-work-recovery.test.js tests/thai-checkout-auto-recovery.test.js tests/paid-checkout-resource-recovery.test.js tests/payment-suit-conditions.test.js tests/purchased-archive-retry.test.js
+      - name: Verify automatic photo delivery and duplicate prevention
+        if: always()
+        run: node scripts/check-paid-photo-auto-download.mjs
       - name: Verify direct slip validation and PostgreSQL replay prevention
         if: always()
         env:

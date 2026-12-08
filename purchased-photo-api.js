@@ -73,7 +73,10 @@ export function registerPurchasedPhotoApi(app,{store,policy,getJobContext=async(
   if(!Array.isArray(ids)||!ids.length||ids.length>20||ids.some(id=>typeof id!=='string'||!/^[A-Za-z0-9_-]{1,160}$/.test(id))||!req.file)throw Object.assign(Error('ข้อมูลรูปไม่ครบ กรุณาลองใหม่'),{status:400});
   const jobIds=[...new Set(ids)],walletId=req.accountUser.wallet_id;
   if(!await policy.allowedJobs(walletId,jobIds))throw Object.assign(Error('ยังยืนยันสิทธิ์รูปนี้ไม่ได้ กรุณาตรวจสอบการชำระเงิน ไม่ต้องจ่ายซ้ำ'),{status:403});
-  const photoOnly=await policy.photoOnly?.(walletId,jobIds[0]);
+  const paymentId=req.body?.paymentId;
+  const directReceipt=jobIds.length===1&&/^es_[a-f0-9]{36}$/.test(paymentId||'')
+   ?await store.paidDownloadReceipt(walletId,jobIds[0],paymentId):null;
+  const photoOnly=Boolean(directReceipt)||await policy.photoOnly?.(walletId,jobIds[0]);
   if(photoOnly&&jobIds.length!==1)throw Object.assign(Error('โปร 99 รับได้เฉพาะรูปที่เลือก'),{status:403});
   const edit=!photoOnly&&jobIds.length===1?await automaticOutput(walletId,jobIds[0]):null;
   const scope=edit?'auto5:'+jobIds[0]:photoOnly?'job:'+jobIds[0]:await policy.scopeForJob(walletId,jobIds[0]);
@@ -83,7 +86,7 @@ export function registerPurchasedPhotoApi(app,{store,policy,getJobContext=async(
   if(!meta.width||!meta.height||meta.width>8192||meta.height>8192)throw Object.assign(Error('ขนาดรูปไม่รองรับการเก็บลิงก์'),{status:400});
   const preview=await sharp(image).resize({width:180,height:220,fit:'inside',withoutEnlargement:true}).webp({quality:78}).toBuffer();
   const packageId=photoOnly?THAI_PHOTO_ONLY_PACKAGE:edit?'159':await policy.premiumHair(walletId,jobIds[0])?'159':'89';
-  const row=await store.put({walletId,scope,jobIds,lineage:[...new Set([...lineage,...jobIds])],packageId,image,preview,width:meta.width,height:meta.height,...(edit?{expiresAt:edit.expires_at}:{})});
+  const row=await store.put({walletId,scope,jobIds,lineage:[...new Set([...lineage,...jobIds])],packageId,image,preview,width:meta.width,height:meta.height,...(directReceipt?{expiresAt:directReceipt.expires_at}:edit?{expiresAt:edit.expires_at}:{})});
   const grant=jobIds.length===1&&!photoOnly?await replacementGrant(walletId,jobIds[0]):null;
   res.json({...shape(row),replaceSource:grant?.active===true,serverNow:new Date().toISOString()});
  }));

@@ -2,10 +2,12 @@
 const STORAGE_KEY='idprom_paid_photo_downloads_v1';
 const MAX_REMEMBERED=50;
 
+export const isDirectPhotoPaymentId=id=>/^es_[a-f0-9]{36}$/.test(id||'');
+
 export function paidPhotoDownloadKey(signal,{automatic=false,walletId,jobIds=[]}={}){
  if(!automatic||!walletId||!Array.isArray(jobIds)||!jobIds.includes(signal?.jobId))return null;
  const code=signal?.codeReceipt===true&&/^promo_(?:99|159)_[A-Za-z0-9_-]+$/.test(signal?.id||'');
- if(!code&&!/^(?:pi|cs)_[A-Za-z0-9_]+$/.test(signal?.id||''))return null;
+ if(!code&&!isDirectPhotoPaymentId(signal?.id)&&!/^(?:pi|cs)_[A-Za-z0-9_]+$/.test(signal?.id||''))return null;
  return JSON.stringify([walletId,signal.id,signal.jobId]);
 }
 

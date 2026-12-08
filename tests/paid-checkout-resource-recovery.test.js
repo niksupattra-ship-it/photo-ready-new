@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {THAI_ACCOUNT_AUTO5_PACKAGE,thaiWorkEditQuantity,THAI_PHOTO_ONLY_PACKAGE,THAI_WORK_AUTO5_PACKAGE} from '../package-rules.js';
 const source=await readFile(new URL('../src/main.jsx',import.meta.url),'utf8');
-const start=source.indexOf(' const restorePaidCheckoutWork=async'),end=source.indexOf(' const recoverCheckoutReturn=async',start);
+const start=source.indexOf(' const receivePaidServerResult=async'),end=source.indexOf(' const recoverCheckoutReturn=async',start);
 assert(start>0&&end>start);
 const image=new Blob(['exact purchased pixels'],{type:'image/png'});
 function fixture({draft='oversized',archive=true,serverResult=false,editorFails=false,denied=false,changeAccount=false}={}){

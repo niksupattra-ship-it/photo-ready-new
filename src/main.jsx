@@ -117,7 +117,7 @@ import {ProcessingCloseButton} from './processing-close-button.jsx';
 import {prepareNeckInput} from './neck-input.js';
 import {SavedWorks} from './saved-works.jsx';
 import {deliverImage} from './image-download.js';
-import {createPaidPhotoAutoDownload,paidPhotoDownloadKey} from './paid-photo-auto-download.js';
+import {createPaidPhotoAutoDownload,isDirectPhotoPaymentId,paidPhotoDownloadKey} from './paid-photo-auto-download.js';
 import {configureDownloadAudit,beginDownloadAudit,refreshDownloadAuditSession} from './download-audit.js';
 import {appStorage} from './browser-storage.js';
 import {preparePhotoInput} from './photo-input.js';
@@ -4107,7 +4107,7 @@ function App(){
   purchasedEditorQueueRef.current=waiting.catch(()=>{});
   return waiting;
  };
- const paidPhotoDownloadRef=useRef(null);if(!paidPhotoDownloadRef.current)paidPhotoDownloadRef.current=createPaidPhotoAutoDownload();
+ const paidPhotoDownloadRef=useRef(null);if(!paidPhotoDownloadRef.current)paidPhotoDownloadRef.current=createPaidPhotoAutoDownload({allowPdf:true});
  const preparedPhotoDownloadRef=useRef(null);if(!preparedPhotoDownloadRef.current)preparedPhotoDownloadRef.current=createPaidPhotoAutoDownload({allowPdf:true,request:deliverImage});
  const closeReceivePhoto=()=>{receiveSequence.current++;receivePhotoRef.current=null;setReceivePhoto(null)};
  const openPurchasedPhotos=()=>{if(!authToken()){setPendingPackage('purchased-photos');setAuthMode('login');setAuthMsg('');setAuthOpen(true);return}setPurchasedPhotosOpen(true)};
@@ -4118,10 +4118,11 @@ function App(){
    if(!authToken())throw Error('เข้าสู่ระบบเพื่อเก็บลิงก์รับรูป ขณะนี้ยังบันทึกไฟล์ด้านบนได้');
    if(entry.blob.type==='application/pdf'){const photo=await cropPhotoForDownload(entry.sourceBlob,entry.crop,{pixelScale:entry.pixelScale||2,type:'image/png'});if(!active())return;entry={...entry,blob:photo,name:'IDPROM-'+entry.crop.sizeId+'.png'}}
    const body=new FormData();body.append('image',entry.blob,entry.name||'photo.png');body.append('jobIds',JSON.stringify(entry.jobIds));
+   if(entry.directPaymentId)body.append('paymentId',entry.directPaymentId);
    const response=await portraitFetch('/api/purchased-photos',{method:'POST',headers:walletHeaders(),body},30000),archive=await response.json();
    if(entry.scope!==walletScope(authToken(),currentWalletId()))return;if(!response.ok||!archive?.id||!/^\/receive\/[a-f0-9]{64}$/.test(archive.receiveUrl||''))throw Error(archive.message||'ยังเก็บลิงก์รับรูปไม่ได้ ยังดาวน์โหลดไฟล์ด้านบนได้');
    entry={...entry,archive,archiving:false,error:''};if(active())setDownloadNotice(notice=>notice?.archiveId===entry.id?null:notice);if(active()){receivePhotoRef.current=entry;if(!entry.silent)setReceivePhoto(entry)}
-   finishArchivedCheckout(entry.jobIds);
+   finishArchivedCheckout(entry.jobIds,entry.directPaymentId);
    const target={id:archive.id,scope:entry.scope,expiresAt:archive.expiresAt};
    if(active())activePurchasedPhotoRef.current=archive.photoOnly?null:target;
    const snapshot=entry.editorSnapshot;
@@ -4148,17 +4149,23 @@ function App(){
  };
  const receivePurchasedImage=async(blob,context={})=>{
   const scope=walletScope(authToken(),currentWalletId()),id=++receiveSequence.current;
-  const jobIds=context.jobIds||[currentOutputJobRef.current],autoDownloadKey=paidPhotoDownloadKey(downloadUnlockSignal,{automatic:context.automatic,walletId:currentWalletId(),jobIds});
-  const editorSnapshot=!context.archive&&studioData&&paymentStudioRef.current?paymentStudioRef.current():null;
+  const jobIds=context.jobIds||[currentOutputJobRef.current];
+  const signal=context.paymentId?{id:context.paymentId,jobId:jobIds[0]}:downloadUnlockSignal;
+  const autoDownloadKey=paidPhotoDownloadKey(signal,{automatic:context.automatic,walletId:currentWalletId(),jobIds});
+  const directPaymentId=autoDownloadKey&&isDirectPhotoPaymentId(signal.id)?signal.id:null;
+  const editorSnapshot=!context.archive&&!context.serverResult&&studioData&&paymentStudioRef.current?paymentStudioRef.current():null;
   const entry={...context,editorSnapshot,id,receiptKey:id,scope,blob,sourceBlob:context.sourceBlob||blob,sourceName:context.name||'IDPROM-photo.png',crop:context.crop||{...DEFAULT_PHOTO_CROP},pixelScale:context.pixelScale||2,jobIds,paid:Boolean(autoDownloadKey),autoDownloadKey,autoDownloadBlob:autoDownloadKey?(context.sourceBlob||blob):null,autoDownloadName:context.name||'IDPROM-full-resolution.png',archiving:!context.archive&&!context.serverResult,error:''};
-  entry.codeReceipt=Boolean(autoDownloadKey&&downloadUnlockSignal?.codeReceipt);
-  entry.workEditCount=context.workEditCount||(autoDownloadKey?downloadUnlockSignal?.workEditCount:0)||0;
-  entry.showWorkAi10Notice=context.showWorkAi10Notice===true||Boolean(entry.workEditCount||autoDownloadKey&&downloadUnlockSignal?.showWorkAi10Notice);
+  entry.directPaymentId=directPaymentId;
+  entry.deviceFile=directPaymentId?{blob:context.preparedDownload?blob:entry.sourceBlob,name:entry.sourceName}:null;
+  entry.codeReceipt=Boolean(autoDownloadKey&&signal?.codeReceipt);
+  entry.workEditCount=context.workEditCount||(autoDownloadKey?signal?.workEditCount:0)||0;
+  entry.showWorkAi10Notice=context.showWorkAi10Notice===true||Boolean(entry.workEditCount||autoDownloadKey&&signal?.showWorkAi10Notice);
   receivePhotoRef.current=entry;
   if(context.preparedDownload){
    entry.silent=!autoDownloadKey&&!entry.showWorkAi10Notice&&!entry.codeReceipt;
    const isCurrent=()=>receivePhotoRef.current?.receiptKey===entry.receiptKey&&entry.scope===walletScope(authToken(),currentWalletId());
-   const delivery=autoDownloadKey?preparedPhotoDownloadRef.current({key:autoDownloadKey,blob,name:context.name,isCurrent,onEvent:context.audit?.delivery}):deliverImage(blob,context.name,{onEvent:context.audit?.delivery});
+   const request=directPaymentId?paidPhotoDownloadRef.current:preparedPhotoDownloadRef.current;
+   const delivery=autoDownloadKey?request({key:autoDownloadKey,blob,name:context.name,isCurrent,onEvent:context.audit?.delivery}):deliverImage(blob,context.name,{onEvent:context.audit?.delivery});
    if(!entry.silent){
     // The prepared download was already requested above.
     entry.autoDownloadKey=null;
@@ -5029,9 +5036,27 @@ function App(){
    if(accountScope===walletScope(authToken(),currentWalletId()))setPayMsg(e.message||'เปิดหน้าชำระเงินไม่สำเร็จ กรุณาลองอีกครั้ง');
   }finally{checkoutBusyRef.current=false;setPayBusy(false)}
  };
+ const receivePaidServerResult=async(jobId,{paymentId,workEditCount=0,showWorkAi10Notice=false,ensureCurrent}={})=>{
+  const response=await portraitFetch('/api/purchased-photos/result/'+encodeURIComponent(jobId),{headers:walletHeaders(),cache:'no-store'},45000);ensureCurrent?.();
+  if(!response.ok)return false;
+  const blob=await response.blob();ensureCurrent?.();
+  if(!blob.size||!/^image\/(png|jpeg|webp)$/.test(blob.type))return false;
+  await receivePurchasedImage(blob,{jobIds:[jobId],serverResult:true,name:'IDPROM-result.'+(blob.type==='image/jpeg'?'jpg':blob.type==='image/webp'?'webp':'png'),automatic:Boolean(paymentId),paymentId,workEditCount,showWorkAi10Notice});
+  return true;
+ };
+ const recoverDirectDownload=async signal=>{
+  if(!isDirectPhotoPaymentId(signal?.id)||signal.jobId!==currentOutputJobRef.current||!authToken())return false;
+  const scope=walletScope(authToken(),currentWalletId()),work=savedWorkOpenRequestRef.current;
+  const ensureCurrent=()=>{if(scope!==walletScope(authToken(),currentWalletId())||work!==savedWorkOpenRequestRef.current||signal.jobId!==currentOutputJobRef.current)throw Error('งานหรือบัญชีเปลี่ยนแล้ว')};
+  try{
+   const received=await receivePaidServerResult(signal.jobId,{paymentId:signal.id,workEditCount:signal.workEditCount,ensureCurrent});
+   if(received)setDownloadNotice(null);
+   return received;
+  }catch{return false}
+ };
  // Prefer the exact local edits. If the draft is missing or cannot fit in
  // mobile memory, reopen the paid server result without generating or paying.
- const restorePaidCheckoutWork=async(jobId,{showWorkAi10Notice=false,workEditCount=0}={})=>{
+ const restorePaidCheckoutWork=async(jobId,{showWorkAi10Notice=false,workEditCount=0,paymentId}={})=>{
   const scope=walletScope(authToken(),currentWalletId()),jobBefore=currentOutputJobRef.current,workBefore=savedWorkOpenRequestRef.current;
   const ensureSame=()=>{if(scope!==walletScope(authToken(),currentWalletId())||jobBefore!==currentOutputJobRef.current||workBefore!==savedWorkOpenRequestRef.current)throw Error('บัญชีหรืองานเปลี่ยนแล้ว กรุณาเปิดรูปเดิมอีกครั้ง ไม่ต้องชำระซ้ำ')};
   try{const restored=await restorePurchaseDraft({jobId});if(restored?.jobId===jobId)return restored}catch(error){ensureSame();if(error?.name==='AbortError')throw error}
@@ -5048,11 +5073,12 @@ function App(){
     const blob=response?.ok?await response.blob().catch(()=>null):null;ensureSame();
     if(blob?.size&&/^image\/(png|jpeg|webp)$/.test(blob.type)){
      const type=blob.type==='image/jpeg'?'jpg':blob.type==='image/webp'?'webp':'png';
-     await receivePurchasedImage(blob,{...(item.serverResult?{serverResult:true}:{archive:item}),jobIds:item.jobIds,name:'IDPROM-'+(item.serverResult?'result':item.id)+'.'+type,showWorkAi10Notice,workEditCount});
+     await receivePurchasedImage(blob,{...(item.serverResult?{serverResult:true}:{archive:item}),jobIds:item.jobIds,name:'IDPROM-'+(item.serverResult?'result':item.id)+'.'+type,showWorkAi10Notice,workEditCount,automatic:Boolean(paymentId),paymentId});
      return {jobId,delivered:true};
     }
    }
   }
+  if(paymentId&&await receivePaidServerResult(jobId,{paymentId,workEditCount,showWorkAi10Notice,ensureCurrent:ensureSame}))return {jobId,delivered:true};
   const response=await portraitFetch('/api/purchased-photos/recover-work/'+encodeURIComponent(jobId),{headers:walletHeaders(),cache:'no-store'},45000);
   const data=await response.json();ensureSame();
   if(!response.ok)throw Error(data.message||'ยังเรียกรูปที่ชำระแล้วไม่ได้ กรุณาลองอีกครั้ง ไม่ต้องชำระซ้ำ');
@@ -5060,11 +5086,7 @@ function App(){
   try{work=await restoreNativePurchasedEditor(data,{})}catch(error){
    ensureSame();
    if(error?.name==='AbortError')throw error;
-   const raw=await portraitFetch('/api/purchased-photos/result/'+encodeURIComponent(jobId),{headers:walletHeaders(),cache:'no-store'},45000);ensureSame();
-   if(!raw.ok)throw error;
-   const blob=await raw.blob();ensureSame();
-   if(!blob.size||!/^image\/(png|jpeg|webp)$/.test(blob.type))throw error;
-   await receivePurchasedImage(blob,{jobIds:[jobId],serverResult:true,name:'IDPROM-result.'+(blob.type==='image/jpeg'?'jpg':blob.type==='image/webp'?'webp':'png'),showWorkAi10Notice,workEditCount});
+   if(paymentId||!await receivePaidServerResult(jobId,{workEditCount,showWorkAi10Notice,ensureCurrent:ensureSame}))throw error;
    return {jobId,delivered:true};
   }
   ensureSame();await openAccountWork(work,{purchasedPhoto:true});
@@ -5081,13 +5103,16 @@ function App(){
   ensureCurrent();
   if(!r.ok||data?.ok!==true)throw Object.assign(Error(data?.message||'กำลังรอการยืนยันการชำระเงิน ไม่ต้องชำระซ้ำ'),{retryable:![400,401,403,404].includes(r.status)});
   acceptWalletRights(data);
-  if(data.packageKey===THAI_ACCOUNT_AUTO5_PACKAGE)setThaiEditBalance(null);
+  if(data.packageKey===THAI_ACCOUNT_AUTO5_PACKAGE){
+   setThaiEditBalance(null);
+   setAccountSaveNotice({state:'credit-success',title:'เติมเครดิตสำเร็จ',message:'เครดิตตัดต่ออัตโนมัติคงเหลือ '+data.thaiAutoRemaining+' ครั้ง'});
+  }
   const jobId=typeof data.jobId==='string'?data.jobId:currentOutputJobRef.current;
   const workEditCount=data.paidElsewhere||data.overlap?0:thaiWorkEditQuantity(data.packageKey);
   if(jobId&&currentOutputJobRef.current&&currentOutputJobRef.current!==jobId)throw Object.assign(Error('รายการนี้ชำระสำหรับรูปอื่น ปิดงานที่เปิดอยู่ก่อน แล้วเปิดลิงก์รายการเดิมอีกครั้ง'),{retryable:false});
   let recovered=null;
   if(jobId&&!currentOutputJobRef.current){
-   recovered=await restorePaidCheckoutWork(jobId,{workEditCount});ensureCurrent();
+   recovered=await restorePaidCheckoutWork(jobId,{workEditCount,...(data.directCheckout===true?{paymentId:sessionId}:{})});ensureCurrent();
    if(!recovered||recovered.jobId!==jobId)throw Error('ชำระเงินแล้ว แต่เปิดงานเดิมยังไม่สำเร็จ กรุณาตรวจสอบอีกครั้ง ไม่ต้องชำระซ้ำ');
   }
   if(jobId&&!recovered?.delivered&&!(await savePaidCheckout(sessionId,{jobId,workEditCount})))throw Error('ชำระเงินแล้ว กำลังตรวจสอบสิทธิ์ ไม่ต้องชำระซ้ำ');
@@ -5178,6 +5203,7 @@ function App(){
     </div>}
     <div className="idprom-member-links">
      {loggedIn?<button type="button" onClick={()=>{setAccountMenuOpen(false);openPurchasedPhotos()}}>รูปที่ซื้อแล้ว</button>:<button type="button" onClick={openAuth}>เข้าสู่ระบบ / สมัครสมาชิก</button>}
+     {loggedIn&&!englishPreviewEnabled()&&<button type="button" onClick={()=>{setAccountMenuOpen(false);requestDownloadUnlock();setPayMsg('')}}>เติมเครดิตตัดต่ออัตโนมัติ</button>}
      {loggedIn&&checkoutRecovery?.walletId===currentWalletId()&&<button type="button" onClick={()=>{setAccountMenuOpen(false);void resumeStoredCheckout()}}>ตรวจสอบรายการชำระเงินเดิม</button>}
      <button type="button" className="idprom-package-code-open" onClick={openPackageCode}>ใส่โค้ด</button>
      {loggedIn&&<button type="button" onClick={logoutFromMemberMenu}>ลงชื่อออก</button>}
@@ -5185,10 +5211,11 @@ function App(){
    </section>}
   </div>;
  };
- const finishArchivedCheckout=jobIds=>{
+ const finishArchivedCheckout=(jobIds,paymentId)=>{
   try{
    const stored=JSON.parse(appStorage.getItem('idprom_pending_qr_v1')||'null');
    if(!stored||stored.walletId!==currentWalletId()||!jobIds.includes(stored.jobId)||!['succeeded','work_unlocked'].includes(stored.status))return;
+   if(stored.directCheckout&&stored.paymentIntentId!==paymentId)return;
    appStorage.removeItem('idprom_pending_qr_v1');
    setCheckoutRecovery(previous=>previous?.paymentIntentId===stored.paymentIntentId?null:previous);
   }catch{}
@@ -5225,7 +5252,7 @@ function App(){
     setQrPayment(null);setBuyOpen(false);setCheckoutRecoveryMessage('ยืนยันยอดแล้ว เปิดรูปที่ชำระจากรายการเดิมในเมนูสมาชิกได้');return;
    }
    const workEditCount=paidWorkEditCount(data);
-   if(payment.recovered&&!payment.recoveryDelivered&&payment.jobId&&!currentOutputJobRef.current){recoveredSnapshot=await restorePaidCheckoutWork(payment.jobId,{workEditCount});ensureCurrent();if(!recoveredSnapshot)throw Error('ชำระเงินแล้ว แต่ยังเรียกรูปเดิมไม่ได้ กรุณาลองอีกครั้ง ไม่ต้องชำระซ้ำ')}
+   if(payment.recovered&&!payment.recoveryDelivered&&payment.jobId&&!currentOutputJobRef.current){recoveredSnapshot=await restorePaidCheckoutWork(payment.jobId,{workEditCount,...(data.directCheckout===true?{paymentId:payment.paymentIntentId}:{})});ensureCurrent();if(!recoveredSnapshot)throw Error('ชำระเงินแล้ว แต่ยังเรียกรูปเดิมไม่ได้ กรุณาลองอีกครั้ง ไม่ต้องชำระซ้ำ')}
    // Historic credit-only payments have no output to unlock.
    const archiveDelivered=payment.recoveryDelivered||recoveredSnapshot?.delivered;
    const unlocked=!payment.jobId||archiveDelivered||await savePaidCheckout(data.paymentIntentId,{jobId:payment.jobId,workEditCount});
@@ -5233,7 +5260,7 @@ function App(){
    if(!unlocked)throw Error('ชำระเงินแล้ว กำลังตรวจสอบสิทธิ์ กรุณากดตรวจสอบการชำระเงินอีกครั้ง ไม่ต้องชำระซ้ำ');
    if(payment.jobId&&payment.jobId===currentOutputJobRef.current)setPurchaseEditing(data.packageKey!==THAI_PHOTO_ONLY_PACKAGE);
    analyticsPurchase(data.paymentIntentId);
-   if(payment.jobId){setQrPayment(null);if(archiveDelivered)finishArchivedCheckout([payment.jobId])}
+   if(payment.jobId){setQrPayment(null);if(archiveDelivered)finishArchivedCheckout([payment.jobId],payment.paymentIntentId)}
    else {clearQrPayment(payment.paymentIntentId);if(data.packageKey===THAI_ACCOUNT_AUTO5_PACKAGE){setThaiEditBalance(null);try{const attempt=JSON.parse(appStorage.getItem('idprom_card_attempt_v1')||'null');if(attempt?.scope===JSON.stringify([payment.walletId,THAI_ACCOUNT_AUTO5_PACKAGE,'']))appStorage.removeItem('idprom_card_attempt_v1');const directAttempt=JSON.parse(appStorage.getItem('idprom_direct_attempt_v2')||'null');if(directAttempt?.scope===JSON.stringify([payment.walletId,THAI_ACCOUNT_AUTO5_PACKAGE,'']))appStorage.removeItem('idprom_direct_attempt_v2')}catch{}setAccountSaveNotice({state:'credit-success',title:'เติมเครดิตสำเร็จ',message:'เติมเครดิตตัดต่ออัตโนมัติ 5 ครั้งแล้ว'});}}
    setBuyOpen(false);setPayMsg(payment.jobId?'ปลดล็อกดาวน์โหลดงานที่ชำระแล้ว':'เพิ่มเครดิตในบัญชีแล้ว');
   })();
@@ -5269,7 +5296,7 @@ function App(){
    let recoveredDelivery=false,sessionOnlyDraft=false;
    const jobId=settled?(data.jobId||stored.jobId):stored.jobId;
    if(reuseCurrent&&jobId===currentJob){setStudioData(currentLayers);setScreen('studio')}
-   else if(settled){const restored=await restorePaidCheckoutWork(jobId,{workEditCount:paidWorkEditCount(data)});if(restored?.jobId!==jobId)throw Error('เปิดรูปเดิมยังไม่สำเร็จ กรุณาลองอีกครั้ง ไม่ต้องชำระซ้ำ');recoveredDelivery=restored.delivered===true}
+   else if(settled){const restored=await restorePaidCheckoutWork(jobId,{workEditCount:paidWorkEditCount(data),...(data.directCheckout===true?{paymentId:stored.paymentIntentId}:{})});if(restored?.jobId!==jobId)throw Error('เปิดรูปเดิมยังไม่สำเร็จ กรุณาลองอีกครั้ง ไม่ต้องชำระซ้ำ');recoveredDelivery=restored.delivered===true}
    else{
     let restored=null;try{restored=await restorePurchaseDraft({jobId:stored.jobId,canCommit:()=>scope===walletScope(authToken(),currentWalletId())&&workScope===savedWorkOpenRequestRef.current&&currentJob===currentOutputJobRef.current})}catch{ensureCurrent()}
     if(restored?.jobId!==jobId){
@@ -6420,7 +6447,11 @@ const selectionScope=liveLegacyWarningScope(),sequence=++photoPickSequenceRef.cu
  };
  const downloadCurrentFinal=async({original=false,automatic=false}={})=>{
   if(!editCache.current||downloadBusyRef.current||downloadBusy||hairBusy||busy||uniformChanging||photoSizeBusy)return;
-  if(!automatic||editCache.current?.master?.idpromProtectedPreview)return openStudio({downloadFirst:true});
+  if(!automatic)return openStudio({downloadFirst:true});
+  if(editCache.current?.master?.idpromProtectedPreview){
+   if(await recoverDirectDownload(downloadUnlockSignal))return;
+   return openStudio({downloadFirst:true});
+  }
   downloadBusyRef.current=true;setDownloadBusy(true);setMsg('');
   setDownloadNotice({state:'working',title:'กำลังเตรียมดาวน์โหลด',message:'กำลังตรวจสอบเครดิตในรูปนี้…'});
   const jobId=currentOutputJobRef.current,wallet=currentWalletId(),token=authToken(),workScope=savedWorkOpenRequestRef.current;
@@ -6465,7 +6496,7 @@ const selectionScope=liveLegacyWarningScope(),sequence=++photoPickSequenceRef.cu
    observe('file_prepared',{sizeId:crop.sizeId,fileType:downloadBlob.type,byteSize:downloadBlob.size});stage='delivery';
    await receivePurchasedImage(downloadBlob,{jobIds:[jobId],name:crop.sizeId==='original'?'photo-ready.png':`photo-ready-${crop.sizeId}.png`,sourceBlob:out,crop,pixelScale:1,automatic,audit});const delivery='receipt';analyticsEvent('idprom_download_requested',{size_id:crop.sizeId,delivery});
    setDownloadNotice(null);
-  }catch(e){observe('download_failed',{errorStage:e?.auditCode?'account':stage,errorCode:e?.auditCode||(/TIMEOUT/.test(e?.code||'')?'timeout':stage==='rights'?'rights_unavailable':stage==='delivery'?'delivery_failed':stage==='crop'?'crop_failed':'render_failed')});const message=e?.message||'ดาวน์โหลดภาพไม่สำเร็จ กรุณาลองอีกครั้ง';analyticsEvent('idprom_download_error',{error_stage:'download'});setMsg(message);showDownloadProblem(e,{retry:()=>downloadCurrentFinal({original,automatic})})}finally{downloadBusyRef.current=false;setDownloadBusy(false)}
+  }catch(e){observe('download_failed',{errorStage:e?.auditCode?'account':stage,errorCode:e?.auditCode||(/TIMEOUT/.test(e?.code||'')?'timeout':stage==='rights'?'rights_unavailable':stage==='delivery'?'delivery_failed':stage==='crop'?'crop_failed':'render_failed')});if(automatic&&!e?.auditCode&&await recoverDirectDownload(downloadUnlockSignal))return;const message=e?.message||'ดาวน์โหลดภาพไม่สำเร็จ กรุณาลองอีกครั้ง';analyticsEvent('idprom_download_error',{error_stage:'download'});setMsg(message);showDownloadProblem(e,{retry:()=>downloadCurrentFinal({original,automatic})})}finally{downloadBusyRef.current=false;setDownloadBusy(false)}
  };
  const classicAutoDownloadRef=useRef(new Set());
  useEffect(()=>{const signal=downloadUnlockSignal;if(studioData||!signal||classicAutoDownloadRef.current.has(signal.id)||currentOutputJobRef.current!==signal.jobId||!editCache.current||downloadBusy||busy)return;classicAutoDownloadRef.current.add(signal.id);void downloadCurrentFinal({original:true,automatic:true})},[downloadUnlockSignal,studioData,downloadBusy,busy]);
@@ -6918,7 +6949,7 @@ const selectionScope=liveLegacyWarningScope(),sequence=++photoPickSequenceRef.cu
  const renderProcessActions=(desktop=false)=>(<div className={"process-action-row "+(b?"processed-state":"")}><button className={"primary-action create-now process-first "+(b?"processed-hidden":"")} disabled={!f||busy||photoPreparing||privateTrialChecking} onClick={go}>{busy?'กำลังประมวลผล…':privateTrialActive?'ประมวลผลรูป':rights.generationRemaining>0?'ประมวลผลรูป':'ทดลองประมวลผลฟรี'}</button>{(a||b)&&<div className="preview-file-actions">{b&&<button type="button" className="photo-size-trigger" disabled={photoSizeBusy||downloadBusy||hairBusy||busy||uniformChanging} onClick={openPhotoSize} aria-label="เลือกขนาดรูป" aria-haspopup="dialog"><span>{photoSizeBusy?'กำลังเตรียม…':photoSizesForLanguage().find(s=>s.id===photoCrop.sizeId)?.label||'ขนาดเดิม'}</span><span aria-hidden="true">⌄</span></button>}{b&&<button type="button" className="inline-download-button" disabled={downloadBusy||hairBusy||busy||uniformChanging||photoSizeBusy} onClick={downloadCurrentFinal}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0 4-4m-4 4-4-4"/><path d="M5 19h14"/></svg><span>{downloadBusy?'กำลังสร้าง…':'ดาวน์โหลด'}</span></button>}<label htmlFor="process-photo-input" className={(busy||hairBusy||downloadBusy||uniformChanging||photoSizeBusy)?'disabled':''} aria-disabled={busy||hairBusy||downloadBusy||uniformChanging||photoSizeBusy} onClick={requestLegacyPhotoUpload}><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="9" r="2"/><path d="m5 17 4-4 3 3 3-3 4 4"/></svg><span>เปลี่ยนรูป</span></label>{desktop&&<button type="button" className="photo-guide-trigger desktop-photo-guide" onClick={()=>setPhotoGuideOpen(true)} aria-label="ดูตัวอย่างรูปที่ถูกต้อง"><span aria-hidden="true">?</span> แนะนำรูป</button>}</div>}</div>);
  if(purchasedOpening?.scope===walletScope(authToken(),currentWalletId())&&(purchasedOpening.phase!=='hydrating'||!studioData))return <PurchasedStudioOpening opening={purchasedOpening} onBack={backFromPurchasedOpening} onDownload={downloadPurchasedOpening}/>;
  if(screen==='studio'&&!studioData&&englishPreviewEnabled()&&restoredSourcePhoto)return <main className="english-entry-preparing" role="status" aria-live="polite" style={{minHeight:'70vh',display:'grid',placeItems:'center',padding:24,textAlign:'center'}}><div><h1 style={{fontSize:'clamp(20px,3vw,30px)',margin:'0 0 12px'}}>Choose how to edit your photo</h1><p style={{margin:0,color:'#686582'}}>Opening editing options…</p></div></main>;
- if(studioData)return <>{SavedWorkUI()}<StudioEditor purchaseSourcePickerRef={purchaseSourcePickerRef} onLoadCleanOutput={loadCleanOutput} onDownloadProblem={showDownloadProblem} onDownloadSignIn={openDownloadSignIn} onModeChange={useStudioModeChange} onCheckoutPreview={setCheckoutPreview} onReceiveImage={receivePurchasedImage} onPurchased={openPurchasedPhotos} initialEasy={Boolean((studioOriginRef.current?.easy??studioOriginRef.current?.starter)&&!savedWorkIdRef.current&&!restoredCheckoutRef.current)} forceFullStudioRevision={purchasedFullStudioRevision} openingPurchasedWork={Boolean(activePurchasedPhotoRef.current)} onPurchasedEditorReady={finishPurchasedOpening} accountScope={walletScope(authToken(),currentWalletId())} initialGender={englishPreviewEnabled()?gender:null} onMeasureSuitFace={measureStudioSuitFace} onMeasurePortraitHead={measureStudioWholeHead} onPrepareEnglishOutfitClip={prepareEnglishHeadOutfitClip} onBalanceHead={balanceExistingEnglishPortraitLayer} onSelectSuit={async(jobId,templates,currentTemplate)=>{const r=await portraitFetch('/api/images/'+encodeURIComponent(jobId)+'/suits',{method:'POST',headers:{...walletHeaders(),'Content-Type':'application/json'},body:JSON.stringify({templates,currentTemplate,interfaceLanguage:englishPreviewEnabled()?'en':'th'})});const data=await r.json();if(!r.ok)throw Error(data.message||'ตรวจสอบชุดไม่สำเร็จ');return data}} onLogout={({confirmed=false}={})=>{if(confirmed||window.confirm('ออกจากระบบ?')){logout();setStudioData(null);setScreen('home')}}} onOpenRights={()=>setRightsOpen(true)} memberMenu={AccountUI()} accountSaveNotice={accountSaveNotice} onOpenProject={project=>openAccountWork({project,unlocked:false})} key={savedWorkRevision} savedWorkUnlocked={savedWorkUnlocked} hasCredits={ownerAccess||(rights.downloadRemaining||0)>0} paidRemaining={rights.downloadRemaining||0} trialRemaining={rights.trialRemaining} processRemaining={'∞'} allOptionsAvailable={allOptionsAvailable} trialUnlocked={privateTrialActive&&!ownerAccess} paidOutputIds={rights.unlockedJobIds} paidWarningOutputIds={knownWalletData?rights.unlockedJobIds||[]:[]} editableOutputIds={purchaseEditing?rights.editableJobIds:[]} onVerifyOutput={verifyDownloadOutput} onUseDownloadCredit={unlockOutputWithCredit} downloadUnlockSignal={downloadUnlockSignal} initialDownloadChoice={restoredCheckoutRef.current?.downloadChoice||studioOriginRef.current?.downloadChoice||null} initialDownloadOpen={Boolean(studioOriginRef.current?.downloadFirst)} onNewSource={()=>{activePurchasedPhotoRef.current=null;singlePhotoCheckoutScopeRef.current=null;setCheckoutPreview(null);closeReceivePhoto();if(packageCodeContextRef.current)packageCodeContextRef.current={...packageCodeContextRef.current,sourcePending:true};setPackageCodeSourcePending(true);setPackageCodeResult(null);activeSavedDownloadWork='';savedWorkIdRef.current='';setSavedWorkUnlocked(false);setDownloadUnlockSignal(null)}} editingPurchasedImage={purchaseEditing} fullCatalog={fullCatalog} freeTemplatePaths={FREE_TEMPLATE_PATHS} purchaseSnapshotRef={paymentStudioRef} initialSourcePhoto={restoredSourcePhoto} onRequestUnlock={requestDownloadUnlock} onThaiEditBalance={setThaiEditBalance} thaiAccountRemaining={authToken()&&knownWalletData?Number(knownWalletData.thaiAutoRemaining||0)+Number(knownWalletData.processRemaining||0):0} initialLayers={studioData} templates={UNIFORM_GROUPS.flatMap(g=>g.items.map(t=>({...t,group:g.name})))} collarPins={COLLAR_PIN_OPTIONS} chestPins={CHEST_PIN_OPTIONS} ribbons={RIBBON_OPTIONS} backgrounds={BACKGROUND_OPTIONS} maleHair={englishPreviewEnabled()?orderEnglishStudioHair(ENGLISH_MALE_HAIR_CATALOG,'male'):MALE_HAIR_OPTIONS} femaleHair={englishPreviewEnabled()?orderEnglishStudioHair(ENGLISH_FEMALE_HAIR_CATALOG,'female'):STUDIO_FEMALE_HAIR_OPTIONS} paidHairAccess={true} premiumHairCreditAvailable={premiumHairCreditAvailable} trialHairRemaining={(rights.trialAvailable?Math.max(0,rights.trialRemaining||0):0)+(rights.thaiAutoRemaining||0)} onChangeHair={changeStudioHair} onLocalPortraitFinish={changeStudioPortraitFinish} onCaptureTrialPhoto={captureTrialPhotoOutput} trialPhotoSwitchLocked={buyOpen||payBusy||authOpen||Boolean(qrPayment)} onRestorePortraitFinish={syncStudioPortraitFinish} onHairAiAccess={getHairAiAccess} onPrepareHairOverlay={prepareSelectedStudioHair} canReuseHair={canReuseHair} onMakeup={applyStudioMakeup} placement={studioOriginRef.current?.starter?studioOriginRef.current.placement:editCache.current?.lock} onProcessPhoto={processStudioPhoto} onPrepareSourceDownload={prepareStudioSourceDownload} onBeforeProcess={beforeProcess} onCheckThaiOutfitAi={async(jobId='')=>{
+ if(studioData)return <>{SavedWorkUI()}<StudioEditor purchaseSourcePickerRef={purchaseSourcePickerRef} onLoadCleanOutput={loadCleanOutput} onDownloadProblem={showDownloadProblem} onRecoverPaidOutput={recoverDirectDownload} onDownloadSignIn={openDownloadSignIn} onModeChange={useStudioModeChange} onCheckoutPreview={setCheckoutPreview} onReceiveImage={receivePurchasedImage} onPurchased={openPurchasedPhotos} initialEasy={Boolean((studioOriginRef.current?.easy??studioOriginRef.current?.starter)&&!savedWorkIdRef.current&&!restoredCheckoutRef.current)} forceFullStudioRevision={purchasedFullStudioRevision} openingPurchasedWork={Boolean(activePurchasedPhotoRef.current)} onPurchasedEditorReady={finishPurchasedOpening} accountScope={walletScope(authToken(),currentWalletId())} initialGender={englishPreviewEnabled()?gender:null} onMeasureSuitFace={measureStudioSuitFace} onMeasurePortraitHead={measureStudioWholeHead} onPrepareEnglishOutfitClip={prepareEnglishHeadOutfitClip} onBalanceHead={balanceExistingEnglishPortraitLayer} onSelectSuit={async(jobId,templates,currentTemplate)=>{const r=await portraitFetch('/api/images/'+encodeURIComponent(jobId)+'/suits',{method:'POST',headers:{...walletHeaders(),'Content-Type':'application/json'},body:JSON.stringify({templates,currentTemplate,interfaceLanguage:englishPreviewEnabled()?'en':'th'})});const data=await r.json();if(!r.ok)throw Error(data.message||'ตรวจสอบชุดไม่สำเร็จ');return data}} onLogout={({confirmed=false}={})=>{if(confirmed||window.confirm('ออกจากระบบ?')){logout();setStudioData(null);setScreen('home')}}} onOpenRights={()=>setRightsOpen(true)} memberMenu={AccountUI()} accountSaveNotice={accountSaveNotice} onOpenProject={project=>openAccountWork({project,unlocked:false})} key={savedWorkRevision} savedWorkUnlocked={savedWorkUnlocked} hasCredits={ownerAccess||(rights.downloadRemaining||0)>0} paidRemaining={rights.downloadRemaining||0} trialRemaining={rights.trialRemaining} processRemaining={'∞'} allOptionsAvailable={allOptionsAvailable} trialUnlocked={privateTrialActive&&!ownerAccess} paidOutputIds={rights.unlockedJobIds} paidWarningOutputIds={knownWalletData?rights.unlockedJobIds||[]:[]} editableOutputIds={purchaseEditing?rights.editableJobIds:[]} onVerifyOutput={verifyDownloadOutput} onUseDownloadCredit={unlockOutputWithCredit} downloadUnlockSignal={downloadUnlockSignal} initialDownloadChoice={restoredCheckoutRef.current?.downloadChoice||studioOriginRef.current?.downloadChoice||null} initialDownloadOpen={Boolean(studioOriginRef.current?.downloadFirst)} onNewSource={()=>{activePurchasedPhotoRef.current=null;singlePhotoCheckoutScopeRef.current=null;setCheckoutPreview(null);closeReceivePhoto();if(packageCodeContextRef.current)packageCodeContextRef.current={...packageCodeContextRef.current,sourcePending:true};setPackageCodeSourcePending(true);setPackageCodeResult(null);activeSavedDownloadWork='';savedWorkIdRef.current='';setSavedWorkUnlocked(false);setDownloadUnlockSignal(null)}} editingPurchasedImage={purchaseEditing} fullCatalog={fullCatalog} freeTemplatePaths={FREE_TEMPLATE_PATHS} purchaseSnapshotRef={paymentStudioRef} initialSourcePhoto={restoredSourcePhoto} onRequestUnlock={requestDownloadUnlock} onThaiEditBalance={setThaiEditBalance} thaiAccountRemaining={authToken()&&knownWalletData?Number(knownWalletData.thaiAutoRemaining||0)+Number(knownWalletData.processRemaining||0):0} initialLayers={studioData} templates={UNIFORM_GROUPS.flatMap(g=>g.items.map(t=>({...t,group:g.name})))} collarPins={COLLAR_PIN_OPTIONS} chestPins={CHEST_PIN_OPTIONS} ribbons={RIBBON_OPTIONS} backgrounds={BACKGROUND_OPTIONS} maleHair={englishPreviewEnabled()?orderEnglishStudioHair(ENGLISH_MALE_HAIR_CATALOG,'male'):MALE_HAIR_OPTIONS} femaleHair={englishPreviewEnabled()?orderEnglishStudioHair(ENGLISH_FEMALE_HAIR_CATALOG,'female'):STUDIO_FEMALE_HAIR_OPTIONS} paidHairAccess={true} premiumHairCreditAvailable={premiumHairCreditAvailable} trialHairRemaining={(rights.trialAvailable?Math.max(0,rights.trialRemaining||0):0)+(rights.thaiAutoRemaining||0)} onChangeHair={changeStudioHair} onLocalPortraitFinish={changeStudioPortraitFinish} onCaptureTrialPhoto={captureTrialPhotoOutput} trialPhotoSwitchLocked={buyOpen||payBusy||authOpen||Boolean(qrPayment)} onRestorePortraitFinish={syncStudioPortraitFinish} onHairAiAccess={getHairAiAccess} onPrepareHairOverlay={prepareSelectedStudioHair} canReuseHair={canReuseHair} onMakeup={applyStudioMakeup} placement={studioOriginRef.current?.starter?studioOriginRef.current.placement:editCache.current?.lock} onProcessPhoto={processStudioPhoto} onPrepareSourceDownload={prepareStudioSourceDownload} onBeforeProcess={beforeProcess} onCheckThaiOutfitAi={async(jobId='')=>{
   if(!currentWalletId())await refreshWallet({throwOnError:true});
   const r=await portraitFetch('/api/thai-outfit-ai/access?jobId='+encodeURIComponent(jobId),{headers:walletHeaders(),cache:'no-store'},8000);
   if(!r.ok)throw Error('ตรวจสอบสิทธิ์เปลี่ยนชุด AI ไม่สำเร็จ');

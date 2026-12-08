@@ -1,8 +1,15 @@
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
+import {once} from 'node:events';
+import express from 'express';
+import sharp from 'sharp';
+import {registerPromptpayApi} from '../promptpay-api.js';
+import {createPromptpayIntentStore} from '../promptpay-intent-store.js';
+import {createPurchasedPhotoStore} from '../purchased-photo-store.js';
+import {registerPurchasedPhotoApi} from '../purchased-photo-api.js';
 import {createThaiWorkAiCredits,grantThaiAccountCredits,grantThaiPhotoOffer,THAI_WORK_AI_PACKAGE} from '../thai-work-ai-credits.js';
 import {readFile} from 'node:fs/promises';
-import {PACKAGES,packageFor,remaining,THAI_WORK_AUTO5_PACKAGE,thaiWorkEditQuantity} from '../package-rules.js';
+import {PACKAGES,packageFor,remaining,THAI_ACCOUNT_AUTO5_PACKAGE,THAI_PHOTO_ONLY_PACKAGE,THAI_WORK_AUTO5_PACKAGE,thaiWorkEditQuantity} from '../package-rules.js';
 
 // Optional test dependency only: PGLITE_MODULE may point to a temporary install.
 // All SQL executes in an in-memory PostgreSQL engine; DATABASE_URL is ignored.
@@ -137,6 +144,88 @@ try{
   for(let i=0;i<3;i++)await store.creditPaid('walletA','pi_premium','download_159_hair_v1','jobA');
   assert.equal((await row('SELECT count(*)::int AS n FROM premium_hair_unlocks WHERE wallet_id=$1 AND job_id=$2',['walletA','jobA'])).n,1);
   assert.equal((await row('SELECT count(*)::int AS n FROM payments WHERE wallet_id=$1',['walletA'])).n,2);
+ });
+ await check('direct 99 followed by 159 preserves the original seven-day photo and grants credits once',async()=>{
+  const wallet='direct-sequence-wallet',job='direct-sequence-photo',work='direct-sequence-work';
+  await store.ensureWallet(wallet);
+  await db.query('CREATE TABLE IF NOT EXISTS download_works(id text PRIMARY KEY,wallet_id text NOT NULL)');
+  await db.query('CREATE TABLE IF NOT EXISTS download_work_jobs(job_id text PRIMARY KEY,work_id text NOT NULL,wallet_id text NOT NULL)');
+  const image=await sharp({create:{width:32,height:40,channels:3,background:'#bcd3f9'}}).png().toBuffer();
+  await db.query("INSERT INTO ai_jobs(id,wallet_id,usage_id,status,image,result) VALUES($1,$2,'free_fixture','completed','input',$3)",[job,wallet,image]);
+  await db.query('INSERT INTO download_works VALUES($1,$2)',[work,wallet]);
+  await db.query('INSERT INTO download_work_jobs VALUES($1,$2,$3)',[job,work,wallet]);
+
+  const app=express(),intents=createPromptpayIntentStore(pool),photos=createPurchasedPhotoStore(pool);
+  const workAi=createThaiWorkAiCredits(pool),creditPaid=store.creditPaid;
+  let verificationCalls=0,stripeCalls=0;
+  app.use(express.json());
+  app.use((req,res,next)=>{const token=req.get('Authorization');if(token==='Bearer sequence')req.accountUser={wallet_id:wallet,email:'fixture@example.invalid'};next()});
+  const gateway=async(url,options)=>{
+   const path=new URL(url).pathname;
+   let data;
+   if(path==='/v2/info')data={success:true,data:{branch:{isActive:true},application:{quota:{remaining:20}}}};
+   if(path==='/v2/bank-accounts')data={success:true,data:{total:1,items:[{bankNumber:'0000123456',bankCode:'004'}]}};
+   if(path==='/v1/qr/generate'){
+    const amount=JSON.parse(options.body).amount.toFixed(2);
+    data={status:200,data:{mime:'image/png',image:image.toString('base64'),payload:'00020101021229370016A00000067701011101130066800000000530376454'+String(amount.length).padStart(2,'0')+amount+'5802TH'}};
+   }
+   if(path==='/v2/verify/bank'){
+    const {matchAmount:amount}=JSON.parse(options.body),ref='FIXTURE-DIRECT-'+(++verificationCalls);
+    data={success:true,data:{amountInSlip:amount,amountInOrder:amount,isAmountMatched:true,matchedAccount:{bank:{code:'004'},bankNumber:'0000123456'},
+     rawSlip:{transRef:ref,date:new Date().toISOString(),countryCode:'TH',amount:{amount},sender:{bank:{id:'014'}},receiver:{bank:{id:'004'},account:{bank:{type:'BANKAC',account:'0000123456'}}}}}};
+   }
+   assert(data,path);return {ok:true,json:async()=>data};
+  };
+  const rejectStripe=async()=>{stripeCalls++;throw Error('stale Stripe transport called')};
+  const photoOnly=async()=>Boolean((await row('SELECT photo_only FROM paid_image_unlocks WHERE wallet_id=$1 AND job_id=$2',[wallet,job]))?.photo_only);
+  const isUnlocked=async()=>Boolean((await store.imageEntitlements(wallet)).unlockedJobIds.includes(job));
+  const api=registerPromptpayApi(app,{directConfig:{enabled:true,apiKey:'local-fixture',promptpayId:'0800000000',fetchImpl:gateway},
+   intentStore:intents,stripeGet:rejectStripe,stripePost:rejectStripe,creditPaid,ensureWallet:store.ensureWallet,getAiJobPhotoAvailability:async()=>({status:'completed',hasResult:true}),
+   scopeForJob:async()=>work,hasWorkAiPurchase:async()=>Boolean((await workAi.access(wallet,work)).owned),isUnlocked});
+  app.post('/api/payments/checkout',api.checkout);
+  registerPurchasedPhotoApi(app,{store:photos,policy:{allowedJobs:async(w,ids)=>w===wallet&&ids.every(id=>id===job)&&await isUnlocked(),
+   photoOnly,scopeForJob:async()=>work,jobIds:async()=>[job],premiumHair:async()=>Boolean(await row('SELECT 1 FROM premium_hair_unlocks WHERE wallet_id=$1 AND job_id=$2',[wallet,job]))}});
+  const server=app.listen(0,'127.0.0.1');await once(server,'listening');
+  try{
+   const base='http://127.0.0.1:'+server.address().port,headers={Authorization:'Bearer sequence'};
+   const request=(path,opts={})=>fetch(base+path,{...opts,headers:{...headers,...opts.headers}});
+   const buy=async(packageId,jobId,attempt)=>{
+    const result=await request('/api/payments/checkout',{method:'POST',headers:{'Content-Type':'application/json','X-Checkout-Attempt':attempt},
+     body:JSON.stringify({packageId,jobId,exactPhoto:true,paymentMethod:'card'})});
+    assert.equal(result.status,200);const order=await result.json();assert.match(order.sessionId,/^es_[a-f0-9]{36}$/);assert.equal(order.directCheckout,true);
+    const verify=async()=>{
+     const form=new FormData();form.set('image',new Blob([image],{type:'image/png'}),'fixture-slip.png');
+     const r=await request('/api/payments/direct/'+order.sessionId+'/verify',{method:'POST',body:form});
+     assert.equal(r.status,200);const data=await r.json();assert.equal(data.status,'succeeded');return data;
+    };
+    const first=await verify(),replay=await verify();assert.equal(first.duplicate,false);assert.equal(replay.duplicate,true);return first;
+   };
+   const archive=async(paymentId,blob=image)=>{
+    const body=new FormData();body.set('image',new Blob([blob],{type:'image/png'}),'fixture-photo.png');body.set('jobIds',JSON.stringify([job]));body.set('paymentId',paymentId);
+    const r=await request('/api/purchased-photos',{method:'POST',body});assert.equal(r.status,200);return r.json();
+   };
+   const basic=await buy('99',job,'direct-basic-test-0001');
+   assert.equal(basic.packageKey,THAI_PHOTO_ONLY_PACKAGE);assert.equal(basic.thaiAutoRemaining,0);
+   await db.query("UPDATE payments SET created_at=now()-interval '2 minutes' WHERE session_id=$1",[basic.sessionId]);
+   await db.query("UPDATE paid_image_unlocks SET created_at=(SELECT created_at FROM payments WHERE session_id=$3) WHERE wallet_id=$1 AND job_id=$2",[wallet,job,basic.sessionId]);
+   const saved=await archive(basic.sessionId);
+   assert.equal(saved.photoOnly,true);assert.equal(Date.parse(saved.expiresAt)-Date.parse(saved.purchasedAt),7*86400000);
+   const topup=await buy(THAI_ACCOUNT_AUTO5_PACKAGE,'','direct-topup-test-0002');
+   assert.equal(topup.thaiAutoRemaining,5);assert.equal((await store.getWallet(wallet)).thaiAutoRemaining,5);
+   const upgrade=await buy('159',job,'direct-work-test-0003');
+   assert.equal(upgrade.packageKey,THAI_WORK_AUTO5_PACKAGE);assert.equal(upgrade.overlap,false);
+   assert.deepEqual(await workAi.access(wallet,work),{owned:true,remaining:5,automaticEdits:5});
+   assert.equal((await store.getWallet(wallet)).thaiAutoRemaining,5);
+   const retriedArchive=await archive(basic.sessionId);
+   assert.equal(retriedArchive.id,saved.id);assert.equal(retriedArchive.expiresAt,saved.expiresAt);
+   const delayed=await archive(basic.sessionId,await sharp(image).modulate({brightness:.95}).png().toBuffer());
+   assert.equal(delayed.photoOnly,true);assert.equal(delayed.expiresAt,saved.expiresAt);
+   const history=await (await request('/api/purchased-photos')).json();
+   assert(history.items.some(item=>item.id===saved.id&&item.expiresAt===saved.expiresAt));
+   const downloaded=await request(saved.imageUrl);assert.equal(downloaded.status,200);
+   assert.deepEqual(await sharp(Buffer.from(await downloaded.arrayBuffer())).raw().toBuffer(),await sharp(image).raw().toBuffer());
+   assert.equal(verificationCalls,3);assert.equal(stripeCalls,0);
+  }finally{server.closeAllConnections();await new Promise(resolve=>server.close(resolve))}
  });
  await check('all historical package grants retain original generation/hair/full-edit quantities',async()=>{
   for(const [id,offer] of Object.entries(PACKAGES)){
