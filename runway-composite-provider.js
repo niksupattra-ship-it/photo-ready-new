@@ -4,7 +4,7 @@ import {FEMALE_LAB_PROCESS_VERSION} from './female-portrait-prompt.js';
 import {MALE_LAB_FLASH_PROMPT,MALE_LAB_PROMPT} from './male-lab-contract.js';
 import {PRODUCTION_LAB_FLASH_PROMPT} from './female-lab-flash-prompt.js';
 import {RUNWAY_FEMALE_FLASH_PROMPT,RUNWAY_MALE_FLASH_PROMPT} from './runway-portrait-prompts.js';
-import {requestRunwayFemaleImage} from './runway-female-lab-transport.js';
+import {requestRunwayFemaleImage,runwayErrorDetail} from './runway-female-lab-transport.js';
 import {femaleBytesHash} from './female-request-proof.js';
 
 // Keep the existing validated composite contract; translate all other image
@@ -35,8 +35,5 @@ export async function requestRunwayCompositePortrait(options,{generate=requestRu
  const png=stage==='flash'&&Buffer.isBuffer(options.portrait)?options.portrait:Buffer.from(refs[0].split(',')[1],'base64');
  console.info('Runway composite request:',JSON.stringify({stage,gender:femaleBase||femaleFlash?'female':'male',promptSha256:femaleBytesHash(prompt),referenceCount:1}));
  try{return {png:await generate({key:options.key,prompt,png,stage,...(fetchImpl?{fetchImpl}:{}),...(timeoutMs?{timeoutMs}:{})}),requestId:''};}
- catch(error){
-  const detail=/^(Runway HTTP \d+|Runway image HTTP \d+|Runway task (FAILED|CANCELED|CANCELLED)|Runway missing task ID|Runway invalid output URL|Runway image too large|Runway reference outside upload size limit|Runway upload HTTP \d+|Runway invalid upload response|Runway upload failed|Runway timeout)$/.test(error?.message||'')?error.message:error?.name==='TimeoutError'||error?.name==='AbortError'?'Runway timeout':'Runway generation failed';
-  throw Object.assign(Error(detail),{status:502});
- }
+ catch(error){throw Object.assign(Error(runwayErrorDetail(error)),{status:502});}
 }

@@ -16,6 +16,8 @@ import {currentFemalePortraitPayload} from '../female-portrait-payload.js';
 import {createFemaleLabBase} from '../female-portrait-layout.js';
 import {FEMALE_PORTRAIT_PROMPT} from '../female-portrait-prompt.js';
 import {FEMALE_LAB_PROCESS_VERSION} from '../female-portrait-prompt.js';
+import {requestRunwayCompositePortrait} from '../runway-composite-provider.js';
+import {runwayImageFixture} from './helpers/runway-image-fixture.js';
 const landmarks=[];
 for(const [i,id]of FEMALE_FACE_OUTLINE.entries()){const a=2*Math.PI*i/FEMALE_FACE_OUTLINE.length;landmarks[id]={x:.5+.22*Math.sin(a),y:.475-.275*Math.cos(a)};}
 for(const [id,x,y]of [[33,.35,.4],[263,.65,.4],[1,.5,.55],[152,.5,.75],[234,.28,.5],[454,.72,.5]])landmarks[id]={x,y};
@@ -31,8 +33,9 @@ test('production lab guide is the only 5.5 input; Flash receives only its comple
  const outfit=await asset('government-uniforms/female-operational.png'),flash=await sharp({create:{width:480,height:640,channels:3,background:'#c17a65'}}).png().toBuffer();
  const mask=await sharp({create:{width:460,height:610,channels:4,background:'#fff'}}).extend({left:10,right:10,top:15,bottom:15,background:'#00000000'}).png().toBuffer();
  const earSource=await sharp({create:{width:480,height:640,channels:4,background:'#00000000'}}).png().toBuffer();let earMattes=0;
- let calls=0,mattes=0;const captured=[];
- const app=express();registerFemaleProductionLab(app,{removeBackground:async source=>{if(source.equals(person)){earMattes++;return earSource;}mattes++;assert.deepEqual(source,flash);return mask;},fetchImpl:async(_url,options)=>{const body=JSON.parse(options.body);captured.push(body);calls++;return Response.json({data:[{b64_json:(calls===1?person:flash).toString('base64')}]});}});
+ let mattes=0;
+ const {requests,runwayGenerate}=runwayImageFixture([person,flash]);
+ const app=express();registerFemaleProductionLab(app,{removeBackground:async source=>{if(source.equals(person)){earMattes++;return earSource;}mattes++;assert.deepEqual(source,flash);return mask;},runwayGenerate});
  const server=app.listen(0,'127.0.0.1');await new Promise(resolve=>server.once('listening',resolve));t.after(()=>{server.closeAllConnections();server.close();});const base='http://127.0.0.1:'+server.address().port+'/api/female-production-lab';
  assert.equal(await (await fetch(base+'/prompt')).text(),FEMALE_PRODUCTION_EXPERIMENT_PROMPT);
  assert.equal(FEMALE_PRODUCTION_EXPERIMENT_PROMPT,FEMALE_55_LAB_PROMPT);
@@ -44,15 +47,19 @@ test('production lab guide is the only 5.5 input; Flash receives only its comple
  const request=new FormData(),id=randomUUID();request.set('key','inert-test-key');request.set('requestId',id);request.set('guide',new Blob([guide],{type:'image/png'}),'guide.png');
  assert.equal((await fetch(base,{method:'POST',body:request})).status,202);
  let result;for(let n=0;n<150;n++){result=await fetch(base+'/'+id);if(result.status!==202)break;await new Promise(resolve=>setTimeout(resolve,20));}
- assert.equal(result.status,200);assert.equal(result.headers.get('x-lab-flash-status'),'success');assert.equal(calls,2);assert.equal(mattes,1);
- assert.equal(captured[0].prompt,FEMALE_PRODUCTION_EXPERIMENT_PROMPT);assert.equal(captured[0].model,'dola-seedream-5-5-261028');assert.equal(captured[0].size,'1728x2304');assert.deepEqual(captured[0].image,['data:image/png;base64,'+guide.toString('base64')]);
- assert.equal(captured[1].model,'dola-seedream-5-0-flash-260915');assert.equal(captured[1].prompt,PRODUCTION_LAB_FLASH_PROMPT);assert.equal(captured[1].size,'1728x2304');assert.equal(captured[1].image,'data:image/png;base64,'+person.toString('base64'));
- const {productionLabResult}=await import('../female-production-lab.js');assert.deepEqual(Buffer.from(await result.arrayBuffer()),await productionLabResult(flash,async()=>mask));assert.equal((await fetch(base,{method:'POST',body:request})).status,202);assert.equal(calls,2);
+ assert.equal(result.status,200);assert.equal(result.headers.get('x-lab-flash-status'),'success');assert.equal(requests.length,2);assert.equal(mattes,1);
+ assert.equal(requests[0].promptText,FEMALE_PRODUCTION_EXPERIMENT_PROMPT);assert.equal(requests[0].model,'seedream5.5');assert.equal(requests[0].ratio,'1344:1792');
+ assert.deepEqual(requests[0].referenceImages,[{uri:'data:image/png;base64,'+guide.toString('base64')}]);
+ assert.equal(requests[1].promptText,PRODUCTION_LAB_FLASH_PROMPT);assert.equal(requests[1].model,'seedream5_flash');assert.equal(requests[1].ratio,'1728:2304');
+ assert.deepEqual(requests[1].referenceImages,[{uri:'https://fixture.cloudfront.net/fixture-1.png'}]);
+ const {productionLabResult}=await import('../female-production-lab.js');assert.deepEqual(Buffer.from(await result.arrayBuffer()),await productionLabResult(flash,async()=>mask));assert.equal((await fetch(base,{method:'POST',body:request})).status,202);assert.equal(requests.length,2);
 });
 
 test('Flash rejects a changed canvas rather than resizing or cropping the finished V6 image',async()=>{
- const other=await sharp({create:{width:481,height:640,channels:3,background:'#abc'}}).png().toBuffer();let calls=0;
- await assert.rejects(finishFemaleLabWithFlash(person,{key:'inert',fetchImpl:async()=>{calls++;return Response.json({data:[{b64_json:other.toString('base64')}]});}}),/Flash canvas changed/);assert.equal(calls,1);
+ const other=await sharp({create:{width:481,height:640,channels:3,background:'#abc'}}).png().toBuffer();
+ const {requests,runwayGenerate}=runwayImageFixture([other]);
+ const requestPortrait=args=>requestRunwayCompositePortrait(args,{generate:runwayGenerate});
+ await assert.rejects(finishFemaleLabWithFlash(person,{key:'inert',requestPortrait}),/Flash canvas changed/);assert.equal(requests.length,1);
 });
 
 test('experimental guide preserves garment coordinates and uniformly registers original face layer',async()=>{
@@ -221,19 +228,21 @@ test('male lab sends only 5.5 result to male Flash with separate prompt and matt
  const guide=await sharp({create:{width:1536,height:2048,channels:3,background:'#fff'}}).png().toBuffer();
  const edited=await sharp({create:{width:480,height:640,channels:3,background:'#c17a65'}}).png().toBuffer();
  const mask=await sharp({create:{width:460,height:610,channels:4,background:'#fff'}}).extend({left:10,right:10,top:15,bottom:15,background:'#00000000'}).png().toBuffer();
- const requests=[];let mattes=0;const app=express();
- registerMaleProductionLab(app,{removeBackground:async source=>{mattes++;assert.deepEqual(source,edited);return mask;},fetchImpl:async(_url,options)=>{requests.push(JSON.parse(options.body));return Response.json({data:[{b64_json:(requests.length===1?person:edited).toString('base64')}]});}});
+ const {requests,runwayGenerate}=runwayImageFixture([person,edited]);let mattes=0;const app=express();
+ registerMaleProductionLab(app,{removeBackground:async source=>{mattes++;assert.deepEqual(source,edited);return mask;},runwayGenerate});
  const server=app.listen(0,'127.0.0.1');await new Promise(resolve=>server.once('listening',resolve));t.after(()=>{server.closeAllConnections();server.close();});
  const base='http://127.0.0.1:'+server.address().port+'/api/male-production-lab';
  const firstPrompt=await (await fetch(base+'/prompt')).text();assert.equal(await (await fetch(base+'/flash-prompt')).text(),MALE_LAB_FLASH_PROMPT);assert.notEqual(firstPrompt,MALE_LAB_FLASH_PROMPT);
- assert.equal(createHash('sha256').update(firstPrompt).digest('hex'),'753c4f504f433aefb416b935172d09d02a32685983a4fa77e052898ce9ab92d4');
- assert(firstPrompt.includes('Never create sideburns or hair beside or behind the ears that is absent from it.'));
+ assert.equal(createHash('sha256').update(firstPrompt).digest('hex'),'cdecb16a72c6472a7e426647612b5d56003aff97b0d455bf0de3f4647e914696');
+ assert(firstPrompt.includes('Never generate additional scalp hair behind the ears'));
  const f=new FormData(),id=randomUUID();f.set('key','inert-test-key');f.set('requestId',id);f.set('guide',new Blob([guide],{type:'image/png'}),'guide.png');
  assert.equal((await fetch(base,{method:'POST',body:f})).status,202);
  let result;for(let n=0;n<150;n++){result=await fetch(base+'/'+id);if(result.status!==202)break;await new Promise(resolve=>setTimeout(resolve,20));}
  assert.equal(result.status,200);assert.equal(result.headers.get('x-lab-flash-status'),'success');assert.equal(requests.length,2);assert.equal(mattes,1);
- assert.equal(requests[0].model,'dola-seedream-5-5-261028');assert.equal(requests[0].prompt,firstPrompt);assert.equal(requests[0].size,'1344x1792');assert.deepEqual(requests[0].image,['data:image/png;base64,'+guide.toString('base64')]);
- assert.equal(requests[1].model,'dola-seedream-5-0-flash-260915');assert.equal(requests[1].prompt,MALE_LAB_FLASH_PROMPT);assert.equal(requests[1].size,'1728x2304');assert.equal(requests[1].image,'data:image/png;base64,'+person.toString('base64'));
+ assert.equal(requests[0].model,'seedream5.5');assert.equal(requests[0].promptText,firstPrompt);assert.equal(requests[0].ratio,'1344:1792');
+ assert.deepEqual(requests[0].referenceImages,[{uri:'data:image/png;base64,'+guide.toString('base64')}]);
+ assert.equal(requests[1].model,'seedream5_flash');assert.equal(requests[1].promptText,MALE_LAB_FLASH_PROMPT);assert.equal(requests[1].ratio,'1728:2304');
+ assert.deepEqual(requests[1].referenceImages,[{uri:'https://fixture.cloudfront.net/fixture-1.png'}]);
  assert.deepEqual(Buffer.from(await (await fetch(base+'/'+id+'/base')).arrayBuffer()),person);
  assert.equal((await fetch(base,{method:'POST',body:f})).status,202);assert.equal(requests.length,2);
 });

@@ -1,5 +1,5 @@
 import multer from 'multer';
-import {RUNWAY_FEMALE_FLASH_PROMPT,RUNWAY_MALE_FLASH_PROMPT,requestRunwayFemaleImage} from './runway-female-lab-transport.js';
+import {RUNWAY_FEMALE_FLASH_PROMPT,RUNWAY_MALE_FLASH_PROMPT,requestRunwayFemaleImage,runwayErrorDetail} from './runway-female-lab-transport.js';
 import {createHash} from 'node:crypto';
 import {femaleRequestProof,logFemaleRequestProof} from './female-request-proof.js';
 
@@ -14,6 +14,7 @@ export function registerFemaleLabTransport(app,{fetchImpl=fetch,timeoutMs=240000
  const jobs=new Map();
  const runwayOwner=route==='/api/female-production-lab'?runwayFemaleOwner:route==='/api/male-production-lab'?runwayMaleOwner:null;
  const runway=typeof runwayOwner==='function';
+ const requestPortrait=args=>requestRunwayCompositePortrait(args,{generate:runwayGenerate,fetchImpl,timeoutMs});
  if(runway){
   flashPrompt=route==='/api/male-production-lab'?RUNWAY_MALE_FLASH_PROMPT:RUNWAY_FEMALE_FLASH_PROMPT;
   app.use(route,(req,res,next)=>{if(!runwayOwner(req))return res.status(403).json({error:'เข้าสู่ระบบด้วยบัญชีเจ้าของเว็บไซต์ก่อนทดลอง Runway'});next();});
@@ -38,7 +39,7 @@ export function registerFemaleLabTransport(app,{fetchImpl=fetch,timeoutMs=240000
   if(uploadError)return res.status(400).json({error:'ไฟล์ไม่ถูกต้องหรือใหญ่เกิน 20 MB ต่อรูป'});
   try{
    const key=runway?String(process.env.RUNWAYML_API_SECRET||'').trim():String(req.body?.key||'').trim(),id=String(req.body?.requestId||'');
-   if(!key)return res.status(runway?503:400).json({error:runway?'ยังไม่ได้ตั้งค่า Runway API Key บน Railway':'กรุณากรอก API key สำหรับทดลอง'});
+   if(!key)return res.status(runway?503:400).json({error:runway?'ยังไม่ได้ตั้งค่า Runway API Key บน Railway':'กรุณากรอก Runway API key สำหรับทดลอง'});
    if(!/^[a-f0-9-]{36}$/.test(id))return res.status(400).json({error:'กรุณาโหลดหน้าทดลองใหม่'});
    const originalPayload=await payloadFor({prompt:req.body?.prompt,order:req.body?.order,files:req.files,fields:req.body});
    const experimental=['/api/female-production-lab','/api/female-guide-edit-lab'].includes(route);
@@ -66,7 +67,7 @@ export function registerFemaleLabTransport(app,{fetchImpl=fetch,timeoutMs=240000
      return;
     }
     if(route==='/api/male-production-lab'){
-     const result=await runMaleCompositeGeneration({preparedMalePayload:payload,key,requestPortrait:args=>requestRunwayCompositePortrait(args,{fetchImpl,timeoutMs}),onStage:async stage=>{job.phase=stage},onBase:async png=>{job.basePng=png}});
+     const result=await runMaleCompositeGeneration({preparedMalePayload:payload,key,requestPortrait,onStage:async stage=>{job.phase=stage},onBase:async png=>{job.basePng=png}});
      job.phase='postprocess';
      job.png=await processResult(result.png,{files:req.files,fields:req.body,payload});
      job.flashStatus='success';
@@ -75,7 +76,7 @@ export function registerFemaleLabTransport(app,{fetchImpl=fetch,timeoutMs=240000
     if(proof&&!experimental){
      // Both current female labs and production use exactly one provider transport.
      // Lab credentials and jobs remain isolated from production wallet data.
-     const {png}=await requestRunwayCompositePortrait({key,prompt:payload.prompt,preparedFemalePayload:payload,femalePreplacedVersion:FEMALE_LAB_PROCESS_VERSION,singleAttempt:true},{fetchImpl,timeoutMs,logProof:false});
+     const {png}=await requestPortrait({key,prompt:payload.prompt,preparedFemalePayload:payload,femalePreplacedVersion:FEMALE_LAB_PROCESS_VERSION,singleAttempt:true});
      job.png=await processResult(png,{files:req.files,fields:req.body,payload});
      logFemaleRequestProof('lab',proof,{phase:'result',requestId:id,png,delivered:job.png});
      return;
@@ -87,13 +88,14 @@ export function registerFemaleLabTransport(app,{fetchImpl=fetch,timeoutMs=240000
     if(!flashEnabled){job.png=basePng;return;}
     job.basePng=basePng;job.phase='flash';
     try{
-     const edited=await finishFemaleLabWithFlash(basePng,{key,fetchImpl,timeoutMs,prompt:flashPrompt,allowDifferentSize:true,requestPortrait:(args)=>requestRunwayCompositePortrait(args,{fetchImpl,timeoutMs})});
+     const edited=await finishFemaleLabWithFlash(basePng,{key,prompt:flashPrompt,allowDifferentSize:true,requestPortrait,
+      ...(route==='/api/female-production-lab'?{femaleFinishingVersion:FEMALE_LAB_PROCESS_VERSION}:{})});
      job.phase='postprocess';
      const finalPng=directFlash?await processResult(edited,{files:req.files,fields:req.body,payload}):edited;
      job.flashStatus='success';job.png=finalPng;
     }catch(error){if(directFlash){job.error='Flash 5.0 ไม่สำเร็จ: '+String(error?.message||'ไม่พบผลลัพธ์').replaceAll(key,'[redacted]').slice(0,500);console.warn('Production lab Flash failed:',route,job.error);return;}job.flashStatus='fallback';job.png=basePng;}
     console.info('Lab Flash finish:',JSON.stringify({route,requestId:id,model:LAB_FLASH_MODEL,status:job.flashStatus,baseSha256:createHash('sha256').update(basePng).digest('hex'),finalSha256:createHash('sha256').update(job.png).digest('hex')}));
-   }catch(error){job.error=runway?('Runway '+(error?.name==='TimeoutError'||error?.name==='AbortError'?'timeout':/^(Runway HTTP \d+|Runway image HTTP \d+|Runway task (FAILED|CANCELED|CANCELLED)|Runway missing task ID|Runway invalid output URL|Runway image too large|Runway reference exceeds 5 MB|Runway timeout)$/.test(error?.message||'')?error.message:'generation failed')):error?.name==='TimeoutError'?'AI ใช้เวลาเกิน 4 นาที':String(error?.message||'เชื่อมต่อ AI ไม่สำเร็จ').replaceAll(key,'[redacted]').slice(0,800);}})();
+   }catch(error){job.error=runway?runwayErrorDetail(error):error?.name==='TimeoutError'?'AI ใช้เวลาเกิน 4 นาที':String(error?.message||'เชื่อมต่อ AI ไม่สำเร็จ').replaceAll(key,'[redacted]').slice(0,800);}})();
   }catch(error){
    if(compositeOnly){
     const reason=error?.message;
