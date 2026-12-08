@@ -46,15 +46,35 @@ export function validateDirectSlip(body,{amount,createdAt,now=Date.now(),promptp
   error.currencyDiagnostic={country:domestic?'TH':country?'other':'absent',currency:baht?'THB':noCurrency?'absent':'other',local:noConversion?'absent_or_zero':equalAmount(local)?'matches':'different',primaryConfirmed};
   throw error;
  }
- if(!m)throw failure('direct_slip_account_unmatched');
- const registered=digits(m.bankNumber),proxy=receiver?.account?.proxy,account=receiver?.account?.bank?.account;
+ const proxy=receiver?.account?.proxy,bank=receiver?.account?.bank,account=bank?.account;
  const pp=directPromptpayId(promptpayId),ppNumber=pp.msisdn||pp.natId;
- // Require an explicit registered account match plus independently matching
- // visible account/proxy digits; a fuzzy name match alone never authorizes credit.
- const sameBank=String(m.bank?.code||'')!==''&&String(m.bank.code)===String(receiver?.bank?.id||'');
- if(registeredAccount&&(registered!==digits(registeredAccount.bankNumber)||String(m.bank.code)!==String(registeredAccount.bankCode)))throw failure('direct_slip_receiver_mismatch');
- if(!registered||!sameBank||!(matchesMasked(account,registered)||registered===ppNumber&&matchesMasked(proxy?.account,registered)))throw failure('direct_slip_receiver_mismatch');
- if(proxy?.account&&['MSISDN','NATID'].includes(proxy.type)&&!matchesMasked(proxy.account,ppNumber))throw failure('direct_slip_receiver_mismatch');
+ const normalizeNumber=v=>String(v??'').replace(/[ -]/g,'').toLowerCase();
+ const exact=(candidate,expected)=>/^\d+$/.test(normalizeNumber(candidate))&&normalizeNumber(candidate)===expected;
+ const proxyValue=normalizeNumber(proxy?.account);
+ const domesticProxy=pp.msisdn?proxyValue.replace(/^(?:\+66|0066|66)(?=[0-9x*]{9}$)/,'0'):proxyValue;
+ const proxyTypeOk=proxy?.type===(pp.msisdn?'MSISDN':'NATID');
+ const exactProxy=proxyTypeOk&&exact(domesticProxy,ppNumber);
+ const compatibleProxy=proxyTypeOk&&matchesMasked(domesticProxy,ppNumber);
+ const pinnedNumber=digits(registeredAccount?.bankNumber),pinnedBank=String(registeredAccount?.bankCode||'');
+ const rawBank=String(receiver?.bank?.id||'');
+ const pinned=Boolean(/^\d{6,15}$/.test(pinnedNumber)&&pinnedBank&&pinnedBank===rawBank);
+ const exactBank=pinned&&bank?.type==='BANKAC'&&exact(account,pinnedNumber);
+ const compatibleBank=pinned&&bank?.type==='BANKAC'&&matchesMasked(account,pinnedNumber);
+ // Never approve from a name, a masked account alone, or a successful
+ // API response alone. A provider mismatch can be recovered only when
+ // authenticated bank data contains a complete destination identifier.
+ const independentlyVerified=exactBank||(pinned&&exactProxy&&(!account||compatibleBank));
+ const diagnostic={providerMatched:Boolean(m),registeredAccountPresent:Boolean(registeredAccount),bankMatches:pinned,bankExact:exactBank,bankMaskedMatches:compatibleBank,proxyTypeKnown:proxyTypeOk,proxyExact:exactProxy,proxyMaskedMatches:compatibleProxy};
+ const rejectReceiver=code=>{const error=failure(code);error.receiverDiagnostic=diagnostic;throw error};
+ if(proxy?.account&&['MSISDN','NATID'].includes(proxy.type)&&!compatibleProxy&&!exactProxy)rejectReceiver('direct_slip_receiver_mismatch');
+ if(!m){
+  if(!independentlyVerified)rejectReceiver('direct_slip_account_unmatched');
+ }else{
+  const registered=digits(m.bankNumber);
+  const sameBank=String(m.bank?.code||'')!==''&&String(m.bank.code)===rawBank;
+  if(registeredAccount&&(registered!==pinnedNumber||String(m.bank.code)!==pinnedBank))rejectReceiver('direct_slip_receiver_mismatch');
+  if(!registered||!sameBank||!(matchesMasked(account,registered)||registered===ppNumber&&compatibleProxy||independentlyVerified))rejectReceiver('direct_slip_receiver_mismatch');
+ }
  const date=Date.parse(raw.date),start=new Date(createdAt).getTime();
  if(!Number.isFinite(start)||!Number.isFinite(date)||date<start-30000||date>now+30000||date>start+ORDER_TTL)throw failure('direct_slip_time_mismatch');
  if(typeof raw.transRef!=='string'||! /^[A-Za-z0-9_-]{5,128}$/.test(raw.transRef)||! /^\d{3}$/.test(String(raw.sender?.bank?.id||'')))throw failure('direct_slip_reference_invalid');
@@ -100,7 +120,12 @@ export function createEasySlip({apiKey,promptpayId,fetchImpl=fetch}={}){
    const body={base64:file.buffer.toString('base64'),matchAccount:true,matchAmount:amount,checkDuplicate:true,remark:order.intent_id};
    const check=()=>request('/v2/verify/bank',JSON.stringify(body),{'Content-Type':'application/json'});
    let out=await check();
-   const account=health?.account||null;
+   let account=health?.account||null;
+   // A refresh or a restarted service must not depend on the QR cache
+   // to know the receiver. Read the branch's registered account when needed.
+   if(!account&&!out?.data?.matchedAccount){
+    try{const list=await request('/v2/bank-accounts?limit=2');if(list?.success===true&&list.data?.total===1)account=list.data.items?.[0]||null}catch{}
+   }
    const verify=()=>validateDirectSlip(out,{amount,createdAt:order.created_at,promptpayId,registeredAccount:account});
    try{return verify()}catch(error){
     if(out?.success===true&&out.data?.isDuplicate===true&&['direct_slip_account_unmatched','direct_slip_amount_mismatch'].includes(error.code)&&out.data.rawSlip?.amount?.amount===amount){
@@ -171,7 +196,7 @@ export function registerDirectPayment(app,{store,provider,packageFor,creditPaid,
    const evidence=await provider.verify(req.file,row,packageFor(row.package_id).price);
    const claim=await store.claimDirect(row,evidence);
    return res.json(await settle(row,claim));
-  }catch(e){console.warn('IDPROM EasySlip verification',JSON.stringify({code:Object.hasOwn(errors,e.code)?e.code:'direct_provider_unavailable',httpStatus:Number(e.status)||503,...(e.currencyDiagnostic?{currencyDiagnostic:e.currencyDiagnostic}:{})}));return sendError(res,e)}
+  }catch(e){console.warn('IDPROM EasySlip verification',JSON.stringify({code:Object.hasOwn(errors,e.code)?e.code:'direct_provider_unavailable',httpStatus:Number(e.status)||503,...(e.currencyDiagnostic?{currencyDiagnostic:e.currencyDiagnostic}:{}),...(e.receiverDiagnostic?{receiverDiagnostic:e.receiverDiagnostic}:{})}));return sendError(res,e)}
  });
  return {start,describe:async row=>({...summary(row),qrImage:null,expired:true,previousOrders:await previous(row)}),configured:()=>Boolean(enabled),enabled:()=>enabled&&provider.valid(),ready:async()=>Boolean(enabled&&provider.valid()&&await provider.ready()),async status(req,res,id){res.set('Cache-Control','no-store');try{const row=await owned(req,id),claim=await store.directClaim(row.id);return res.json(claim?await settle(row,claim):{...summary(row),paymentIntentId:id,ok:false,status:'requires_action',qrImage:null,paymentProcessing:true})}catch(e){return sendError(res,e)}},async confirm(req,res,id){res.set('Cache-Control','no-store');try{const row=await owned(req,id);return res.json(await settle(row,await store.directClaim(row.id)))}catch(e){return sendError(res,e)}},async retry(){
   if(!store.pendingDirectClaims)return;

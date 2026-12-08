@@ -123,3 +123,42 @@ test('explicit foreign country, foreign currency or inconsistent positive local 
  }
  const x=receipt();x.data.rawSlip.amount.local={amount:0,currency:'THB'};x.data.rawSlip.amount.amount=158;assert.throws(()=>validateDirectSlip(x,order),/direct_slip_amount_mismatch/);
 });
+
+test('missing provider account match is recoverable with exact authenticated bank account and bank code',()=>{
+ const x=receipt(),pinned={...order,registeredAccount:{bankCode:'004',bankNumber:'0000123456'}};
+ x.data.matchedAccount=null;
+ x.data.rawSlip.receiver.account.bank={type:'BANKAC',account:'0000-123456'};
+ assert.match(validateDirectSlip(x,pinned).referenceHash,/^[a-f0-9]{64}$/);
+ assert.throws(()=>validateDirectSlip(x,order),/direct_slip_account_unmatched/);
+ x.data.rawSlip.receiver.account.bank.account='xxxx123456';
+ assert.throws(()=>validateDirectSlip(x,pinned),/direct_slip_account_unmatched/);
+});
+test('complete configured PromptPay proxy and registered bank recover missing provider match; masked-only does not',()=>{
+ const x=receipt(),pinned={...order,registeredAccount:{bankCode:'004',bankNumber:'0000123456'}};
+ x.data.matchedAccount=null;
+ x.data.rawSlip.receiver.account.bank={type:'BANKAC',account:'xxxx123456'};
+ x.data.rawSlip.receiver.account.proxy={type:'MSISDN',account:'+66800000000'};
+ assert.match(validateDirectSlip(x,pinned).referenceHash,/^[a-f0-9]{64}$/);
+ x.data.rawSlip.receiver.account.proxy.account='080xxx0000';
+ assert.throws(()=>validateDirectSlip(x,pinned),/direct_slip_account_unmatched/);
+ x.data.rawSlip.receiver.account.proxy.account='0800000001';
+ assert.throws(()=>validateDirectSlip(x,pinned),/direct_slip_receiver_mismatch/);
+});
+test('exact receiver fallback cannot authorize a different bank, conflicting account, amount, or token-only account',()=>{
+ const pinned={...order,registeredAccount:{bankCode:'004',bankNumber:'0000123456'}};
+ for(const mutate of [
+ x=>{x.data.rawSlip.receiver.bank.id='014'},
+ x=>{x.data.rawSlip.receiver.account.bank.account='0000999999'},
+ x=>{x.data.rawSlip.receiver.account.bank.type='TOKEN'},
+ x=>{x.data.rawSlip.amount.amount=99}
+ ]){
+ const x=receipt();x.data.matchedAccount=null;x.data.rawSlip.receiver.account.bank={type:'BANKAC',account:'0000123456'};x.data.rawSlip.receiver.account.proxy={type:'MSISDN',account:'0800000000'};
+ mutate(x);assert.throws(()=>validateDirectSlip(x,pinned));
+ }
+});
+test('recipient fallback reads branch account after restart, never trusts an unregistered destination',async()=>{
+ const calls=[],x=receipt();x.data.matchedAccount=null;x.data.rawSlip.receiver.account.bank={type:'BANKAC',account:'0000123456'};
+ const provider=createEasySlip({apiKey:'fixture',promptpayId:phone,fetchImpl:async(url)=>{calls.push(url);return {ok:true,json:async()=>url.includes('/bank-accounts')?{success:true,data:{total:1,items:[{bankCode:'004',bankNumber:'0000123456'}]}}:x}}});
+ assert.match((await provider.verify({buffer:Buffer.from('test'),mimetype:'image/png'},{intent_id:'es_test',created_at:order.createdAt},159)).referenceHash,/^[a-f0-9]{64}$/);
+ assert.equal(calls.length,2);
+});
