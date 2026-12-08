@@ -1,13 +1,9 @@
-.credit-modal.package-pro-modal.idprom-card-modal{width:min(470px,calc(100vw - 24px));max-height:calc(100dvh - 24px);padding:24px;background:#fff;border-radius:24px;overflow:auto;box-sizing:border-box}
 .idprom-card-panel{display:flex;flex-direction:column;align-items:stretch;gap:10px;color:#27173d;text-align:center}
 .idprom-card-panel h2{font-size:21px!important;line-height:1.4;margin:4px 0!important;font-weight:800}
 .idprom-card-amount{font-size:29px;line-height:1.2;color:#6c2cbe;font-weight:900}
-.idprom-card-stripe-host{width:100%;min-width:0;margin:4px 0;color-scheme:light}
-.idprom-card-stripe-host[hidden]{display:none!important}
 .idprom-card-panel p,.idprom-card-panel small{font-size:13px;line-height:1.6;color:#64748b;margin:0}
 .idprom-card-panel .idprom-card-message{background:#f5f1ff;border-radius:10px;padding:10px;color:#60358b}
-.idprom-card-panel>button{min-height:44px;background:#7044ed;color:#fff;border:0;border-radius:11px;font:inherit;font-weight:700;cursor:pointer}
-@media(max-width:480px){.credit-modal.package-pro-modal.idprom-card-modal{padding:20px 14px;border-radius:20px}.idprom-card-panel h2{font-size:18px!important}}
+@media(max-width:480px){.idprom-card-panel h2{font-size:18px!important}}
 
 /* Direct PromptPay checkout only. The card/Stripe panel and legacy QR
    keep their existing styles. */
