@@ -6,14 +6,10 @@ import {usesFemaleExactPrompt} from './female-portrait-prompt.js';
 import {usesMaleLabProcess} from './male-lab-contract.js';
 import {requestRunwayCompositePortrait} from './runway-composite-provider.js';
 
-// Public and private portrait generation share the tested APIMart transport.
-// An explicit server-side rollback preserves BytePlus for public jobs only.
+// Public, private, paid and trial image generation share Runway only.
 export function isPrivatePortraitUsage(usageId){return /^private_full_[a-f0-9]{36}$/.test(String(usageId||''));}
-export function portraitProviderForUsage(usageId,{env=process.env,byteplus=requestReviewSeedream,apimart=requestPrivateApimartPortrait,runway=requestRunwayCompositePortrait,fields}={}){
- const rollout=env.IDPROM_COMPOSITE_RUNWAY;
- if(((rollout==='1'||rollout==='female')&&usesFemaleExactPrompt(fields))||((rollout==='1'||rollout==='male')&&usesMaleLabProcess(fields)))return {key:env.RUNWAYML_API_SECRET,keyName:'RUNWAYML_API_SECRET',requestPortrait:runway};
- if(!isPrivatePortraitUsage(usageId)&&env.IDPROM_SEEDREAM_PROVIDER==='byteplus')return {key:env.ARK_API_KEY,keyName:'ARK_API_KEY',requestPortrait:byteplus};
- return {key:env.APIMART_API_KEY,keyName:'APIMART_API_KEY',requestPortrait:apimart};
+export function portraitProviderForUsage(usageId,{env=process.env,runway=requestRunwayCompositePortrait}={}){
+ return {key:env.RUNWAYML_API_SECRET,keyName:'RUNWAYML_API_SECRET',requestPortrait:runway};
 }
 export function privateApimartPayload(options){
  const original=seedreamReviewPayload(options);
