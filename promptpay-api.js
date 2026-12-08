@@ -200,6 +200,12 @@ export function registerPromptpayApi(app,{validateWorkAiPurchase=async()=>true,h
    let oldScope;try{oldScope=await paymentScope(user.wallet_id,old.metadata.job_id,old.metadata.package_id)}catch(error){if(error.status!==404)throw error}
    if(oldScope===scope){
    if(!photoMatches({job_id:old.metadata.job_id}))return photoMismatch();
+   // Confirm an explicitly retried account top-up before reserving a fresh QR.
+   // A successful top-up grants balance, not a permanent work entitlement.
+   if(offer.accountEdits&&old.metadata.package_id===offer.id&&old.status==='succeeded'){
+    const row=await intentStore.findByIntent(old.id);
+    return res.json(await resolve(old,{row,requestedJobId:jobId}));
+   }
    const adopted=await intentStore.adopt({walletId:user.wallet_id,scope,intent:old});
    if(adopted.intent_id===old.id){const out=await resolve(old,{row:adopted,requestedJobId:jobId});if((out.ok&&await covered(user.wallet_id,jobId,offer.id))||old.status==='processing'||(!out.ok&&out.status!=='canceled'))return res.json(out)}
    else if(old.status==='succeeded')await resolve(old,{requestedJobId:jobId});
