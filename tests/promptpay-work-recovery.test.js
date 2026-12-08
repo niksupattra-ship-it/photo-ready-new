@@ -105,3 +105,31 @@ test('an active PromptPay QR cannot be canceled by an older client while a trans
  assert.equal(body.error,'payment_qr_active');
  assert.equal(cancellations,0);
 });
+
+test('retrying a paid account top-up returns the existing five-credit grant without creating a QR',async()=>{
+ const routes={};const app={post:(path,handler)=>routes[path]=handler,get(){}};
+ const intent={id:'pi_paid',status:'succeeded',amount:15900,amount_received:15900,currency:'thb',
+  metadata:{flow:'idprom_promptpay_v1',wallet_id:'wallet',package_id:THAI_ACCOUNT_AUTO5_PACKAGE}};
+ let credits=0,reservations=0,providerWrites=0;
+ const applied=new Set();
+ registerPromptpayApi(app,{
+  ensureWallet:async()=>{},
+  stripeGet:async()=>intent,
+  stripePost:async()=>{providerWrites++;throw Error('unexpected provider write')},
+  intentStore:{findByIntent:async()=>null,reserve:async()=>{reservations++;throw Error('unexpected reservation')}},
+  creditPaid:async(wallet,id,packageId,jobId)=>{
+   assert.deepEqual([wallet,id,packageId,jobId],['wallet','pi_paid',THAI_ACCOUNT_AUTO5_PACKAGE,'']);
+   if(!applied.has(id)){applied.add(id);credits+=THAI_AUTO5_CREDITS}
+   return {thaiAutoRemaining:credits};
+  }
+ });
+ for(let attempt=0;attempt<2;attempt++){
+  let status=200,body;
+  const res={set(){return this},status(value){status=value;return this},json(value){body=value;return this}};
+  await routes['/api/payments/promptpay']({accountUser:{wallet_id:'wallet'},get:()=> '1234567890123456',
+   body:{packageId:THAI_ACCOUNT_AUTO5_PACKAGE,pendingPaymentIntentId:intent.id}},res);
+  assert.equal(status,200);assert.equal(body.ok,true);assert.equal(body.status,'succeeded');
+  assert.equal(body.paymentIntentId,intent.id);assert.equal(body.thaiAutoRemaining,5);
+ }
+ assert.equal(reservations,0);assert.equal(providerWrites,0);
+});
