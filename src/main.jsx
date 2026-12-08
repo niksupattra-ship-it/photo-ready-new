@@ -4502,7 +4502,7 @@ function App(){
    setCheckoutPreview(previous=>!englishPreviewEnabled()||previous?.kind==='diamond-hair'?null:previous);
   }
   singlePhotoCheckoutScopeRef.current=null;
-  if(qrPaymentRef.current&&(qrPaymentRef.current.walletId!==currentWalletId()||qrPaymentRef.current.jobId!==currentOutputJobRef.current))setQrPayment(null);
+  if(qrPaymentRef.current&&(qrPaymentRef.current.walletId!==currentWalletId()||qrPaymentRef.current.jobId!==(context?.reason==='account-credit-limit'?'':currentOutputJobRef.current)))setQrPayment(null);
   setPayMsg(context?.reason==='account-credit-limit'?'':context?.reason==='diamond-suit'?'ตัดต่ออัตโนมัติ 5 ครั้ง สำหรับรูปนี้':context?.reason==='diamond-hair'
    ?(englishPreviewEnabled()?'Choose Premium to unlock this Diamond hairstyle.':'ตัดต่ออัตโนมัติ 5 ครั้ง สำหรับรูปนี้')
    :(englishPreviewEnabled()?'Choose a 30-day plan to unlock Diamond hairstyles and premium editing.':'สร้างและปรับแต่งฟรี ปลดล็อกงานนี้เพื่อดาวน์โหลดไม่มีลายน้ำ'));
