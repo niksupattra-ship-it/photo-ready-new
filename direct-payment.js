@@ -74,7 +74,7 @@ export function validateDirectSlip(body,{amount,createdAt,now=Date.now(),promptp
  const matchedProxy=Boolean(m&&exact(normalizedProxy(m.bankNumber,Boolean(pp.msisdn)),ppNumber));
  const pinnedProxy=Boolean(registeredAccount&&exact(normalizedProxy(registeredAccount.bankNumber,Boolean(pp.msisdn)),ppNumber));
  const matchedRegistration=Boolean(m&&pinnedProxy&&pinnedBank&&String(m.bank?.code||'')===pinnedBank);
- const confirmedPromptPay=matchedProxy&&matchedRegistration&&compatibleProxy&&(!account||bank?.type!=='BANKAC'||compatibleBank);
+ const confirmedPromptPay=matchedProxy&&matchedRegistration&&compatibleProxy; // underlying bank-account digits are not the PromptPay alias
  const diagnostic={providerMatched:Boolean(m),registeredAccountPresent:Boolean(registeredAccount),bankMatches:pinned,bankExact:exactBank,bankMaskedMatches:compatibleBank,proxyTypeKnown:proxyTypeOk,proxyExact:exactProxy,proxyMaskedMatches:compatibleProxy,matchedConfiguredProxy:matchedProxy,registeredConfiguredProxy:pinnedProxy,matchedRegistration};
  const rejectReceiver=code=>{const error=failure(code);error.receiverDiagnostic=diagnostic;throw error};
  if(proxy?.account&&['MSISDN','NATID'].includes(proxy.type)&&!compatibleProxy&&!exactProxy)rejectReceiver('direct_slip_receiver_mismatch');
