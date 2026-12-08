@@ -1,13 +1,14 @@
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {walletScope} from '../src/wallet-refresh.js';
-import {createPaidPhotoAutoDownload,paidPhotoDownloadKey,requestFullResolutionDownload} from '../src/paid-photo-auto-download.js';
+import {createPaidPhotoAutoDownload,isDirectPhotoPaymentId,paidPhotoDownloadKey,requestFullResolutionDownload} from '../src/paid-photo-auto-download.js';
 const image=new Blob(['full-resolution-image'],{type:'image/png'});
-const key=paidPhotoDownloadKey({id:'pi_fixture',jobId:'job-a'},{automatic:true,walletId:'wallet-a',jobIds:['job-a']});
+const direct='es_'+'a'.repeat(36);
+const key=paidPhotoDownloadKey({id:direct,jobId:'job-a'},{automatic:true,walletId:'wallet-a',jobIds:['job-a']});
 let passed=0;const check=async(name,run)=>{await run();passed++;console.log('PASS '+name)};
 await check('only a matching verified-payment signal is eligible; history, credits and manual downloads are excluded',()=>{
- for(const id of ['pi_fixture','cs_test_fixture'])assert(paidPhotoDownloadKey({id,jobId:'job-a'},{automatic:true,walletId:'a',jobIds:['job-a']}));
- for(const id of ['credit:job-a','existing:job-a','owner:job-a','job-a','pi_bad?'])assert.equal(paidPhotoDownloadKey({id,jobId:'job-a'},{automatic:true,walletId:'a',jobIds:['job-a']}),null);
+ for(const id of ['pi_fixture','cs_test_fixture',direct])assert(paidPhotoDownloadKey({id,jobId:'job-a'},{automatic:true,walletId:'a',jobIds:['job-a']}));
+ for(const id of ['credit:job-a','existing:job-a','owner:job-a','job-a','pi_bad?','es_incomplete','es_'+'g'.repeat(36)])assert.equal(paidPhotoDownloadKey({id,jobId:'job-a'},{automatic:true,walletId:'a',jobIds:['job-a']}),null);
  for(const options of [{automatic:false,walletId:'a',jobIds:['job-a']},{automatic:true,walletId:'',jobIds:['job-a']},{automatic:true,walletId:'a',jobIds:['other']}])assert.equal(paidPhotoDownloadKey({id:'pi_fixture',jobId:'job-a'},options),null);
 });
 await check('duplicate settlement, rerenders and receipt remounts request exactly one original file',()=>{
@@ -51,7 +52,7 @@ await check('native download uses the exact image blob inside the active dialog 
 });
 await check('the actual receipt handler reserves the full source for automatic delivery even when its visible file is cropped',async()=>{
  const main=await readFile(new URL('../src/main.jsx',import.meta.url),'utf8'),a=main.indexOf(' const receivePurchasedImage=async'),b=main.indexOf('\n };',a);
- const e={walletScope,paidPhotoDownloadKey,authToken:()=> 'token-a',currentWalletId:()=> 'wallet-a',currentOutputJobRef:{current:'job-a'},receiveSequence:{current:0},receivePhotoRef:{current:null},setReceivePhoto:()=>{},archiveReceivedPhoto:()=>{},DEFAULT_PHOTO_CROP:{sizeId:'original',x:.5,y:.5,zoom:1},downloadUnlockSignal:{id:'pi_fixture',jobId:'job-a'}};
+ const e={walletScope,isDirectPhotoPaymentId,paidPhotoDownloadKey,studioData:null,authToken:()=> 'token-a',currentWalletId:()=> 'wallet-a',currentOutputJobRef:{current:'job-a'},receiveSequence:{current:0},receivePhotoRef:{current:null},setReceivePhoto:()=>{},archiveReceivedPhoto:()=>{},DEFAULT_PHOTO_CROP:{sizeId:'original',x:.5,y:.5,zoom:1},downloadUnlockSignal:{id:'pi_fixture',jobId:'job-a'}};
  const receive=new Function('env',`with(env){${main.slice(a,b+4)};return receivePurchasedImage}`)(e),cropped=new Blob(['cropped-image'],{type:'image/png'});
  await receive(cropped,{automatic:true,sourceBlob:image,jobIds:['job-a']});assert.equal(e.receivePhotoRef.current.autoDownloadBlob,image);assert.equal(e.receivePhotoRef.current.blob,cropped);assert(e.receivePhotoRef.current.autoDownloadKey);
  await receive(cropped,{automatic:false,sourceBlob:image,jobIds:['job-a']});assert.equal(e.receivePhotoRef.current.autoDownloadKey,null);
@@ -64,17 +65,23 @@ await check('selected PDF delivery is opt-in and shares the original-file settle
  assert.equal(createPaidPhotoAutoDownload({...options,allowPdf:true})({key,blob:pdf}),'panel');
  assert.equal(createPaidPhotoAutoDownload(options)({key,blob:image}),'skipped');assert.deepEqual(requests,[pdf]);
 });
-await check('the actual prepared-file handler delivers the chosen file quietly, without a second adjustment dialog',async()=>{
+await check('a confirmed direct slip requests the selected PDF exactly once and keeps it available for manual saving',async()=>{
  const main=await readFile(new URL('../src/main.jsx',import.meta.url),'utf8'),a=main.indexOf(' const receivePurchasedImage=async'),b=main.indexOf('\n };',a),delivered=[],archives=[],receipts=[];
- let stored=null;const e={walletScope,paidPhotoDownloadKey,authToken:()=> 'token-a',currentWalletId:()=> 'wallet-a',currentOutputJobRef:{current:'job-a'},receiveSequence:{current:0},receivePhotoRef:{current:null},setReceivePhoto:value=>receipts.push(value),archiveReceivedPhoto:entry=>archives.push(entry),DEFAULT_PHOTO_CROP:{sizeId:'original',x:.5,y:.5,zoom:1},downloadUnlockSignal:{id:'pi_fixture',jobId:'job-a'},deliverImage:blob=>{delivered.push(blob);return 'panel'}};
- e.preparedPhotoDownloadRef={current:createPaidPhotoAutoDownload({allowPdf:true,read:()=>stored,write:value=>stored=value,request:e.deliverImage})};
- const receive=new Function('env',`with(env){${main.slice(a,b+4)};return receivePurchasedImage}`)(e),pdf=new Blob(['%PDF-selected'],{type:'application/pdf'}),options={automatic:true,preparedDownload:true,sourceBlob:image,jobIds:['job-a'],crop:{sizeId:'35x45',format:'pdf',copies:4}};
- assert.equal((await receive(pdf,options)).delivery,'panel');await receive(pdf,options);assert.deepEqual(delivered,[pdf]);assert.equal(receipts.length,0);assert(archives.every(entry=>entry.silent));
- await receive(image,{...options,automatic:false});assert.deepEqual(delivered,[pdf,image]);assert.equal(receipts.length,0);
+ let stored=null;const e={walletScope,isDirectPhotoPaymentId,paidPhotoDownloadKey,studioData:null,authToken:()=> 'token-a',currentWalletId:()=> 'wallet-a',currentOutputJobRef:{current:'job-a'},receiveSequence:{current:0},receivePhotoRef:{current:null},setReceivePhoto:value=>receipts.push(value),archiveReceivedPhoto:entry=>archives.push(entry),DEFAULT_PHOTO_CROP:{sizeId:'original',x:.5,y:.5,zoom:1},downloadUnlockSignal:{id:direct,jobId:'job-a'},deliverImage:()=>assert.fail('Direct slip download must request the actual PDF')};
+ e.paidPhotoDownloadRef={current:createPaidPhotoAutoDownload({allowPdf:true,read:()=>stored,write:value=>stored=value,request:blob=>{delivered.push(blob);return 'requested'}})};
+ e.preparedPhotoDownloadRef={current:()=>assert.fail('Uses the direct purchase download')};
+ const receive=new Function('env',`with(env){${main.slice(a,b+4)};return receivePurchasedImage}`)(e);
+ const pdf=new Blob(['%PDF-selected'],{type:'application/pdf'}),options={automatic:true,preparedDownload:true,sourceBlob:image,jobIds:['job-a'],name:'print.pdf',crop:{sizeId:'35x45',format:'pdf',copies:4}};
+ assert.equal((await receive(pdf,options)).delivery,'requested');
+ assert.equal((await receive(pdf,options)).delivery,'skipped');
+ assert.deepEqual(delivered,[pdf]);assert(receipts.every(entry=>entry.autoDownloadKey===null&&entry.deviceFile.blob===pdf));
+ assert(archives.every(entry=>entry.directPaymentId===direct));
+ await receive(image,{paymentId:direct,automatic:true,serverResult:true,jobIds:['job-a']});
+ assert.equal(e.receivePhotoRef.current.autoDownloadKey,key);assert.equal(archives.length,2);
 });
 await check('PDF photo archives use a clean cropped PNG and never reopen the preview on success or failure',async()=>{
  const main=await readFile(new URL('../src/main.jsx',import.meta.url),'utf8'),a=main.indexOf(' const archiveReceivedPhoto=async'),b=main.indexOf('\n };',a),requests=[],updates=[];
- const scope=walletScope('token-a','wallet-a'),e={walletScope,authToken:()=> 'token-a',currentWalletId:()=> 'wallet-a',walletHeaders:()=>({}),archiveBusyRef:{current:null},receiveSequence:{current:1},receivePhotoRef:{current:null},setReceivePhoto:value=>updates.push(value),cropPhotoForDownload:async(source,crop)=>{assert.equal(source,image);assert.equal(crop.sizeId,'35x45');return image},portraitFetch:async(url,options)=>{requests.push(options);return {ok:true,json:async()=>({id:'archive-fixture',receiveUrl:'/receive/'+'a'.repeat(64)})}}};
+ const scope=walletScope('token-a','wallet-a'),e={walletScope,authToken:()=> 'token-a',currentWalletId:()=> 'wallet-a',walletHeaders:()=>({}),archiveBusyRef:{current:null},receiveSequence:{current:1},receivePhotoRef:{current:null},setReceivePhoto:value=>updates.push(value),setDownloadNotice(){},finishArchivedCheckout(){},activePurchasedPhotoRef:{current:null},cropPhotoForDownload:async(source,crop)=>{assert.equal(source,image);assert.equal(crop.sizeId,'35x45');return image},portraitFetch:async(url,options)=>{requests.push(options);return {ok:true,json:async()=>({id:'archive-fixture',receiveUrl:'/receive/'+'a'.repeat(64)})}}};
  const archive=new Function('env',`with(env){${main.slice(a,b+4)};return archiveReceivedPhoto}`)(e),entry={id:1,receiptKey:1,scope,silent:true,blob:new Blob(['%PDF'],{type:'application/pdf'}),sourceBlob:image,crop:{sizeId:'35x45'},jobIds:['job-a']};
  await archive(entry);assert.equal(requests[0].body.get('image').type,'image/png');assert.equal(updates.length,0);assert(e.receivePhotoRef.current.archive);
  e.portraitFetch=async()=>{throw Error('offline')};await archive(entry);assert.equal(updates.length,0);assert.equal(e.receivePhotoRef.current.error,'offline');

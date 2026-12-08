@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import {THAI_PHOTO_ONLY_PACKAGE} from './package-rules.js';
 export const PURCHASED_PHOTO_DAYS=7;
 export function createPurchasedPhotoStore(pool){
  let pending;
@@ -37,6 +38,13 @@ export function createPurchasedPhotoStore(pool){
    return row.rows[0];
   },
   async list(walletId){await ready();return (await pool.query(`SELECT * FROM (SELECT DISTINCT ON(work_scope) ${metadata},(editor_project IS NOT NULL) AS editor_project_stored FROM purchased_photo_files WHERE wallet_id=$1 AND expires_at>clock_timestamp() AND image IS NOT NULL ORDER BY work_scope,created_at ASC,id ASC) AS works ORDER BY created_at DESC,id DESC LIMIT 100`,[walletId])).rows},
+  async paidDownloadReceipt(walletId,jobId,paymentId){
+   const {rows}=await pool.query(`SELECT p.created_at+interval '7 days' AS expires_at
+    FROM payments p JOIN promptpay_work_intents i ON i.intent_id=p.session_id AND i.wallet_id=p.wallet_id AND i.package_id=p.package_id
+    JOIN download_payment_receipts r ON r.session_id=p.session_id AND r.wallet_id=p.wallet_id AND r.overlap=false AND r.refund_status='not_required'
+    WHERE p.wallet_id=$1 AND i.job_id=$2 AND p.session_id=$3 AND i.channel='direct' AND p.package_id=$4`,[walletId,jobId,paymentId,THAI_PHOTO_ONLY_PACKAGE]);
+   return rows[0]||null;
+  },
   async unarchivedResults(walletId){
    await ready();
    return (await pool.query(`SELECT p.job_id,p.created_at AS purchased_at,p.created_at+interval '7 days' AS expires_at ${livePaidOutput}
