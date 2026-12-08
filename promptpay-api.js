@@ -327,7 +327,10 @@ export function registerPromptpayApi(app,{validateWorkAiPurchase=async()=>true,h
   await ensureWallet(user.wallet_id);const attempt=String(req.get('X-Checkout-Attempt')||crypto.randomBytes(18).toString('hex'));if(!/^[A-Za-z0-9_-]{16,80}$/.test(attempt))return res.status(400).json({error:'invalid_attempt'});
   const embedded=cardOnly&&req.body?.embedded===true&&/^pk_(?:live|test)_[A-Za-z0-9]+$/.test(cardPublishableKey);
   const base=appUrl||`${req.protocol}://${req.get('host')}`,payload={mode:'payment','line_items[0][price_data][currency]':'thb','line_items[0][price_data][unit_amount]':offer.price*100,'line_items[0][price_data][product_data][name]':`IDพร้อม — ${offer.name}`,'line_items[0][quantity]':1,'payment_method_types[0]':cardOnly?'card':'promptpay',...(embedded?{ui_mode:'embedded',redirect_on_completion:'if_required',return_url:`${base}/?payment=success&session_id={CHECKOUT_SESSION_ID}`,customer_email:user.email,locale:'th'}:{success_url:`${base}/?payment=success&session_id={CHECKOUT_SESSION_ID}`,cancel_url:`${base}/?payment=cancelled`}),'metadata[wallet_id]':user.wallet_id,'metadata[package_id]':offer.id,'metadata[job_id]':jobId};
-  const channel=direct?.enabled()&&req.body?.paymentMethod!=='card'&&await direct.ready()?'direct':'checkout';
+  const wantsDirect=direct?.configured()&&req.body?.paymentMethod!=='card';
+  const directReady=wantsDirect&&await direct.ready();
+  if(wantsDirect&&!directReady)return res.status(503).json({error:'direct_provider_unavailable',message:'ระบบพร้อมเพย์ยังไม่พร้อม กรุณาลองอีกครั้ง หรือเลือกบัตรด้วยตนเอง หากโอนแล้วไม่ต้องโอนซ้ำ'});
+  const channel=directReady?'direct':'checkout';
   const row=await intentStore.reserve({walletId:user.wallet_id,scope,packageId:offer.id,jobId,email:user.email,attempt,channel,payload:channel==='direct'?null:payload});
   if((offer.photoOnly||req.body?.exactPhoto===true||offer.accountEdits)&&row.job_id!==jobId)return res.status(409).json({error:'checkout_photo_mismatch',message:'มีรายการชำระเงินค้างอยู่สำหรับรูปอื่นในงานนี้ กรุณาตรวจสอบหรือยกเลิกรายการเดิมก่อน'});
   if(row.channel==='direct'){
@@ -338,6 +341,14 @@ export function registerPromptpayApi(app,{validateWorkAiPurchase=async()=>true,h
   const session=await checkoutState(row);
   if(session.payment_status==='paid'){const out=await closeGranted(row,session.id,await settleSession(session));return res.json({ok:true,status:'succeeded',...out,sessionId:session.id,jobId:row.job_id,packageKey:row.package_id})}
   if(session.status==='expired'){await intentStore.close(row.id,session.id);return res.status(409).json({error:'payment_expired',message:'รายการเดิมหมดอายุแล้ว กรุณาเริ่มรายการใหม่'})}
+  if(wantsDirect){
+   // Only close an open, unpaid card-only session without a PaymentIntent.
+   // Never expire a session with a possible payment attempt to switch channels.
+   if(session.status==='open'&&session.payment_status==='unpaid'&&!session.payment_intent&&Array.isArray(session.payment_method_types)&&session.payment_method_types.length===1&&session.payment_method_types[0]==='card'){
+    try{await stripePost('checkout/sessions/'+session.id+'/expire',{},keyFor('idprom-switch-direct:'+session.id));const expired=await checkoutState(row);if(expired.status==='expired'&&expired.payment_status==='unpaid'&&!expired.payment_intent){await intentStore.close(row.id,session.id);return res.status(409).json({error:'payment_expired',message:'ปิดรายการบัตรเดิมที่ยังไม่ได้ชำระแล้ว กรุณากดเลือกแพ็กเกจอีกครั้งเพื่อเปิด QR พร้อมเพย์'})}}catch{}
+   }
+   return res.status(409).json({error:'payment_pending_checkout',message:'พบรายการบัตรเดิมที่ยังต้องตรวจสอบยอด กรุณาติดต่อทีมงานหากชำระแล้ว ไม่ต้องชำระซ้ำ'});
+  }
   if(cardOnly&&(!Array.isArray(session.payment_method_types)||session.payment_method_types.length!==1||session.payment_method_types[0]!=='card'))return res.status(409).json({error:'payment_pending_checkout',message:'มีรายการชำระเงินเดิมค้างอยู่ กรุณาติดต่อทีมงานเพื่อตรวจสอบก่อน ไม่ต้องจ่ายซ้ำ'});
   if(cardOnly&&row.package_id!==offer.id)return res.status(409).json({error:'payment_package_mismatch',message:'มีรายการชำระเงินแพ็กเกจเดิมค้างอยู่ กรุณาตรวจสอบรายการเดิมก่อน'});
   const summary={sessionId:session.id,packageId:publicPackageId(row.package_id),packageKey:row.package_id,jobId:row.job_id,workId:scope,amount:session.amount_total/100};
