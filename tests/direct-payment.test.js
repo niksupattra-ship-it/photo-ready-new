@@ -105,3 +105,21 @@ test('switching an unpaid direct order keeps the original receipt verifiable and
 
 test('domestic bank receipts without optional currency metadata still require a verified exact amount and recipient',()=>{const x=receipt();delete x.data.rawSlip.countryCode;delete x.data.rawSlip.amount.local;assert.match(validateDirectSlip(x,order).referenceHash,/^[a-f0-9]{64}$/);delete x.data.matchedAccount;assert.throws(()=>validateDirectSlip(x,order),/direct_slip_account_unmatched/)});
 test('cached checks are refreshed once when verified bank amount matches but cached order differs',async()=>{let calls=0;const provider=createEasySlip({apiKey:'fixture',promptpayId:phone,fetchImpl:async(url,opts)=>{calls++;const body=JSON.parse(opts.body);assert.equal(body.checkDuplicate,calls===1);const x=receipt();if(calls===1){x.data.isDuplicate=true;x.data.amountInOrder=99;x.data.isAmountMatched=false}return {ok:true,json:async()=>x}}});assert.match((await provider.verify({buffer:Buffer.from('test'),mimetype:'image/png'},{intent_id:'es_test',created_at:order.createdAt},159)).referenceHash,/^[a-f0-9]{64}$/);assert.equal(calls,2)});
+
+test('Thai numeric ISO codes, lowercase and whitespace normalize without weakening bank verification',()=>{
+ for(const [country,currency] of [['TH','764'],[764,764],[' tha ',' thb '],['TH','THB']]){
+  const x=receipt();x.data.rawSlip.countryCode=country;x.data.rawSlip.amount.local.currency=currency;assert.match(validateDirectSlip(x,order).referenceHash,/^[a-f0-9]{64}$/);
+ }
+});
+test('domestic non-conversion metadata can be zero only with independently confirmed primary amount',()=>{
+ for(const currency of ['THB','764','','000',0]){
+  const x=receipt();x.data.rawSlip.amount.local={amount:0,currency};assert.match(validateDirectSlip(x,order).referenceHash,/^[a-f0-9]{64}$/);
+  delete x.data.isAmountMatched;assert.throws(()=>validateDirectSlip(x,order),/direct_slip_currency_mismatch/);
+ }
+});
+test('explicit foreign country, foreign currency or inconsistent positive local amount is rejected',()=>{
+ for(const [country,currency,amount] of [['US','THB',159],['TH','USD',159],['TH','840',0],['TH','THB',158],['TH','000',159]]){
+  const x=receipt();x.data.rawSlip.countryCode=country;x.data.rawSlip.amount.local={amount,currency};assert.throws(()=>validateDirectSlip(x,order),/direct_slip_currency_mismatch/);
+ }
+ const x=receipt();x.data.rawSlip.amount.local={amount:0,currency:'THB'};x.data.rawSlip.amount.amount=158;assert.throws(()=>validateDirectSlip(x,order),/direct_slip_amount_mismatch/);
+});
