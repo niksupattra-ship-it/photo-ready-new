@@ -8,7 +8,9 @@ import {preserveExactFemalePixels} from '../female-exact-matting.js';
 import {FEMALE_LAB_PROCESS_VERSION as VERSION} from '../female-portrait-prompt.js';
 import {processProductionPortrait} from '../production-portrait-pipeline.js';
 import {createMakeupRequestAudit} from '../makeup-generation-audit.js';
-import {seedreamReviewPayload,requestReviewSeedream} from '../seedream-review-transport.js';
+import {seedreamReviewPayload} from '../seedream-review-transport.js';
+import {requestRunwayCompositePortrait} from '../runway-composite-provider.js';
+import {runwayImageFixture} from './helpers/runway-image-fixture.js';
 import {proLabPayload} from '../seedream-pro-lab.js';
 import {THAI_OUTFIT_AI_VERSION,THAI_OUTFIT_APPEARANCE_VERSION} from '../thai-outfit-ai-policy.js';
 import {THAI_BODY_GEOMETRY_VERSION} from '../thai-body-geometry-policy.js';
@@ -116,12 +118,11 @@ test('physical provider bodies and final pixels match the production lab when no
  const outfit=await readFile(root+'public'+fields.neckOutfitReferencePath),hair=await readFile(root+'public/assets/seedream-hairstyles/references/14.png');
  const final=await sharp({create:{width:480,height:640,channels:3,background:'#c17a65'}}).png().toBuffer();
  const mask=await sharp({create:{width:450,height:600,channels:4,background:'#fff'}}).extend({left:15,right:15,top:20,bottom:20,background:'#00000000'}).png().toBuffer();
- const mainBodies=[],labBodies=[];
- const transport=bodies=>async(_url,options)=>{bodies.push(options.body);return Response.json({data:[{b64_json:(bodies.length===1?png:final).toString('base64')}]});};
- const audit=createMakeupRequestAudit(args=>requestReviewSeedream(args,{fetchImpl:transport(mainBodies)}),{requirePolicy:true});
+ const main=runwayImageFixture([png,final]),lab=runwayImageFixture([png,final]);
+ const audit=createMakeupRequestAudit(args=>requestRunwayCompositePortrait(args,{generate:main.runwayGenerate}),{requirePolicy:true});
  const emptyEarSource=await sharp({create:{width:480,height:640,channels:4,background:'#00000000'}}).png().toBuffer();
  const foreground=await processProductionPortrait({input,fields,root,key:'inert-key',removeBackground:async source=>{if(source.equals(png))return emptyEarSource;assert.deepEqual(source,final);return mask;},requestPortrait:audit.requestPortrait});
- const app=express();registerFemaleProductionLab(app,{fetchImpl:transport(labBodies),removeBackground:async source=>{if(source.equals(png))return emptyEarSource;assert.deepEqual(source,final);return mask;}});
+ const app=express();registerFemaleProductionLab(app,{runwayGenerate:lab.runwayGenerate,removeBackground:async source=>{if(source.equals(png))return emptyEarSource;assert.deepEqual(source,final);return mask;}});
  const server=app.listen(0,'127.0.0.1');await new Promise(resolve=>server.once('listening',resolve));t.after(()=>{server.closeAllConnections();server.close();});
  const base='http://127.0.0.1:'+server.address().port+'/api/female-production-lab',form=new FormData();
  for(const [name,buffer]of [['person',png],['outfit',outfit],['hair',hair]])form.set(name,new Blob([buffer],{type:'image/png'}),name+'.png');form.set('femalePreplacedFace',JSON.stringify(evidence));
@@ -130,9 +131,9 @@ test('physical provider bodies and final pixels match the production lab when no
  assert.equal((await fetch(base,{method:'POST',body:submit})).status,202);
  let delivered;for(let n=0;n<200;n++){delivered=await fetch(base+'/'+id);if(delivered.status!==202)break;await new Promise(resolve=>setTimeout(resolve,20));}
  assert.equal(delivered.status,200);
- const digest=s=>createHash('sha256').update(s).digest('hex');
- assert.deepEqual(mainBodies.map(digest),labBodies.map(digest),'Both physical provider requests must be identical, including their image bytes');
- assert.equal(mainBodies.length,2);assert.equal(audit.snapshot().providerCalls,2);assert.equal(audit.snapshot().makeupPolicyVersion,VERSION);
+ const digest=body=>createHash('sha256').update(JSON.stringify(body)).digest('hex');
+ assert.deepEqual(main.requests.map(digest),lab.requests.map(digest),'Both Runway requests must be identical, including their guide bytes');
+ assert.equal(main.requests.length,2);assert.equal(audit.snapshot().providerCalls,2);assert.equal(audit.snapshot().makeupPolicyVersion,VERSION);
  assert.deepEqual(await compositeFemaleLabBackground(await frameProductionLabFinal(foreground)),Buffer.from(await delivered.arrayBuffer()));
 });
 

@@ -61,10 +61,15 @@ test('production shares the current male guide bytes and provider payload',async
  const {createMaleTrialGuide}=await import('../male-trial-guide.js');
  assert.equal(createCurrentMaleGuide,createMaleTrialGuide);
  const guide=await createCurrentMaleGuide(options),payload=await currentMaleCompositePayload(options);
- assert.deepEqual(payload.image,['data:image/png;base64,'+guide.toString('base64')]);
- assert.deepEqual(await createMaleTrialGuide(options),guide);
- const sourcePatch=await sharp({create:{width:480,height:640,channels:4,background:'#725044'}}).png().toBuffer();
- assert.deepEqual(await createMaleTrialGuide({...options,earSource:sourcePatch}),guide,'selected male PNG excludes original ear-side pixels');
+ assert.equal(payload.image.length,1);
+ assert(guide.equals(Buffer.from(payload.image[0].split(',')[1],'base64')));
+ assert((await createMaleTrialGuide(options)).equals(guide));
+ const earSource=await sharp(person).ensureAlpha().png().toBuffer();
+ const withEars={...options,earSource};
+ const guideWithEars=await createMaleTrialGuide(withEars);
+ assert(!guideWithEars.equals(guide),'male guide includes visible original ears when a source matte is supplied');
+ const payloadWithEars=await currentMaleCompositePayload(withEars);
+ assert(guideWithEars.equals(Buffer.from(payloadWithEars.image[0].split(',')[1],'base64')));
 });
 test('production and lab send the shared eyebrow field from original landmark analysis',async()=>{
  const main=await readFile(new URL('../src/main.jsx',import.meta.url),'utf8'),lab=await readFile(new URL('../public/male-experimental-lab-guide.js',import.meta.url),'utf8');
