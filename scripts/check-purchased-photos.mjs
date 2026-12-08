@@ -9,12 +9,16 @@ import {registerPurchasedPhotoApi} from '../purchased-photo-api.js';
 const connection=process.env.PHOTO_TEST_DATABASE_URL||'postgresql://photo_ready@127.0.0.1:55432/photo_ready';
 assert(['127.0.0.1','localhost'].includes(new URL(connection).hostname),'Tests require a local database');
 const schema='photo_test_'+crypto.randomBytes(8).toString('hex');
-const db=new pg.Client({connectionString:connection,ssl:false});await db.connect();
+const db=process.env.PGLITE_MODULE
+ ?new (await import(process.env.PGLITE_MODULE)).PGlite()
+ :new pg.Client({connectionString:connection,ssl:false});
+if(db instanceof pg.Client)await db.connect();
 let server,passed=0;const check=async(name,run)=>{await run();passed++;console.log('PASS '+name)};
 try{
  await db.query(`CREATE SCHEMA ${schema}`);await db.query(`SET search_path TO ${schema}`);
- await db.query('CREATE TABLE paid_image_unlocks(wallet_id text,job_id text,created_at timestamptz DEFAULT clock_timestamp())');
+ await db.query('CREATE TABLE paid_image_unlocks(wallet_id text,job_id text,created_at timestamptz DEFAULT clock_timestamp(),full_edit boolean NOT NULL DEFAULT false,photo_only boolean NOT NULL DEFAULT false)');
  await db.query("INSERT INTO paid_image_unlocks(wallet_id,job_id) VALUES('a','job_a'),('b','job_b'),('a','job_c')");
+ await db.query("CREATE TABLE ai_jobs(id text PRIMARY KEY,wallet_id text,status text,fields jsonb DEFAULT '{}',result bytea)");
  const store=createPurchasedPhotoStore(db),allowed=new Set(['a:job_a','b:job_b','a:job_c','a:credit_variant']);
  const policy={allowedJobs:async(w,ids)=>ids.every(id=>allowed.has(w+':'+id)),scopeForJob:async(w,id)=>id==='credit_variant'?'work_job_a':'work_'+id,jobIds:async(w,id)=>[id],premiumHair:async(w,id)=>id==='job_c'};
  const app=express();app.use((req,res,next)=>{const token=req.get('Authorization');if(token==='Bearer a'||token==='Bearer b')req.accountUser={wallet_id:token.slice(-1)};next()});
@@ -24,6 +28,21 @@ try{
  const image=await sharp({create:{width:60,height:80,channels:4,background:'#cbe7ff'}}).png().toBuffer();
  const upload=(wallet,ids=['job_a'],bytes=image)=>{const form=new FormData();form.append('jobIds',JSON.stringify(ids));form.append('image',new Blob([bytes],{type:'image/png'}),'photo.png');return get('/api/purchased-photos',wallet,{method:'POST',body:form})};
  let receipt;
+ await check('settled result can be listed and downloaded before the browser saves a composition',async()=>{
+  await db.query("INSERT INTO ai_jobs(id,wallet_id,status,result) VALUES('job_a','a','completed',$1),('job_unpaid','a','completed',$1)",[image]);
+  const {items}=await (await get('/api/purchased-photos','a')).json();
+  assert.equal(items.length,1);
+  assert.equal(items[0].serverResult,true);
+  const path=items[0].imageUrl;
+  const file=await get(path,'a');
+  assert.equal(file.status,200);assert.match(file.headers.get('content-disposition'),/^attachment/);
+  assert.deepEqual(Buffer.from(await file.arrayBuffer()),image);
+  assert.equal((await get(path,'b')).status,404);assert.equal((await get(path)).status,401);
+  assert.equal((await get('/api/purchased-photos/result/job_unpaid','a')).status,404);
+  await db.query("UPDATE paid_image_unlocks SET created_at=now()-interval '8 days' WHERE job_id='job_a'");
+  assert.equal((await get(path,'a')).status,404);
+  await db.query("UPDATE paid_image_unlocks SET created_at=now() WHERE job_id='job_a'");
+ });
  await check('authentication and paid ownership precede upload/storage',async()=>{
   assert.equal((await upload(null)).status,401);assert.equal((await upload('b')).status,403);
   assert.equal((await upload('a',['job_a','job_b'])).status,403);assert.equal((await upload('a',[])).status,400);assert.equal((await upload('a',['job_a'],Buffer.from('not an image'))).status,400);
@@ -78,4 +97,4 @@ try{
   assert.equal(await store.purge(),2);const row=await store.byToken(receipt.receiveUrl.split('/').pop());assert.equal(row.image,null);assert.equal(row.preview,null);
  });
  console.log(`${passed} purchased-photo storage/API scenarios passed; local fixtures only.`);
-}finally{if(server)await new Promise(resolve=>server.close(resolve));await db.query(`DROP SCHEMA ${schema} CASCADE`);await db.end()}
+}finally{if(server)await new Promise(resolve=>server.close(resolve));await db.query(`DROP SCHEMA ${schema} CASCADE`);await (db instanceof pg.Client?db.end():db.close())}

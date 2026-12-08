@@ -6,6 +6,12 @@ const batchSize=24;
 // A paid archive, photo unlock or work credit takes precedence over inactivity.
 // Active payment attempts pin the whole work until the payment worker closes them.
 const candidates=`WITH
+ payable_photos AS (
+  SELECT i.wallet_id,i.job_id,i.work_scope FROM promptpay_work_intents i
+  WHERE (i.channel<>'direct' AND (i.active OR i.watch_pending))
+    OR (i.channel='direct' AND (i.active OR (i.state='direct_switched' AND i.intent_id IS NOT NULL))
+     AND (i.created_at>now()-interval '7 days' OR EXISTS (SELECT 1 FROM direct_slip_claims s WHERE s.order_id=i.id)))
+ ),
  work_entitlements AS (
   SELECT m.wallet_id,m.work_id,min(p.created_at)+$3::int*interval '1 day' AS expires_at
   FROM paid_image_unlocks p JOIN download_work_jobs m ON m.wallet_id=p.wallet_id AND m.job_id=p.job_id
@@ -38,7 +44,7 @@ const candidates=`WITH
    AND COALESCE(GREATEST(d.expires_at,a.expires_at,p.created_at+$3::int*interval '1 day',
     CASE WHEN left(j.usage_id,4)='use_' THEN j.created_at+$3::int*interval '1 day' END),
     GREATEST(j.updated_at,j.photo_used_at,w.photo_used_at)+interval '24 hours') <= now()
-   AND NOT EXISTS (SELECT 1 FROM promptpay_work_intents i WHERE i.wallet_id=j.wallet_id AND (i.active OR i.watch_pending)
+   AND NOT EXISTS (SELECT 1 FROM payable_photos i WHERE i.wallet_id=j.wallet_id
     AND (i.job_id=j.id OR i.work_scope=m.work_id))
  ),
  work_candidates AS (
@@ -51,7 +57,7 @@ const candidates=`WITH
     WHERE m.wallet_id=w.wallet_id AND m.work_id=w.id
      AND (j.status IN ('queued','processing') OR j.result IS NOT NULL OR j.result_makeup IS NOT NULL
       OR GREATEST(j.updated_at,j.photo_used_at)+interval '24 hours' > now() AND d.expires_at IS NULL))
-   AND NOT EXISTS (SELECT 1 FROM promptpay_work_intents i WHERE i.wallet_id=w.wallet_id AND (i.active OR i.watch_pending)
+   AND NOT EXISTS (SELECT 1 FROM payable_photos i WHERE i.wallet_id=w.wallet_id
     AND (i.work_scope=w.id OR EXISTS (SELECT 1 FROM download_work_jobs m
      WHERE m.wallet_id=w.wallet_id AND m.work_id=w.id AND m.job_id=i.job_id)))
  )`;

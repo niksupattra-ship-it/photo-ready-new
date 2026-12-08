@@ -99,7 +99,27 @@ export function registerPurchasedPhotoApi(app,{store,policy,getJobContext=async(
   if(!nativeContext.resultSource)return res.status(409).json({message:'ยังอ่านรูปเดิมไม่สำเร็จ กรุณาลองอีกครั้ง ไม่ต้องชำระซ้ำ'});
   res.json({id:'',unlocked:true,legacyDownload:false,reconstructed:true,nativeContext});
  }));
- app.get('/api/purchased-photos',member,handle(async(req,res)=>{const photos=await store.list(req.accountUser.wallet_id);res.json({items:photos.map(row=>({...shape(row),editableWorkId:null,editorStored:row.editor_project_stored===true})),days:7,serverNow:new Date().toISOString()})}));
+ app.get('/api/purchased-photos/result/:jobId',member,handle(async(req,res)=>{
+  const wallet=req.accountUser.wallet_id,id=req.params.jobId;
+  if(!/^[A-Za-z0-9_-]{1,160}$/.test(id))return res.sendStatus(404);
+  const row=await store.ownedPaidResult(wallet,id);
+  if(!row||!await policy.allowedJobs(wallet,[id]))return res.status(404).json({error:'paid_result_unavailable',message:'ไม่พบไฟล์รูปที่ซื้อของบัญชีนี้ในช่วง 7 วัน'});
+  const bytes=Buffer.from(row.result);
+  const type=bytes[0]===0xff&&bytes[1]===0xd8?'jpeg':bytes.toString('ascii',8,12)==='WEBP'?'webp':'png';
+  res.type(type).set('Content-Disposition',`attachment; filename="IDPROM-result.${type==='jpeg'?'jpg':type}"`).send(bytes);
+ }));
+ app.get('/api/purchased-photos',member,handle(async(req,res)=>{
+  const wallet=req.accountUser.wallet_id;
+  const [photos,results]=await Promise.all([store.list(wallet),store.unarchivedResults?.(wallet)??[]]);
+  const items=photos.map(row=>({...shape(row),editableWorkId:null,editorStored:row.editor_project_stored===true}));
+  const archivedJobs=new Set(items.flatMap(item=>item.jobIds));
+  for(const row of results){
+   if(archivedJobs.has(row.job_id))continue;
+   items.push({id:'result:'+row.job_id,jobIds:[row.job_id],serverResult:true,purchasedAt:row.purchased_at,expiresAt:row.expires_at,imageUrl:'/api/purchased-photos/result/'+encodeURIComponent(row.job_id)});
+  }
+  items.sort((a,b)=>Date.parse(b.purchasedAt)-Date.parse(a.purchasedAt));
+  res.json({items:items.slice(0,100),days:7,serverNow:new Date().toISOString()});
+ }));
  // The purchased photo is its own 7-day editable archive, independent of the
  // optional 45-day saved-work slots. Only the original paid job lineage can be reopened.
  app.post('/api/purchased-photos/:id/editor',member,(req,res,next)=>uploadEditor(req,res,error=>error?res.status(413).json({message:'ข้อมูลงานแก้ไขใหญ่เกินขีดจำกัด'}):next()),handle(async(req,res)=>{

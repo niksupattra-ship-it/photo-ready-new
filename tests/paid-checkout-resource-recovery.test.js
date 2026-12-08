@@ -1,17 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import {thaiWorkEditQuantity,THAI_PHOTO_ONLY_PACKAGE,THAI_WORK_AUTO5_PACKAGE} from '../package-rules.js';
+import {THAI_ACCOUNT_AUTO5_PACKAGE,thaiWorkEditQuantity,THAI_PHOTO_ONLY_PACKAGE,THAI_WORK_AUTO5_PACKAGE} from '../package-rules.js';
 const source=await readFile(new URL('../src/main.jsx',import.meta.url),'utf8');
 const start=source.indexOf(' const restorePaidCheckoutWork=async'),end=source.indexOf(' const recoverCheckoutReturn=async',start);
 assert(start>0&&end>start);
 const image=new Blob(['exact purchased pixels'],{type:'image/png'});
-function fixture({draft='oversized',archive=true,denied=false,changeAccount=false}={}){
+function fixture({draft='oversized',archive=true,serverResult=false,editorFails=false,denied=false,changeAccount=false}={}){
  let wallet='owner';const calls=[],received=[],opened=[];
  const env={walletScope:(a,b)=>a+':'+b,authToken:()=> 'token',currentWalletId:()=>wallet,currentOutputJobRef:{current:''},savedWorkOpenRequestRef:{current:0},walletHeaders:()=>({Authorization:'Bearer fixture'}),
  restorePurchaseDraft:async()=>{calls.push('draft');if(draft==='ready')return {jobId:'paid-job'};if(draft==='missing')return null;throw Object.assign(Error('large project'),{code:'PROJECT_RESOURCE_LIMIT'})},
- portraitFetch:async url=>{calls.push(url);if(changeAccount)wallet='foreign';if(url==='/api/purchased-photos')return {ok:true,json:async()=>({items:archive?[{id:'photo',jobIds:['paid-job'],imageUrl:'/api/purchased-photos/photo/image'}]:[]})};if(url.endsWith('/image'))return {ok:true,blob:async()=>image};return {ok:!denied,json:async()=>denied?{message:'Access denied'}:{unlocked:true,reconstructed:true,nativeContext:{jobId:'paid-job'}}}},
- receivePurchasedImage:async(blob,context)=>received.push({blob,context}),restoreNativePurchasedEditor:async work=>{calls.push('native-compose');return {...work,project:{layers:['same existing result']}}},openAccountWork:async(work,options)=>opened.push({work,options})};
+ portraitFetch:async url=>{calls.push(url);if(changeAccount)wallet='foreign';if(url==='/api/purchased-photos')return {ok:true,json:async()=>({items:archive?[{id:'photo',jobIds:['paid-job'],imageUrl:'/api/purchased-photos/photo/image'}]:serverResult?[{id:'result:paid-job',jobIds:['paid-job'],serverResult:true,imageUrl:'/api/purchased-photos/result/paid-job'}]:[]})};if(url.endsWith('/image')||url.includes('/result/'))return {ok:true,blob:async()=>image};return {ok:!denied,json:async()=>denied?{message:'Access denied'}:{unlocked:true,reconstructed:true,nativeContext:{jobId:'paid-job'}}}},
+ receivePurchasedImage:async(blob,context)=>received.push({blob,context}),restoreNativePurchasedEditor:async work=>{calls.push('native-compose');if(editorFails)throw Error('Studio failed to open');return {...work,project:{layers:['same existing result']}}},openAccountWork:async(work,options)=>opened.push({work,options})};
  const recover=Function('env','with(env){'+source.slice(start,end)+';return restorePaidCheckoutWork}')(env);
  return {recover,calls,received,opened};
 }
@@ -20,6 +20,17 @@ test('a resource-blocked local checkout can deliver the exact paid archive witho
 });
 test('missing local storage or a resource failure restores an existing paid server result without a new generation or checkout',async()=>{
  for(const draft of ['missing','oversized']){const f=fixture({draft,archive:false}),result=await f.recover('paid-job');assert.equal(result.recoveredFromServer,true);assert(f.calls.includes('/api/purchased-photos/recover-work/paid-job'));assert.equal(f.opened.length,1);assert.equal(f.opened[0].options.purchasedPhoto,true);assert.equal(f.received.length,0);assert(!f.calls.some(url=>/generate|promptpay|checkout/.test(url)))}
+});
+test('paid results can be saved without Studio, including when reconstruction fails',async()=>{
+ for(const options of [{serverResult:true},{editorFails:true}]){
+  const f=fixture({draft:'missing',archive:false,...options});
+  const result=await f.recover('paid-job');
+  assert.deepEqual(result,{jobId:'paid-job',delivered:true});assert.equal(f.opened.length,0);
+  assert.equal(f.received[0].blob,image);
+  assert.equal(f.received[0].context.serverResult,true);
+  assert.equal(f.received[0].context.archive,undefined);
+  assert.equal(f.calls.includes('native-compose'),Boolean(options.editorFails));
+ }
 });
 test('valid exact manual edits stay preferred and make no server fallback request',async()=>{
  const f=fixture({draft:'ready'});assert.equal((await f.recover('paid-job')).jobId,'paid-job');assert.deepEqual(f.calls,['draft']);
@@ -38,7 +49,7 @@ test('a resource failure during real draft preparation leaves the active work id
 });
 
 test('settled PromptPay can resume without any readable browser draft, after server verification',async()=>{
- const a=source.indexOf(' const resumeStoredCheckout=async'),b=source.indexOf(' const continueLegacyCheckout=',a);
+ const a=source.indexOf(' const resumeStoredCheckout=async'),b=source.indexOf(' // Check stored PromptPay in the background',a);
  const predicate=source.match(/^ const paidWorkEditCount=.*$/m)[0];
  for(const [packageKey,quantity] of [[THAI_PHOTO_ONLY_PACKAGE,0],['download_159_hair_v1',0],['download_159_work_ai10_v3',10],[THAI_WORK_AUTO5_PACKAGE,5]]){
  const events=[];
@@ -51,7 +62,11 @@ test('settled PromptPay can resume without any readable browser draft, after ser
 
 test('card checkout return confirms payment before using the same paid recovery path',async()=>{
  const a=source.indexOf(' const recoverCheckoutReturn=async'),b=source.indexOf(' useEffect(()=>{',a),events=[];
- const env={thaiWorkEditQuantity,walletScope:(a,b)=>a+':'+b,authToken:()=> 'token',currentWalletId:()=> 'owner',walletHeaders:()=>({}),currentOutputJobRef:{current:''},requestPromptpay:async(url)=>{assert.equal(url,'/api/payments/confirm');events.push('confirm');return {response:{ok:true},data:{ok:true,jobId:'paid-job'}}},acceptWalletRights:()=>events.push('rights'),restorePaidCheckoutWork:async jobId=>{events.push('restore-paid');return {jobId,delivered:true}},savePaidCheckout:async()=>true,setPurchaseEditing:()=>{},analyticsPurchase:()=>{},appStorage:{removeItem:()=>{}},setPayMsg:()=>{},setBuyOpen:()=>{},history:{replaceState:()=>events.push('done')},location:{pathname:'/'},englishPreviewEnabled:()=>true};
+ const env={THAI_ACCOUNT_AUTO5_PACKAGE,THAI_PHOTO_ONLY_PACKAGE,thaiWorkEditQuantity,walletScope:(a,b)=>a+':'+b,authToken:()=> 'token',currentWalletId:()=> 'owner',walletHeaders:()=>({}),currentOutputJobRef:{current:''},requestPromptpay:async(url)=>{assert.equal(url,'/api/payments/confirm');events.push('confirm');return {response:{ok:true},data:{ok:true,jobId:'paid-job'}}},acceptWalletRights:()=>events.push('rights'),restorePaidCheckoutWork:async jobId=>{events.push('restore-paid');return {jobId,delivered:true}},savePaidCheckout:async()=>true,setPurchaseEditing:()=>{},analyticsPurchase:()=>{},appStorage:{removeItem:()=>{}},setPayMsg:()=>{},setBuyOpen:()=>{},history:{replaceState:()=>events.push('done')},location:{pathname:'/'},englishPreviewEnabled:()=>true};
  const recover=Function('env','with(env){'+source.slice(a,b)+';return recoverCheckoutReturn}')(env);
  assert.equal(await recover('cs_paid'),true);assert.deepEqual(events,['confirm','rights','restore-paid','done']);
+ events.length=0;
+ const id='es_'+'1'.repeat(36);
+ assert.equal(await recover(id,{walletId:'owner',confirmed:{ok:true,status:'succeeded',directCheckout:true,sessionId:id,paymentIntentId:id,jobId:'paid-job'}}),true);
+ assert.deepEqual(events,['rights','restore-paid','done']);
 });

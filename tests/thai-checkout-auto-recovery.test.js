@@ -68,15 +68,27 @@ test('late status cannot remove a new receipt or update another account',async()
 });
 test('closing QR dialog clears only visible state and does not touch receipt',()=>{
  const start=source.indexOf(' const closeCreditDialog='),end=source.indexOf(' const CreditUI=',start);
- const calls=[],env={payBusy:false,authSubmitBusyRef:{current:false},authOpen:false,setBuyOpen:v=>calls.push(['open',v]),setQrPayment:v=>calls.push(['qr',v]),setAuthOpen:()=>{},setPendingPackage:()=>{}};
+ const calls=[],env={payBusy:false,authSubmitBusyRef:{current:false},authOpen:false,qrPaymentRef:{current:null},setBuyOpen:v=>calls.push(['open',v]),setQrPayment:v=>calls.push(['qr',v]),setAuthOpen:()=>{},setPendingPackage:()=>{}};
  const close=Function('env','with(env){'+source.slice(start,end)+';return closeCreditDialog}')(env);
  close();assert.deepEqual(calls,[['open',false],['qr',null]]);env.payBusy=true;close();assert.equal(calls.length,2);
 });
 test('explicit account top-up resume works without loading or replacing an image',async()=>{
- const start=source.indexOf(' const resumeStoredCheckout=async'),end=source.indexOf(' const continueLegacyCheckout=',start);
+ const start=source.indexOf(' const resumeStoredCheckout=async'),end=source.indexOf(' // Check stored PromptPay in the background',start);
  for(const status of ['requires_action','processing','succeeded','canceled']){
-  const calls=[],qr={current:null},noop=()=>{},env={THAI_ACCOUNT_AUTO5_PACKAGE,checkoutRecovery:topup,checkoutRecoveryBusyRef:{current:false},checkoutBusyRef:{current:false},walletScope:(a,b)=>a+b,authToken:()=> 'token',currentWalletId:()=> 'member',savedWorkOpenRequestRef:{current:0},currentOutputJobRef:{current:'different-photo'},studioData:[{jobId:'different-photo'}],studioDraftRef:{current:null},firstUploadedPhotoRef:{current:{}},window:{confirm:()=>assert.fail('account credit cannot replace photo')},setCheckoutRecoveryMessage:noop,setCheckoutRecoveryBusy:noop,setPayBusy:noop,setPayMsg:noop,setBuyOpen:v=>calls.push(['dialog',v]),setQrPayment:v=>{qr.current=v},qrPaymentRef:qr,appStorage:{getItem:()=>JSON.stringify(topup)},walletHeaders:()=>({}),authHeaders:()=>({}),requestPromptpay:async()=>({response:{ok:true},data:{paymentIntentId:'pi_fixture',packageKey:THAI_ACCOUNT_AUTO5_PACKAGE,jobId:'',status,ok:status==='succeeded'}}),finishQrPayment:async()=>calls.push(['settle']),clearQrPayment:()=>calls.push(['clear']),restorePurchaseDraft:()=>assert.fail('must not restore image'),restorePaidCheckoutWork:()=>assert.fail('must not restore image')};
+  const calls=[],qr={current:null},noop=()=>{},env={THAI_ACCOUNT_AUTO5_PACKAGE,checkoutRecovery:topup,checkoutRecoveryBusyRef:{current:false},checkoutBusyRef:{current:false},walletScope:(a,b)=>a+b,authToken:()=> 'token',currentWalletId:()=> 'member',savedWorkOpenRequestRef:{current:0},currentOutputJobRef:{current:'different-photo'},studioData:[{jobId:'different-photo'}],studioDraftRef:{current:null},firstUploadedPhotoRef:{current:{}},window:{confirm:()=>assert.fail('account credit cannot replace photo')},setCheckoutRecoveryMessage:noop,setCheckoutRecoveryBusy:noop,setPayBusy:noop,setPayMsg:noop,setBuyOpen:v=>calls.push(['dialog',v]),setQrPayment:v=>{qr.current=v},qrPaymentRef:qr,appStorage:{getItem:()=>JSON.stringify(topup)},walletHeaders:()=>({}),authHeaders:()=>({}),requestPromptpay:async()=>({response:{ok:true},data:{paymentIntentId:'pi_fixture',packageKey:THAI_ACCOUNT_AUTO5_PACKAGE,jobId:'',status,directCheckout:true,ok:status==='succeeded'}}),finishQrPayment:async()=>calls.push(['settle']),clearQrPayment:()=>calls.push(['clear']),restorePurchaseDraft:()=>assert.fail('must not restore image'),restorePaidCheckoutWork:()=>assert.fail('must not restore image')};
   const resume=Function('env','with(env){'+source.slice(start,end)+';return resumeStoredCheckout}')(env);await resume();
-  assert.equal(qr.current.jobId,'');assert.equal(qr.current.status,status);assert.deepEqual(calls[0],['dialog',true]);assert.equal(calls.some(x=>x[0]==='settle'),status==='succeeded');assert.equal(calls.some(x=>x[0]==='clear'),status==='canceled');assert.equal(env.checkoutBusyRef.current,false);
+  assert.equal(qr.current.jobId,'');assert.equal(qr.current.accountScope,'tokenmember');assert.equal(qr.current.status,status);assert.deepEqual(calls[0],['dialog',true]);assert.equal(calls.some(x=>x[0]==='settle'),status==='succeeded');assert.equal(calls.some(x=>x[0]==='clear'),status==='canceled');assert.equal(env.checkoutBusyRef.current,false);
  }
+});
+
+test('direct PromptPay can reopen immediately with the same receipt after closing its QR',()=>{
+ const start=source.indexOf(' const rememberDirectCheckout='),end=source.indexOf(' const startCheckout=',start);
+ const record={walletId:'member',jobId:'job-a',sessionId:'es_'+'a'.repeat(36),packageId:'99',packageKey:'download_99_photo_only_v2',amount:99,qrImage:'local-image'};
+ let cached,visible,recovery;
+ const env={appStorage:{setItem:(_key,value)=>{cached=JSON.parse(value)}},setCheckoutRecovery:value=>{recovery=value},setQrPayment:value=>{visible=value}};
+ const remember=Function('env','with(env){'+source.slice(start,end)+';return rememberDirectCheckout}')(env);
+ remember(record);
+ assert.deepEqual(cached,recovery);
+ assert.equal(cached.paymentIntentId,record.sessionId);assert.equal(cached.qrImage,null);
+ assert.equal(visible,record);
 });

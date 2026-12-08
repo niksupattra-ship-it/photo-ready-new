@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import pg from 'pg';
+import {directQrExpired} from './direct-payment.js';
 import {THAI_BASIC_CHECKOUT_IDS,THAI_CHECKOUT_IDS,THAI_WORK_CHECKOUT_IDS} from './package-rules.js';
 
 // The first request is committed before contacting Stripe. Every replica can
@@ -63,7 +64,7 @@ export function createPromptpayIntentStore(pool,{prepare=async()=>{}}={}){
     const active=await c.query('SELECT * FROM promptpay_work_intents WHERE wallet_id=$1 AND work_scope=$2 AND active FOR UPDATE',[walletId,scope]);
     const current=active.rows[0];
     if(current){
-     if(!switchDirectId||current.channel!=='direct'||channel!=='direct'||current.intent_id!==switchDirectId||current.job_id!==jobId||current.package_id===packageId)return withReview(current);
+     if(!switchDirectId||current.channel!=='direct'||channel!=='direct'||current.intent_id!==switchDirectId||current.job_id!==jobId||(current.package_id===packageId&&!directQrExpired(current)))return withReview(current);
      // Supersede the display, not the bank transfer. The old slip remains
      // verifiable under its original order. Never switch a claimed transfer.
      const claimed=await c.query('SELECT 1 FROM direct_slip_claims WHERE order_id=$1',[current.id]);
@@ -99,7 +100,7 @@ export function createPromptpayIntentStore(pool,{prepare=async()=>{}}={}){
    });
   },
   async limitDirectVerification(id,wid){
-   await ready();const q=await pool.query("UPDATE promptpay_work_intents SET direct_verify_count=direct_verify_count+1,direct_verified_at=now() WHERE id=$1 AND wallet_id=$2 AND channel='direct' AND (active OR state='direct_switched') AND direct_verify_count<15 AND (direct_verified_at IS NULL OR direct_verified_at<now()-interval '5 seconds') RETURNING id",[id,wid]);
+   await ready();const q=await pool.query("UPDATE promptpay_work_intents SET direct_verify_count=CASE WHEN direct_verified_at<now()-interval '1 hour' THEN 1 ELSE direct_verify_count+1 END,direct_verified_at=now() WHERE id=$1 AND wallet_id=$2 AND channel='direct' AND (active OR state='direct_switched') AND (direct_verify_count<15 OR direct_verified_at<now()-interval '1 hour') AND (direct_verified_at IS NULL OR direct_verified_at<now()-interval '5 seconds') RETURNING id",[id,wid]);
    if(!q.rows.length)throw Object.assign(Error('direct_verify_limited'),{code:'direct_verify_limited',status:429});
   },
   async pendingDirectClaims(){await ready();return (await pool.query("SELECT i.* FROM promptpay_work_intents i JOIN direct_slip_claims d ON d.order_id=i.id WHERE i.channel='direct' AND (i.active OR i.state='direct_switched') ORDER BY d.created_at LIMIT 10")).rows},

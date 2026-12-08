@@ -15,6 +15,10 @@ export function createPurchasedPhotoStore(pool){
   await pool.query('CREATE INDEX IF NOT EXISTS purchased_photo_wallet_idx ON purchased_photo_files(wallet_id,created_at DESC)');
  })().catch(e=>{pending=null;throw e}));
  const metadata='id,work_scope,job_ids,token,package_id,width,height,purchased_at,created_at,updated_at,expires_at';
+ const livePaidOutput=`FROM paid_image_unlocks p
+   JOIN ai_jobs j ON j.wallet_id=p.wallet_id AND j.id=p.job_id
+   WHERE p.wallet_id=$1 AND p.created_at+interval '7 days'>clock_timestamp()
+    AND j.status='completed' AND NOT COALESCE(j.fields ? 'photoExpired',false) AND octet_length(j.result)>0`;
  return {ready,
   async put({walletId,scope,jobIds,lineage=jobIds,packageId,image,preview,width,height,expiresAt=null},db=pool){
    await ready();const hash=crypto.createHash('sha256').update(image).digest('hex');
@@ -33,6 +37,16 @@ export function createPurchasedPhotoStore(pool){
    return row.rows[0];
   },
   async list(walletId){await ready();return (await pool.query(`SELECT * FROM (SELECT DISTINCT ON(work_scope) ${metadata},(editor_project IS NOT NULL) AS editor_project_stored FROM purchased_photo_files WHERE wallet_id=$1 AND expires_at>clock_timestamp() AND image IS NOT NULL ORDER BY work_scope,created_at ASC,id ASC) AS works ORDER BY created_at DESC,id DESC LIMIT 100`,[walletId])).rows},
+  async unarchivedResults(walletId){
+   await ready();
+   return (await pool.query(`SELECT p.job_id,p.created_at AS purchased_at,p.created_at+interval '7 days' AS expires_at ${livePaidOutput}
+    AND NOT EXISTS (SELECT 1 FROM purchased_photo_files f WHERE f.wallet_id=p.wallet_id AND p.job_id=ANY(f.job_ids)
+     AND f.image IS NOT NULL AND f.expires_at>clock_timestamp())
+    ORDER BY p.created_at DESC,p.job_id LIMIT 100`,[walletId])).rows;
+  },
+  async ownedPaidResult(walletId,jobId){
+   return (await pool.query(`SELECT j.result ${livePaidOutput} AND p.job_id=$2`,[walletId,jobId])).rows[0]||null;
+  },
   async owned(walletId,id){await ready();return (await pool.query(`SELECT ${metadata},image,preview,editor_project,(expires_at<=clock_timestamp()) AS expired FROM purchased_photo_files WHERE wallet_id=$1 AND id=$2`,[walletId,id])).rows[0]||null},
   // Asset and access reads do not need the large editable project or unrelated
   // image blobs. Ownership/expiry metadata is still read fresh for each request.

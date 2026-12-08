@@ -52,7 +52,7 @@ function EnglishPurchaseReceipt({receipt,onClose,onPrepareSize,onAutomaticDownlo
   surface.current?.querySelector('.en-download-primary')?.focus();
  }}/>;
  useEffect(()=>{if(receipt.autoDownloadKey)onAutomaticDownload?.(receipt,surface.current)},[receipt.receiptKey,receipt.autoDownloadKey]);
- return <EnglishDownload paidSuccess={true} codeReceipt={receipt.codeReceipt} readyNotice={<>{notice}{receipt.error&&<div className="purchase-error" role="status"><p>{receipt.error}</p><button type="button" onClick={onRetry}>{interfaceLocale()==='th-TH'?'ลองเก็บประวัติอีกครั้ง':'Retry saving to Purchased Photos'}</button></div>}</>} onNewPhoto={receipt.archive?.id&&!receipt.archiving&&!receipt.preparing?onNewPhoto:null} blob={receipt.sourceBlob||receipt.blob} value={receipt.crop||DEFAULT_PHOTO_CROP} pixelScale={receipt.pixelScale||2} surfaceRef={surface} onClose={onClose} onDownload={async(file,choice)=>{
+ return <EnglishDownload paidSuccess={true} codeReceipt={receipt.codeReceipt} readyNotice={<>{notice}{receipt.serverResult&&<div className="purchase-hint"><p>{interfaceLocale()==='th-TH'?'รูปจากระบบก่อนปรับใน Studio':'Server photo before Studio edits'}</p><button type="button" className="purchase-secondary" onClick={()=>deliverImage(receipt.sourceBlob,receipt.sourceName)}>{interfaceLocale()==='th-TH'?'บันทึกไฟล์จากระบบ':'Save server photo'}</button></div>}{receipt.error&&<div className="purchase-error" role="status"><p>{receipt.error}</p><button type="button" onClick={onRetry}>{interfaceLocale()==='th-TH'?'ลองเก็บประวัติอีกครั้ง':'Retry saving to Purchased Photos'}</button></div>}</>} onNewPhoto={receipt.archive?.id&&!receipt.archiving&&!receipt.preparing?onNewPhoto:null} blob={receipt.sourceBlob||receipt.blob} value={receipt.crop||DEFAULT_PHOTO_CROP} pixelScale={receipt.pixelScale||2} surfaceRef={surface} onClose={onClose} onDownload={async(file,choice)=>{
   if(!surface.current?.isConnected)throw Error('Reopen Download to save this photo.');
   const extension=file.type==='application/pdf'?'pdf':file.type==='image/jpeg'?'jpg':'png';
   const name='IDPROM-'+choice.sizeId+(extension==='pdf'?(interfaceLocale()==='th-TH'?'-A4':'-Letter'):'')+'.'+extension;
@@ -80,12 +80,15 @@ export function PurchasedPhotos({request,headers,onClose,onOpen,onEdit,onPreload
    onPreload?.(data.items);
    setServerOffset(Number.isFinite(Date.parse(data.serverNow))?Date.parse(data.serverNow)-Date.now():0);
    for(const item of data.items){
-    const response=await request(item.previewUrl,{headers:headers(),cache:'no-store',signal:controller.signal});
-    if(!response.ok)continue;
-    const blob=await response.blob();
-    if(!active.current)break;
-    previewBlobs.current.set(item.id,blob);
-    const url=URL.createObjectURL(blob);owned.push(url);setUrls(previous=>({...previous,[item.id]:url}));
+    if(!item.previewUrl)continue;
+    try{
+     const response=await request(item.previewUrl,{headers:headers(),cache:'no-store',signal:controller.signal});
+     if(!response.ok)continue;
+     const blob=await response.blob();
+     if(controller.signal.aborted)break;
+     previewBlobs.current.set(item.id,blob);
+     const url=URL.createObjectURL(blob);owned.push(url);setUrls(previous=>({...previous,[item.id]:url}));
+    }catch{if(controller.signal.aborted)break}
    }
   }catch(e){if(active.current)setError(e.message||t('โหลดรายการไม่สำเร็จ กรุณาลองใหม่','Could not load your photos. Please try again.'))}})();
   return()=>{active.current=false;controller.abort();opening.current?.abort();owned.forEach(url=>URL.revokeObjectURL(url))};
@@ -105,6 +108,7 @@ export function PurchasedPhotos({request,headers,onClose,onOpen,onEdit,onPreload
    if(r.status===401){if(active.current)setNeedsSignIn(true);return}
    if(!r.ok)throw Error(r.status===410?t('รูปนี้หมดระยะเก็บ 7 วันแล้ว','This photo is no longer available after the 7-day period.'):t('ยังเปิดรูปไม่ได้ กรุณาลองใหม่ ไม่ต้องชำระซ้ำ','Could not open this photo. Please try again; no additional payment is needed.'));
    const blob=await r.blob();
+   if(!blob.size||!/^image\/(png|jpeg|webp)$/.test(blob.type))throw Error(t('ยังรับไฟล์รูปไม่สำเร็จ กรุณาลองใหม่','The image could not be loaded. Please try again.'));
    if(active.current&&!controller.signal.aborted)await onOpen(blob,item);
   }catch(e){if(active.current&&!controller.signal.aborted)setError(e.message||t('ยังเปิดรูปไม่ได้','Could not open this photo.'))}
   finally{if(opening.current===controller)opening.current=null;if(active.current)setBusy('')}
@@ -124,10 +128,11 @@ export function PurchasedPhotos({request,headers,onClose,onOpen,onEdit,onPreload
      <div className="purchased-photo-info">
       <strong>{t('รูป ','Photo ')+item.id.slice(-6).toUpperCase()}</strong>
       <small>{new Date(item.purchasedAt).toLocaleString(locale,{timeZone:'Asia/Bangkok',dateStyle:'medium',timeStyle:'short'})+(english?' (UTC+07:00)':'')}</small>
+      {item.serverResult&&<small>{t('รูปจากระบบก่อนปรับใน Studio','Server photo before Studio edits')}</small>}
       <span>{english?remaining+' '+(remaining===1?'day':'days')+' remaining':'เหลือเวลาเก็บอีก '+remaining+' วัน'}</span>
      </div>
      <div className="purchased-photo-actions">
-      {onEdit&&!item.photoOnly&&<button type="button" className="purchase-secondary" disabled={!!busy} onClick={()=>edit(item)}><DeliveryIcon kind="open"/>{busy===item.id?t('กำลังเปิด…','Opening…'):t('เปิดแก้ไขรูป','Edit Photo')}</button>}
+      {onEdit&&!item.photoOnly&&!item.serverResult&&<button type="button" className="purchase-secondary" disabled={!!busy} onClick={()=>edit(item)}><DeliveryIcon kind="open"/>{busy===item.id?t('กำลังเปิด…','Opening…'):t('เปิดแก้ไขรูป','Edit Photo')}</button>}
       <button type="button" className="purchase-primary" disabled={!!busy} onClick={()=>open(item)}><DeliveryIcon kind="download"/>{busy===item.id?t('กำลังเปิด…','Opening…'):t('รับรูป','Download')}</button>
      </div>
     </article>
