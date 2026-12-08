@@ -1,0 +1,75 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import pg from 'pg';
+import {createEasySlip,directPromptpayId,validateDirectSlip} from '../direct-payment.js';
+import {createPromptpayIntentStore} from '../promptpay-intent-store.js';
+const now=Date.now(),phone='0800000000';
+const order={amount:159,createdAt:new Date(now-60000).toISOString(),now,promptpayId:phone};
+function receipt(){return {success:true,data:{isDuplicate:false,amountInOrder:159,amountInSlip:159,isAmountMatched:true,matchedAccount:{bank:{code:'004'},bankNumber:'0000123456'},rawSlip:{date:new Date(now-1000).toISOString(),countryCode:'TH',transRef:'TEST-REF-001',amount:{amount:159,local:{amount:159,currency:'THB'}},sender:{bank:{id:'014'}},receiver:{bank:{id:'004'},account:{bank:{account:'xxxx123456'},proxy:{type:'MSISDN',account:'080xxx0000'}}}}}}}
+test('verified current THB transfer returns an opaque stable reference, never account PII',()=>{
+ const x=validateDirectSlip(receipt(),order);assert.match(x.referenceHash,/^[a-f0-9]{64}$/);assert.equal(x.referenceHash,validateDirectSlip(receipt(),order).referenceHash);assert.equal(x.providerDuplicate,false);assert.ok(!JSON.stringify(x).includes(phone));
+});
+for(const [name,mutate] of [
+ ['unverified',r=>{r.success=false}],
+ ['wrong amount',r=>{r.data.rawSlip.amount.amount=158}],
+ ['wrong account',r=>{r.data.matchedAccount=null}],
+ ['name only',r=>{r.data.rawSlip.receiver.account.bank.account='xxxxxxxxxx'}],
+ ['wrong bank',r=>{r.data.rawSlip.receiver.bank.id='014'}],
+ ['wrong proxy',r=>{r.data.rawSlip.receiver.account.proxy.account='099xxx9999'}],
+ ['old slip',r=>{r.data.rawSlip.date=new Date(now-3600000).toISOString()}],
+ ['future slip',r=>{r.data.rawSlip.date=new Date(now+3600000).toISOString()}],
+ ['foreign currency',r=>{r.data.rawSlip.amount.local.currency='USD'}],
+ ['missing reference',r=>{r.data.rawSlip.transRef=''}]
+])test('reject '+name,()=>{const x=receipt();mutate(x);assert.throws(()=>validateDirectSlip(x,order))});
+test('API key stays server side; provider receives exact server order amount and account flags',async()=>{
+ let called=0;const provider=createEasySlip({apiKey:'fixture-secret',promptpayId:phone,fetchImpl:async(url,opts)=>{called++;assert.equal(url,'https://api.easyslip.com/v2/verify/bank');assert.equal(opts.headers.Authorization,'Bearer fixture-secret');assert.equal(opts.body.get('matchAmount'),'159');assert.equal(opts.body.get('matchAccount'),'true');assert.equal(opts.body.get('checkDuplicate'),'true');return {ok:true,json:async()=>receipt()}}});
+ assert.deepEqual(directPromptpayId(phone),{msisdn:phone});
+ const evidence=await provider.verify({buffer:Buffer.from('test'),mimetype:'image/png'},{intent_id:'es_test',created_at:order.createdAt},159);
+ assert.match(evidence.referenceHash,/^[a-f0-9]{64}$/);assert.equal(called,1);
+});
+test('QR rejects a recipient or amount that differs from the requested order',async()=>{
+ const payload='00020101021229370016A0000006770101110113006680000000053037645406159.005802TH';
+ const data={status:200,data:{mime:'image/png',image:'iVBORw0KGgoAAAA=',payload}};
+ const provider=createEasySlip({apiKey:'fixture',promptpayId:phone,fetchImpl:async()=>({ok:true,json:async()=>data})});
+ assert.match(await provider.qr(159),/^data:image\/png;base64,/);
+ await assert.rejects(provider.qr(99));
+ await assert.rejects(createEasySlip({apiKey:'fixture',promptpayId:'0810000000',fetchImpl:async()=>({ok:true,json:async()=>data})}).qr(159));
+});
+test('durable claim cannot be reused by a second wallet; retry of same order is idempotent',{skip:!process.env.DIRECT_TEST_DATABASE_URL},async()=>{
+ const pool=new pg.Pool({connectionString:process.env.DIRECT_TEST_DATABASE_URL});try{
+ const store=createPromptpayIntentStore(pool);
+ const make=async w=>{let x=await store.reserve({walletId:w,scope:'account:thai-auto5',packageId:'thai_159_account_auto5_v1',jobId:'',email:'fixture@example.invalid',attempt:'fixture_attempt_1234',channel:'direct'});return store.bind(x.id,{id:'es_'+x.id.slice(4),status:'requires_action'})};
+ const one=await make('direct-test-one'),two=await make('direct-test-two');
+ const e={referenceHash:'f'.repeat(64),date:new Date().toISOString()};
+ const result=await Promise.allSettled([store.claimDirect(one,e),store.claimDirect(two,e)]);assert.equal(result.filter(x=>x.status==='fulfilled').length,1);
+ const winner=result[0].status==='fulfilled'?one:two,loser=winner===one?two:one;
+ assert.equal((await store.claimDirect(winner,e)).order_id,winner.id);await assert.rejects(store.claimDirect(loser,e),/direct_slip_already_used/);
+ assert.equal((await store.pendingDirectClaims()).filter(x=>x.id===winner.id).length,1);
+ assert.ok(!(await store.pendingSettlements()).some(x=>x.channel==='direct'));
+ }finally{await pool.end()}
+});
+
+test('live readiness requires active branch, quota, a linked receiver and both correct QR amounts; caches requests',async()=>{
+ const calls=[];
+ const provider=createEasySlip({apiKey:'fixture',promptpayId:phone,fetchImpl:async(url,opts)=>{
+  calls.push(url);
+  if(url.endsWith('/v2/info'))return {ok:true,json:async()=>({success:true,data:{branch:{isActive:true},application:{quota:{remaining:40}}}})};
+  if(url.includes('/v2/bank-accounts'))return {ok:true,json:async()=>({success:true,data:{total:1,items:[{bankCode:'004',bankNumber:'0000123456'}]}})};
+  const amount=JSON.parse(opts.body).amount,price=amount.toFixed(2),payload='00020101021229370016A00000067701011101130066800000000530376454'+String(price.length).padStart(2,'0')+price+'5802TH';
+  return {ok:true,json:async()=>({status:200,data:{mime:'image/png',image:'iVBORw0KGgoAAAA=',payload}})};
+ }});
+ assert.equal((await provider.ready()).bankCode,'004');
+ assert.equal(calls.length,4);
+ assert.equal((await provider.ready()).bankCode,'004');assert.equal(calls.length,4);
+ await provider.qr(159);assert.equal(calls.length,4);
+});
+test('empty quota or unavailable account disables new QR checkout',async()=>{
+ let calls=0;
+ const provider=createEasySlip({apiKey:'fixture',promptpayId:phone,fetchImpl:async(url)=>{calls++;
+ return {ok:true,json:async()=>url.endsWith('/v2/info')?{success:true,data:{branch:{isActive:true},application:{quota:{remaining:0}}}}:{success:true,data:{total:0,items:[]}}};
+ }});
+ assert.equal(await provider.ready(),null);assert.equal(await provider.ready(),null);assert.equal(calls,2);
+});
+test('a slip matched to an unrelated registered account cannot authorize a pinned recipient',()=>{
+ assert.throws(()=>validateDirectSlip(receipt(),{...order,registeredAccount:{bankCode:'004',bankNumber:'1111111111'}}));
+});

@@ -183,6 +183,7 @@ app.post("/api/payments/confirm",async(req,res)=>{
   try{
     const wid=walletId(req),sessionId=String(req.body?.sessionId||"").trim();
     if(!wid||!sessionId)return res.status(400).json({error:"payment_confirmation_required"});
+    if(/^es_[a-f0-9]{36}$/.test(sessionId))return paymentApi.confirmDirect(req,res,sessionId);
     const session=await stripeGet(`checkout/sessions/${encodeURIComponent(sessionId)}`);
     const out=await paymentApi.settleSession(session,wid);
   res.json({ok:true,...out,packageKey:session.metadata?.package_id,jobId:String(session.metadata?.job_id||'')});
@@ -233,7 +234,7 @@ function logPromptpayStatus(intent,source){
  paymentStatusLog.set(reference,{signature,at:now});
  console.info('IDPROM PromptPay status',JSON.stringify({reference,source,state,amountReceived,live:intent.livemode===true,chargeAttached:Boolean(intent.latest_charge),failureCode,cancellationReason}));
 }
-paymentApi=registerPromptpayApi(app,{validateWorkAiPurchase:thaiWorkAiPurchaseAllowed,hasWorkAiPurchase:async(wallet,work)=>(await thaiWorkAiAccess(wallet,work)).owned,stripePost,stripeGet,ensureWallet,getAiJobPhotoAvailability,creditPaid,recordDownloadRefund,pendingDownloadRefunds,observeStatus:logPromptpayStatus,cardOnly:true,cardPublishableKey:process.env.STRIPE_PUBLISHABLE_KEY||'',appUrl:APP_URL,scopeForJob:(wid,id)=>downloadPolicy.scopeForJob(wid,id),walletRights:getWallet,isUnlocked:(wid,id)=>downloadPolicy.allowed(wid,id),isPremium:(wid,id)=>downloadPolicy.premiumHair(wid,id)});
+paymentApi=registerPromptpayApi(app,{validateWorkAiPurchase:thaiWorkAiPurchaseAllowed,hasWorkAiPurchase:async(wallet,work)=>(await thaiWorkAiAccess(wallet,work)).owned,stripePost,stripeGet,ensureWallet,getAiJobPhotoAvailability,creditPaid,recordDownloadRefund,pendingDownloadRefunds,observeStatus:logPromptpayStatus,cardOnly:true,directConfig:{enabled:process.env.EASYSLIP_ENABLED==='1',apiKey:process.env.EASYSLIP_API_KEY||'',promptpayId:process.env.PROMPTPAY_ID||''},cardPublishableKey:process.env.STRIPE_PUBLISHABLE_KEY||'',appUrl:APP_URL,scopeForJob:(wid,id)=>downloadPolicy.scopeForJob(wid,id),walletRights:getWallet,isUnlocked:(wid,id)=>downloadPolicy.allowed(wid,id),isPremium:(wid,id)=>downloadPolicy.premiumHair(wid,id)});
 const reconcilePayments=()=>{void paymentApi.retryReconciliations().catch(error=>console.warn('IDPROM payment reconciliation:',error.code||'storage_unavailable'))};
 setTimeout(reconcilePayments,2000).unref();
 setInterval(reconcilePayments,15000).unref();

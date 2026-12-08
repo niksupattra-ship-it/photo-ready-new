@@ -20,6 +20,12 @@ export function createPromptpayIntentStore(pool,{prepare=async()=>{}}={}){
   await c.query('CREATE UNIQUE INDEX IF NOT EXISTS promptpay_work_one_active ON promptpay_work_intents(wallet_id,work_scope) WHERE active');
   await c.query('CREATE INDEX IF NOT EXISTS promptpay_work_pending_settlement ON promptpay_work_intents(updated_at,id) WHERE active AND intent_id IS NOT NULL');
   await c.query(`CREATE TABLE IF NOT EXISTS promptpay_work_reconciliation(wallet_id text NOT NULL,work_scope text NOT NULL,job_id text NOT NULL,paid_id text NOT NULL,pending boolean NOT NULL DEFAULT true,error_code text,updated_at timestamptz NOT NULL DEFAULT now(),PRIMARY KEY(wallet_id,work_scope))`);
+  await c.query(`CREATE TABLE IF NOT EXISTS direct_slip_claims(
+   order_id text PRIMARY KEY REFERENCES promptpay_work_intents(id),
+   wallet_id text NOT NULL, reference_hash text NOT NULL UNIQUE,
+   transfer_at timestamptz NOT NULL, created_at timestamptz NOT NULL DEFAULT now())`);
+  await c.query('ALTER TABLE promptpay_work_intents ADD COLUMN IF NOT EXISTS direct_verify_count integer NOT NULL DEFAULT 0');
+  await c.query('ALTER TABLE promptpay_work_intents ADD COLUMN IF NOT EXISTS direct_verified_at timestamptz');
   await c.query('COMMIT');
   }catch(error){await c.query('ROLLBACK');throw error}finally{c.release()}
  })().catch(error=>{initialized=null;throw error}));
@@ -57,6 +63,24 @@ export function createPromptpayIntentStore(pool,{prepare=async()=>{}}={}){
     return inserted.rows[0];
    });
   },
+  async directClaim(id){await ready();return (await pool.query('SELECT * FROM direct_slip_claims WHERE order_id=$1',[id])).rows[0]||null},
+  async claimDirect(row,evidence){
+   return transaction(row.wallet_id,row.work_scope,async c=>{
+    const locked=(await c.query("SELECT * FROM promptpay_work_intents WHERE id=$1 AND wallet_id=$2 AND channel='direct' FOR UPDATE",[row.id,row.wallet_id])).rows[0];
+    if(!locked||!locked.active||locked.intent_id!==row.intent_id)throw Object.assign(Error('direct_payment_not_owned'),{code:'direct_payment_not_owned',status:409});
+    const prior=(await c.query('SELECT * FROM direct_slip_claims WHERE order_id=$1',[row.id])).rows[0];
+    if(prior&&prior.reference_hash===evidence.referenceHash)return prior;
+    if(prior)throw Object.assign(Error('direct_slip_already_used'),{code:'direct_slip_already_used',status:409});
+    const inserted=(await c.query('INSERT INTO direct_slip_claims(order_id,wallet_id,reference_hash,transfer_at) VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING RETURNING *',[row.id,row.wallet_id,evidence.referenceHash,evidence.date])).rows[0];
+    if(!inserted)throw Object.assign(Error('direct_slip_already_used'),{code:'direct_slip_already_used',status:409});
+    return inserted;
+   });
+  },
+  async limitDirectVerification(id,wid){
+   await ready();const q=await pool.query("UPDATE promptpay_work_intents SET direct_verify_count=direct_verify_count+1,direct_verified_at=now() WHERE id=$1 AND wallet_id=$2 AND channel='direct' AND active AND direct_verify_count<15 AND (direct_verified_at IS NULL OR direct_verified_at<now()-interval '5 seconds') RETURNING id",[id,wid]);
+   if(!q.rows.length)throw Object.assign(Error('direct_verify_limited'),{code:'direct_verify_limited',status:429});
+  },
+  async pendingDirectClaims(){await ready();return (await pool.query("SELECT i.* FROM promptpay_work_intents i JOIN direct_slip_claims d ON d.order_id=i.id WHERE i.channel='direct' AND i.active ORDER BY d.created_at LIMIT 10")).rows},
   async bind(id,intent){await ready();const q=await pool.query('UPDATE promptpay_work_intents SET intent_id=COALESCE(intent_id,$2),state=$3,updated_at=now() WHERE id=$1 AND (intent_id IS NULL OR intent_id=$2) RETURNING *',[id,intent.id,intent.status]);if(!q.rows[0])throw Error('payment_reservation_mismatch');return q.rows[0]},
   async close(id,intentId){await ready();await pool.query('UPDATE promptpay_work_intents SET active=false,watch_pending=false,updated_at=now() WHERE id=$1 AND intent_id=$2',[id,intentId])},
   async findByIntent(intentId){await ready();return (await pool.query('SELECT * FROM promptpay_work_intents WHERE intent_id=$1',[intentId])).rows[0]||null},
@@ -68,7 +92,7 @@ export function createPromptpayIntentStore(pool,{prepare=async()=>{}}={}){
     FROM promptpay_work_intents i
     JOIN ai_jobs j ON j.id=i.job_id AND j.wallet_id=i.wallet_id
     LEFT JOIN payments p ON p.session_id=i.intent_id AND p.wallet_id=i.wallet_id
-    WHERE i.wallet_id=$1 AND i.channel='promptpay' AND i.intent_id IS NOT NULL
+    WHERE i.wallet_id=$1 AND (i.channel='promptpay' OR (i.channel='direct' AND p.session_id IS NOT NULL)) AND i.intent_id IS NOT NULL
      AND i.package_id=ANY($2::text[]) AND i.created_at>now()-interval '7 days'
      AND j.status='completed' AND NOT (j.fields ? 'photoExpired') AND octet_length(j.result)>0
      AND ((i.active OR i.watch_pending) OR p.session_id IS NOT NULL)
@@ -84,7 +108,7 @@ export function createPromptpayIntentStore(pool,{prepare=async()=>{}}={}){
    // Unbound rows need their original creation/recovery path, never this poller.
    return (await pool.query(`WITH pending AS (
     SELECT id FROM promptpay_work_intents WHERE (active OR watch_pending) AND intent_id IS NOT NULL
-     AND package_id=ANY($1::text[])
+     AND channel IN ('checkout','promptpay') AND package_id=ANY($1::text[])
     ORDER BY updated_at,id LIMIT 10 FOR UPDATE SKIP LOCKED
    ) UPDATE promptpay_work_intents r SET updated_at=clock_timestamp()
     FROM pending p WHERE r.id=p.id RETURNING r.*`,[THAI_CHECKOUT_IDS])).rows;
