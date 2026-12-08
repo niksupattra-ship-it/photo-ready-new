@@ -17,3 +17,17 @@
 @keyframes idprom-download-notice-spin{to{transform:rotate(360deg)}}
 @media(max-width:480px){.idprom-download-notice-overlay .idprom-download-notice{padding:28px 20px 20px;border-radius:22px}.idprom-download-notice h2{font-size:19px}}
 @media(prefers-reduced-motion:reduce){.idprom-download-notice-spinner{animation:none}}
+
+.idprom-credit-success{
+ position:fixed;right:max(20px,env(safe-area-inset-right));bottom:max(20px,env(safe-area-inset-bottom));
+ z-index:31001;box-sizing:border-box;display:grid;grid-template-columns:36px minmax(0,1fr) 36px;
+ align-items:center;gap:12px;width:min(355px,calc(100vw - 40px));padding:12px;
+ border:1px solid #d8ece1;border-radius:16px;background:#fff;box-shadow:0 8px 30px #152b2229;
+ color:#17392b;color-scheme:light;
+}
+.idprom-credit-success-icon{display:grid;place-items:center;width:36px;height:36px;border-radius:50%;background:#e7f7ee;color:#217447}
+.idprom-credit-success-icon svg{width:20px;height:20px}
+.idprom-credit-success strong{font-size:15px;line-height:1.4}
+.idprom-credit-success p{margin:3px 0 0;color:#435f52;font-size:13px}
+.idprom-credit-success button{width:36px;height:36px;padding:0;border:0;border-radius:8px;background:#eff7f2;color:#24543d;font:inherit;font-size:22px;line-height:1;cursor:pointer}
+.idprom-credit-success button:focus-visible{outline:2px solid #217447;outline-offset:2px}

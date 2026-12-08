@@ -70,3 +70,24 @@ test('card checkout return confirms payment before using the same paid recovery 
  assert.equal(await recover(id,{walletId:'owner',confirmed:{ok:true,status:'succeeded',directCheckout:true,sessionId:id,paymentIntentId:id,jobId:'paid-job'}}),true);
  assert.deepEqual(events,['rights','restore-paid','done']);
 });
+
+
+test('a confirmed direct account top-up updates credits in place before any photo recovery',async()=>{
+ const start=source.indexOf(' const recoverCheckoutReturn=async'),end=source.indexOf(' useEffect(()=>{',start);
+ const noticeStart=source.indexOf(' const notifyCreditTopUp='),noticeEnd=source.indexOf(' const activeThaiEditBalance=',noticeStart);
+ const id='es_'+'2'.repeat(36),events=[];
+ const env={THAI_ACCOUNT_AUTO5_PACKAGE,THAI_PHOTO_ONLY_PACKAGE,thaiWorkEditQuantity,walletScope:(a,b)=>a+':'+b,authToken:()=> 'token',
+  currentWalletId:()=> 'owner',currentOutputJobRef:{current:'open-studio-photo'},
+  requestPromptpay:()=>assert.fail('The slip already confirmed the new balance'),
+  acceptWalletRights:data=>events.push(['balance',data.thaiAutoRemaining]),
+  setThaiEditBalance:value=>events.push(['reset',value]),
+  setCreditTopUpNotice:value=>events.push(['notice',value]),
+  restorePaidCheckoutWork:()=>assert.fail('Keep the current photo'),savePaidCheckout:()=>assert.fail('This receipt only adds credits'),
+  analyticsPurchase:()=>{},appStorage:{removeItem:()=>{},getItem:()=>null},setBuyOpen:value=>events.push(['checkout',value]),
+  setPayMsg:()=>{},history:{replaceState:()=>{}},location:{pathname:'/'},englishPreviewEnabled:()=>false};
+ const recover=Function('env','with(env){'+source.slice(noticeStart,noticeEnd)+source.slice(start,end)+';return recoverCheckoutReturn}')(env);
+ const confirmed={walletId:'owner',ok:true,status:'succeeded',directCheckout:true,paymentIntentId:id,sessionId:id,packageKey:THAI_ACCOUNT_AUTO5_PACKAGE,thaiAutoRemaining:5};
+ assert.equal(await recover(id,{walletId:'owner',confirmed}),true);
+ assert.deepEqual(events,[['balance',5],['reset',null],['notice',{scope:'token:owner',remaining:5}],['checkout',false]]);
+ assert.equal(env.currentOutputJobRef.current,'open-studio-photo');
+});

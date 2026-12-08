@@ -165,7 +165,7 @@ const walletCountersSql=`SELECT generation_remaining,hair_remaining,thai_auto_re
  FROM wallets WHERE id=$1`;
 export async function getWallet(id){if(!id)return null;await ready();const {rows}=await pool.query(walletCountersSql,[id]);return rows[0]?{...shape(id,rows[0]),...await imageEntitlements(id)}:null}
 export async function ensureWallet(id){await ready();await pool.query('INSERT INTO wallets(id,credits,generation_remaining,hair_remaining) VALUES($1,0,0,0) ON CONFLICT(id) DO NOTHING',[id]);return getWallet(id)}
-export async function creditPaid(walletId,sessionId,packageId='149',jobId=''){
+export async function creditPaid(walletId,sessionId,packageId='149',jobId='',{includeImageEntitlements=true}={}){
  await ready();const p=packageFor(packageId),workEdits=thaiWorkEditQuantity(packageId);if(workEdits)await thaiWorkAi.ready();if(p.requiresImage&&!jobId)throw Error('image_required');if(p.accountEdits&&jobId)throw Error('unexpected_photo');
  let result;const c=await pool.connect();try{
   await c.query('BEGIN');
@@ -208,7 +208,9 @@ export async function creditPaid(walletId,sessionId,packageId='149',jobId=''){
   const w=await c.query('SELECT generation_remaining,hair_remaining,thai_auto_remaining,usd_premium_remaining,usd_premium_expires_at,usd_premium_cycle FROM wallets WHERE id=$1',[walletId]);await c.query('COMMIT');
   result={duplicate:!ins.rowCount,...(receipt.rows[0]?{overlap:receipt.rows[0].overlap,refundStatus:receipt.rows[0].refund_status,refundId:receipt.rows[0].refund_id}:{}),...shape(walletId,w.rows[0])};
  }catch(e){await c.query('ROLLBACK');throw e}finally{c.release()}
- // Release the transaction connection before querying the pool again.
+ // An account top-up only changes the wallet. Direct PromptPay can return its
+ // confirmed balance without waiting for historical photo-rights reconciliation.
+ if(p.accountEdits&&!includeImageEntitlements)return {...result,hasThaiAutoCredits:true};
  return {...result,...await imageEntitlements(walletId)};
 }
 export async function recordDownloadRefund(sessionId,status,refundId='',errorCode=''){

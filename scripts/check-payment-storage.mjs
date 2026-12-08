@@ -198,7 +198,20 @@ try{
      const r=await request('/api/payments/direct/'+order.sessionId+'/verify',{method:'POST',body:form});
      assert.equal(r.status,200);const data=await r.json();assert.equal(data.status,'succeeded');return data;
     };
-    const first=await verify(),replay=await verify();assert.equal(first.duplicate,false);assert.equal(replay.duplicate,true);return first;
+    const queryStart=queries.length;
+    const first=await verify(),replay=await verify();
+    assert.equal(first.duplicate,false);assert.equal(replay.duplicate,true);
+    const statements=queries.slice(queryStart);
+    assert.equal(statements.filter(sql=>sql.includes("state='succeeded'")&&sql.startsWith('UPDATE promptpay_work_intents')).length,1);
+    if(packageId===THAI_ACCOUNT_AUTO5_PACKAGE){
+     assert(!statements.some(sql=>sql.includes("package_id='159_v6'")||sql.startsWith('SELECT job_id,full_edit FROM paid_image_unlocks')));
+     assert.equal(first.unlockedJobIds,undefined);
+     assert.equal(first.hasThaiAutoCredits,true);
+     const closed=await intents.findByIntent(order.sessionId);
+     assert.equal(closed.active,false);
+     assert.equal((await intents.bind(closed.id,{id:order.sessionId,status:'requires_action'})).state,'succeeded');
+    }
+    return first;
    };
    const archive=async(paymentId,blob=image)=>{
     const body=new FormData();body.set('image',new Blob([blob],{type:'image/png'}),'fixture-photo.png');body.set('jobIds',JSON.stringify([job]));body.set('paymentId',paymentId);

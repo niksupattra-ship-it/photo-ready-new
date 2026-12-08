@@ -203,14 +203,16 @@ test('verified direct slips open exactly the selected photo and retry without an
  const row={id:'pqr_'+'a'.repeat(36),intent_id:'es_'+'a'.repeat(36),wallet_id:owner,work_scope:'job:paid-photo',job_id:'paid-photo',
   package_id:THAI_PHOTO_ONLY_PACKAGE,channel:'direct',created_at:new Date(now-60000),active:true};
  rows.set(row.intent_id,row);
- let claim=null,providerChecks=0;
+ let claim=null,providerChecks=0,finalizations=0;
  const store={
   findByIntent:async id=>rows.get(id),
   directClaim:async id=>id===row.id?claim:null,
   limitDirectVerification:async()=>{},
   claimDirect:async(current,evidence)=>claim={order_id:current.id,wallet_id:current.wallet_id,reference_hash:evidence.referenceHash},
-  bind:async(_id,update)=>Object.assign(row,{state:update.status}),
-  close:async()=>{row.active=false}
+  settleDirect:async(id,intentId)=>{
+   assert.deepEqual([id,intentId],[row.id,row.intent_id]);finalizations++;
+   Object.assign(row,{active:false,state:'succeeded'});
+  }
  };
  const data=receipt();
  data.data.amountInOrder=99;data.data.amountInSlip=99;
@@ -218,7 +220,8 @@ test('verified direct slips open exactly the selected photo and retry without an
  app.use((req,res,next)=>{if(req.get('X-Test-Wallet'))req.accountUser={wallet_id:req.get('X-Test-Wallet')};next()});
  registerPromptpayApi(app,{intentStore:store,directConfig:{enabled:true,apiKey:'fixture',promptpayId:phone,fetchImpl:async()=>{
   providerChecks++;return {ok:true,json:async()=>data};
- }},creditPaid:async(wallet,reference,pack,job)=>{
+ }},creditPaid:async(wallet,reference,pack,job,options)=>{
+  assert.equal(options.includeImageEntitlements,true);
   assert.deepEqual([wallet,reference,pack,job],[owner,row.intent_id,THAI_PHOTO_ONLY_PACKAGE,'paid-photo']);
   paid.add(reference);return {unlockedJobIds:['paid-photo']};
  }});
@@ -237,5 +240,5 @@ test('verified direct slips open exactly the selected photo and retry without an
  assert.equal((await verify(owner,false)).status,200);
  const status=await fetch(root+'/api/payments/promptpay/'+row.intent_id,{headers:{'X-Test-Wallet':owner}});
  assert.equal((await status.json()).ok,true);
- assert.equal(providerChecks,1);assert.equal(paid.size,1);
+ assert.equal(providerChecks,1);assert.equal(paid.size,1);assert.equal(finalizations,1);
 });

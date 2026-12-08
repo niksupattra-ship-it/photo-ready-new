@@ -51,6 +51,7 @@ export default function DirectCheckoutPanel({payment,headers,onComplete,onChange
      <input ref={input} type="file" accept="image/jpeg,image/png,image/webp" disabled={busy} onChange={e=>{const f=e.target.files?.[0];setMessage('');if(f&&(!['image/jpeg','image/png','image/webp'].includes(f.type)||f.size>4*1024*1024)){setFile(null);e.target.value='';setMessage('รองรับ JPG, PNG, WebP ขนาดไม่เกิน 4 MB');return}setFile(f||null)}}/>
     </label>}
     <button className="direct-verify-action" type="button" disabled={busy||(!file&&!verified)} onClick={()=>void submit()}>{busy?'กำลังตรวจสอบ…':verified?'ยืนยันยอดแล้ว · เปิดรูปหรือเครดิต':'ตรวจสอบสลิปการชำระเงิน'}</button>
+    {busy&&<p className="idprom-card-message" role="status">{verified?'ยืนยันยอดแล้ว กำลังอัปเดตบัญชี…':'กำลังตรวจสอบสลิปกับ EasySlip…'}</p>}
     {message&&<p className="idprom-card-message" role="status">{message}</p>}
     {!verified&&<button type="button" className="checkout-flow-back" disabled={busy} onClick={()=>void submit({checkOnly:true})}>ตรวจสอบยอดที่เคยส่ง</button>}
     <p className="direct-panel-notice">หากโอนแล้วไม่ต้องโอนซ้ำ เก็บสลิปไว้จนกว่าจะได้รับรูปหรือเครดิต</p>

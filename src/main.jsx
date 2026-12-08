@@ -4221,6 +4221,19 @@ function App(){
  });
  const knownWalletData=walletBalance.scope===walletScope(authToken(),currentWalletId())&&hasWalletBalance(walletBalance.data)?{...walletBalance.data,...rights,processRemaining:rights.generationRemaining}:null;
  const [thaiEditBalance,setThaiEditBalance]=useState(null);
+ const [creditTopUpNotice,setCreditTopUpNotice]=useState(null);
+ const currentCreditTopUpNotice=creditTopUpNotice?.scope===walletScope(authToken(),currentWalletId())?creditTopUpNotice:null;
+ useEffect(()=>{
+  if(!creditTopUpNotice)return;
+  const timeout=setTimeout(()=>setCreditTopUpNotice(null),7000);
+  return ()=>clearTimeout(timeout);
+ },[creditTopUpNotice]);
+ const notifyCreditTopUp=data=>{
+  setThaiEditBalance(null);
+  if(Number.isSafeInteger(data.thaiAutoRemaining)&&data.thaiAutoRemaining>=0){
+   setCreditTopUpNotice({scope:walletScope(authToken(),currentWalletId()),remaining:data.thaiAutoRemaining});
+  }
+ };
  const activeThaiEditBalance=thaiEditBalance&&thaiEditBalance.jobId===outputJobId&&thaiEditBalance.accountScope===walletScope(authToken(),currentWalletId())?thaiEditBalance:null;
  const activeThaiWorkBalance=activeThaiEditBalance?.error==='thai_work_ai_exhausted'?activeThaiEditBalance:null;
  const knownThaiAutoBalance=knownWalletData&&(knownWalletData.hasThaiAutoCredits||knownWalletData.thaiAutoRemaining>0);
@@ -4891,7 +4904,7 @@ function App(){
    freePurchasedOpeningPreview();setPurchasedOpening(null);setScreen(opening.previousScreen||'home');
   }catch(error){if(current())setPurchasedOpening(value=>({...value,downloading:false,error:error.message}))}
  };
- const SavedWorkUI=()=> <>{PurchaseDeliveryUI()}{PackageCodeUI()}<TrialChoiceUI/>{DownloadNoticeUI()}{((!studioData&&accountSaveNotice?.state==='error')||accountSaveNotice?.state==='credit-success')&&<div className="studio-processing-overlay" style={{zIndex:31000}}><section className="studio-processing-card" role="alertdialog" aria-modal="true" aria-labelledby="account-save-recovery-title"><h2 id="account-save-recovery-title">{accountSaveNotice.title||'ยังบันทึกงานไม่สำเร็จ'}</h2><p>{accountSaveNotice.message}</p><button autoFocus style={{marginTop:20}} onClick={()=>setAccountSaveNotice(null)}>ตกลง</button></section></div>}{rightsOpen&&<StudioRightsDialog key={walletScope(authToken(),currentWalletId())} request={portraitFetch} headers={walletHeaders} initialData={knownWalletData} accountScope={walletScope(authToken(),currentWalletId())} unlimited={privateTrialActive} onRights={data=>acceptWalletRights(data)} onClose={()=>setRightsOpen(false)} onPackages={()=>{setRightsOpen(false);requestDownloadUnlock()}} onCode={openPackageCode}/>}</>;
+ const SavedWorkUI=()=> <>{PurchaseDeliveryUI()}{PackageCodeUI()}<TrialChoiceUI/>{DownloadNoticeUI()}{currentCreditTopUpNotice&&<aside className="idprom-credit-success"><span className="idprom-credit-success-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round"><path d="m5 12 4 4 10-9"/></svg></span><div role="status"><strong>เติมเครดิตสำเร็จ</strong><p>คงเหลือ {currentCreditTopUpNotice.remaining} ครั้ง</p></div><button type="button" onClick={()=>setCreditTopUpNotice(null)} aria-label="ปิดแจ้งเตือนเติมเครดิต">×</button></aside>}{!studioData&&accountSaveNotice?.state==='error'&&<div className="studio-processing-overlay" style={{zIndex:31000}}><section className="studio-processing-card" role="alertdialog" aria-modal="true" aria-labelledby="account-save-recovery-title"><h2 id="account-save-recovery-title">{accountSaveNotice.title||'ยังบันทึกงานไม่สำเร็จ'}</h2><p>{accountSaveNotice.message}</p><button autoFocus style={{marginTop:20}} onClick={()=>setAccountSaveNotice(null)}>ตกลง</button></section></div>}{rightsOpen&&<StudioRightsDialog key={walletScope(authToken(),currentWalletId())} request={portraitFetch} headers={walletHeaders} initialData={knownWalletData} accountScope={walletScope(authToken(),currentWalletId())} unlimited={privateTrialActive} onRights={data=>acceptWalletRights(data)} onClose={()=>setRightsOpen(false)} onPackages={()=>{setRightsOpen(false);requestDownloadUnlock()}} onCode={openPackageCode}/>}</>;
  const isSinglePhotoOffer=id=>id==='99'||id==='89'||id==='119'||id==='usd_single_690_v2';
  const pinSinglePhotoCheckout=packageId=>{
   if(!isSinglePhotoOffer(packageId))return;
@@ -5103,11 +5116,9 @@ function App(){
   ensureCurrent();
   if(!r.ok||data?.ok!==true)throw Object.assign(Error(data?.message||'กำลังรอการยืนยันการชำระเงิน ไม่ต้องชำระซ้ำ'),{retryable:![400,401,403,404].includes(r.status)});
   acceptWalletRights(data);
-  if(data.packageKey===THAI_ACCOUNT_AUTO5_PACKAGE){
-   setThaiEditBalance(null);
-   setAccountSaveNotice({state:'credit-success',title:'เติมเครดิตสำเร็จ',message:'เครดิตตัดต่ออัตโนมัติคงเหลือ '+data.thaiAutoRemaining+' ครั้ง'});
-  }
-  const jobId=typeof data.jobId==='string'?data.jobId:currentOutputJobRef.current;
+  const accountTopUp=data.packageKey===THAI_ACCOUNT_AUTO5_PACKAGE;
+  if(accountTopUp)notifyCreditTopUp(data);
+  const jobId=accountTopUp?'':typeof data.jobId==='string'?data.jobId:currentOutputJobRef.current;
   const workEditCount=data.paidElsewhere||data.overlap?0:thaiWorkEditQuantity(data.packageKey);
   if(jobId&&currentOutputJobRef.current&&currentOutputJobRef.current!==jobId)throw Object.assign(Error('รายการนี้ชำระสำหรับรูปอื่น ปิดงานที่เปิดอยู่ก่อน แล้วเปิดลิงก์รายการเดิมอีกครั้ง'),{retryable:false});
   let recovered=null;
@@ -5261,7 +5272,7 @@ function App(){
    if(payment.jobId&&payment.jobId===currentOutputJobRef.current)setPurchaseEditing(data.packageKey!==THAI_PHOTO_ONLY_PACKAGE);
    analyticsPurchase(data.paymentIntentId);
    if(payment.jobId){setQrPayment(null);if(archiveDelivered)finishArchivedCheckout([payment.jobId],payment.paymentIntentId)}
-   else {clearQrPayment(payment.paymentIntentId);if(data.packageKey===THAI_ACCOUNT_AUTO5_PACKAGE){setThaiEditBalance(null);try{const attempt=JSON.parse(appStorage.getItem('idprom_card_attempt_v1')||'null');if(attempt?.scope===JSON.stringify([payment.walletId,THAI_ACCOUNT_AUTO5_PACKAGE,'']))appStorage.removeItem('idprom_card_attempt_v1');const directAttempt=JSON.parse(appStorage.getItem('idprom_direct_attempt_v2')||'null');if(directAttempt?.scope===JSON.stringify([payment.walletId,THAI_ACCOUNT_AUTO5_PACKAGE,'']))appStorage.removeItem('idprom_direct_attempt_v2')}catch{}setAccountSaveNotice({state:'credit-success',title:'เติมเครดิตสำเร็จ',message:'เติมเครดิตตัดต่ออัตโนมัติ 5 ครั้งแล้ว'});}}
+   else {clearQrPayment(payment.paymentIntentId);if(data.packageKey===THAI_ACCOUNT_AUTO5_PACKAGE){notifyCreditTopUp(data);try{const attempt=JSON.parse(appStorage.getItem('idprom_card_attempt_v1')||'null');if(attempt?.scope===JSON.stringify([payment.walletId,THAI_ACCOUNT_AUTO5_PACKAGE,'']))appStorage.removeItem('idprom_card_attempt_v1');const directAttempt=JSON.parse(appStorage.getItem('idprom_direct_attempt_v2')||'null');if(directAttempt?.scope===JSON.stringify([payment.walletId,THAI_ACCOUNT_AUTO5_PACKAGE,'']))appStorage.removeItem('idprom_direct_attempt_v2')}catch{}}}
    setBuyOpen(false);setPayMsg(payment.jobId?'ปลดล็อกดาวน์โหลดงานที่ชำระแล้ว':'เพิ่มเครดิตในบัญชีแล้ว');
   })();
   qrSettlementRef.current.set(key,pending);
