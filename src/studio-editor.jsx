@@ -9,7 +9,6 @@ import {isThaiOutfitPath} from '../thai-outfit-ai-policy.js';
 import {studioStarterPlan} from './studio-starter.js';
 import {FEMALE_LAB_PROCESS_VERSION} from '../female-portrait-prompt.js';
 import {retainedGovernmentInsignia,isGovernmentAccessory,clearSwitchedOutfitInsignia} from './government-insignia-retention.js';
-import {scanNewPortrait} from './photo-upload-scan.js';
 import {THAI_PORTRAIT_POLISH_VERSION} from '../thai-portrait-polish.js';
 import {THAI_FEMALE_HEAD_SIZE_VERSION,THAI_FEMALE_HEAD_SCALE} from '../thai-female-head-size.js';
 import {PreviewWatermark} from './preview-watermark.jsx';
@@ -1859,11 +1858,6 @@ export function StudioEditor({purchaseSourcePickerRef,onLoadCleanOutput,onDownlo
   setAssetBusy(true);let url;
   try{
    file=await preparePhotoInput(file);
-   if(!englishFlow&&!await scanNewPortrait(file,{reuseFace:Boolean(paidAnchor||previousAnchor||accountCredits),onChangePhoto:()=>{
-    if(!canCommitReplacement())return;
-    if(approved)sourceInputConsent.current=replacementScope;
-    photoInputRef.current?.click();
-   }}))return;
    if(!canCommitReplacement())return;
    const anchor=paidAnchor||previousAnchor,access=anchor?await onCheckThaiOutfitAi?.(anchor):null;
    if(!canCommitReplacement())return;
