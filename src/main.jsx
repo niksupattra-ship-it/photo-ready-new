@@ -5169,9 +5169,7 @@ function App(){
   if(!statusResponse.ok)throw Error(status?.message||'ยังตรวจสอบรายการเดิมไม่ได้ กรุณาลองอีกครั้ง ไม่ต้องชำระเงินซ้ำ');
   if(status?.ok===true&&['succeeded','work_unlocked'].includes(status?.status)){await finishQrPayment(status,payment);return}
   if(statusResponse.ok&&(status?.status==='canceled'||(status?.expiresAt&&Date.now()>=status?.expiresAt*1000&&status?.status!=='processing'))){clearQrPayment(payment.paymentIntentId);return}
-  const {response:r,data}=await requestPromptpay(url+'/cancel',{method:'POST',headers});
-  ensureCurrent();
-  if(!r.ok)throw Error(data?.message||'ยังปิดรายการเดิมไม่ได้');if(data.ok===true&&['succeeded','work_unlocked'].includes(data.status))await finishQrPayment(data,payment);else if(data.status==='canceled')clearQrPayment(payment.paymentIntentId);else throw Error('กรุณาตรวจสอบรายการเดิมก่อน');
+  throw Error('รายการเดิมยังรอยืนยัน กรุณาตรวจสอบการชำระเงินอีกครั้ง ไม่ต้องชำระเงินซ้ำ');
  };
  const paidWorkEditCount=data=>data.status==='succeeded'&&!data.paidElsewhere&&!data.overlap?thaiWorkEditQuantity(data.packageKey):0;
  const finishQrPayment=async(data,expectedPayment=qrPaymentRef.current)=>{

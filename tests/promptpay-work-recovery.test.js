@@ -89,3 +89,19 @@ test('159-baht account top-up works without a photo, while 99 still needs a comp
  for(let attempt=0;attempt<2;attempt++){const settled=await request(poll);assert.equal(settled.data.ok,true);assert.equal(settled.data.thaiAutoRemaining,5)}
  assert.equal(grants.size,1);
 });
+
+test('an active PromptPay QR cannot be canceled by an older client while a transfer may be in flight',async()=>{
+ const routes={};
+ const app={post:(path,handler)=>routes[path]=handler,get(){}};
+ const intent={id:'pi_active',status:'requires_action',amount:15900,currency:'thb',
+  metadata:{flow:'idprom_promptpay_v1',wallet_id:'wallet',package_id:THAI_ACCOUNT_AUTO5_PACKAGE},
+  next_action:{promptpay_display_qr_code:{expires_at:Math.floor(Date.now()/1000)+60}}};
+ let cancellations=0,status,body;
+ registerPromptpayApi(app,{intentStore:{findByIntent:async()=>null},stripeGet:async()=>intent,
+  stripePost:async()=>{cancellations++;return {...intent,status:'canceled'}}});
+ const res={status(value){status=value;return this},json(value){body=value;return this}};
+ await routes['/api/payments/promptpay/:id/cancel']({accountUser:{wallet_id:'wallet'},params:{id:intent.id}},res);
+ assert.equal(status,409);
+ assert.equal(body.error,'payment_qr_active');
+ assert.equal(cancellations,0);
+});
