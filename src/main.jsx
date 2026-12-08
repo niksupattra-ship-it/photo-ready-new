@@ -5005,7 +5005,7 @@ function App(){
       // This receipt is already settled and its credits were used. A new
       // explicit top-up must not replay the old settled attempt.
       appStorage.removeItem('idprom_pending_qr_v1');appStorage.removeItem('idprom_qr_attempt_v1');appStorage.removeItem('idprom_card_attempt_v1');
-      setCheckoutRecovery(previous=>previous?.paymentIntentId===storedPayment.paymentIntentId?null:previous);setThaiEditBalance(null);storedPayment=null;
+      const settledId=storedPayment.paymentIntentId;setCheckoutRecovery(previous=>previous?.paymentIntentId===settledId?null:previous);setThaiEditBalance(null);storedPayment=null;
      }else if(storedPayment.packageId===packageId||topUp&&pendingStatus.packageKey===THAI_ACCOUNT_AUTO5_PACKAGE||(packageId==='99'&&['99','89','119','159'].includes(storedPayment.packageId))){const payment={...storedPayment,...pendingStatus,walletId:checkoutWallet,jobId:checkoutJobId,paymentJobId:pendingStatus.paymentJobId||pendingStatus.jobId||storedPayment.paymentJobId||checkoutJobId,recovered:true};setQrPayment(payment);await finishQrPayment(pendingStatus,payment);return}
     }else if(pendingStatus?.status==='processing'||pendingStatus?.paymentProcessing===true||pendingStatus?.status==='requires_action'){
      setQrPayment({...storedPayment,...pendingStatus,walletId:checkoutWallet,jobId:checkoutJobId,paymentJobId:pendingStatus.paymentJobId||pendingStatus.jobId||storedPayment.paymentJobId||checkoutJobId,recovered:true});setPayMsg('');setBuyOpen(true);return;
