@@ -162,3 +162,32 @@ test('recipient fallback reads branch account after restart, never trusts an unr
  assert.match((await provider.verify({buffer:Buffer.from('test'),mimetype:'image/png'},{intent_id:'es_test',created_at:order.createdAt},159)).referenceHash,/^[a-f0-9]{64}$/);
  assert.equal(calls.length,2);
 });
+
+test('provider-confirmed PromptPay alias matches even when receiving bank id is absent or differs from registered proxy code',()=>{
+ const pinned={...order,registeredAccount:{bankCode:'PROMPTPAY',bankNumber:phone}};
+ for(const rawBank of [undefined,{id:'006'}, {id:'999'}]){
+  const x=receipt();x.data.matchedAccount={bank:{code:'PROMPTPAY'},bankNumber:phone};x.data.rawSlip.receiver.bank=rawBank;
+  x.data.rawSlip.receiver.account.bank={type:'BANKAC',account:'xxxx123456'};
+  assert.match(validateDirectSlip(x,pinned).referenceHash,/^[a-f0-9]{64}$/);
+ }
+});
+test('PromptPay matched registration must be the exact configured alias, not another registered account or a masked number alone',()=>{
+ const pinned={...order,registeredAccount:{bankCode:'PROMPTPAY',bankNumber:phone}};
+ const x=receipt();x.data.matchedAccount={bank:{code:'PROMPTPAY'},bankNumber:phone};delete x.data.rawSlip.receiver.bank;delete x.data.rawSlip.receiver.account.bank;
+ assert.match(validateDirectSlip(x,pinned).referenceHash,/^[a-f0-9]{64}$/);
+ for(const change of [
+  v=>{v.data.matchedAccount.bankNumber='0801110000'},
+  v=>{v.data.matchedAccount.bankNumber='080xxx0000'},
+  v=>{v.data.matchedAccount.bank.code='004'},
+  v=>{v.data.rawSlip.receiver.account.proxy.account='080xxx9999'},
+  v=>{v.data.matchedAccount=null}
+ ]){
+  const bad=structuredClone(x);change(bad);assert.throws(()=>validateDirectSlip(bad,pinned));
+ }
+ assert.throws(()=>validateDirectSlip(x,{...pinned,registeredAccount:{bankCode:'PROMPTPAY',bankNumber:'0801110000'}}));
+});
+test('verification refreshes stale bank registration after dashboard adds a matching PromptPay account',async()=>{
+ const calls=[],x=receipt();x.data.matchedAccount={bank:{code:'PROMPTPAY'},bankNumber:phone};delete x.data.rawSlip.receiver.bank;delete x.data.rawSlip.receiver.account.bank;
+ const provider=createEasySlip({apiKey:'fixture',promptpayId:phone,fetchImpl:async(url)=>{calls.push(url);return {ok:true,json:async()=>url.includes('/bank-accounts')?{success:true,data:{total:2,items:[{bankCode:'006',bankNumber:'0000123456'},{bankCode:'PROMPTPAY',bankNumber:phone}]}}:x}}});
+ assert.match((await provider.verify({buffer:Buffer.from('test'),mimetype:'image/png'},{intent_id:'es_test',created_at:order.createdAt},159)).referenceHash,/^[a-f0-9]{64}$/);assert.equal(calls.length,2);
+});

@@ -18,6 +18,10 @@ function parseTags(payload){
  for(let i=0;i<payload.length;){const tag=payload.slice(i,i+2),n=payload.slice(i+2,i+4);if(!/^\d{2}$/.test(tag)||!/^\d{2}$/.test(n)||tags.has(tag)||i+4+Number(n)>payload.length)throw failure('direct_qr_invalid',503);tags.set(tag,payload.slice(i+4,i+4+Number(n)));i+=4+Number(n)}
  return tags;
 }
+function normalizedProxy(value,phone){
+ const text=String(value??'').replace(/[ -]/g,'').toLowerCase();
+ return phone?text.replace(/^(?:\+66|0066|66)(?=[0-9x*]{9}$)/,'0'):text;
+}
 function matchesMasked(mask,full){
  const value=String(mask||'').replace(/[ -]/g,'').toLowerCase(),number=digits(full);
  if(!/^\d+$/.test(number)||! /^[0-9x*]+$/.test(value)||value.length!==number.length||digits(value).length<4)return false;
@@ -50,8 +54,7 @@ export function validateDirectSlip(body,{amount,createdAt,now=Date.now(),promptp
  const pp=directPromptpayId(promptpayId),ppNumber=pp.msisdn||pp.natId;
  const normalizeNumber=v=>String(v??'').replace(/[ -]/g,'').toLowerCase();
  const exact=(candidate,expected)=>/^\d+$/.test(normalizeNumber(candidate))&&normalizeNumber(candidate)===expected;
- const proxyValue=normalizeNumber(proxy?.account);
- const domesticProxy=pp.msisdn?proxyValue.replace(/^(?:\+66|0066|66)(?=[0-9x*]{9}$)/,'0'):proxyValue;
+ const domesticProxy=normalizedProxy(proxy?.account,Boolean(pp.msisdn));
  const proxyTypeOk=proxy?.type===(pp.msisdn?'MSISDN':'NATID');
  const exactProxy=proxyTypeOk&&exact(domesticProxy,ppNumber);
  const compatibleProxy=proxyTypeOk&&matchesMasked(domesticProxy,ppNumber);
@@ -64,12 +67,20 @@ export function validateDirectSlip(body,{amount,createdAt,now=Date.now(),promptp
  // API response alone. A provider mismatch can be recovered only when
  // authenticated bank data contains a complete destination identifier.
  const independentlyVerified=exactBank||(pinned&&exactProxy&&(!account||compatibleBank));
- const diagnostic={providerMatched:Boolean(m),registeredAccountPresent:Boolean(registeredAccount),bankMatches:pinned,bankExact:exactBank,bankMaskedMatches:compatibleBank,proxyTypeKnown:proxyTypeOk,proxyExact:exactProxy,proxyMaskedMatches:compatibleProxy};
+ // PromptPay receipts may omit receiver.bank or use a different bank
+ // representation. The authenticated matchedAccount identifies the full
+ // registered proxy; require BOTH exact configured proxy and matching
+ // registered account, plus compatible bank-returned proxy digits.
+ const matchedProxy=Boolean(m&&exact(normalizedProxy(m.bankNumber,Boolean(pp.msisdn)),ppNumber));
+ const pinnedProxy=Boolean(registeredAccount&&exact(normalizedProxy(registeredAccount.bankNumber,Boolean(pp.msisdn)),ppNumber));
+ const matchedRegistration=Boolean(m&&pinnedProxy&&pinnedBank&&String(m.bank?.code||'')===pinnedBank);
+ const confirmedPromptPay=matchedProxy&&matchedRegistration&&compatibleProxy; // underlying bank-account digits are not the PromptPay alias
+ const diagnostic={providerMatched:Boolean(m),registeredAccountPresent:Boolean(registeredAccount),bankMatches:pinned,bankExact:exactBank,bankMaskedMatches:compatibleBank,proxyTypeKnown:proxyTypeOk,proxyExact:exactProxy,proxyMaskedMatches:compatibleProxy,matchedConfiguredProxy:matchedProxy,registeredConfiguredProxy:pinnedProxy,matchedRegistration};
  const rejectReceiver=code=>{const error=failure(code);error.receiverDiagnostic=diagnostic;throw error};
  if(proxy?.account&&['MSISDN','NATID'].includes(proxy.type)&&!compatibleProxy&&!exactProxy)rejectReceiver('direct_slip_receiver_mismatch');
  if(!m){
   if(!independentlyVerified)rejectReceiver('direct_slip_account_unmatched');
- }else{
+ }else if(!confirmedPromptPay){
   const registered=digits(m.bankNumber);
   const sameBank=String(m.bank?.code||'')!==''&&String(m.bank.code)===rawBank;
   if(registeredAccount&&(registered!==pinnedNumber||String(m.bank.code)!==pinnedBank))rejectReceiver('direct_slip_receiver_mismatch');
@@ -95,11 +106,14 @@ export function createEasySlip({apiKey,promptpayId,fetchImpl=fetch}={}){
    if(healthFlight)return healthFlight;
    healthFlight=(async()=>{
     try{
-     const [info,accounts]=await Promise.all([request('/v2/info'),request('/v2/bank-accounts?limit=2')]);
-     const quota=info?.data?.application?.quota?.remaining,account=accounts?.data?.items?.[0];
+     const [info,accounts]=await Promise.all([request('/v2/info'),request('/v2/bank-accounts?limit=100')]);
+     const quota=info?.data?.application?.quota?.remaining,items=Array.isArray(accounts?.data?.items)?accounts.data.items:[];
+     const id=directPromptpayId(promptpayId),number=id.msisdn||id.natId;
+     const matching=items.filter(x=>normalizedProxy(x.bankNumber,Boolean(id.msisdn))===number);
+     const account=matching.length===1?matching[0]:accounts?.data?.total===1?items[0]:null;
      if(info?.success!==true||info.data?.branch?.isActive!==true)throw failure('branch_inactive',503);
      if(!(quota===null||Number.isFinite(quota)&&quota>0))throw failure('quota_unavailable',503);
-     if(accounts?.success!==true||accounts.data.total!==1||!account?.bankCode||!/^\d{6,15}$/.test(digits(account.bankNumber)))throw failure('receiver_account_unavailable',503);
+     if(accounts?.success!==true||!account?.bankCode||!/^\d{6,15}$/.test(digits(account.bankNumber)))throw failure('receiver_account_unavailable',503);
      await Promise.all([api.qr(99),api.qr(159)]);
      health={account,until:Date.now()+120000};return account;
     }catch(error){const code=['branch_inactive','quota_unavailable','receiver_account_unavailable','direct_qr_invalid','direct_promptpay_config','direct_provider_unavailable','direct_slip_not_found'].includes(error.code)?error.code:'provider_error';console.warn('IDPROM EasySlip readiness',JSON.stringify({code,httpStatus:Number(error.providerStatus)||0}));health={account:null,reason:code,until:Date.now()+20000};return null}
@@ -123,8 +137,19 @@ export function createEasySlip({apiKey,promptpayId,fetchImpl=fetch}={}){
    let account=health?.account||null;
    // A refresh or a restarted service must not depend on the QR cache
    // to know the receiver. Read the branch's registered account when needed.
-   if(!account&&!out?.data?.matchedAccount){
-    try{const list=await request('/v2/bank-accounts?limit=2');if(list?.success===true&&list.data?.total===1)account=list.data.items?.[0]||null}catch{}
+   const id=directPromptpayId(promptpayId),number=id.msisdn||id.natId;
+   const matchedProxy=normalizedProxy(out?.data?.matchedAccount?.bankNumber,Boolean(id.msisdn))===number;
+   // Do not let the cached bank-account registration from before a
+   // dashboard change reject a newly matched PromptPay registration.
+   if(!account&&!out?.data?.matchedAccount||matchedProxy&&(!account||normalizedProxy(account.bankNumber,Boolean(id.msisdn))!==number||String(account.bankCode||'')!==String(out.data.matchedAccount.bank?.code||''))){
+    try{
+     const list=await request('/v2/bank-accounts?limit=100');
+     if(list?.success===true){
+      const items=Array.isArray(list.data?.items)?list.data.items:[];
+      if(matchedProxy){const matches=items.filter(x=>normalizedProxy(x.bankNumber,Boolean(id.msisdn))===number&&String(x.bankCode||'')===String(out.data.matchedAccount.bank?.code||''));account=matches.length===1?matches[0]:null}
+      else if(list.data?.total===1)account=items[0]||null;
+     }
+    }catch{if(matchedProxy)account=null}
    }
    const verify=()=>validateDirectSlip(out,{amount,createdAt:order.created_at,promptpayId,registeredAccount:account});
    try{return verify()}catch(error){
