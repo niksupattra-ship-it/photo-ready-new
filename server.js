@@ -219,8 +219,21 @@ app.post('/api/promo/redeem',async(req,res)=>{
 registerPackageUnlockCodeApi(app,{store:packageUnlockCodeStore,authUser});
 // New purchases are Thai-only. Existing Stripe settlement and receipt recovery remain active.
 app.post('/api/payments/checkout',(req,res)=>paymentApi.checkout(req,res));
-paymentApi=registerPromptpayApi(app,{validateWorkAiPurchase:thaiWorkAiPurchaseAllowed,hasWorkAiPurchase:async(wallet,work)=>(await thaiWorkAiAccess(wallet,work)).owned,stripePost,stripeGet,ensureWallet,getAiJobPhotoAvailability,creditPaid,recordDownloadRefund,pendingDownloadRefunds,appUrl:APP_URL,scopeForJob:(wid,id)=>downloadPolicy.scopeForJob(wid,id),walletRights:getWallet,isUnlocked:(wid,id)=>downloadPolicy.allowed(wid,id),isPremium:(wid,id)=>downloadPolicy.premiumHair(wid,id)});
-setInterval(()=>{void paymentApi.retryReconciliations().catch(error=>console.warn('IDPROM payment reconciliation:',error.code||'storage_unavailable'))},60000).unref();
+const paymentStatusLog=new Map();
+function logPromptpayStatus(intent,source){
+ const reference=crypto.createHash('sha256').update(String(intent.id)).digest('hex').slice(0,12),now=Date.now();
+ const state=String(intent.status||'').replace(/[^a-z_]/g,'').slice(0,30);
+ const amountReceived=Number.isSafeInteger(intent.amount_received)?intent.amount_received:null;
+ const signature=state+':'+amountReceived,previous=paymentStatusLog.get(reference);
+ if(previous?.signature===signature&&now-previous.at<5*60*1000)return;
+ if(paymentStatusLog.size>=1000)paymentStatusLog.delete(paymentStatusLog.keys().next().value);
+ paymentStatusLog.set(reference,{signature,at:now});
+ console.info('IDPROM PromptPay status',JSON.stringify({reference,source,state,amountReceived,live:intent.livemode===true,chargeAttached:Boolean(intent.latest_charge)}));
+}
+paymentApi=registerPromptpayApi(app,{validateWorkAiPurchase:thaiWorkAiPurchaseAllowed,hasWorkAiPurchase:async(wallet,work)=>(await thaiWorkAiAccess(wallet,work)).owned,stripePost,stripeGet,ensureWallet,getAiJobPhotoAvailability,creditPaid,recordDownloadRefund,pendingDownloadRefunds,observeStatus:logPromptpayStatus,appUrl:APP_URL,scopeForJob:(wid,id)=>downloadPolicy.scopeForJob(wid,id),walletRights:getWallet,isUnlocked:(wid,id)=>downloadPolicy.allowed(wid,id),isPremium:(wid,id)=>downloadPolicy.premiumHair(wid,id)});
+const reconcilePayments=()=>{void paymentApi.retryReconciliations().catch(error=>console.warn('IDPROM payment reconciliation:',error.code||'storage_unavailable'))};
+setTimeout(reconcilePayments,2000).unref();
+setInterval(reconcilePayments,15000).unref();
 // All public free generation paths share the signed browser and network quota.
 function trialDeviceFingerprint(req,res,wid){
   return trialRequestIdentity(req,res,wid,{

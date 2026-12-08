@@ -41,7 +41,7 @@ export async function settlePromptpay(intent,creditPaid,options={}){
  return reconciled;
 }
 function details(intent){const qr=intent.status==='requires_action'?intent.next_action?.promptpay_display_qr_code:null,expiry=qrExpiry(intent),waiting=intent.status==='processing'||intent.status==='requires_action'&&((expiry!==null&&Date.now()>=expiry)||!qr?.image_url_png);return {paymentIntentId:intent.id,status:intent.status,amount:intent.amount/100,qrImage:waiting?null:qr?.image_url_png||null,expiresAt:waiting?null:qr?.expires_at||null,paymentProcessing:waiting,jobId:intent.metadata?.job_id||'',packageId:publicPackageId(intent.metadata?.package_id),packageKey:intent.metadata?.package_id}}
-export function registerPromptpayApi(app,{validateWorkAiPurchase=async()=>true,hasWorkAiPurchase=async()=>false,stripePost,stripeGet,ensureWallet,getAiJobPhotoAvailability,creditPaid,isUnlocked=async()=>false,isPremium=async()=>false,scopeForJob=async(w,id)=>'job:'+id,walletRights=async()=>({}),intentStore=promptpayIntentStore,recordDownloadRefund,pendingDownloadRefunds=async()=>[],appUrl=''}={}){
+export function registerPromptpayApi(app,{validateWorkAiPurchase=async()=>true,hasWorkAiPurchase=async()=>false,stripePost,stripeGet,ensureWallet,getAiJobPhotoAvailability,creditPaid,isUnlocked=async()=>false,isPremium=async()=>false,scopeForJob=async(w,id)=>'job:'+id,walletRights=async()=>({}),intentStore=promptpayIntentStore,recordDownloadRefund,pendingDownloadRefunds=async()=>[],observeStatus=()=>{},appUrl=''}={}){
  let reconciliationFlight=null;
  const missingPhoto=async(wallet,jobId,offer)=>{
   if(!offer.requiresImage)return null;
@@ -58,7 +58,7 @@ export function registerPromptpayApi(app,{validateWorkAiPurchase=async()=>true,h
  const paymentScope=(wid,job,offer)=>offer===THAI_ACCOUNT_AUTO5_PACKAGE&&!job?'account:thai-auto5':scopeForJob(wid,job);
  const covered=async(wid,job,offer)=>offer===THAI_ACCOUNT_AUTO5_PACKAGE?false:offer===THAI_WORK_AUTO5_PACKAGE?hasWorkAiPurchase(wid,await scopeForJob(wid,job)):['download_159_ai10_v2','download_159_work_ai10_v3'].includes(offer)?false:offer==='download_159_hair_v1'?isPremium(wid,job):isUnlocked(wid,job);
  const closeGranted=async(row,id,out)=>!row||out.reconciliationPending?out:afterGrant(out,()=>intentStore.close(row.id,id));
- const owned=async(req)=>{const id=String(req.params.id||'');if(!/^pi_[A-Za-z0-9]+$/.test(id))throw Error('invalid_payment_id');const intent=await stripeGet('payment_intents/'+id);if(!req.accountUser||intent.metadata?.wallet_id!==req.accountUser.wallet_id||intent.metadata?.flow!==FLOW)throw Error('payment_not_owned');return intent};
+ const owned=async(req)=>{const id=String(req.params.id||'');if(!req.accountUser)throw Error('payment_not_owned');if(!/^pi_[A-Za-z0-9]+$/.test(id))throw Error('invalid_payment_id');const intent=await stripeGet('payment_intents/'+id);if(intent.id!==id||intent.metadata?.wallet_id!==req.accountUser.wallet_id||intent.metadata?.flow!==FLOW)throw Error('payment_not_owned');return intent};
  const cancel=async intent=>{
   // One guard for every caller, not just the public cancellation endpoint.
   if(!safelyCancelable(intent))return intent;
@@ -169,6 +169,7 @@ export function registerPromptpayApi(app,{validateWorkAiPurchase=async()=>true,h
    let payment=await stripeGet((checkout?'checkout/sessions/':'payment_intents/')+row.intent_id);
    const amount=checkout?payment?.amount_total:payment?.amount;
    if(payment?.id!==row.intent_id||payment.metadata?.wallet_id!==row.wallet_id||(payment.metadata?.job_id||'')!==row.job_id||payment.metadata?.package_id!==row.package_id||payment.currency!=='thb'||!Number.isSafeInteger(amount)||amount!==packageFor(row.package_id).price*100||(checkout?payment.mode!=='payment':payment.metadata?.flow!==FLOW)||await paymentScope(row.wallet_id,row.job_id,row.package_id)!==row.work_scope)throw Error('payment_reservation_mismatch');
+   if(!checkout)observeStatus(payment,'worker');
    if(!checkout&&safelyCancelable(payment))payment=await cancel(payment);
    if(checkout?payment.payment_status==='paid':payment.status==='succeeded'){
     const out=checkout?await settleSession(payment,row.wallet_id):await settlePromptpay(payment,creditPaid,settlementOptions);
@@ -239,6 +240,7 @@ export function registerPromptpayApi(app,{validateWorkAiPurchase=async()=>true,h
  });
  app.get('/api/payments/promptpay/:id',async(req,res)=>{try{
   res.set('Cache-Control','no-store');const found=await locate(await owned(req));
+  observeStatus(found.intent,'status');
   const out=await resolve(found.intent,{row:found.row,allowCancel:req.query?.observe!=='1'});
   res.json(found.conflict&&!out.ok&&out.status!=='canceled'?{...out,qrImage:null,expiresAt:null,paymentProcessing:true}:out);
  }catch(e){console.error('IDPROM checkout: QR status',e);if(e.code==='idempotency_key_in_use')return retryProvider(res);res.status(e.message==='payment_not_owned'?403:400).json({error:e.message,message:'ตรวจสอบการชำระเงินไม่สำเร็จ กรุณาลองอีกครั้ง'})}});
@@ -261,7 +263,15 @@ export function registerPromptpayApi(app,{validateWorkAiPurchase=async()=>true,h
  return {settleSession,settleIntent:intent=>settlePromptpay(intent,creditPaid,settlementOptions),retryReconciliations(){
   if(reconciliationFlight)return reconciliationFlight;
   reconciliationFlight=(async()=>{
-  if(intentStore.pendingSettlements)for(const row of await intentStore.pendingSettlements())await reconcileReservation(row);
+  if(intentStore.pendingSettlements){
+   const rows=await intentStore.pendingSettlements();
+   // Provider reads for independent reservations can run together. Keep
+   // writes for the same wallet in order and bound Stripe request concurrency.
+   const wallets=new Map();
+   for(const row of rows){const group=wallets.get(row.wallet_id)||[];group.push(row);wallets.set(row.wallet_id,group)}
+   const groups=[...wallets.values()];
+   for(let offset=0;offset<groups.length;offset+=4)await Promise.all(groups.slice(offset,offset+4).map(async group=>{for(const row of group)await reconcileReservation(row)}));
+  }
   if(intentStore.pendingReconciliations)for(const item of await intentStore.pendingReconciliations())await reconcileWork(item);
   for(const receipt of await pendingDownloadRefunds())try{
    const checkout=receipt.session_id.startsWith('cs_'),payment=await stripeGet((checkout?'checkout/sessions/':'payment_intents/')+receipt.session_id);

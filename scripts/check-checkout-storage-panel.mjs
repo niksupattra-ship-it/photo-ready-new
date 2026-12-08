@@ -63,6 +63,15 @@ function panelEnv(packageId='89'){
 await test('banking-app focus events share one pending paid settlement',async()=>{
  const e=panelEnv();e.requests[0].resolve({response:{ok:true},data:{ok:true,status:'succeeded',paymentIntentId:'pi_fixture'}});await tick();assert.equal(e.paid(),1);assert.equal(e.received()[1],e.payment);e.events.focus[0]();e.events.visibilitychange[0]();e.intervals[0]();await tick();assert.equal(e.requests.length,1,'focus must not abort and repeat settlement');e.settlement.resolve();await tick();e.events.focus[0]();assert.equal(e.requests.length,1);e.cleanup();
 });
+await test('checking after payment hides the QR while Stripe is still waiting for confirmation',async()=>{
+ const e=panelEnv(),qr=[];e.e.setQrImage=v=>qr.push(v);
+ e.e.checkRef.current(true);
+ assert.equal(qr.at(-1),null);
+ e.requests[1].resolve({response:{ok:true},data:{status:'requires_action',qrImage:'old QR'}});await tick();
+ assert.match(e.messages.at(-1),/Stripe ยังไม่ยืนยันยอด/);assert.equal(qr.at(-1),null);
+ e.intervals[0]();e.requests[2].resolve({response:{ok:true},data:{ok:true,status:'succeeded',paymentIntentId:'pi_fixture'}});await tick();
+ assert.equal(e.paid(),1);e.settlement.resolve();await tick();e.cleanup();
+});
 await test('failed paid-rights verification permits a later manual retry',async()=>{
  const e=panelEnv();e.requests[0].resolve({response:{ok:true},data:{ok:true,status:'succeeded'}});await tick();e.settlement.reject(Error('rights temporarily unavailable'));await tick();assert(e.messages.includes('rights temporarily unavailable'));e.e.checkRef.current();assert.equal(e.requests.length,2);e.cleanup();
 });
