@@ -7,7 +7,12 @@ const FLOW='idprom_promptpay_v1';
 // not proof of failure; wait for Stripe to report a terminal state.
 const QR_SETTLEMENT_GRACE_MS=10*60*1000;
 const qrExpiry=intent=>{const value=intent?.next_action?.promptpay_display_qr_code?.expires_at;return Number.isSafeInteger(value)&&value>0?value*1000:null};
-const safelyCancelable=intent=>{if(intent?.amount_received!==0)return false;if(intent?.status==='requires_payment_method')return true;const expiry=qrExpiry(intent);return intent?.status==='requires_action'&&expiry!==null&&Date.now()>=expiry+QR_SETTLEMENT_GRACE_MS};
+// A Charge or provider error is evidence that an actual payment attempt exists.
+ // Do not cancel it on a browser poll or worker tick; keep its receipt available
+ // for Stripe reconciliation and support. A zero received amount alone is not
+ // proof that a customer's bank did not debit their account.
+ const needsPaymentReview=intent=>intent?.status==='requires_payment_method'&&Boolean(intent.latest_charge||intent.last_payment_error);
+ const safelyCancelable=intent=>{if(intent?.amount_received!==0||intent.latest_charge||intent.last_payment_error)return false;if(intent?.status==='requires_payment_method')return true;const expiry=qrExpiry(intent);return intent?.status==='requires_action'&&expiry!==null&&Date.now()>=expiry+QR_SETTLEMENT_GRACE_MS};
 // Both basic prices remain recognizable for pending historical payments.
 const CURRENT=new Set(THAI_CHECKOUT_IDS);
 // Old unbound premium reservations used this description with their Stripe key.
@@ -49,10 +54,10 @@ function stripePromptpayInstructions(value){
 }
 function details(intent){
  const qr=intent.status==='requires_action'?intent.next_action?.promptpay_display_qr_code:null;
- const expiry=qrExpiry(intent),waiting=intent.status==='processing'||intent.status==='requires_action'&&((expiry!==null&&Date.now()>=expiry)||!qr?.image_url_png);
+ const expiry=qrExpiry(intent),review=needsPaymentReview(intent),waiting=review||intent.status==='processing'||intent.status==='requires_action'&&((expiry!==null&&Date.now()>=expiry)||!qr?.image_url_png);
  const hostedQr=qr&&!waiting?stripePromptpayInstructions(qr.hosted_instructions_url):null;
  return {paymentIntentId:intent.id,status:intent.status,amount:intent.amount/100,qrImage:waiting?null:qr?.image_url_png||null,
-  ...(hostedQr?{hostedQr}:{}),expiresAt:waiting?null:qr?.expires_at||null,paymentProcessing:waiting,
+  ...(hostedQr?{hostedQr}:{}),expiresAt:waiting?null:qr?.expires_at||null,paymentProcessing:waiting,paymentNeedsReview:review,
   jobId:intent.metadata?.job_id||'',packageId:publicPackageId(intent.metadata?.package_id),packageKey:intent.metadata?.package_id};
 }
 export function registerPromptpayApi(app,{validateWorkAiPurchase=async()=>true,hasWorkAiPurchase=async()=>false,stripePost,stripeGet,ensureWallet,getAiJobPhotoAvailability,creditPaid,isUnlocked=async()=>false,isPremium=async()=>false,scopeForJob=async(w,id)=>'job:'+id,walletRights=async()=>({}),intentStore=promptpayIntentStore,recordDownloadRefund,pendingDownloadRefunds=async()=>[],observeStatus=()=>{},appUrl=''}={}){
@@ -267,6 +272,7 @@ export function registerPromptpayApi(app,{validateWorkAiPurchase=async()=>true,h
  app.post('/api/payments/promptpay/:id/cancel',async(req,res)=>{try{
   const intent=await owned(req),row=await intentStore.findByIntent(intent.id);
   if(intent.status==='succeeded'||(CURRENT.has(intent.metadata?.package_id)&&await covered(req.accountUser.wallet_id,intent.metadata.job_id,intent.metadata.package_id)))return res.json(await resolve(intent,{row}));
+  if(needsPaymentReview(intent))return res.status(409).json({error:'payment_needs_review',message:'Stripe ยังไม่ยืนยันยอดรายการเดิม หากเงินถูกหัก กรุณาส่งสลิปให้ทีมงานตรวจสอบ ไม่ต้องชำระซ้ำ'});
   if(intent.status==='processing')return res.status(409).json({error:'payment_processing',message:'กำลังยืนยันยอด กรุณารอและตรวจสอบอีกครั้ง ไม่ต้องจ่ายซ้ำ'});
   if(!['canceled','succeeded'].includes(intent.status)&&!safelyCancelable(intent))return res.status(409).json({error:'payment_qr_active',message:'QR เดิมยังไม่หมดอายุ หากจ่ายแล้วให้ตรวจสอบรายการเดิม ไม่ต้องชำระเงินซ้ำ'});
   const canceled=await cancel(intent);if(row){await intentStore.bind(row.id,canceled);if(canceled.status==='canceled')await intentStore.close(row.id,intent.id)}
@@ -280,7 +286,7 @@ export function registerPromptpayApi(app,{validateWorkAiPurchase=async()=>true,h
   const bytes=Buffer.from(await response.arrayBuffer());if(bytes.length>2*1024*1024)throw Error('qr_too_large');
   res.set({'Content-Type':'image/png','Content-Disposition':`attachment; filename="IDPROM-PromptPay-${found.intent.id.slice(3).slice(-8)}.png"`,'Cache-Control':'no-store'}).send(bytes);
  }catch(e){console.error('IDPROM checkout: QR image',e);res.status(400).json({error:'qr_download_failed'})}});
- return {settleSession,async settleIntent(intent){
+ return {settleSession,observeIntent(intent){observeStatus(intent,'webhook')},async settleIntent(intent){
   observeStatus(intent,'webhook');
   return settlePromptpay(intent,creditPaid,settlementOptions);
  },retryReconciliations(){
