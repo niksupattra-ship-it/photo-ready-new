@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import {registerDirectPayment,createEasySlip} from './direct-payment.js';
 import {packageFor,checkoutPackage,THAI_CHECKOUT_IDS,THAI_PHOTO_ONLY_PACKAGE,THAI_WORK_AUTO5_PACKAGE,THAI_ACCOUNT_AUTO5_PACKAGE,thaiWorkEditQuantity} from './package-rules.js';
 import {verifyPaymentAmount,settleCheckout} from './stripe-payment-validation.js';
 import {promptpayIntentStore} from './promptpay-intent-store.js';
@@ -60,7 +61,8 @@ function details(intent){
   ...(hostedQr?{hostedQr}:{}),expiresAt:waiting?null:qr?.expires_at||null,paymentProcessing:waiting,paymentNeedsReview:review,
   jobId:intent.metadata?.job_id||'',packageId:publicPackageId(intent.metadata?.package_id),packageKey:intent.metadata?.package_id};
 }
-export function registerPromptpayApi(app,{validateWorkAiPurchase=async()=>true,hasWorkAiPurchase=async()=>false,stripePost,stripeGet,ensureWallet,getAiJobPhotoAvailability,creditPaid,isUnlocked=async()=>false,isPremium=async()=>false,scopeForJob=async(w,id)=>'job:'+id,walletRights=async()=>({}),intentStore=promptpayIntentStore,recordDownloadRefund,pendingDownloadRefunds=async()=>[],observeStatus=()=>{},appUrl='',cardOnly=false,cardPublishableKey=''}={}){
+export function registerPromptpayApi(app,{validateWorkAiPurchase=async()=>true,hasWorkAiPurchase=async()=>false,stripePost,stripeGet,ensureWallet,getAiJobPhotoAvailability,creditPaid,isUnlocked=async()=>false,isPremium=async()=>false,scopeForJob=async(w,id)=>'job:'+id,walletRights=async()=>({}),intentStore=promptpayIntentStore,recordDownloadRefund,pendingDownloadRefunds=async()=>[],observeStatus=()=>{},appUrl='',cardOnly=false,cardPublishableKey='',directConfig=null}={}){
+ const direct=directConfig?registerDirectPayment(app,{store:intentStore,provider:createEasySlip(directConfig),packageFor,creditPaid,recordDownloadRefund,enabled:directConfig.enabled===true}):null;
  let reconciliationFlight=null;
  const missingPhoto=async(wallet,jobId,offer)=>{
   if(!offer.requiresImage)return null;
@@ -159,6 +161,7 @@ export function registerPromptpayApi(app,{validateWorkAiPurchase=async()=>true,h
    const row=await intentStore.findActive(wid,scope);
    if(!row||!await covered(wid,row.job_id,row.package_id)){await intentStore.finishReconcile(wid,scope,'',paidId);return}
    if(row.intent_id===paidId){await intentStore.close(row.id,paidId);await intentStore.finishReconcile(wid,scope,'',paidId);return}
+   if(row.channel==='direct'){await intentStore.finishReconcile(wid,scope,'',paidId);return}
    if(row.channel==='checkout'){
     const session=await checkoutState(row);
     if(session.payment_status==='paid'){await intentStore.close(row.id,session.id);await settleSession(session)}
@@ -264,7 +267,7 @@ export function registerPromptpayApi(app,{validateWorkAiPurchase=async()=>true,h
    res.json({payment:row?{walletId:wallet,paymentIntentId:row.intent_id,jobId:row.job_id,packageKey:row.package_id,packageId:publicPackageId(row.package_id),status:row.state,qrImage:null}:null});
   }catch(error){warnReconciliation(error);res.status(503).json({error:'payment_recovery_unavailable'})}
  });
- app.get('/api/payments/promptpay/:id',async(req,res)=>{try{
+ app.get('/api/payments/promptpay/:id',async(req,res)=>{if(direct&&/^es_[a-f0-9]{36}$/.test(req.params.id))return direct.status(req,res,req.params.id);try{
   res.set('Cache-Control','no-store');const found=await locate(await owned(req));
   observeStatus(found.intent,'status');
   const out=await resolve(found.intent,{row:found.row,allowCancel:req.query?.observe!=='1'});
@@ -289,12 +292,13 @@ export function registerPromptpayApi(app,{validateWorkAiPurchase=async()=>true,h
   const bytes=Buffer.from(await response.arrayBuffer());if(bytes.length>2*1024*1024)throw Error('qr_too_large');
   res.set({'Content-Type':'image/png','Content-Disposition':`attachment; filename="IDPROM-PromptPay-${found.intent.id.slice(3).slice(-8)}.png"`,'Cache-Control':'no-store'}).send(bytes);
  }catch(e){console.error('IDPROM checkout: QR image',e);res.status(400).json({error:'qr_download_failed'})}});
- return {settleSession,observeIntent(intent){observeStatus(intent,'webhook')},async settleIntent(intent){
+ return {settleSession,confirmDirect:(req,res,id)=>direct?direct.confirm(req,res,id):res.status(404).json({error:'direct_payment_unavailable'}),observeIntent(intent){observeStatus(intent,'webhook')},async settleIntent(intent){
   observeStatus(intent,'webhook');
   return settlePromptpay(intent,creditPaid,settlementOptions);
  },retryReconciliations(){
   if(reconciliationFlight)return reconciliationFlight;
   reconciliationFlight=(async()=>{
+  if(direct)await direct.retry().catch(()=>warnReconciliation(Error('direct_reconciliation_pending')));
   if(intentStore.pendingSettlements){
    const rows=await intentStore.pendingSettlements();
    // Provider reads for independent reservations can run together. Keep
@@ -306,6 +310,7 @@ export function registerPromptpayApi(app,{validateWorkAiPurchase=async()=>true,h
   }
   if(intentStore.pendingReconciliations)for(const item of await intentStore.pendingReconciliations())await reconcileWork(item);
   for(const receipt of await pendingDownloadRefunds())try{
+   if(receipt.session_id.startsWith('es_'))continue; // bank transfer overlaps require manual refund, never Stripe
    const checkout=receipt.session_id.startsWith('cs_'),payment=await stripeGet((checkout?'checkout/sessions/':'payment_intents/')+receipt.session_id);
    if(payment.metadata?.wallet_id!==receipt.wallet_id||payment.metadata?.package_id!==receipt.package_id||!CURRENT.has(receipt.package_id)||(receipt.package_id===THAI_PHOTO_ONLY_PACKAGE?'job:'+payment.metadata.job_id:await scopeForJob(receipt.wallet_id,payment.metadata.job_id))!==receipt.work_scope)throw Error('refund_receipt_mismatch');
    const out=checkout?await settleSession(payment):await settlePromptpay(payment,creditPaid,settlementOptions);
@@ -322,8 +327,13 @@ export function registerPromptpayApi(app,{validateWorkAiPurchase=async()=>true,h
   await ensureWallet(user.wallet_id);const attempt=String(req.get('X-Checkout-Attempt')||crypto.randomBytes(18).toString('hex'));if(!/^[A-Za-z0-9_-]{16,80}$/.test(attempt))return res.status(400).json({error:'invalid_attempt'});
   const embedded=cardOnly&&req.body?.embedded===true&&/^pk_(?:live|test)_[A-Za-z0-9]+$/.test(cardPublishableKey);
   const base=appUrl||`${req.protocol}://${req.get('host')}`,payload={mode:'payment','line_items[0][price_data][currency]':'thb','line_items[0][price_data][unit_amount]':offer.price*100,'line_items[0][price_data][product_data][name]':`IDพร้อม — ${offer.name}`,'line_items[0][quantity]':1,'payment_method_types[0]':cardOnly?'card':'promptpay',...(embedded?{ui_mode:'embedded',redirect_on_completion:'if_required',return_url:`${base}/?payment=success&session_id={CHECKOUT_SESSION_ID}`,customer_email:user.email,locale:'th'}:{success_url:`${base}/?payment=success&session_id={CHECKOUT_SESSION_ID}`,cancel_url:`${base}/?payment=cancelled`}),'metadata[wallet_id]':user.wallet_id,'metadata[package_id]':offer.id,'metadata[job_id]':jobId};
-  const row=await intentStore.reserve({walletId:user.wallet_id,scope,packageId:offer.id,jobId,email:user.email,attempt,channel:'checkout',payload});
+  const channel=direct?.enabled()&&req.body?.paymentMethod!=='card'?'direct':'checkout';
+  const row=await intentStore.reserve({walletId:user.wallet_id,scope,packageId:offer.id,jobId,email:user.email,attempt,channel,payload:channel==='direct'?null:payload});
   if((offer.photoOnly||req.body?.exactPhoto===true||offer.accountEdits)&&row.job_id!==jobId)return res.status(409).json({error:'checkout_photo_mismatch',message:'มีรายการชำระเงินค้างอยู่สำหรับรูปอื่นในงานนี้ กรุณาตรวจสอบหรือยกเลิกรายการเดิมก่อน'});
+  if(row.channel==='direct'){
+   if(!direct||row.package_id!==offer.id||row.job_id!==jobId)return res.status(409).json({error:'payment_package_mismatch',message:'มีรายการโอนเงินเดิมค้างอยู่ กรุณาตรวจสอบรายการเดิมก่อน ไม่ต้องโอนซ้ำ'});
+   try{return res.json(await direct.start(row))}catch{return res.status(503).json({error:'direct_provider_unavailable',message:'ยังเปิด QR พร้อมเพย์ไม่ได้ กรุณาตรวจสอบรายการเดิม หากโอนแล้วไม่ต้องโอนซ้ำ'})}
+  }
   if(row.channel!=='checkout')return res.status(409).json({error:'payment_pending_promptpay',paymentIntentId:row.intent_id,message:'มีรายการ PromptPay เดิมค้างอยู่ กรุณาตรวจสอบรายการเดิมก่อน ไม่ต้องชำระซ้ำ'});
   const session=await checkoutState(row);
   if(session.payment_status==='paid'){const out=await closeGranted(row,session.id,await settleSession(session));return res.json({ok:true,status:'succeeded',...out,sessionId:session.id,jobId:row.job_id,packageKey:row.package_id})}
