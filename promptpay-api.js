@@ -327,12 +327,13 @@ export function registerPromptpayApi(app,{validateWorkAiPurchase=async()=>true,h
   await ensureWallet(user.wallet_id);const attempt=String(req.get('X-Checkout-Attempt')||crypto.randomBytes(18).toString('hex'));if(!/^[A-Za-z0-9_-]{16,80}$/.test(attempt))return res.status(400).json({error:'invalid_attempt'});
   const embedded=cardOnly&&req.body?.embedded===true&&/^pk_(?:live|test)_[A-Za-z0-9]+$/.test(cardPublishableKey);
   const base=appUrl||`${req.protocol}://${req.get('host')}`,payload={mode:'payment','line_items[0][price_data][currency]':'thb','line_items[0][price_data][unit_amount]':offer.price*100,'line_items[0][price_data][product_data][name]':`IDพร้อม — ${offer.name}`,'line_items[0][quantity]':1,'payment_method_types[0]':cardOnly?'card':'promptpay',...(embedded?{ui_mode:'embedded',redirect_on_completion:'if_required',return_url:`${base}/?payment=success&session_id={CHECKOUT_SESSION_ID}`,customer_email:user.email,locale:'th'}:{success_url:`${base}/?payment=success&session_id={CHECKOUT_SESSION_ID}`,cancel_url:`${base}/?payment=cancelled`}),'metadata[wallet_id]':user.wallet_id,'metadata[package_id]':offer.id,'metadata[job_id]':jobId};
-  const wantsDirect=direct?.configured()&&req.body?.paymentMethod!=='card';
-  const directReady=wantsDirect&&await direct.ready();
-  if(wantsDirect&&!directReady)return res.status(503).json({error:'direct_provider_unavailable',message:'ระบบพร้อมเพย์ยังไม่พร้อม กรุณาลองอีกครั้ง หรือเลือกบัตรด้วยตนเอง หากโอนแล้วไม่ต้องโอนซ้ำ'});
+  const wantsDirect=req.body?.paymentMethod==='direct'||(direct?.configured()&&req.body?.paymentMethod!=='card');
+  const directReady=wantsDirect&&Boolean(await direct?.ready());
+  if(wantsDirect&&!directReady)return res.status(503).json({error:'direct_provider_unavailable',message:'ระบบพร้อมเพย์ยังไม่พร้อม กรุณาลองใหม่ หากโอนแล้วไม่ต้องโอนซ้ำ'});
   const channel=directReady?'direct':'checkout';
   const switchDirectId=channel==='direct'&&req.body?.confirmUnpaid===true&&/^es_[a-f0-9]{36}$/.test(req.body?.switchDirectId||'')?req.body.switchDirectId:'';
-  const row=await intentStore.reserve({walletId:user.wallet_id,scope,packageId:offer.id,jobId,email:user.email,attempt,channel,payload:channel==='direct'?null:payload,switchDirectId});
+  const switchLegacyCheckoutId=channel==='direct'&&req.body?.confirmUnpaid===true&&/^pqr_[a-f0-9]{36}$/.test(req.body?.switchLegacyCheckoutId||'')?req.body.switchLegacyCheckoutId:'';
+  const row=await intentStore.reserve({walletId:user.wallet_id,scope,packageId:offer.id,jobId,email:user.email,attempt,channel,payload:channel==='direct'?null:payload,switchDirectId,switchLegacyCheckoutId});
   if((offer.photoOnly||req.body?.exactPhoto===true||offer.accountEdits)&&row.job_id!==jobId)return res.status(409).json({error:'checkout_photo_mismatch',message:'มีรายการชำระเงินค้างอยู่สำหรับรูปอื่นในงานนี้ กรุณาตรวจสอบหรือยกเลิกรายการเดิมก่อน'});
   if(row.channel==='direct'){
    if(direct&&channel==='direct'&&row.package_id!==offer.id&&row.job_id===jobId&&row.active&&row.intent_id)return res.status(409).json({error:'direct_package_switch_required',previousOrder:await direct.describe(row),message:'หากยังไม่ได้โอน สามารถเปลี่ยนแพ็กเกจได้ หากโอนแล้วให้แนบสลิปของรายการเดิม'});
@@ -340,6 +341,14 @@ export function registerPromptpayApi(app,{validateWorkAiPurchase=async()=>true,h
    try{return res.json(await direct.start(row))}catch{return res.status(503).json({error:'direct_provider_unavailable',message:'ยังเปิด QR พร้อมเพย์ไม่ได้ กรุณาตรวจสอบรายการเดิม หากโอนแล้วไม่ต้องโอนซ้ำ'})}
   }
   if(row.channel!=='checkout')return res.status(409).json({error:'payment_pending_promptpay',paymentIntentId:row.intent_id,message:'มีรายการ PromptPay เดิมค้างอยู่ กรุณาตรวจสอบรายการเดิมก่อน ไม่ต้องชำระซ้ำ'});
+  if(row.state==='checkout_superseded_unbound')return res.status(409).json({error:'payment_expired',message:'รายการเดิมถูกเก็บไว้แล้ว กรุณาเลือกแพ็กเกจอีกครั้ง'});
+  // Never create a Stripe session on a request explicitly choosing direct QR.
+  // An unbound old card reservation can only be superseded with confirmation;
+  // bound sessions still use the existing read/settle/review checks below.
+  if(wantsDirect&&!row.intent_id){
+   if(row.active&&!row.watch_pending&&row.state==='creating'&&row.job_id===jobId&&/^pqr_[a-f0-9]{36}$/.test(row.id))return res.status(409).json({error:'direct_legacy_unbound',legacyReservationId:row.id,message:'พบรายการเปิดหน้าชำระเงินเดิมที่ยังไม่สำเร็จ หากยังไม่ได้ชำระ สามารถเริ่มพร้อมเพย์ใหม่ได้'});
+   return res.status(409).json({error:'payment_recovery_required',message:'ยังยืนยันรายการเดิมไม่ได้ กรุณาติดต่อทีมงานหากชำระแล้ว ไม่ต้องโอนซ้ำ'});
+  }
   const session=await checkoutState(row);
   if(session.payment_status==='paid'){const out=await closeGranted(row,session.id,await settleSession(session));return res.json({ok:true,status:'succeeded',...out,sessionId:session.id,jobId:row.job_id,packageKey:row.package_id})}
   if(session.status==='expired'){await intentStore.close(row.id,session.id);return res.status(409).json({error:'payment_expired',message:'รายการเดิมหมดอายุแล้ว กรุณาเริ่มรายการใหม่'})}
