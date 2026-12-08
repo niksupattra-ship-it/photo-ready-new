@@ -94,8 +94,6 @@ app.get('/api/version',(_req,res)=>res.set('Cache-Control','no-store').json({
 let paymentApi;
 app.set("trust proxy",1);
 
-const STRIPE_PRICE_ID=process.env.STRIPE_PRICE_ID||"price_1UKKMzJdTdkPeQBPQwtPL7kE";
-const STRIPE_PRICE_ID_199=process.env.STRIPE_PRICE_ID_199||"";
 const APP_URL=(process.env.APP_URL||"").replace(/\/$/,"");
 function walletId(req){return req.accountUser?.wallet_id||String(req.get("X-Wallet-Id")||"").trim()}
 const premiumCreditPool=new pg.Pool({max:2,connectionTimeoutMillis:5000,connectionString:process.env.DATABASE_URL,ssl:process.env.PGSSLMODE==='disable'||/localhost|127\.0\.0\.1/.test(process.env.DATABASE_URL||'')?false:{rejectUnauthorized:false}});

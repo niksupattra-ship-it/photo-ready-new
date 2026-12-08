@@ -60,12 +60,12 @@ test('Thai completed result matches approved photo-first mockup without replacin
 });
 
 test('Thai offer, real PromptPay, verified receipt and PNG/PDF keep connected handlers',async()=>{
- const offer=await read('src/package-offers.jsx'),payment=await read('src/promptpay-panel.jsx');
+ const offer=await read('src/package-offers.jsx'),payment=await read('src/direct-checkout-panel.jsx');
  const receipt=await read('src/purchase-delivery.jsx'),download=await read('src/english-download.jsx');
  assert(offer.includes('idprom-thai-checkout-next'));
  assert(offer.includes('onClick={()=>choose(selected)}'));
- assert(offer.includes("startCheckout(price)"),'Offer never simulates payment');
- assert(payment.includes("onPaid(data,payment)"),'Paid state comes from validated payment status');
+ assert(offer.includes("startCheckout(price==='159'&&!hasPhoto?THAI_ACCOUNT_AUTO5_PACKAGE:price,false,'direct')"),'Offer never simulates payment');
+ assert(payment.includes("data?.ok!==true||data.status!=='succeeded'||data.sessionId!==payment.sessionId")&&payment.includes('await onComplete(confirmed)'), 'Paid state comes from the validated current payment');
  assert(payment.includes("payment.qrImage"),'Real QR must come from payment provider');
  assert(receipt.includes('paidSuccess={true}'));
  assert(download.includes('paidSuccess&&!en'),'Only validated Thai receipt has successful payment title');

@@ -1,5 +1,5 @@
 import React from 'react';
-const TOOLS=new Set(['neck','layers','none','layer-up','layer-down','layer-copy','move','transform','pan','warp','erase','restore','undo','redo','compare','upload','process','warp-push','warp-shrink','warp-expand','warp-clockwise','warp-counterclockwise']);
+const TOOLS=new Set(['neck','layers','none','layer-up','layer-down','layer-copy','move','transform','pan','warp','erase','restore','upload','process','warp-push','warp-shrink','warp-expand','warp-clockwise','warp-counterclockwise']);
 const CHOICES=new Set(['suit','hair','collar','chest','ribbon','background']);
 const SVG_TOOLS=new Set(['move','pan','neck','warp','erase','restore','warp-push','warp-shrink','warp-expand','warp-clockwise','warp-counterclockwise']);
 function Icon({kind,allowed}){return allowed.has(kind)?<img className={'studio-png-icon'+(kind==='pan'?' studio-pan-icon':'')} src={`/assets/studio-icons/${kind}.${SVG_TOOLS.has(kind)?'svg':'png'}?v=244`} width="64" height="64" alt="" aria-hidden="true" draggable="false"/>:null;}
