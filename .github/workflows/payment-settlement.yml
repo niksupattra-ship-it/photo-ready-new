@@ -9,6 +9,8 @@ on:
       - 'server.js'
       - 'src/promptpay*'
       - 'src/card-checkout*'
+      - 'direct-payment.js'
+      - 'src/direct-checkout*'
       - 'src/main.jsx'
       - 'src/package-offers.jsx'
       - 'tests/*payment*'
@@ -21,6 +23,20 @@ jobs:
   payment:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: test
+          POSTGRES_PASSWORD: test
+          POSTGRES_DB: direct_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd 'pg_isready -U test -d direct_test'
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -35,5 +51,10 @@ jobs:
       - name: Verify payment recovery and customer delivery
         if: always()
         run: node --test --test-concurrency=1 tests/download-account-checkout.test.js tests/card-checkout-payment.test.js tests/promptpay-work-recovery.test.js tests/thai-checkout-auto-recovery.test.js tests/paid-checkout-resource-recovery.test.js tests/payment-suit-conditions.test.js tests/purchased-archive-retry.test.js
+      - name: Verify direct slip validation and PostgreSQL replay prevention
+        if: always()
+        env:
+          DIRECT_TEST_DATABASE_URL: postgres://test:test@localhost:5432/direct_test
+        run: node --check direct-payment.js && node --test --test-concurrency=1 tests/direct-payment.test.js
       - name: Build checkout client
         run: npx vite build
