@@ -3,6 +3,8 @@ import './card-checkout-panel.css';
 export default function DirectCheckoutPanel({payment,headers,onComplete,onChangePackage,onPreviousOrder}){
  const [file,setFile]=useState(null),[busy,setBusy]=useState(false),[message,setMessage]=useState(''),[verified,setVerified]=useState(payment.ok===true);
  const flight=useRef(false),input=useRef(null);
+ const [legacyAcknowledged,setLegacyAcknowledged]=useState(false);
+ const showQr=Boolean(payment.qrImage&&(!payment.legacyPaymentReview||legacyAcknowledged));
  const submit=async()=>{
   if(flight.current)return;flight.current=true;setBusy(true);setMessage('');
   try{
@@ -23,15 +25,16 @@ export default function DirectCheckoutPanel({payment,headers,onComplete,onChange
    <div className="direct-panel-brand"><span className="direct-pp-logo" aria-hidden="true">พร้อมเพย์<strong>Prompt<span>Pay</span></strong></span><h2>ชำระเงินผ่านพร้อมเพย์</h2></div>
    <div className="direct-panel-total"><span>ยอดชำระ</span><strong className="idprom-card-amount">{Number(payment.amount).toFixed(2)} บาท</strong></div>
   </header>
-  <div className={'direct-panel-grid'+(!verified&&payment.qrImage?'':' direct-panel-single')}>
-   {!verified&&payment.qrImage&&<div className="direct-panel-qr">
+  {payment.legacyPaymentReview&&!legacyAcknowledged&&!verified&&payment.qrImage&&<div className="direct-panel-notice" role="status"><p>มีรายการเดิมที่ยังต้องตรวจสอบ หากชำระเงินแล้วไม่ต้องโอนซ้ำ กรุณาติดต่อทีมงานพร้อมหลักฐาน</p><button type="button" className="checkout-flow-back" onClick={()=>setLegacyAcknowledged(true)}>ยังไม่ได้ชำระรายการเดิม · เปิด QR พร้อมเพย์</button></div>}
+  <div className={'direct-panel-grid'+(!verified&&showQr?'':' direct-panel-single')}>
+   {!verified&&showQr&&<div className="direct-panel-qr">
     <h3><span>1</span> สแกน QR เพื่อชำระเงิน</h3>
     <img className="direct-qr-image" alt="QR พร้อมเพย์สำหรับชำระเงิน" src={payment.qrImage}/>
     <a className="direct-qr-save" download="IDPROM-PromptPay.png" href={payment.qrImage}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M5 17v4h14v-4" strokeLinecap="round" strokeLinejoin="round"/></svg>บันทึก QR</a>
     <p>ตรวจสอบชื่อผู้รับและยอดเงินก่อนโอน</p>
    </div>}
    <div className="direct-panel-verify">
-    {!verified&&<h3><span>{payment.qrImage?'2':'1'}</span> แนบสลิปการชำระเงิน</h3>}
+    {!verified&&<h3><span>{showQr?'2':'1'}</span> แนบสลิปการชำระเงิน</h3>}
     {payment.expired&&!verified&&<p className="direct-panel-notice">ไม่ได้แสดง QR ของรายการนี้แล้ว หากชำระแล้วให้แนบสลิปเดิม ไม่ต้องโอนซ้ำ</p>}
     {!verified&&<label className={'direct-slip-upload'+(file?' has-file':'')}>
      <svg className="direct-slip-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><path d="M7 3h7l5 5v13H5V3h2Zm7 0v6h5M8 13h8M8 17h6" strokeLinecap="round" strokeLinejoin="round"/></svg>
