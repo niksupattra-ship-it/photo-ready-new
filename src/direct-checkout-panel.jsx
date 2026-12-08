@@ -1,22 +1,30 @@
 import React,{useRef,useState} from 'react';
+import {requestPromptpay} from './promptpay-request.js';
+import {SUPPORT_EMAIL} from './help-topics.js';
 import './card-checkout-panel.css';
 export default function DirectCheckoutPanel({payment,headers,onComplete,onChangePackage,onPreviousOrder}){
- const [file,setFile]=useState(null),[busy,setBusy]=useState(false),[message,setMessage]=useState(''),[verified,setVerified]=useState(payment.ok===true);
+ const [file,setFile]=useState(null),[busy,setBusy]=useState(false),[message,setMessage]=useState(''),[verified,setVerified]=useState(()=>payment.ok===true?payment:null);
  const flight=useRef(false),input=useRef(null);
  const [legacyAcknowledged,setLegacyAcknowledged]=useState(false);
  const showQr=Boolean(payment.qrImage&&(!payment.legacyPaymentReview||legacyAcknowledged));
- const submit=async()=>{
+ const submit=async({checkOnly=false}={})=>{
   if(flight.current)return;flight.current=true;setBusy(true);setMessage('');
   try{
-   if(!verified){
-    if(!file)throw Error('กรุณาแนบสลิปการชำระเงิน');
-    const form=new FormData();form.set('image',file);
-    const r=await fetch('/api/payments/direct/'+encodeURIComponent(payment.sessionId)+'/verify',{method:'POST',headers:headers(),body:form,credentials:'same-origin'});
-    const data=await r.json();
-    if(!r.ok||data.ok!==true||data.status!=='succeeded'||data.sessionId!==payment.sessionId)throw Error(data.message||'ยังยืนยันยอดไม่ได้ กรุณาตรวจสอบสลิปเดิม ไม่ต้องโอนซ้ำ');
-    setVerified(true);setFile(null);if(input.current)input.current.value='';
+   let confirmed=verified;
+   if(!confirmed){
+    const id=encodeURIComponent(payment.sessionId);
+    let checkout;
+    if(checkOnly)checkout=await requestPromptpay('/api/payments/promptpay/'+id,{headers:headers()});
+    else{
+     if(!file)throw Error('กรุณาแนบสลิปการชำระเงิน');
+     const form=new FormData();form.set('image',file);
+     checkout=await requestPromptpay('/api/payments/direct/'+id+'/verify',{method:'POST',headers:headers(),body:form,timeoutMs:65000});
+    }
+    const {response,data}=checkout;
+    if(!response.ok||data?.ok!==true||data.status!=='succeeded'||data.sessionId!==payment.sessionId)throw Error(data?.message||'ยังยืนยันยอดไม่ได้ กรุณาแนบสลิปของรายการเดิม ไม่ต้องโอนซ้ำ');
+    confirmed=data;setVerified(data);setFile(null);if(input.current)input.current.value='';
    }
-   await onComplete();
+   await onComplete(confirmed);
   }catch(error){setMessage(error.message||'ยังยืนยันรายการไม่ได้ กรุณาตรวจสอบอีกครั้ง ไม่ต้องโอนซ้ำ')}
   finally{flight.current=false;setBusy(false)}
  };
@@ -44,13 +52,15 @@ export default function DirectCheckoutPanel({payment,headers,onComplete,onChange
     </label>}
     <button className="direct-verify-action" type="button" disabled={busy||(!file&&!verified)} onClick={()=>void submit()}>{busy?'กำลังตรวจสอบ…':verified?'ยืนยันยอดแล้ว · เปิดรูปหรือเครดิต':'ตรวจสอบสลิปการชำระเงิน'}</button>
     {message&&<p className="idprom-card-message" role="status">{message}</p>}
+    {!verified&&<button type="button" className="checkout-flow-back" disabled={busy} onClick={()=>void submit({checkOnly:true})}>ตรวจสอบยอดที่เคยส่ง</button>}
     <p className="direct-panel-notice">หากโอนแล้วไม่ต้องโอนซ้ำ เก็บสลิปไว้จนกว่าจะได้รับรูปหรือเครดิต</p>
    </div>
   </div>
   <footer className="direct-panel-footer">
    {!verified&&onChangePackage&&<button type="button" className="checkout-flow-back" disabled={busy} onClick={onChangePackage}>‹ เปลี่ยนแพ็กเกจ</button>}
    {!verified&&onPreviousOrder&&payment.previousOrders?.filter(old=>old.sessionId!==payment.sessionId).map(old=><button key={old.sessionId} type="button" className="checkout-flow-back" disabled={busy} onClick={()=>onPreviousOrder(old)}>โอนยอดเดิม {old.amount} บาทแล้ว · แนบสลิปเดิม</button>)}
-   <small>ตรวจสอบธุรกรรมผ่าน EasySlip</small>
+   <small>เลขรายการ {payment.sessionId}</small>
+   <a className="checkout-flow-back" href={'mailto:'+SUPPORT_EMAIL+'?subject='+encodeURIComponent('IDพร้อม ตรวจสอบการชำระเงิน '+payment.sessionId)}>ติดต่อทีมงานเรื่องรายการนี้</a>
   </footer>
  </section>;
 }

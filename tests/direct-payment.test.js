@@ -1,6 +1,10 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import pg from 'pg';
+import {once} from 'node:events';
+import express from 'express';
+import {registerPromptpayApi} from '../promptpay-api.js';
+import {THAI_PHOTO_ONLY_PACKAGE} from '../package-rules.js';
 import {createEasySlip,directPromptpayId,validateDirectSlip} from '../direct-payment.js';
 import {createPromptpayIntentStore} from '../promptpay-intent-store.js';
 const now=Date.now(),phone='0800000000';
@@ -190,4 +194,48 @@ test('verification refreshes stale bank registration after dashboard adds a matc
  const calls=[],x=receipt();x.data.matchedAccount={bank:{code:'PROMPTPAY'},bankNumber:phone};delete x.data.rawSlip.receiver.bank;delete x.data.rawSlip.receiver.account.bank;
  const provider=createEasySlip({apiKey:'fixture',promptpayId:phone,fetchImpl:async(url)=>{calls.push(url);return {ok:true,json:async()=>url.includes('/bank-accounts')?{success:true,data:{total:2,items:[{bankCode:'006',bankNumber:'0000123456'},{bankCode:'PROMPTPAY',bankNumber:phone}]}}:x}}});
  assert.match((await provider.verify({buffer:Buffer.from('test'),mimetype:'image/png'},{intent_id:'es_test',created_at:order.createdAt},159)).referenceHash,/^[a-f0-9]{64}$/);assert.equal(calls.length,2);
+});
+
+
+test('verified direct slips open exactly the selected photo and retry without another provider call',async t=>{
+ const app=express(),paid=new Set();
+ const rows=new Map(),owner='wallet-owner';
+ const row={id:'pqr_'+'a'.repeat(36),intent_id:'es_'+'a'.repeat(36),wallet_id:owner,work_scope:'job:paid-photo',job_id:'paid-photo',
+  package_id:THAI_PHOTO_ONLY_PACKAGE,channel:'direct',created_at:new Date(now-60000),active:true};
+ rows.set(row.intent_id,row);
+ let claim=null,providerChecks=0;
+ const store={
+  findByIntent:async id=>rows.get(id),
+  directClaim:async id=>id===row.id?claim:null,
+  limitDirectVerification:async()=>{},
+  claimDirect:async(current,evidence)=>claim={order_id:current.id,wallet_id:current.wallet_id,reference_hash:evidence.referenceHash},
+  bind:async(_id,update)=>Object.assign(row,{state:update.status}),
+  close:async()=>{row.active=false}
+ };
+ const data=receipt();
+ data.data.amountInOrder=99;data.data.amountInSlip=99;
+ data.data.rawSlip.amount={amount:99,local:{amount:99,currency:'THB'}};
+ app.use((req,res,next)=>{if(req.get('X-Test-Wallet'))req.accountUser={wallet_id:req.get('X-Test-Wallet')};next()});
+ registerPromptpayApi(app,{intentStore:store,directConfig:{enabled:true,apiKey:'fixture',promptpayId:phone,fetchImpl:async()=>{
+  providerChecks++;return {ok:true,json:async()=>data};
+ }},creditPaid:async(wallet,reference,pack,job)=>{
+  assert.deepEqual([wallet,reference,pack,job],[owner,row.intent_id,THAI_PHOTO_ONLY_PACKAGE,'paid-photo']);
+  paid.add(reference);return {unlockedJobIds:['paid-photo']};
+ }});
+ const server=app.listen(0,'127.0.0.1');await once(server,'listening');
+ t.after(()=>{server.closeAllConnections();return new Promise(resolve=>server.close(resolve))});
+ const root='http://127.0.0.1:'+server.address().port;
+ const verify=(wallet,includeSlip=true)=>{
+  const body=new FormData();
+  if(includeSlip)body.set('image',new Blob(['fixture'],{type:'image/png'}),'slip.png');
+  return fetch(root+'/api/payments/direct/'+row.intent_id+'/verify',{method:'POST',body,headers:{'X-Test-Wallet':wallet}});
+ };
+ assert.equal((await verify('foreign')).status,403);
+ assert.equal((await verify(owner,false)).status,400);
+ const r=await verify(owner);assert.equal(r.status,200);const settled=await r.json();
+ assert.equal(settled.jobId,'paid-photo');assert.equal(settled.status,'succeeded');assert.equal(settled.sessionId,row.intent_id);
+ assert.equal((await verify(owner,false)).status,200);
+ const status=await fetch(root+'/api/payments/promptpay/'+row.intent_id,{headers:{'X-Test-Wallet':owner}});
+ assert.equal((await status.json()).ok,true);
+ assert.equal(providerChecks,1);assert.equal(paid.size,1);
 });

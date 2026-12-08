@@ -21,7 +21,8 @@ try{
   CREATE TABLE thai_work_ai_grants(payment_id text,wallet_id text,work_id text,expires_at timestamptz);
   CREATE TABLE thai_work_replacements(wallet_id text,work_id text,payment_id text);
   CREATE TABLE purchased_photo_files(wallet_id text,work_scope text,job_ids text[],expires_at timestamptz);
-  CREATE TABLE promptpay_work_intents(wallet_id text,work_scope text,job_id text,active boolean,watch_pending boolean DEFAULT false);
+  CREATE TABLE promptpay_work_intents(wallet_id text,work_scope text,job_id text,active boolean,watch_pending boolean DEFAULT false,channel text DEFAULT 'promptpay',intent_id text,state text,created_at timestamptz DEFAULT now(),id text);
+  CREATE TABLE direct_slip_claims(order_id text);
   INSERT INTO wallets VALUES('wallet');
  `);
  async function photo(name,age,{status='completed',used=null,usage='trial_test',fields={}}={}){
@@ -33,6 +34,9 @@ try{
  await photo('idle',25,{fields:{femaleMakeupReference:'image-copy',submissionId:'proof'}});
  await photo('viewed',26,{used:3});
  await photo('pending-payment',48);
+ await photo('switched-direct-payment',48);
+ await photo('stale-unpaid-direct-payment',8*24);
+ await photo('old-claimed-direct-payment',8*24);
  await photo('processing',48,{status:'processing'});
  await photo('alternate-pending',48,{fields:{alternateFinishStatus:'queued'}});
  await photo('old-before-policy',31*24);
@@ -43,18 +47,23 @@ try{
  await photo('archive-paid',2*24);
  await query("INSERT INTO download_works VALUES('orphan','wallet',now()-interval '25 hours','source','image/png',NULL)");
  await db.exec(`
-  INSERT INTO promptpay_work_intents VALUES ('wallet','pending-payment','pending-payment',false,true);
+  INSERT INTO promptpay_work_intents(wallet_id,work_scope,job_id,active,watch_pending) VALUES ('wallet','pending-payment','pending-payment',false,true);
+  INSERT INTO promptpay_work_intents VALUES
+   ('wallet','switched-direct-payment','switched-direct-payment',false,false,'direct','es_switched','direct_switched',now()-interval '2 days','switched'),
+   ('wallet','stale-unpaid-direct-payment','stale-unpaid-direct-payment',true,false,'direct','es_stale','requires_action',now()-interval '8 days','stale'),
+   ('wallet','old-claimed-direct-payment','old-claimed-direct-payment',true,false,'direct','es_claimed','requires_action',now()-interval '8 days','claimed');
+  INSERT INTO direct_slip_claims VALUES ('claimed');
   INSERT INTO paid_image_unlocks VALUES
    ('paid-active','wallet',now()-interval '6 days',false,true),
    ('paid-expired','wallet',now()-interval '7 days 1 hour',true,false);
   INSERT INTO thai_work_ai_grants VALUES ('purchase','wallet','work-paid',now()+interval '1 hour');
   INSERT INTO purchased_photo_files VALUES ('wallet','archive-paid',ARRAY['archive-paid'],now()+interval '1 day');
  `);
- assert.equal(await retention.purge(),5);
+ assert.equal(await retention.purge(),7);
  const {rows}=await query(`SELECT j.id,j.fields,j.result IS NULL AND j.result_makeup IS NULL AS result_deleted,
   w.canonical_image IS NULL AS source_deleted FROM ai_jobs j JOIN download_works w USING(id) ORDER BY id`);
  for(const row of rows){
-  const expires=['idle','paid-expired'].includes(row.id);
+  const expires=['idle','paid-expired','stale-unpaid-direct-payment'].includes(row.id);
   assert.equal(row.result_deleted,expires,row.id);
   assert.equal(row.source_deleted,expires,row.id);
   assert.equal(Boolean(row.fields.photoExpired),expires,row.id);

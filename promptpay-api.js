@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import {registerDirectPayment,createEasySlip} from './direct-payment.js';
+import {registerDirectPayment,createEasySlip,directQrExpired} from './direct-payment.js';
 import {packageFor,checkoutPackage,THAI_CHECKOUT_IDS,THAI_PHOTO_ONLY_PACKAGE,THAI_WORK_AUTO5_PACKAGE,THAI_ACCOUNT_AUTO5_PACKAGE,thaiWorkEditQuantity} from './package-rules.js';
 import {verifyPaymentAmount,settleCheckout} from './stripe-payment-validation.js';
 import {promptpayIntentStore} from './promptpay-intent-store.js';
@@ -264,6 +264,10 @@ export function registerPromptpayApi(app,{validateWorkAiPurchase=async()=>true,h
   if((offer.photoOnly||req.body?.exactPhoto===true||offer.accountEdits)&&row.job_id!==jobId)return res.status(409).json({error:'checkout_photo_mismatch',message:'มีรายการพร้อมเพย์ค้างสำหรับรูปอื่น กรุณาตรวจสอบรายการเดิม'});
   if(row.package_id!==offer.id&&row.job_id===jobId&&row.active&&row.intent_id)return res.status(409).json({error:'direct_package_switch_required',previousOrder:await direct.describe(row),message:'หากยังไม่ได้โอน สามารถเปลี่ยนแพ็กเกจได้ หากโอนแล้วให้แนบสลิปเดิม'});
   if(row.package_id!==offer.id||row.job_id!==jobId)return res.status(409).json({error:'payment_package_mismatch',message:'กรุณาตรวจสอบรายการพร้อมเพย์เดิมก่อน ไม่ต้องโอนซ้ำ'});
-  try{return res.json({...await direct.start(row),...(row.legacyPaymentReview?{legacyPaymentReview:true}:{})})}catch{return res.status(503).json({error:'direct_provider_unavailable',message:'ยังเปิด QR พร้อมเพย์ไม่ได้ กรุณาลองใหม่ หากโอนแล้วไม่ต้องโอนซ้ำ'})}
+  try{
+   const result=await direct.start(row);
+   if(row.active&&result.expired&&directQrExpired(row))return res.status(409).json({error:'direct_qr_renewal_required',previousOrder:result,message:'QR เดิมหมดอายุแล้ว หากโอนแล้วให้แนบสลิปของรายการเดิม'});
+   return res.json({...result,...(row.legacyPaymentReview?{legacyPaymentReview:true}:{})});
+  }catch{return res.status(503).json({error:'direct_provider_unavailable',message:'ยังเปิด QR พร้อมเพย์ไม่ได้ กรุณาลองใหม่ หากโอนแล้วไม่ต้องโอนซ้ำ'})}
  }catch(error){console.error('Direct PromptPay checkout:',error);if(error.status===410)return rejectPhoto(res,'photo_expired');if(error.message==='payment_recovery_required')return res.status(409).json({error:'payment_recovery_required',message:'ยังยืนยันรายการเดิมไม่ได้ กรุณาติดต่อเจ้าหน้าที่เพื่อตรวจสอบรายการ ไม่ต้องชำระเงินซ้ำ'});res.status(400).json({error:'checkout_failed',message:'สร้างรายการชำระเงินไม่สำเร็จ กรุณาลองอีกครั้ง'})}}};
 }

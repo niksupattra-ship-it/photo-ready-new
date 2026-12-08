@@ -61,13 +61,12 @@ await check('Stripe contention retries the exact same request and idempotency ke
  assert.equal((await post('payment_intents',{amount:9900},'frozen-key')).id,'pi_fixture');assert.equal(calls.length,2);assert.deepEqual(calls[1],calls[0]);
 });
 const app=express(),ledger=new Map(),gateway=new Map(),posted=[];
-let createResult;
 const creditPaid=async(walletId,id,packageId,jobId)=>{
  const duplicate=ledger.has(id);if(!duplicate)ledger.set(id,{walletId,packageId,jobId});
  return {duplicate,walletId,unlockedJobIds:[...ledger.values()].filter(x=>x.walletId===walletId).map(x=>x.jobId)};
 };
 const stripeGet=async endpoint=>{const value=gateway.get(endpoint);if(!value)throw Error('missing_gateway_fixture');return structuredClone(value)};
-const stripePost=async(endpoint,params,key)=>{posted.push({endpoint,params,key});if(endpoint.endsWith('/cancel'))return {status:'canceled'};return structuredClone(createResult)};
+const stripePost=async(endpoint,params,key)=>{posted.push({endpoint,params,key});if(endpoint.endsWith('/cancel'))return {status:'canceled'};throw Error('unexpected_provider_write')};
 const silent={info(){},warn(){},error(){}};
 const paymentApi={};
 const fixtureIntentStore={async reserve({walletId,scope,packageId,jobId,email,attempt,channel='promptpay',payload}){return {id:'local-reservation',wallet_id:walletId,work_scope:scope,package_id:packageId,job_id:jobId,email,channel,payload,idempotency_key:crypto.createHash('sha256').update(channel==='checkout'?JSON.stringify(['idprom_checkout_v1',walletId,packageId,jobId,attempt]):'idprom_promptpay_v1'+walletId+packageId+attempt).digest('hex')}},async bind(){},async close(){},async findByIntent(){return null},async adopt({walletId,scope,intent}){return {id:'local-adopted',intent_id:intent.id,wallet_id:walletId,work_scope:scope,package_id:intent.metadata.package_id}}};
@@ -103,21 +102,12 @@ try{
   const duplicate=await request('/api/payments/confirm',{method:'POST',body:{sessionId:session.id}});assert.equal(duplicate.data.duplicate,true);assert.equal(ledger.size,1);
  });
  await check('Checkout confirmation cannot transfer another account purchase',async()=>{const out=await request('/api/payments/confirm',{account:'walletB',method:'POST',body:{sessionId:'cs_test_fixture'}});assert.equal(out.status,403);assert.equal(out.data.error,'wallet_mismatch');assert.equal(ledger.size,1)});
- await check('Checkout retries use stable optional keys and fixed PromptPay THB prices',async()=>{
-  createResult=checkout(THAI_PHOTO_ONLY_PACKAGE,{payment_status:'unpaid',status:'open',url:'https://checkout.stripe.com/fixture'});posted.length=0;
-  for(let i=0;i<2;i++)assert.equal((await request('/api/payments/checkout',{method:'POST',body:{packageId:'119',jobId:'jobA'},headers:{'X-Checkout-Attempt':'attempt_fixture_123'}})).status,200);
-  assert.equal(posted[0].key,posted[1].key);assert(posted[0].key);assert.equal(posted[0].params['line_items[0][price_data][unit_amount]'],9900);assert.equal(posted[0].params['payment_method_types[0]'],'promptpay');
- });
- await check('PromptPay creation requires account, owned completed image, current offer and attempt',async()=>{
-  const valid={packageId:'119',jobId:'jobA'};
-  assert.equal((await request('/api/payments/promptpay',{method:'POST',account:'',body:valid})).status,401);
-  for(const body of [{...valid,jobId:'someone-else'},valid,{...valid,packageId:'149'}])assert.equal((await request('/api/payments/promptpay',{method:'POST',body})).status,400);
- });
- await check('fresh basic PromptPay retries use the99 key and return settled rights if already paid',async()=>{
-  createResult=intent(THAI_PHOTO_ONLY_PACKAGE);posted.length=0;const attempt='attempt_fixture_123';
-  const out=await request('/api/payments/promptpay',{method:'POST',body:{packageId:'119',jobId:'jobA'},headers:{'X-Checkout-Attempt':attempt}});
-  assert.equal(out.status,200);assert.equal(out.data.ok,true);assert(out.data.unlockedJobIds.includes('jobA'));
-  assert.equal(posted[0].key,crypto.createHash('sha256').update('idprom_promptpay_v1'+'walletA'+THAI_PHOTO_ONLY_PACKAGE+attempt).digest('hex'));
+ await check('retired Stripe routes cannot generate payment requests or QR files',async()=>{
+  const body={packageId:'119',jobId:'jobA'};
+  assert.equal((await request('/api/payments/promptpay',{method:'POST',body})).status,410);
+  assert.equal((await request('/api/payments/promptpay/pi_fixture/image')).status,410);
+  assert.equal((await request('/api/payments/checkout',{method:'POST',body:{...body,paymentMethod:'card'}})).status,503);
+  assert.equal(posted.length,0);
  });
  await check('owned polling reconciles a lost PromptPay webhook and duplicate webhook remains one grant',async()=>{
   const paid=intent('download_159_hair_v1',{id:'pi_lostcallback'});gateway.set('payment_intents/'+paid.id,paid);
@@ -144,9 +134,6 @@ try{
   const before=ledger.size;for(const status of ['requires_action','canceled','requires_payment_method']){
    gateway.set('payment_intents/pi_unpaid',intent('download_119_v1',{id:'pi_unpaid',status}));assert.equal((await request('/api/payments/promptpay/pi_unpaid')).data.ok,false);
   }assert.equal(ledger.size,before);
- });
- await check('QR image proxy rejects a non-Stripe host without fetching it',async()=>{
-  gateway.set('payment_intents/pi_badhost',intent('download_119_v1',{id:'pi_badhost',status:'requires_action',next_action:{promptpay_display_qr_code:{image_url_png:'https://stripe.com.evil.invalid/qr.png'}}}));assert.equal((await request('/api/payments/promptpay/pi_badhost/image')).status,400);
  });
 }finally{console.error=originalConsoleError;await new Promise(resolve=>server.close(resolve))}
 console.log(JSON.stringify({passed,scope:'Actual payment route bodies, signatures and settlement validators; injected local Stripe/account/ledger fixtures, no production API, payment, database or customer writes'}));
