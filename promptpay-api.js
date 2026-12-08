@@ -7,7 +7,7 @@ const FLOW='idprom_promptpay_v1';
 // not proof of failure; wait for Stripe to report a terminal state.
 const QR_SETTLEMENT_GRACE_MS=10*60*1000;
 const qrExpiry=intent=>{const value=intent?.next_action?.promptpay_display_qr_code?.expires_at;return Number.isSafeInteger(value)&&value>0?value*1000:null};
-const safelyCancelable=intent=>{if((intent?.amount_received||0)!==0)return false;if(intent?.status==='requires_payment_method')return true;const expiry=qrExpiry(intent);return intent?.status==='requires_action'&&expiry!==null&&Date.now()>=expiry+QR_SETTLEMENT_GRACE_MS};
+const safelyCancelable=intent=>{if(intent?.amount_received!==0)return false;if(intent?.status==='requires_payment_method')return true;const expiry=qrExpiry(intent);return intent?.status==='requires_action'&&expiry!==null&&Date.now()>=expiry+QR_SETTLEMENT_GRACE_MS};
 // Both basic prices remain recognizable for pending historical payments.
 const CURRENT=new Set(THAI_CHECKOUT_IDS);
 // Old unbound premium reservations used this description with their Stripe key.

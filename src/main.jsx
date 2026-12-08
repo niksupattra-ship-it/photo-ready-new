@@ -5025,7 +5025,7 @@ function App(){
    if(!r.ok){stage='create_session';const failure=Error(data?.message||data?.error||'สร้างรายการชำระเงินไม่สำเร็จ');failure.code=data?.error;throw failure}
    if(topUp&&data?.packageKey!==THAI_ACCOUNT_AUTO5_PACKAGE)throw Error('รายการเติมเครดิตไม่ตรง กรุณาตรวจสอบรายการเดิม');
    if(exactPhoto&&data?.jobId!==checkoutJobId)throw Object.assign(Error('รายการชำระเงินเป็นของรูปอื่น กรุณากลับไปตรวจสอบรายการเดิม'),{code:'checkout_photo_mismatch'});
-   stage='redirect';if(!data?.paymentIntentId||(!data?.qrImage&&!['processing','canceled'].includes(data.status)&&!(data.ok===true&&['succeeded','work_unlocked'].includes(data.status))))throw Error('ไม่พบ QR ชำระเงิน กรุณาลองใหม่');
+   stage='redirect';if(!data?.paymentIntentId||(!data?.qrImage&&data?.paymentProcessing!==true&&!['processing','canceled'].includes(data.status)&&!(data.ok===true&&['succeeded','work_unlocked'].includes(data.status))))throw Error('ไม่พบ QR ชำระเงิน กรุณาลองใหม่');
    const payment={...data,walletId:checkoutWallet,packageId:data.packageId||packageId,jobId:checkoutJobId,paymentJobId:data.paymentJobId||data.jobId||checkoutJobId};
    try{appStorage.setItem('idprom_pending_qr_v1',JSON.stringify(payment))}catch{}
    analyticsCheckout(payment.packageId,data.paymentIntentId);setQrPayment(payment);setPayMsg('');setBuyOpen(true);
