@@ -66,7 +66,7 @@ export async function scanNewPortrait(file,{inspect=inspectUploadPortrait,onChan
   if(report.status==='pass'){const bar=host.querySelector('.photo-scan-progress');bar.setAttribute('aria-valuenow','100');bar.querySelector('strong').textContent='100%';bar.querySelector('i').style.width='100%';title.textContent='รูปพร้อมใช้งาน';copy.textContent='ตรวจใบหน้า คอ ไหล่ และอกบนแล้ว กำลังไปขั้นตอนถัดไป';setTimeout(()=>finish(true),450);return}
   if(report.status==='unavailable'){
    title.textContent='เครื่องมือตรวจรูปยังไม่พร้อม';
-   copy.textContent='ระบบตรวจรูปขัดข้องชั่วคราว ไม่ได้หมายความว่ารูปไม่ผ่าน';
+   copy.textContent='ไม่สามารถตรวจรูปได้ กรุณาเปลี่ยนเบราว์เซอร์แล้วลองใหม่';
    button('ตรวจรูปเดิมอีกครั้ง',()=>void run());
   }else{
    title.textContent='กรุณาใช้รูปที่เห็นใบหน้า คอ ไหล่ และอกบน';
