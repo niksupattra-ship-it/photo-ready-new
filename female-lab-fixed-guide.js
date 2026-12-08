@@ -51,7 +51,8 @@ export async function isKhakiGuideOutfit(outfit,templatePath){
 }
 // Keep one scale for the intact crop. Balance measured face width and height
 // instead of letting the tighter of two old caps shrink long or wide faces.
-export const FEMALE_KHAKI_GUIDE_GROWTH=1.04;
+// Increase only the existing female khaki guide by another 10%, not 10 percentage points.
+export const FEMALE_KHAKI_GUIDE_GROWTH=1.04*1.10;
 export function khakiGuideFaceScale({span,measuredWidth,measuredHeight,cropWidth,cropHeight,multiplier=1,growth=FEMALE_KHAKI_GUIDE_GROWTH}){
  if(![span,measuredWidth,measuredHeight,cropWidth,cropHeight,multiplier].every(v=>Number.isFinite(v)&&v>0))throw Error('Invalid khaki face proportions');
  return Math.min(
