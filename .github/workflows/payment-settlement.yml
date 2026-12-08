@@ -1,0 +1,34 @@
+name: Payment settlement and recovery
+on:
+  pull_request:
+    paths:
+      - 'promptpay-api.js'
+      - 'promptpay-intent-store.js'
+      - 'stripe-payment-validation.js'
+      - 'payment-store.js'
+      - 'server.js'
+      - 'src/promptpay*'
+      - 'tests/*payment*'
+      - 'tests/*checkout*'
+      - 'tests/promptpay-work-recovery.test.js'
+      - '.github/workflows/payment-settlement.yml'
+permissions:
+  contents: read
+jobs:
+  payment:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - name: Validate server syntax
+        run: node --check server.js && node --check promptpay-api.js
+      - name: Verify payment settlement and signed webhooks
+        run: node scripts/check-payment-settlement.mjs
+      - name: Verify payment recovery and customer delivery
+        if: always()
+        run: node --test --test-concurrency=1 tests/promptpay-work-recovery.test.js tests/thai-checkout-auto-recovery.test.js tests/paid-checkout-resource-recovery.test.js tests/payment-suit-conditions.test.js tests/purchased-archive-retry.test.js
