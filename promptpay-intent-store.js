@@ -16,6 +16,7 @@ export function createPromptpayIntentStore(pool,{prepare=async()=>{}}={}){
    intent_id text UNIQUE,state text NOT NULL DEFAULT 'creating',active boolean NOT NULL DEFAULT true,
    created_at timestamptz NOT NULL DEFAULT now(),updated_at timestamptz NOT NULL DEFAULT now(),
    UNIQUE(wallet_id,package_id,attempt_key))`);
+  await c.query('ALTER TABLE promptpay_work_intents ADD COLUMN IF NOT EXISTS watch_pending boolean NOT NULL DEFAULT false');
   await c.query('CREATE UNIQUE INDEX IF NOT EXISTS promptpay_work_one_active ON promptpay_work_intents(wallet_id,work_scope) WHERE active');
   await c.query('CREATE INDEX IF NOT EXISTS promptpay_work_pending_settlement ON promptpay_work_intents(updated_at,id) WHERE active AND intent_id IS NOT NULL');
   await c.query(`CREATE TABLE IF NOT EXISTS promptpay_work_reconciliation(wallet_id text NOT NULL,work_scope text NOT NULL,job_id text NOT NULL,paid_id text NOT NULL,pending boolean NOT NULL DEFAULT true,error_code text,updated_at timestamptz NOT NULL DEFAULT now(),PRIMARY KEY(wallet_id,work_scope))`);
@@ -38,6 +39,8 @@ export function createPromptpayIntentStore(pool,{prepare=async()=>{}}={}){
     const replayPackages=THAI_BASIC_CHECKOUT_IDS.includes(packageId)?THAI_BASIC_CHECKOUT_IDS:THAI_WORK_CHECKOUT_IDS.includes(packageId)?THAI_WORK_CHECKOUT_IDS:[packageId];
     const replay=await c.query('SELECT * FROM promptpay_work_intents WHERE wallet_id=$1 AND package_id=ANY($2::text[]) AND attempt_key=$3 ORDER BY created_at,id LIMIT 1',[walletId,replayPackages,attempt]);
     if(replay.rows[0]){if(replay.rows[0].work_scope!==scope)throw Error('payment_attempt_mismatch');return replay.rows[0]}
+    const watched=await c.query('SELECT * FROM promptpay_work_intents WHERE wallet_id=$1 AND work_scope=$2 AND watch_pending ORDER BY created_at,id LIMIT 1',[walletId,scope]);
+    if(watched.rows[0])return watched.rows[0];
     const active=await c.query('SELECT * FROM promptpay_work_intents WHERE wallet_id=$1 AND work_scope=$2 AND active',[walletId,scope]);
     if(active.rows[0])return active.rows[0];
     if(jobId){
@@ -55,7 +58,7 @@ export function createPromptpayIntentStore(pool,{prepare=async()=>{}}={}){
    });
   },
   async bind(id,intent){await ready();const q=await pool.query('UPDATE promptpay_work_intents SET intent_id=COALESCE(intent_id,$2),state=$3,updated_at=now() WHERE id=$1 AND (intent_id IS NULL OR intent_id=$2) RETURNING *',[id,intent.id,intent.status]);if(!q.rows[0])throw Error('payment_reservation_mismatch');return q.rows[0]},
-  async close(id,intentId){await ready();await pool.query('UPDATE promptpay_work_intents SET active=false,updated_at=now() WHERE id=$1 AND intent_id=$2',[id,intentId])},
+  async close(id,intentId){await ready();await pool.query('UPDATE promptpay_work_intents SET active=false,watch_pending=false,updated_at=now() WHERE id=$1 AND intent_id=$2',[id,intentId])},
   async findByIntent(intentId){await ready();return (await pool.query('SELECT * FROM promptpay_work_intents WHERE intent_id=$1',[intentId])).rows[0]||null},
   async findActive(walletId,scope){await ready();return (await pool.query('SELECT * FROM promptpay_work_intents WHERE wallet_id=$1 AND work_scope=$2 AND active',[walletId,scope])).rows[0]||null},
   async pendingSettlements(){
@@ -64,7 +67,7 @@ export function createPromptpayIntentStore(pool,{prepare=async()=>{}}={}){
    // reads so one unavailable payment cannot starve later paid reservations.
    // Unbound rows need their original creation/recovery path, never this poller.
    return (await pool.query(`WITH pending AS (
-    SELECT id FROM promptpay_work_intents WHERE active AND intent_id IS NOT NULL
+    SELECT id FROM promptpay_work_intents WHERE (active OR watch_pending) AND intent_id IS NOT NULL
      AND package_id=ANY($1::text[])
     ORDER BY updated_at,id LIMIT 10 FOR UPDATE SKIP LOCKED
    ) UPDATE promptpay_work_intents r SET updated_at=clock_timestamp()
@@ -73,6 +76,13 @@ export function createPromptpayIntentStore(pool,{prepare=async()=>{}}={}){
   async queueReconcile(walletId,scope,jobId,paidId){await ready();await pool.query('INSERT INTO promptpay_work_reconciliation(wallet_id,work_scope,job_id,paid_id) VALUES($1,$2,$3,$4) ON CONFLICT(wallet_id,work_scope) DO UPDATE SET job_id=EXCLUDED.job_id,paid_id=EXCLUDED.paid_id,pending=true,error_code=NULL,updated_at=now()',[walletId,scope,jobId,paidId])},
   async pendingReconciliations(){await ready();return (await pool.query('SELECT * FROM promptpay_work_reconciliation WHERE pending ORDER BY updated_at LIMIT 10')).rows},
   async finishReconcile(walletId,scope,error='',paidId){await ready();await pool.query('UPDATE promptpay_work_reconciliation SET pending=$3,error_code=NULLIF($4,\'\'),updated_at=now() WHERE wallet_id=$1 AND work_scope=$2 AND ($5::text IS NULL OR paid_id=$5)',[walletId,scope,Boolean(error),String(error).replace(/[^a-zA-Z0-9_:-]/g,'').slice(0,80),paidId||null])},
+  async watchPending({walletId,scope,intent}){
+   return transaction(walletId,scope,async c=>{
+    const known=await c.query('SELECT * FROM promptpay_work_intents WHERE intent_id=$1',[intent.id]);if(known.rows[0])return known.rows[0];
+    const q=await c.query(`INSERT INTO promptpay_work_intents(id,wallet_id,work_scope,package_id,job_id,email,attempt_key,idempotency_key,intent_id,state,active,watch_pending)
+     VALUES($1,$2,$3,$4,$5,$6,$7,'',$8,$9,false,true) ON CONFLICT(intent_id) DO NOTHING RETURNING *`,['pqr_'+crypto.randomBytes(18).toString('hex'),walletId,scope,intent.metadata.package_id,intent.metadata.job_id||'','','watch:'+intent.id,intent.id,intent.status]);return q.rows[0]||(await c.query('SELECT * FROM promptpay_work_intents WHERE intent_id=$1',[intent.id])).rows[0];
+   });
+  },
   async adopt({walletId,scope,intent}){
    return transaction(walletId,scope,async c=>{
     const known=await c.query('SELECT * FROM promptpay_work_intents WHERE intent_id=$1',[intent.id]);if(known.rows[0])return known.rows[0];

@@ -4984,9 +4984,9 @@ function App(){
     if(pendingStatus?.ok===true&&['succeeded','work_unlocked'].includes(pendingStatus.status)){
      acceptWalletRights(pendingStatus);
      if(storedPayment.packageId===packageId||topUp&&pendingStatus.packageKey===THAI_ACCOUNT_AUTO5_PACKAGE||(packageId==='99'&&['99','89','119','159'].includes(storedPayment.packageId))){const payment={...storedPayment,...pendingStatus,walletId:checkoutWallet,jobId:checkoutJobId,paymentJobId:pendingStatus.paymentJobId||pendingStatus.jobId||storedPayment.paymentJobId||checkoutJobId,recovered:true};setQrPayment(payment);await finishQrPayment(pendingStatus,payment);return}
-    }else if(pendingStatus?.status==='processing'||(pendingStatus?.status==='requires_action'&&(!pendingStatus.expiresAt||Date.now()<pendingStatus.expiresAt*1000))){
+    }else if(pendingStatus?.status==='processing'||pendingStatus?.paymentProcessing===true||pendingStatus?.status==='requires_action'){
      setQrPayment({...storedPayment,...pendingStatus,walletId:checkoutWallet,jobId:checkoutJobId,paymentJobId:pendingStatus.paymentJobId||pendingStatus.jobId||storedPayment.paymentJobId||checkoutJobId,recovered:true});setPayMsg('');setBuyOpen(true);return;
-    }else if(pendingStatus?.status==='canceled'||(pendingStatus?.expiresAt&&Date.now()>=pendingStatus.expiresAt*1000)){
+    }else if(['canceled','expired'].includes(pendingStatus?.status)){
      appStorage.removeItem('idprom_pending_qr_v1');appStorage.removeItem('idprom_qr_attempt_v1');
     }else throw Error('กำลังตรวจสอบรายการเดิม กรุณาลองอีกครั้ง ไม่ต้องชำระซ้ำ');
    }
@@ -5168,7 +5168,7 @@ function App(){
   ensureCurrent();
   if(!statusResponse.ok)throw Error(status?.message||'ยังตรวจสอบรายการเดิมไม่ได้ กรุณาลองอีกครั้ง ไม่ต้องชำระเงินซ้ำ');
   if(status?.ok===true&&['succeeded','work_unlocked'].includes(status?.status)){await finishQrPayment(status,payment);return}
-  if(statusResponse.ok&&(status?.status==='canceled'||(status?.expiresAt&&Date.now()>=status?.expiresAt*1000&&status?.status!=='processing'))){clearQrPayment(payment.paymentIntentId);return}
+  if(statusResponse.ok&&['canceled','expired'].includes(status?.status)){clearQrPayment(payment.paymentIntentId);return}
   throw Error('รายการเดิมยังรอยืนยัน กรุณาตรวจสอบการชำระเงินอีกครั้ง ไม่ต้องชำระเงินซ้ำ');
  };
  const paidWorkEditCount=data=>data.status==='succeeded'&&!data.paidElsewhere&&!data.overlap?thaiWorkEditQuantity(data.packageKey):0;
@@ -5220,7 +5220,7 @@ function App(){
    if(!stored||stored.paymentIntentId!==candidate.paymentIntentId||stored.walletId!==candidate.walletId||stored.jobId!==candidate.jobId)throw Error('รายการเดิมเปลี่ยนแล้ว กรุณาโหลดหน้าใหม่เพื่อตรวจสอบ ไม่ต้องชำระซ้ำ');
    const {response,data}=await requestPromptpay('/api/payments/promptpay/'+encodeURIComponent(stored.paymentIntentId),{headers:{...walletHeaders(),...authHeaders()}});ensureCurrent();
    if(!response.ok)throw Error(data?.message||'ยังตรวจสอบรายการเดิมไม่ได้ กรุณาลองอีกครั้ง ไม่ต้องชำระซ้ำ');
-   const settled=data?.ok===true&&['succeeded','work_unlocked'].includes(data.status),expired=data?.status==='canceled'||(data?.expiresAt&&Date.now()>=data.expiresAt*1000&&data.status!=='processing');
+   const settled=data?.ok===true&&['succeeded','work_unlocked'].includes(data.status),expired=['canceled','expired'].includes(data?.status);
    if(!settled&&!expired&&!['requires_action','processing'].includes(data?.status))throw Error('ยังตรวจสอบสถานะรายการเดิมไม่ได้ กรุณาลองอีกครั้ง ไม่ต้องชำระซ้ำ');
    let recoveredDelivery=false;
    const jobId=settled?(data.jobId||stored.jobId):stored.jobId;
@@ -5262,7 +5262,7 @@ function App(){
    if(latest?.ok===true&&['succeeded','work_unlocked'].includes(latest?.status)){
     acceptWalletRights(latest);if(stored.jobId)setCheckoutRecovery({...stored,status:latest.status});else removeStored();return;
    }
-   if(latest?.status==='canceled'||(latest?.expiresAt&&Date.now()>=latest?.expiresAt*1000&&latest?.status!=='processing')){if(hasDraft)setCheckoutRecovery({...stored,status:'canceled'});else removeStored();return}
+   if(['canceled','expired'].includes(latest?.status)){if(hasDraft)setCheckoutRecovery({...stored,status:'canceled'});else removeStored();return}
    if(['requires_action','processing'].includes(latest?.status)){
     if(stored.packageKey===THAI_ACCOUNT_AUTO5_PACKAGE){const payment={...stored,...latest,walletId:stored.walletId};setQrPayment(payment);setBuyOpen(true)}
     return;

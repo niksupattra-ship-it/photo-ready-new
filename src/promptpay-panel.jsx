@@ -17,9 +17,9 @@ export default function PromptpayPanel({payment,headers,onPaid,onExpired,onSignI
     setNeedsSignIn(false);
     if(!data||typeof data!=='object')throw Error('ตรวจสอบรายการไม่สำเร็จ กรุณาลองอีกครั้ง ไม่ต้องชำระเงินซ้ำ');
     if(data.ok===true&&['succeeded','work_unlocked'].includes(data.status)){coveredRef.current=true;setCovered(true);settling=true;setMessage('งานนี้ปลดล็อกแล้ว กำลังตรวจสอบสิทธิ์ดาวน์โหลด…');try{await callbacks.current.onPaid(data,payment);if(!stopped&&!request.signal.aborted&&activeCheck===request)finished=true}finally{settling=false}return}
-    if(data.status==='canceled'||data.status==='expired'||(data.expiresAt&&Date.now()>=data.expiresAt*1000&&data.status!=='processing')){if(data.status==='canceled'||data.status==='expired')stopAutomaticPolling();setExpired(true);setMessage('QR หมดอายุแล้ว กรุณาตรวจสอบยอดก่อนสร้างรายการใหม่');return}
-    const pending=data.status==='processing'||data.paymentProcessing===true;
-    setProcessing(pending);setQrImage(pending?null:data.qrImage||null);
+    if(data.status==='canceled'||data.status==='expired'){stopAutomaticPolling();setExpired(true);setQrImage(null);setMessage('รายการเดิมสิ้นสุดแล้ว กรุณาตรวจสอบยอดก่อนสร้างรายการใหม่');return}
+    const pending=data.status==='processing'||data.paymentProcessing===true||(data.expiresAt&&Date.now()>=data.expiresAt*1000);
+    setExpired(false);setProcessing(Boolean(pending));setQrImage(pending?null:data.qrImage||null);
     setMessage(pending?'กำลังยืนยันการชำระเงิน…':'รอการชำระเงิน');
    }catch(e){if(!stopped&&!request.signal.aborted&&activeCheck===request)setMessage(e.message||'ตรวจสอบไม่สำเร็จ กดตรวจสอบอีกครั้ง')}finally{if(activeCheck===request){activeCheck=null;if(!stopped)setChecking(false)}}
   };

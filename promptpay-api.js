@@ -3,6 +3,11 @@ import {packageFor,checkoutPackage,THAI_CHECKOUT_IDS,THAI_PHOTO_ONLY_PACKAGE,THA
 import {verifyPaymentAmount,settleCheckout} from './stripe-payment-validation.js';
 import {promptpayIntentStore} from './promptpay-intent-store.js';
 const FLOW='idprom_promptpay_v1';
+// Protect transfers in flight even after the QR expires. Missing expiry is
+// not proof of failure; wait for Stripe to report a terminal state.
+const QR_SETTLEMENT_GRACE_MS=10*60*1000;
+const qrExpiry=intent=>{const value=intent?.next_action?.promptpay_display_qr_code?.expires_at;return Number.isSafeInteger(value)&&value>0?value*1000:null};
+const safelyCancelable=intent=>{if((intent?.amount_received||0)!==0)return false;if(intent?.status==='requires_payment_method')return true;const expiry=qrExpiry(intent);return intent?.status==='requires_action'&&expiry!==null&&Date.now()>=expiry+QR_SETTLEMENT_GRACE_MS};
 // Both basic prices remain recognizable for pending historical payments.
 const CURRENT=new Set(THAI_CHECKOUT_IDS);
 // Old unbound premium reservations used this description with their Stripe key.
@@ -35,7 +40,7 @@ export async function settlePromptpay(intent,creditPaid,options={}){
  if(CURRENT.has(packageId)&&options.onSettlement)return afterGrant(reconciled,()=>options.onSettlement(intent,reconciled));
  return reconciled;
 }
-function details(intent){const qr=intent.status==='requires_action'?intent.next_action?.promptpay_display_qr_code:null;return {paymentIntentId:intent.id,status:intent.status,amount:intent.amount/100,qrImage:qr?.image_url_png||null,expiresAt:qr?.expires_at||null,jobId:intent.metadata?.job_id||'',packageId:publicPackageId(intent.metadata?.package_id),packageKey:intent.metadata?.package_id}}
+function details(intent){const qr=intent.status==='requires_action'?intent.next_action?.promptpay_display_qr_code:null,expiry=qrExpiry(intent),waiting=intent.status==='processing'||intent.status==='requires_action'&&((expiry!==null&&Date.now()>=expiry)||!qr?.image_url_png);return {paymentIntentId:intent.id,status:intent.status,amount:intent.amount/100,qrImage:waiting?null:qr?.image_url_png||null,expiresAt:waiting?null:qr?.expires_at||null,paymentProcessing:waiting,jobId:intent.metadata?.job_id||'',packageId:publicPackageId(intent.metadata?.package_id),packageKey:intent.metadata?.package_id}}
 export function registerPromptpayApi(app,{validateWorkAiPurchase=async()=>true,hasWorkAiPurchase=async()=>false,stripePost,stripeGet,ensureWallet,getAiJobPhotoAvailability,creditPaid,isUnlocked=async()=>false,isPremium=async()=>false,scopeForJob=async(w,id)=>'job:'+id,walletRights=async()=>({}),intentStore=promptpayIntentStore,recordDownloadRefund,pendingDownloadRefunds=async()=>[],appUrl=''}={}){
  let reconciliationFlight=null;
  const missingPhoto=async(wallet,jobId,offer)=>{
@@ -54,9 +59,19 @@ export function registerPromptpayApi(app,{validateWorkAiPurchase=async()=>true,h
  const closeGranted=async(row,id,out)=>!row||out.reconciliationPending?out:afterGrant(out,()=>intentStore.close(row.id,id));
  const owned=async(req)=>{const id=String(req.params.id||'');if(!/^pi_[A-Za-z0-9]+$/.test(id))throw Error('invalid_payment_id');const intent=await stripeGet('payment_intents/'+id);if(!req.accountUser||intent.metadata?.wallet_id!==req.accountUser.wallet_id||intent.metadata?.flow!==FLOW)throw Error('payment_not_owned');return intent};
  const cancel=async intent=>{
-  if(['canceled','succeeded','processing'].includes(intent.status))return intent;
-  const stopped=await stripePost('payment_intents/'+intent.id+'/cancel',{},keyFor('idprom-cancel-v1:'+intent.id));
-  if(!['canceled','succeeded','processing'].includes(stopped?.status))throw Error('payment_cancel_unconfirmed');return stopped;
+  // One guard for every caller, not just the public cancellation endpoint.
+  if(!safelyCancelable(intent))return intent;
+  const fresh=await stripeGet('payment_intents/'+intent.id);
+  if(fresh?.id!==intent.id||fresh.metadata?.flow!==FLOW||fresh.metadata?.wallet_id!==intent.metadata?.wallet_id||fresh.metadata?.package_id!==intent.metadata?.package_id)throw Error('payment_reservation_mismatch');
+  if(!safelyCancelable(fresh))return fresh;
+  try{
+   const stopped=await stripePost('payment_intents/'+fresh.id+'/cancel',{},keyFor('idprom-cancel-v1:'+fresh.id));
+   if(!['canceled','succeeded','processing'].includes(stopped?.status))throw Error('payment_cancel_unconfirmed');return stopped;
+  }catch(error){
+   const latest=await stripeGet('payment_intents/'+fresh.id);
+   if(latest?.id===fresh.id&&['canceled','succeeded','processing'].includes(latest.status))return latest;
+   throw error;
+  }
  };
  const checkoutState=async row=>{
   // Stripe may prune an idempotency key after 24 hours. An unbound reservation
@@ -85,13 +100,13 @@ export function registerPromptpayApi(app,{validateWorkAiPurchase=async()=>true,h
    const stopped=await cancel(intent);if(row)await intentStore.bind(row.id,stopped);
    if(stopped.status==='succeeded')return resolve(stopped,{row,requestedJobId});
    if(row&&stopped.status==='canceled')await intentStore.close(row.id,intent.id);
-   return {...details(stopped),...await walletRights(wid),ok:true,status:'work_unlocked',paidElsewhere:true,unlocked:true,premiumHair:await isPremium(wid,jobId),qrImage:null,workId:scope,paymentProcessing:stopped.status==='processing',...(requestedJobId?{requestedJobId}:{})};
+   return {...details(stopped),...await walletRights(wid),ok:true,status:'work_unlocked',paidElsewhere:true,unlocked:true,premiumHair:await isPremium(wid,jobId),qrImage:null,workId:scope,paymentProcessing:!['canceled','succeeded'].includes(stopped.status),...(requestedJobId?{requestedJobId}:{})};
   }
   const expired=intent.next_action?.promptpay_display_qr_code?.expires_at;
   if((expired&&expired*1000<=Date.now())||intent.status==='requires_payment_method')intent=await cancel(intent);
   if(row){await intentStore.bind(row.id,intent);if(intent.status==='canceled')await intentStore.close(row.id,intent.id)}
   if(intent.status==='succeeded')return resolve(intent,{row,requestedJobId});
-  return {...details(intent),ok:false,workId:scope,...(requestedJobId?{requestedJobId}:{})};
+  return {...details(intent),...(row?.watch_pending?{qrImage:null,expiresAt:null,paymentProcessing:!['canceled','succeeded'].includes(intent.status)}:{}),ok:false,workId:scope,...(requestedJobId?{requestedJobId}:{})};
  };
  const getIntent=async row=>{
   if(row.intent_id)return stripeGet('payment_intents/'+row.intent_id);
@@ -109,30 +124,13 @@ export function registerPromptpayApi(app,{validateWorkAiPurchase=async()=>true,h
   if(!row&&CURRENT.has(intent.metadata?.package_id)){
    const scope=await paymentScope(intent.metadata.wallet_id,intent.metadata.job_id,intent.metadata.package_id),adopted=await intentStore.adopt({walletId:intent.metadata.wallet_id,scope,intent});
    if(adopted.intent_id===intent.id)row=adopted;
-   else if(intent.status!=='succeeded'&&intent.status!=='canceled'){
-    // An old browser may poll a pre-coordinator intent while another device has
-    // the canonical QR. Do not keep presenting two payable codes.
-    intent=await cancel(intent);
-    if(intent.status==='processing'){
-     if(adopted.channel==='promptpay'){
-      const canonical=await cancel(await getIntent(adopted));await intentStore.bind(adopted.id,canonical);
-      if(canonical.status==='succeeded')await resolve(canonical,{row:adopted});
-      else if(canonical.status==='canceled')await intentStore.close(adopted.id,canonical.id);
-      if(canonical.status!=='processing'){const replacement=await intentStore.adopt({walletId:intent.metadata.wallet_id,scope,intent});if(replacement.intent_id===intent.id)row=replacement}
-     }else{
-      const session=await checkoutState(adopted);
-      if(session.payment_status==='paid')await closeGranted(adopted,session.id,await settleSession(session));
-      else if(session.status==='open'){
-       const expired=await stripePost('checkout/sessions/'+session.id+'/expire',{},keyFor('idprom-checkout-expire-v1:'+session.id));
-       if(expired.status!=='expired')throw Error('payment_cancel_unconfirmed');await intentStore.close(adopted.id,session.id);
-      }
-      if(session.status==='open'||session.status==='expired'||session.payment_status==='paid'){const replacement=await intentStore.adopt({walletId:intent.metadata.wallet_id,scope,intent});if(replacement.intent_id===intent.id)row=replacement}
-     }
-     return {intent:{...intent,next_action:null},row,conflict:true};
-    }
+   else if(!['succeeded','canceled'].includes(intent.status)){
+    // An old QR can already be paid. Track it without canceling either QR.
+    if(intentStore.watchPending)row=await intentStore.watchPending({walletId:intent.metadata.wallet_id,scope,intent});
+    return {intent,row,conflict:true};
    }
   }
-  return {intent,row};
+  return {intent,row,conflict:row?.watch_pending===true&&!['succeeded','canceled'].includes(intent.status)};
  };
  const reconcileWork=async({wallet_id:wid,work_scope:scope,paid_id:paidId})=>{
   try{
@@ -142,7 +140,7 @@ export function registerPromptpayApi(app,{validateWorkAiPurchase=async()=>true,h
    if(row.channel==='checkout'){
     const session=await checkoutState(row);
     if(session.payment_status==='paid'){await intentStore.close(row.id,session.id);await settleSession(session)}
-    else if(session.status==='open'){const expired=await stripePost('checkout/sessions/'+session.id+'/expire',{},keyFor('idprom-checkout-expire-v1:'+session.id));if(expired.status!=='expired')throw Error('payment_cancel_unconfirmed');await intentStore.close(row.id,session.id)}
+    else if(session.status==='open')throw Error('payment_processing');
     else if(session.status==='expired')await intentStore.close(row.id,session.id);
     else throw Error('payment_processing');
    }else{
@@ -166,11 +164,11 @@ export function registerPromptpayApi(app,{validateWorkAiPurchase=async()=>true,h
   try{
    const checkout=row.channel==='checkout';
    if(!CURRENT.has(row.package_id)||!row.intent_id||(!checkout&&row.channel!=='promptpay')||!(checkout?/^cs_[A-Za-z0-9_]+$/:/^pi_[A-Za-z0-9]+$/).test(row.intent_id))throw Error('payment_reservation_mismatch');
-   // Read the existing provider object only. Polling must never create a new
-   // charge or cancel an unpaid/processing payment while the browser is away.
-   const payment=await stripeGet((checkout?'checkout/sessions/':'payment_intents/')+row.intent_id);
+   // Poll existing provider objects only; expired QR cleanup uses the safety guard.
+   let payment=await stripeGet((checkout?'checkout/sessions/':'payment_intents/')+row.intent_id);
    const amount=checkout?payment?.amount_total:payment?.amount;
    if(payment?.id!==row.intent_id||payment.metadata?.wallet_id!==row.wallet_id||(payment.metadata?.job_id||'')!==row.job_id||payment.metadata?.package_id!==row.package_id||payment.currency!=='thb'||!Number.isSafeInteger(amount)||amount!==packageFor(row.package_id).price*100||(checkout?payment.mode!=='payment':payment.metadata?.flow!==FLOW)||await paymentScope(row.wallet_id,row.job_id,row.package_id)!==row.work_scope)throw Error('payment_reservation_mismatch');
+   if(!checkout&&safelyCancelable(payment))payment=await cancel(payment);
    if(checkout?payment.payment_status==='paid':payment.status==='succeeded'){
     const out=checkout?await settleSession(payment,row.wallet_id):await settlePromptpay(payment,creditPaid,settlementOptions);
     await closeGranted(row,payment.id,out);
@@ -203,7 +201,11 @@ export function registerPromptpayApi(app,{validateWorkAiPurchase=async()=>true,h
    const adopted=await intentStore.adopt({walletId:user.wallet_id,scope,intent:old});
    if(adopted.intent_id===old.id){const out=await resolve(old,{row:adopted,requestedJobId:jobId});if((out.ok&&await covered(user.wallet_id,jobId,offer.id))||old.status==='processing'||(!out.ok&&out.status!=='canceled'))return res.json(out)}
    else if(old.status==='succeeded')await resolve(old,{requestedJobId:jobId});
-   else if(old.status!=='canceled'){const stopped=await cancel(old);if(stopped.status==='succeeded')await resolve(stopped,{requestedJobId:jobId});else if(stopped.status==='processing'){await locate(stopped);return res.status(409).json({error:'payment_processing',message:'กำลังยืนยันรายการเดิม กรุณารอ ไม่ต้องจ่ายซ้ำ'})}}   }
+   else if(old.status!=='canceled'){
+    const found=await locate(old),out=await resolve(found.intent,{row:found.row,requestedJobId:jobId});
+    if(out.ok&&await covered(user.wallet_id,jobId,offer.id))return res.json(out);
+    if(!out.ok&&out.status!=='canceled')return res.json({...out,qrImage:null,expiresAt:null,paymentProcessing:true});
+   }   }
   }
   if(await covered(user.wallet_id,jobId,offer.id))return res.status(409).json({error:'already_unlocked',message:'งานนี้ปลดล็อกแล้ว กรุณาดาวน์โหลดโดยไม่ต้องชำระซ้ำ'});
   let row=await intentStore.reserve({walletId:user.wallet_id,scope,packageId:offer.id,jobId,email:user.email,attempt,payload:{description:`IDพร้อม — ${offer.name}`}});
@@ -222,25 +224,24 @@ export function registerPromptpayApi(app,{validateWorkAiPurchase=async()=>true,h
    if(!photoMatches(row))return photoMismatch();
    intent=await getIntent(row);out=await resolve(intent,{row,requestedJobId:jobId});
   }
-  if(!out.ok&&!out.qrImage&&!['processing','canceled'].includes(out.status))throw Error('qr_unavailable');
+  if(!out.ok&&!out.qrImage&&!out.paymentProcessing&&!['processing','canceled'].includes(out.status))throw Error('qr_unavailable');
   res.json(out);
  }catch(e){console.error('IDPROM checkout: QR create',e);if(e.status===410)return rejectPhoto(res,'photo_expired');if(e.message==='payment_recovery_required')return res.status(409).json({error:'payment_recovery_required',message:'ยังยืนยันรายการเดิมไม่ได้ กรุณาติดต่อเจ้าหน้าที่เพื่อตรวจสอบรายการ ไม่ต้องชำระเงินซ้ำ'});res.status(e.message==='payment_not_owned'?403:400).json({error:'promptpay_create_failed',message:'สร้าง QR ไม่สำเร็จ กรุณาลองอีกครั้ง'})}});
  app.get('/api/payments/promptpay/:id',async(req,res)=>{try{
   res.set('Cache-Control','no-store');const found=await locate(await owned(req));
   const out=await resolve(found.intent,{row:found.row});
-  res.json(found.conflict?{...out,qrImage:null,paymentProcessing:true}:out);
+  res.json(found.conflict&&!out.ok&&out.status!=='canceled'?{...out,qrImage:null,expiresAt:null,paymentProcessing:true}:out);
  }catch(e){console.error('IDPROM checkout: QR status',e);res.status(e.message==='payment_not_owned'?403:400).json({error:e.message,message:'ตรวจสอบการชำระเงินไม่สำเร็จ กรุณาลองอีกครั้ง'})}});
  app.post('/api/payments/promptpay/:id/cancel',async(req,res)=>{try{
   const intent=await owned(req),row=await intentStore.findByIntent(intent.id);
   if(intent.status==='succeeded'||(CURRENT.has(intent.metadata?.package_id)&&await covered(req.accountUser.wallet_id,intent.metadata.job_id,intent.metadata.package_id)))return res.json(await resolve(intent,{row}));
   if(intent.status==='processing')return res.status(409).json({error:'payment_processing',message:'กำลังยืนยันยอด กรุณารอและตรวจสอบอีกครั้ง ไม่ต้องจ่ายซ้ำ'});
-  const qr=intent.next_action?.promptpay_display_qr_code;
-  if(intent.status==='requires_action'&&(!qr?.expires_at||qr.expires_at*1000>Date.now()))return res.status(409).json({error:'payment_qr_active',message:'QR เดิมยังไม่หมดอายุ หากจ่ายแล้วให้ตรวจสอบรายการเดิม ไม่ต้องชำระเงินซ้ำ'});
+  if(!['canceled','succeeded'].includes(intent.status)&&!safelyCancelable(intent))return res.status(409).json({error:'payment_qr_active',message:'QR เดิมยังไม่หมดอายุ หากจ่ายแล้วให้ตรวจสอบรายการเดิม ไม่ต้องชำระเงินซ้ำ'});
   const canceled=await cancel(intent);if(row){await intentStore.bind(row.id,canceled);if(canceled.status==='canceled')await intentStore.close(row.id,intent.id)}
-  if(canceled.status==='succeeded')return res.json(await resolve(canceled,{row}));res.json({...details(canceled),ok:false});
+  if(canceled.status==='succeeded')return res.json(await resolve(canceled,{row}));if(canceled.status!=='canceled')return res.status(409).json({error:'payment_processing',message:'ยังยืนยันรายการเดิมไม่ได้ ไม่ต้องชำระเงินซ้ำ'});res.json({...details(canceled),ok:false});
  }catch(e){console.error('IDPROM checkout: QR cancel',e);res.status(400).json({error:'cancel_failed',message:'ยังปิดรายการเดิมไม่ได้ กรุณาตรวจสอบการชำระเงินอีกครั้ง'})}});
  app.get('/api/payments/promptpay/:id/image',async(req,res)=>{try{
-  const found=await locate(await owned(req)),out=await resolve(found.intent,{row:found.row});if(out.ok||out.status==='canceled'||found.conflict)return res.status(409).json({error:'already_unlocked_or_closed',...out,qrImage:null});
+  const found=await locate(await owned(req)),out=await resolve(found.intent,{row:found.row});if(out.ok||out.status==='canceled'||found.conflict||out.paymentProcessing)return res.status(409).json({error:'already_unlocked_or_closed',...out,qrImage:null});
   const raw=out.qrImage;if(!raw)return res.sendStatus(404);
   const url=new URL(raw);if(url.protocol!=='https:'||!['stripe.com','stripecdn.com'].some(host=>url.hostname===host||url.hostname.endsWith('.'+host)))throw Error('invalid_qr_host');
   const response=await fetch(url,{redirect:'error',signal:AbortSignal.timeout(15000)});if(!response.ok||!response.headers.get('content-type')?.startsWith('image/png'))throw Error('qr_download_failed');
