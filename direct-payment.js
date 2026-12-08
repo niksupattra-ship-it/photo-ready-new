@@ -117,7 +117,7 @@ export function registerDirectPayment(app,{store,provider,packageFor,creditPaid,
  const start=async(row)=>{
   if(row.channel!=='direct')throw failure('direct_payment_not_owned',409);
   const id='es_'+row.id.slice(4);
-  row=await store.bind(row.id,{id,status:row.state==='succeeded'?'succeeded':'requires_action'});
+  if(row.active)row=await store.bind(row.id,{id,status:row.state==='succeeded'?'succeeded':'requires_action'});
   const claim=await store.directClaim(row.id);
   if(claim)return settle(row,claim);
   const previousOrders=await previous(row);
