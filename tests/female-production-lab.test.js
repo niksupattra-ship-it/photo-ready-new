@@ -383,7 +383,7 @@ test('extended neck backing fills a deep open collar without painting over opaqu
 
 test('all four khaki templates balance intact face scale against the visible garment for narrow, regular and wide crops',async()=>{
  const {createCurrentFemaleGuide}=await import('../female-current-composite.js');
- const {isKhakiGuideOutfit,khakiGuideFaceScale}=await import('../female-lab-fixed-guide.js');
+ const {isKhakiGuideOutfit,khakiGuideFaceScale,FEMALE_KHAKI_GUIDE_GROWTH}=await import('../female-lab-fixed-guide.js');
  const {femaleFaceCropGeometry}=await import('../female-preplaced-face-contract.js');
  const {measureUniformAnchors}=await import('../src/portrait-uniform-fit.js');
  const variants=['operational','academic','senior','employee'];
@@ -408,9 +408,10 @@ test('all four khaki templates balance intact face scale against the visible gar
    assert(Math.abs(scaleX-scaleY)<=Math.max(1/g.width,1/g.height)+.006,'intact crop must use a single scale');
    const params={span,measuredWidth:w,measuredHeight:h,cropWidth:g.width,cropHeight:g.height};
    const expected=khakiGuideFaceScale(params);
-   assert(Math.abs(expected/khakiGuideFaceScale({...params,growth:1})-1.04)<1e-10,'female khaki uniform scale increases exactly four percent');
+   assert(Math.abs(FEMALE_KHAKI_GUIDE_GROWTH-1.04*1.10)<1e-10);
+   assert(Math.abs(expected/khakiGuideFaceScale({...params,growth:1.04})-1.10)<1e-10,'female khaki guide increases by ten percent relative to previous guide');
    assert(scaleX<=expected+1/g.width+.006,filename+' head must fit actual shoulder-based scale');
-   assert(w*scaleX/span<=.35*1.04&&h*scaleY/span<=.47*1.04,filename+' head exceeds revised shoulder envelope');
+   assert(w*scaleX/span<=.35*FEMALE_KHAKI_GUIDE_GROWTH&&h*scaleY/span<=.47*FEMALE_KHAKI_GUIDE_GROWTH,filename+' head exceeds revised shoulder envelope');
    assert(scaleX>=expected*.90,filename+' must not shrink unrelated to shoulder fit');
    assert(target.top>=0&&target.left>=0&&target.left+target.width<=768,filename+' head stays in frame');
    const bottom=await sharp(png).extract({left:0,top:1650,width:1536,height:398}).raw().toBuffer();
