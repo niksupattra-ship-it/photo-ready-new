@@ -57,7 +57,7 @@ export function createEasySlip({apiKey,promptpayId,fetchImpl=fetch}={}){
   async verify(file,order,amount){
    if(!file?.buffer||file.buffer.length>MAX_SLIP||!['image/jpeg','image/png','image/webp'].includes(file.mimetype))throw failure('direct_slip_image');
    const form=new FormData();
-   form.set('image',new Blob([file.buffer],{type:file.mimetype}),'slip');
+   form.set('image',new Blob([file.buffer],{type:file.mimetype}),'slip.'+({ 'image/jpeg':'jpg','image/png':'png','image/webp':'webp'}[file.mimetype]));
    form.set('matchAccount','true');form.set('matchAmount',String(amount));form.set('checkDuplicate','true');form.set('remark',order.intent_id);
    const out=await request('/v2/verify/bank',form);
    return validateDirectSlip(out,{amount,createdAt:order.created_at,promptpayId});
@@ -116,6 +116,7 @@ export function registerDirectPayment(app,{store,provider,packageFor,creditPaid,
    if(!req.file)throw failure('direct_slip_image');
    await store.limitDirectVerification(row.id,row.wallet_id);
    const evidence=await provider.verify(req.file,row,packageFor(row.package_id).price);
+   if(evidence.providerDuplicate){const prior=await store.directClaim(row.id);if(!prior||prior.reference_hash!==evidence.referenceHash)throw failure('direct_slip_already_used',409);return res.json(await settle(row,prior))}
    const claim=await store.claimDirect(row,evidence);
    return res.json(await settle(row,claim));
   }catch(e){return sendError(res,e)}
