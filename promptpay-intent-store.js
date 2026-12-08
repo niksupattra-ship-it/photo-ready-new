@@ -107,18 +107,21 @@ export function createPromptpayIntentStore(pool,{prepare=async()=>{}}={}){
   async findActive(walletId,scope){await ready();return (await pool.query('SELECT * FROM promptpay_work_intents WHERE wallet_id=$1 AND work_scope=$2 AND active',[walletId,scope])).rows[0]||null},
   async latestPhotoReceipt(walletId){
    await ready();
-   const {rows}=await pool.query(`SELECT i.intent_id,i.job_id,i.package_id,
+   const {rows}=await pool.query(`SELECT i.intent_id,i.job_id,i.package_id,i.channel,
     CASE WHEN p.session_id IS NOT NULL THEN 'succeeded' ELSE i.state END AS state
     FROM promptpay_work_intents i
-    JOIN ai_jobs j ON j.id=i.job_id AND j.wallet_id=i.wallet_id
+    LEFT JOIN ai_jobs j ON j.id=i.job_id AND j.wallet_id=i.wallet_id
     LEFT JOIN payments p ON p.session_id=i.intent_id AND p.wallet_id=i.wallet_id
-    WHERE i.wallet_id=$1 AND (i.channel='promptpay' OR (i.channel='direct' AND p.session_id IS NOT NULL)) AND i.intent_id IS NOT NULL
+    WHERE i.wallet_id=$1 AND i.intent_id IS NOT NULL
      AND i.package_id=ANY($2::text[]) AND i.created_at>now()-interval '7 days'
-     AND j.status='completed' AND NOT (j.fields ? 'photoExpired') AND octet_length(j.result)>0
-     AND ((i.active OR i.watch_pending) OR p.session_id IS NOT NULL)
-     AND NOT EXISTS (SELECT 1 FROM purchased_photo_files f WHERE f.wallet_id=i.wallet_id
-      AND i.job_id=ANY(f.job_ids) AND f.image IS NOT NULL AND f.expires_at>now())
-    ORDER BY i.created_at DESC,i.id DESC LIMIT 1`,[walletId,THAI_CHECKOUT_IDS]);
+     AND ((i.channel='direct' AND (i.active OR i.state='direct_switched' OR p.session_id IS NOT NULL))
+      OR (i.channel IN ('promptpay','checkout') AND p.session_id IS NOT NULL))
+     AND ((i.job_id='' AND i.channel='direct' AND p.session_id IS NULL AND i.active)
+      OR (i.job_id<>'' AND j.status='completed' AND NOT (j.fields ? 'photoExpired') AND octet_length(j.result)>0
+      AND NOT EXISTS (SELECT 1 FROM purchased_photo_files f WHERE f.wallet_id=i.wallet_id
+       AND i.job_id=ANY(f.job_ids) AND f.image IS NOT NULL AND f.expires_at>now())))
+    AND (i.channel='direct' OR i.intent_id LIKE 'pi_%')
+    ORDER BY CASE WHEN i.active AND i.channel='direct' AND p.session_id IS NULL THEN 0 ELSE 1 END,i.created_at DESC,i.id DESC LIMIT 1`,[walletId,THAI_CHECKOUT_IDS]);
    return rows[0]||null;
   },
   async pendingSettlements(){
