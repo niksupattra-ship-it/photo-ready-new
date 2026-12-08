@@ -282,7 +282,7 @@ async function waitForAiJob(jobId,onStatus,operation=activeProcessOperation,sele
   if(j.status==='completed'&&j.proportionCorrection!=='processing'){
    if(selection&&(j.neckOutfitReferencePath!==selection.template||j.hairId!==selection.hairId)){
     if(operation){operation.awaitingResult=false;operation.qualityRejected=true}
-    throw Error('ผลลัพธ์ไม่ตรงกับชุดหรือทรงผมที่เลือก กรุณาลองสร้างใหม่');
+    throw Object.assign(Error('ผลลัพธ์ไม่ตรงกับชุดหรือทรงผมที่เลือก กรุณาลองสร้างใหม่'),{code:'selected_hairstyle_mismatch',stage:'quality_check'});
    }
    // Generation already succeeded on the server. If receiving/finishing
    // the result fails in this tab, preserve it for a no-new-credit retry.
@@ -3494,9 +3494,9 @@ async function aiFinishPortraitUncached(originalFile,hairId,options={},neckline=
   const code=responseBody?.error||'AI_SUBMIT_FAILED';
   if(r.status===402&&!['daily_trial_limit','thai_work_ai_exhausted','thai_work_ai_expired','thai_account_ai_exhausted'].includes(code))window.dispatchEvent(new Event('idprom-buy'));
   const error=Object.assign(Error(responseBody?.message||responseText||'รับคำขอสร้างรูปไม่สำเร็จ'),{status:r.status,code});
-  throw analyticsTagError(portraitTransferError(error,'submit_job'),{error_stage:'submit_job',http_status:r.status});
+  throw analyticsTagError(portraitTransferError(error,'submit_job'),{error_stage:'submit_job',http_status:r.status,request_id:r.headers.get('X-IDPROM-Request-ID')});
  }
- let submitted;try{submitted=await r.json()}catch(error){throw portraitTransferError(error,'submit_job')}if(pinnedInput)originalFile.idpromCanonicalInput=pinnedInput;return submitted;
+ let submitted;try{submitted=await r.json()}catch(error){throw analyticsTagError(portraitTransferError(error,'submit_job'),{request_id:r.headers.get('X-IDPROM-Request-ID')})}if(pinnedInput)originalFile.idpromCanonicalInput=pinnedInput;return submitted;
  }
  });
  if(info.downloadWorkId)originalFile.idpromDownloadWorkId=info.downloadWorkId;
@@ -6192,7 +6192,7 @@ const selectionScope=liveLegacyWarningScope(),sequence=++photoPickSequenceRef.cu
   if(cached)activeProcessOperation=createPortraitOperation({scope:portraitOperationScope(),settled:true});
   const snap={adjust:{...liveAdjustRef.current},collarWarp:liveCollarWarpRef.current,collarHeight:liveCollarHeightRef.current,neckAdjust:{...liveNeckAdjustRef.current}};
   hairRequestRef.current=true;setHairGenerating(!cached);setHairBusy(true);if(!cached)beginProgress('กำลังประมวลผลทรงผมใหม่');setMsg(cached?'กำลังเปลี่ยนเป็นทรงที่เคยสร้างไว้…':'กำลังสร้างทรงผมจากรูปต้นฉบับ…');
-  let completed=false,failureStage='generation';
+  let completed=false,failureStage='prepare_input';
   try{
    let nextMaster,generatedResult=null;
    if(cached){nextMaster=cached.master;if(nextMaster.idpromEnglishFramingVersion!=='seedream-lab-preframed-v1'&&sharedStudioSkinSource(nextMaster)&&(!hasOriginalPortraitAiFinish(nextMaster,finishStyle)||portraitMakeupNeedsUpdate(nextMaster))){const base=nextMaster;nextMaster=await finishSharedStudioSkin(base,{style:finishStyle,prepare:prepareSharedPortraitMakeup,toBlob:canvasPng,signal:{get aborted(){return Boolean(activeProcessOperation?.cancelled)}}});portraitGeometryBases.set(nextMaster,portraitGeometryBases.get(base)||base)}}else{
@@ -6651,7 +6651,7 @@ const selectionScope=liveLegacyWarningScope(),sequence=++photoPickSequenceRef.cu
   studioPhotoTransactionRef.current=true;
   if(acceptedCached)activeProcessOperation=createPortraitOperation({scope:portraitOperationScope(),headers:walletHeaders(),settled:true});
   else {setBusy(true);beginProgress()}
-  const operation=activeProcessOperation;let delivered=false,failureStage='generation';const processingStarted=Date.now();
+  const operation=activeProcessOperation;let delivered=false,failureStage='prepare_input';const processingStarted=Date.now();
   const rollback=()=>{if(delivered)return;studioPhotoTransactionRef.current=false};
   try{
    const selectedFinish=portraitFinishChoice(requestedFinish,file.idpromFemaleEyeStyle);
@@ -6661,6 +6661,7 @@ const selectionScope=liveLegacyWarningScope(),sequence=++photoPickSequenceRef.cu
    const cached=acceptedCached;
    let cachedRights=null,aiHead,master;
    if(cached){
+    failureStage='verify_rights';
     cachedRights=await verifyOutputRights(cached.jobId);
     if(cachedRights.checked===false)throw Error(cachedRights.message||'ตรวจสอบสิทธิ์รูปเดิมไม่สำเร็จ');
     aiHead={idpromJobId:cached.jobId,idpromTrial:!cachedRights.unlocked,
@@ -6680,6 +6681,7 @@ const selectionScope=liveLegacyWarningScope(),sequence=++photoPickSequenceRef.cu
      await waitForPortraitOperation(700,operation);
      aiHead=await generate(true);
     }
+    failureStage='local_finish';
     master=await finishFirstPortraitMaster(aiHead);
    }
    failureStage='compose';
@@ -6742,7 +6744,7 @@ const selectionScope=liveLegacyWarningScope(),sequence=++photoPickSequenceRef.cu
    };
    return {layer:head,placement:composed.lock,reused:Boolean(cached||aiHead.idpromReused),commit,rollback};
   }catch(error){if(error.code!=='USER_CANCELLED'){
-   error.idpromProcessStage=error.idpromProcessStage||error.stage||(operation?.serverCompleted&&failureStage==='generation'?'local_finish':failureStage);
+   error.idpromProcessStage=error.idpromProcessStage||error.stage||(operation?.serverCompleted&&failureStage==='prepare_input'&&!operation.qualityRejected?'local_finish':failureStage);
    if(operation?.serverCompleted&&!operation.settled&&!operation.qualityRejected)error.idpromRecoverableJob=true;
    console.error('Studio portrait failed',{jobId:activeProcessOperation?.jobId||null,stage:error.idpromProcessStage,code:error.code||error.name,message:error.message});analyticsProcessFailure(error,error.idpromProcessStage,{usage_mode:'studio',duration_ms:Date.now()-processingStarted})}rollback();throw error}finally{setBusy(false)}
  };
@@ -6861,7 +6863,7 @@ const selectionScope=liveLegacyWarningScope(),sequence=++photoPickSequenceRef.cu
   // Keep the accepted head's identity until Studio has hydrated and confirmed
   // this replacement. The generic job event must not publish a pending variant.
   studioPhotoTransactionRef.current=true;
-  let staged,committed=false,rolledBack=false,failureStage='generation';
+  let staged,committed=false,rolledBack=false,failureStage='prepare_input';
   const rollback=()=>{
    if(committed||rolledBack)return;
    rolledBack=true;
@@ -6871,7 +6873,7 @@ const selectionScope=liveLegacyWarningScope(),sequence=++photoPickSequenceRef.cu
   };
   try{
    staged=await changeHairForStudio(id,portraitMode,{studioOnly:true,femaleEyeStyle,sourceJobId:previous.jobId,outfitReferencePath,restoreOnly});
-   if(!staged?.master||staged.hairId!==(id||''))throw Error('ผลลัพธ์ไม่ตรงกับทรงที่เลือก กรุณาลองใหม่');
+   if(!staged?.master||staged.hairId!==(id||''))throw Object.assign(Error('ผลลัพธ์ไม่ตรงกับทรงที่เลือก กรุณาลองใหม่'),{code:'selected_hairstyle_mismatch',stage:'quality_check'});
    failureStage='compose';const layers=[];layers.headOnly=true;
    await renderAdjustedFinal(staged.master,staged.lock,{scale:1,x:0,y:0,rotation:0},0,{width:0,length:0},backgroundRef.current,null,{},null,{},false,null,0,null,{},layers);
    const head=layers.find(l=>l.name==='หัว · คอ · ผม');if(!head)throw Error('ไม่ได้รับเลเยอร์ทรงผมใหม่');
