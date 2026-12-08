@@ -96,11 +96,9 @@ export function registerPromptpayApi(app,{validateWorkAiPurchase=async()=>true,h
   }
  };
  const checkoutState=async row=>{
-  // Stripe may prune an idempotency key after 24 hours. An unbound reservation
-  // older than that window must be reconciled, never recreated blindly.
-  if(!row.intent_id&&row.created_at&&Date.now()-new Date(row.created_at).getTime()>23*60*60*1000)throw Error('payment_recovery_required');
-  if(cardOnly&&!row.intent_id&&row.payload?.['payment_method_types[0]']!=='card')throw Error('payment_recovery_required');
-  const session=row.intent_id?await stripeGet('checkout/sessions/'+row.intent_id):await stripePost('checkout/sessions',row.payload,row.idempotency_key);
+  // Legacy receipts are read-only for creation: never recreate a Stripe checkout.
+  if(!row.intent_id)throw Error('payment_recovery_required');
+  const session=await stripeGet('checkout/sessions/'+row.intent_id);
   if(!/^cs_[A-Za-z0-9_]+$/.test(session?.id||'')||session.metadata?.wallet_id!==row.wallet_id||(session.metadata?.job_id||'')!==row.job_id||session.metadata?.package_id!==row.package_id||session.mode!=='payment'||session.currency!=='thb'||session.amount_total!==packageFor(row.package_id).price*100)throw Error('payment_reservation_mismatch');
   if(session.url){const url=new URL(session.url);if(url.protocol!=='https:'||url.hostname!=='checkout.stripe.com')throw Error('invalid_checkout_url')}
   await intentStore.bind(row.id,{id:session.id,status:session.payment_status==='paid'?'succeeded':session.status||'open'});
@@ -132,16 +130,8 @@ export function registerPromptpayApi(app,{validateWorkAiPurchase=async()=>true,h
   return {...details(intent),...(cardOnly&&intent.status!=='canceled'?{qrImage:null,hostedQr:null,expiresAt:null,paymentProcessing:true,paymentNeedsReview:true}:{}),...(row?.watch_pending?{qrImage:null,hostedQr:null,expiresAt:null,paymentProcessing:!['canceled','succeeded'].includes(intent.status)}:{}),ok:false,workId:scope,...(requestedJobId?{requestedJobId}:{})};
  };
  const getIntent=async row=>{
-  if(row.intent_id)return stripeGet('payment_intents/'+row.intent_id);
-  if(cardOnly)throw Error('payment_recovery_required');
-  if(row.created_at&&Date.now()-new Date(row.created_at).getTime()>23*60*60*1000)throw Error('payment_recovery_required');
-  const offer=packageFor(row.package_id);
-  // Labels can change after a creation response is lost. Reuse the reserved
-  // description, including the exact legacy value for older null-payload rows.
-  const description=typeof row.payload?.description==='string'?row.payload.description:row.package_id==='download_159_hair_v1'?LEGACY_PREMIUM_DESCRIPTION:`IDพร้อม — ${offer.name}`;
-  const intent=await stripePost('payment_intents',{amount:offer.price*100,currency:'thb','payment_method_types[0]':'promptpay','payment_method_data[type]':'promptpay','payment_method_data[billing_details][email]':row.email,confirm:'true',description,'metadata[flow]':FLOW,'metadata[wallet_id]':row.wallet_id,'metadata[package_id]':row.package_id,...(row.job_id?{'metadata[job_id]':row.job_id}:{})},row.idempotency_key);
-  if(!/^pi_[A-Za-z0-9]+$/.test(intent?.id||'')||intent.metadata?.flow!==FLOW||intent.metadata?.wallet_id!==row.wallet_id||intent.metadata?.package_id!==row.package_id||(intent.metadata?.job_id||'')!==row.job_id||intent.amount!==offer.price*100||intent.currency!=='thb')throw Error('payment_reservation_mismatch');
-  await intentStore.bind(row.id,intent);return intent;
+  if(!row.intent_id)throw Error('payment_recovery_required');
+  return stripeGet('payment_intents/'+row.intent_id);
  };
  const locate=async intent=>{
   let row=await intentStore.findByIntent(intent.id);
@@ -204,60 +194,8 @@ export function registerPromptpayApi(app,{validateWorkAiPurchase=async()=>true,h
    }
   }catch(error){warnReconciliation(error)}
  };
- app.post('/api/payments/promptpay',async(req,res)=>{try{
-  res.set('Cache-Control','no-store');const user=req.accountUser;if(!user)return res.status(401).json({error:'auth_required',message:'กรุณาเข้าสู่ระบบใหม่'});
-  if(cardOnly)return res.status(409).json({error:'promptpay_paused',message:'พักการรับชำระ PromptPay ชั่วคราว กรุณาโหลดหน้าเว็บใหม่เพื่อชำระผ่านบัตรเครดิตหรือเดบิต หากจ่ายแล้วอย่าจ่ายซ้ำ'});
-  const offer=checkoutPackage(req.body?.packageId),jobId=String(req.body?.jobId||'');
-  if(offer.accountEdits&&jobId)return res.status(400).json({error:'unexpected_photo'});
-  const photoError=await missingPhoto(user.wallet_id,jobId,offer);if(photoError)return rejectPhoto(res,photoError);
-  const scope=await paymentScope(user.wallet_id,jobId,offer.id);if(thaiWorkEditQuantity(offer.id)&&(scope.startsWith('job:')||!await validateWorkAiPurchase(user.wallet_id,scope)))return res.status(409).json({error:'photo_work_required',message:'กรุณาเปิดรูปหน้าตรงให้พร้อมในสตูดิโอก่อน'});await ensureWallet(user.wallet_id);
-  const attempt=String(req.get('X-Checkout-Attempt')||'');if(!/^[A-Za-z0-9_-]{16,80}$/.test(attempt))return res.status(400).json({error:'invalid_attempt'});
-  const exactPhoto=offer.photoOnly||req.body?.exactPhoto===true;
-  const photoMatches=row=>!exactPhoto||row.job_id===jobId;
-  const photoMismatch=()=>res.status(409).json({error:'checkout_photo_mismatch',message:'มีรายการชำระเงินค้างอยู่สำหรับรูปอื่นในงานนี้ กรุณาตรวจสอบหรือยกเลิกรายการเดิมก่อน'});
-  const pending=String(req.body?.pendingPaymentIntentId||'');
-  if(pending){
-   if(!/^pi_[A-Za-z0-9]+$/.test(pending))throw Error('invalid_payment_id');
-   const old=await stripeGet('payment_intents/'+pending);
-   if(old.id!==pending||old.metadata?.flow!==FLOW||old.metadata?.wallet_id!==user.wallet_id||!CURRENT.has(old.metadata?.package_id))throw Error('payment_not_owned');
-   if(offer.accountEdits&&old.metadata.package_id===offer.id&&old.status==='succeeded'){
-    const row=await intentStore.findByIntent(old.id);
-    return res.json(await resolve(old,{row}));
-   }
-   // A prior QR for a different work remains untouched. Recover the active
-   // payment for this work from the server-side coordinator below.
-   let oldScope;try{oldScope=await paymentScope(user.wallet_id,old.metadata.job_id,old.metadata.package_id)}catch(error){if(error.status!==404)throw error}
-   if(oldScope===scope){
-   if(!photoMatches({job_id:old.metadata.job_id}))return photoMismatch();
-   const adopted=await intentStore.adopt({walletId:user.wallet_id,scope,intent:old});
-   if(adopted.intent_id===old.id){const out=await resolve(old,{row:adopted,requestedJobId:jobId});if((out.ok&&await covered(user.wallet_id,jobId,offer.id))||old.status==='processing'||(!out.ok&&out.status!=='canceled'))return res.json(out)}
-   else if(old.status==='succeeded')await resolve(old,{requestedJobId:jobId});
-   else if(old.status!=='canceled'){
-    const found=await locate(old),out=await resolve(found.intent,{row:found.row,requestedJobId:jobId});
-    if(out.ok&&await covered(user.wallet_id,jobId,offer.id))return res.json(out);
-    if(!out.ok&&out.status!=='canceled')return res.json({...out,qrImage:null,hostedQr:null,expiresAt:null,paymentProcessing:true});
-   }   }
-  }
-  if(await covered(user.wallet_id,jobId,offer.id))return res.status(409).json({error:'already_unlocked',message:'งานนี้ปลดล็อกแล้ว กรุณาดาวน์โหลดโดยไม่ต้องชำระซ้ำ'});
-  let row=await intentStore.reserve({walletId:user.wallet_id,scope,packageId:offer.id,jobId,email:user.email,attempt,payload:{description:`IDพร้อม — ${offer.name}`}});
-  if(!photoMatches(row))return photoMismatch();
-  if(row.channel==='checkout'){
-   const session=await checkoutState(row);
-   if(session.payment_status==='paid'){await closeGranted(row,session.id,await settleSession(session));if(await covered(user.wallet_id,jobId,offer.id))return res.status(409).json({error:'already_unlocked',message:'งานนี้ปลดล็อกแล้ว กรุณาดาวน์โหลดโดยไม่ต้องชำระซ้ำ'});row=await intentStore.reserve({walletId:user.wallet_id,scope,packageId:offer.id,jobId,email:user.email,attempt,payload:{description:`IDพร้อม — ${offer.name}`}})}
-   else if(session.status==='expired'){await intentStore.close(row.id,session.id);row=await intentStore.reserve({walletId:user.wallet_id,scope,packageId:offer.id,jobId,email:user.email,attempt,payload:{description:`IDพร้อม — ${offer.name}`}})}
-   else return res.status(409).json({error:'payment_pending_checkout',checkoutUrl:session.url,message:'มีรายการชำระเงินเดิมของงานนี้ กรุณาดำเนินการรายการเดิม ไม่ต้องจ่ายซ้ำ'});
-   if(!photoMatches(row))return photoMismatch();
-   if(row.channel==='checkout')return res.status(409).json({error:'payment_finished',message:'ตรวจสอบรายการเดิมแล้ว กรุณาเริ่มรายการใหม่อีกครั้ง'});
-  }
-  let intent=await getIntent(row),out=await resolve(intent,{row,requestedJobId:jobId});
-  if((out.status==='canceled'&&row.attempt_key!==attempt)||(out.ok&&row.package_id!==offer.id&&!await covered(user.wallet_id,jobId,offer.id))){
-   row=await intentStore.reserve({walletId:user.wallet_id,scope,packageId:offer.id,jobId,email:user.email,attempt,payload:{description:`IDพร้อม — ${offer.name}`}});
-   if(!photoMatches(row))return photoMismatch();
-   intent=await getIntent(row);out=await resolve(intent,{row,requestedJobId:jobId});
-  }
-  if(!out.ok&&!out.qrImage&&!out.paymentProcessing&&!['processing','canceled'].includes(out.status))throw Error('qr_unavailable');
-  res.json(out);
- }catch(e){console.error('IDPROM checkout: QR create',e);if(e.code==='idempotency_key_in_use')return retryProvider(res);if(e.status===410)return rejectPhoto(res,'photo_expired');if(e.message==='payment_recovery_required')return res.status(409).json({error:'payment_recovery_required',message:'ยังยืนยันรายการเดิมไม่ได้ กรุณาติดต่อเจ้าหน้าที่เพื่อตรวจสอบรายการ ไม่ต้องชำระเงินซ้ำ'});res.status(e.message==='payment_not_owned'?403:400).json({error:'promptpay_create_failed',message:'สร้าง QR ไม่สำเร็จ กรุณาลองอีกครั้ง'})}});
+ // The obsolete Stripe QR creation endpoint is retired. Stale clients must refresh.
+ app.post('/api/payments/promptpay',(req,res)=>res.set('Cache-Control','no-store').status(410).json({error:'payment_route_retired',message:'กรุณาโหลดหน้าเว็บใหม่เพื่อใช้พร้อมเพย์ หากชำระแล้วไม่ต้องโอนซ้ำ'}));
  app.get('/api/payments/promptpay/recovery',async(req,res)=>{
   res.set('Cache-Control','no-store');
   const wallet=req.accountUser?.wallet_id;
@@ -271,9 +209,8 @@ export function registerPromptpayApi(app,{validateWorkAiPurchase=async()=>true,h
   res.set('Cache-Control','no-store');const found=await locate(await owned(req));
   observeStatus(found.intent,'status');
   const out=await resolve(found.intent,{row:found.row,allowCancel:req.query?.observe!=='1'});
-  if(found.conflict&&!out.ok&&out.status!=='canceled')return res.json({...out,qrImage:null,hostedQr:null,expiresAt:null,paymentProcessing:true});
-  if(req.query?.observe==='1'&&out.hostedQr)return res.json({...out,hostedQr:null});
-  res.json(out);
+  // Historical Stripe records are only visible as status, never as a payable QR.
+  res.json({...out,qrImage:null,hostedQr:null,expiresAt:null,...(!out.ok&&!['canceled','expired'].includes(out.status)?{paymentProcessing:true}:{})});
  }catch(e){console.error('IDPROM checkout: QR status',e);if(e.code==='idempotency_key_in_use')return retryProvider(res);res.status(e.message==='payment_not_owned'?403:400).json({error:e.message,message:'ตรวจสอบการชำระเงินไม่สำเร็จ กรุณาลองอีกครั้ง'})}});
  app.post('/api/payments/promptpay/:id/cancel',async(req,res)=>{try{
   const intent=await owned(req),row=await intentStore.findByIntent(intent.id);
@@ -284,14 +221,7 @@ export function registerPromptpayApi(app,{validateWorkAiPurchase=async()=>true,h
   const canceled=await cancel(intent);if(row){await intentStore.bind(row.id,canceled);if(canceled.status==='canceled')await intentStore.close(row.id,intent.id)}
   if(canceled.status==='succeeded')return res.json(await resolve(canceled,{row}));if(canceled.status!=='canceled')return res.status(409).json({error:'payment_processing',message:'ยังยืนยันรายการเดิมไม่ได้ ไม่ต้องชำระเงินซ้ำ'});res.json({...details(canceled),ok:false});
  }catch(e){console.error('IDPROM checkout: QR cancel',e);res.status(400).json({error:'cancel_failed',message:'ยังปิดรายการเดิมไม่ได้ กรุณาตรวจสอบการชำระเงินอีกครั้ง'})}});
- app.get('/api/payments/promptpay/:id/image',async(req,res)=>{try{
-  const found=await locate(await owned(req)),out=await resolve(found.intent,{row:found.row});if(out.ok||out.status==='canceled'||found.conflict||out.paymentProcessing)return res.status(409).json({error:'already_unlocked_or_closed',...out,qrImage:null,hostedQr:null});
-  const raw=out.qrImage;if(!raw)return res.sendStatus(404);
-  const url=new URL(raw);if(url.protocol!=='https:'||!['stripe.com','stripecdn.com'].some(host=>url.hostname===host||url.hostname.endsWith('.'+host)))throw Error('invalid_qr_host');
-  const response=await fetch(url,{redirect:'error',signal:AbortSignal.timeout(15000)});if(!response.ok||!response.headers.get('content-type')?.startsWith('image/png'))throw Error('qr_download_failed');
-  const bytes=Buffer.from(await response.arrayBuffer());if(bytes.length>2*1024*1024)throw Error('qr_too_large');
-  res.set({'Content-Type':'image/png','Content-Disposition':`attachment; filename="IDPROM-PromptPay-${found.intent.id.slice(3).slice(-8)}.png"`,'Cache-Control':'no-store'}).send(bytes);
- }catch(e){console.error('IDPROM checkout: QR image',e);res.status(400).json({error:'qr_download_failed'})}});
+ app.get('/api/payments/promptpay/:id/image',(req,res)=>res.set('Cache-Control','no-store').status(410).json({error:'payment_route_retired',message:'ไม่เปิด QR ของระบบเดิมแล้ว หากชำระแล้วไม่ต้องโอนซ้ำ'}));
  return {settleSession,confirmDirect:(req,res,id)=>direct?direct.confirm(req,res,id):res.status(404).json({error:'direct_payment_unavailable'}),observeIntent(intent){observeStatus(intent,'webhook')},async settleIntent(intent){
   observeStatus(intent,'webhook');
   return settlePromptpay(intent,creditPaid,settlementOptions);
@@ -320,54 +250,20 @@ export function registerPromptpayApi(app,{validateWorkAiPurchase=async()=>true,h
  },async checkout(req,res){try{
   res.set('Cache-Control','no-store');
   const user=req.accountUser;if(!user)return res.status(401).json({error:'auth_required',message:'กรุณาเข้าสู่ระบบก่อนชำระเงิน'});
-  const offer=checkoutPackage(req.body?.packageId),jobId=String(req.body?.jobId||'');if(offer.accountEdits&&(!cardOnly||jobId))return res.status(400).json({error:jobId?'unexpected_photo':'promptpay_required'});
+  const offer=checkoutPackage(req.body?.packageId),jobId=String(req.body?.jobId||'');if(offer.accountEdits&&jobId)return res.status(400).json({error:'unexpected_photo',message:'รายการเติมเครดิตไม่ต้องผูกกับรูป'});
   const photoError=await missingPhoto(user.wallet_id,jobId,offer);if(photoError)return rejectPhoto(res,photoError);
   const scope=await paymentScope(user.wallet_id,jobId,offer.id);if(thaiWorkEditQuantity(offer.id)&&(scope.startsWith('job:')||!await validateWorkAiPurchase(user.wallet_id,scope)))return res.status(409).json({error:'photo_work_required'});
   if(await covered(user.wallet_id,jobId,offer.id))return res.status(409).json({error:'already_unlocked',message:'งานนี้ปลดล็อกแล้ว กรุณาดาวน์โหลดโดยไม่ต้องชำระซ้ำ'});
   await ensureWallet(user.wallet_id);const attempt=String(req.get('X-Checkout-Attempt')||crypto.randomBytes(18).toString('hex'));if(!/^[A-Za-z0-9_-]{16,80}$/.test(attempt))return res.status(400).json({error:'invalid_attempt'});
-  const embedded=cardOnly&&req.body?.embedded===true&&/^pk_(?:live|test)_[A-Za-z0-9]+$/.test(cardPublishableKey);
-  const base=appUrl||`${req.protocol}://${req.get('host')}`,payload={mode:'payment','line_items[0][price_data][currency]':'thb','line_items[0][price_data][unit_amount]':offer.price*100,'line_items[0][price_data][product_data][name]':`IDพร้อม — ${offer.name}`,'line_items[0][quantity]':1,'payment_method_types[0]':cardOnly?'card':'promptpay',...(embedded?{ui_mode:'embedded',redirect_on_completion:'if_required',return_url:`${base}/?payment=success&session_id={CHECKOUT_SESSION_ID}`,customer_email:user.email,locale:'th'}:{success_url:`${base}/?payment=success&session_id={CHECKOUT_SESSION_ID}`,cancel_url:`${base}/?payment=cancelled`}),'metadata[wallet_id]':user.wallet_id,'metadata[package_id]':offer.id,'metadata[job_id]':jobId};
-  const wantsDirect=req.body?.paymentMethod==='direct'||(direct?.configured()&&req.body?.paymentMethod!=='card');
-  const directReady=wantsDirect&&Boolean(await direct?.ready());
-  if(wantsDirect&&!directReady)return res.status(503).json({error:'direct_provider_unavailable',message:'ระบบพร้อมเพย์ยังไม่พร้อม กรุณาลองใหม่ หากโอนแล้วไม่ต้องโอนซ้ำ'});
-  const channel=directReady?'direct':'checkout';
-  const switchDirectId=channel==='direct'&&req.body?.confirmUnpaid===true&&/^es_[a-f0-9]{36}$/.test(req.body?.switchDirectId||'')?req.body.switchDirectId:'';
-  const switchLegacyCheckoutId=channel==='direct'&&req.body?.confirmUnpaid===true&&/^pqr_[a-f0-9]{36}$/.test(req.body?.switchLegacyCheckoutId||'')?req.body.switchLegacyCheckoutId:'';
-  const row=await intentStore.reserve({walletId:user.wallet_id,scope,packageId:offer.id,jobId,email:user.email,attempt,channel,payload:channel==='direct'?null:payload,switchDirectId,switchLegacyCheckoutId});
-  if((offer.photoOnly||req.body?.exactPhoto===true||offer.accountEdits)&&row.job_id!==jobId)return res.status(409).json({error:'checkout_photo_mismatch',message:'มีรายการชำระเงินค้างอยู่สำหรับรูปอื่นในงานนี้ กรุณาตรวจสอบหรือยกเลิกรายการเดิมก่อน'});
-  if(row.channel==='direct'){
-   if(direct&&channel==='direct'&&row.package_id!==offer.id&&row.job_id===jobId&&row.active&&row.intent_id)return res.status(409).json({error:'direct_package_switch_required',previousOrder:await direct.describe(row),message:'หากยังไม่ได้โอน สามารถเปลี่ยนแพ็กเกจได้ หากโอนแล้วให้แนบสลิปของรายการเดิม'});
-   if(!direct||row.package_id!==offer.id||row.job_id!==jobId)return res.status(409).json({error:'payment_package_mismatch',message:'มีรายการโอนเงินเดิมค้างอยู่ กรุณาตรวจสอบรายการเดิมก่อน ไม่ต้องโอนซ้ำ'});
-   try{return res.json(await direct.start(row))}catch{return res.status(503).json({error:'direct_provider_unavailable',message:'ยังเปิด QR พร้อมเพย์ไม่ได้ กรุณาตรวจสอบรายการเดิม หากโอนแล้วไม่ต้องโอนซ้ำ'})}
-  }
-  if(row.channel!=='checkout')return res.status(409).json({error:'payment_pending_promptpay',paymentIntentId:row.intent_id,message:'มีรายการ PromptPay เดิมค้างอยู่ กรุณาตรวจสอบรายการเดิมก่อน ไม่ต้องชำระซ้ำ'});
-  if(row.state==='checkout_superseded_unbound')return res.status(409).json({error:'payment_expired',message:'รายการเดิมถูกเก็บไว้แล้ว กรุณาเลือกแพ็กเกจอีกครั้ง'});
-  // Never create a Stripe session on a request explicitly choosing direct QR.
-  // An unbound old card reservation can only be superseded with confirmation;
-  // bound sessions still use the existing read/settle/review checks below.
-  if(wantsDirect&&!row.intent_id){
-   if(row.active&&!row.watch_pending&&row.state==='creating'&&row.job_id===jobId&&/^pqr_[a-f0-9]{36}$/.test(row.id))return res.status(409).json({error:'direct_legacy_unbound',legacyReservationId:row.id,message:'พบรายการเปิดหน้าชำระเงินเดิมที่ยังไม่สำเร็จ หากยังไม่ได้ชำระ สามารถเริ่มพร้อมเพย์ใหม่ได้'});
-   return res.status(409).json({error:'payment_recovery_required',message:'ยังยืนยันรายการเดิมไม่ได้ กรุณาติดต่อทีมงานหากชำระแล้ว ไม่ต้องโอนซ้ำ'});
-  }
-  const session=await checkoutState(row);
-  if(session.payment_status==='paid'){const out=await closeGranted(row,session.id,await settleSession(session));return res.json({ok:true,status:'succeeded',...out,sessionId:session.id,jobId:row.job_id,packageKey:row.package_id})}
-  if(session.status==='expired'){await intentStore.close(row.id,session.id);return res.status(409).json({error:'payment_expired',message:'รายการเดิมหมดอายุแล้ว กรุณาเริ่มรายการใหม่'})}
-  if(wantsDirect){
-   // Only close an open, unpaid card-only session without a PaymentIntent.
-   // Never expire a session with a possible payment attempt to switch channels.
-   if(session.status==='open'&&session.payment_status==='unpaid'&&!session.payment_intent&&Array.isArray(session.payment_method_types)&&session.payment_method_types.length===1&&session.payment_method_types[0]==='card'){
-    try{await stripePost('checkout/sessions/'+session.id+'/expire',{},keyFor('idprom-switch-direct:'+session.id));const expired=await checkoutState(row);if(expired.status==='expired'&&expired.payment_status==='unpaid'&&!expired.payment_intent){await intentStore.close(row.id,session.id);return res.status(409).json({error:'payment_expired',message:'ปิดรายการบัตรเดิมที่ยังไม่ได้ชำระแล้ว กรุณากดเลือกแพ็กเกจอีกครั้งเพื่อเปิด QR พร้อมเพย์'})}}catch{}
-   }
-   return res.status(409).json({error:'payment_pending_checkout',message:'พบรายการบัตรเดิมที่ยังต้องตรวจสอบยอด กรุณาติดต่อทีมงานหากชำระแล้ว ไม่ต้องชำระซ้ำ'});
-  }
-  if(cardOnly&&(!Array.isArray(session.payment_method_types)||session.payment_method_types.length!==1||session.payment_method_types[0]!=='card'))return res.status(409).json({error:'payment_pending_checkout',message:'มีรายการชำระเงินเดิมค้างอยู่ กรุณาติดต่อทีมงานเพื่อตรวจสอบก่อน ไม่ต้องจ่ายซ้ำ'});
-  if(cardOnly&&row.package_id!==offer.id)return res.status(409).json({error:'payment_package_mismatch',message:'มีรายการชำระเงินแพ็กเกจเดิมค้างอยู่ กรุณาตรวจสอบรายการเดิมก่อน'});
-  const summary={sessionId:session.id,packageId:publicPackageId(row.package_id),packageKey:row.package_id,jobId:row.job_id,workId:scope,amount:session.amount_total/100};
-  if(session.ui_mode==='embedded'||row.payload?.ui_mode==='embedded'){
-   if(!embedded||session.status!=='open'||typeof session.client_secret!=='string'||!session.client_secret.startsWith(session.id+'_secret_')||session.livemode!==(cardPublishableKey.startsWith('pk_live_')))return res.status(409).json({error:'embedded_checkout_unavailable',message:'ยังเปิดรายการชำระเงินเดิมไม่ได้ กรุณาตรวจสอบรายการเดิม ไม่ต้องชำระซ้ำ'});
-   return res.json({...summary,embedded:true,clientSecret:session.client_secret,publishableKey:cardPublishableKey});
-  }
-  if(!session.url)return res.status(409).json({error:'payment_pending_checkout',message:'กำลังตรวจสอบรายการเดิม ไม่ต้องชำระซ้ำ'});
-  res.json({...summary,url:session.url});
- }catch(error){console.error('Stripe checkout:',error);if(error.status===410)return rejectPhoto(res,'photo_expired');if(error.message==='payment_recovery_required')return res.status(409).json({error:'payment_recovery_required',message:'ยังยืนยันรายการเดิมไม่ได้ กรุณาติดต่อเจ้าหน้าที่เพื่อตรวจสอบรายการ ไม่ต้องชำระเงินซ้ำ'});res.status(400).json({error:'checkout_failed',message:'สร้างรายการชำระเงินไม่สำเร็จ กรุณาลองอีกครั้ง'})}}};
+  // All new Thai checkout requests use direct PromptPay, regardless of a stale
+  // client's requested paymentMethod. Never create or open a Stripe session.
+  if(!direct||!direct.configured()||!await direct.ready())return res.status(503).json({error:'direct_provider_unavailable',message:'ระบบพร้อมเพย์ยังไม่พร้อม กรุณาลองใหม่ หากโอนแล้วไม่ต้องโอนซ้ำ'});
+  const switchDirectId=req.body?.confirmUnpaid===true&&/^es_[a-f0-9]{36}$/.test(req.body?.switchDirectId||'')?req.body.switchDirectId:'';
+  const row=await intentStore.reserve({walletId:user.wallet_id,scope,packageId:offer.id,jobId,email:user.email,attempt,channel:'direct',directOnly:true,switchDirectId});
+  if(row.channel!=='direct')return res.status(409).json({error:'payment_expired',message:'กรุณาเริ่มรายการพร้อมเพย์ใหม่ หากชำระรายการเดิมแล้วไม่ต้องโอนซ้ำ'});
+  if((offer.photoOnly||req.body?.exactPhoto===true||offer.accountEdits)&&row.job_id!==jobId)return res.status(409).json({error:'checkout_photo_mismatch',message:'มีรายการพร้อมเพย์ค้างสำหรับรูปอื่น กรุณาตรวจสอบรายการเดิม'});
+  if(row.package_id!==offer.id&&row.job_id===jobId&&row.active&&row.intent_id)return res.status(409).json({error:'direct_package_switch_required',previousOrder:await direct.describe(row),message:'หากยังไม่ได้โอน สามารถเปลี่ยนแพ็กเกจได้ หากโอนแล้วให้แนบสลิปเดิม'});
+  if(row.package_id!==offer.id||row.job_id!==jobId)return res.status(409).json({error:'payment_package_mismatch',message:'กรุณาตรวจสอบรายการพร้อมเพย์เดิมก่อน ไม่ต้องโอนซ้ำ'});
+  try{return res.json({...await direct.start(row),...(row.legacyPaymentReview?{legacyPaymentReview:true}:{})})}catch{return res.status(503).json({error:'direct_provider_unavailable',message:'ยังเปิด QR พร้อมเพย์ไม่ได้ กรุณาลองใหม่ หากโอนแล้วไม่ต้องโอนซ้ำ'})}
+ }catch(error){console.error('Direct PromptPay checkout:',error);if(error.status===410)return rejectPhoto(res,'photo_expired');if(error.message==='payment_recovery_required')return res.status(409).json({error:'payment_recovery_required',message:'ยังยืนยันรายการเดิมไม่ได้ กรุณาติดต่อเจ้าหน้าที่เพื่อตรวจสอบรายการ ไม่ต้องชำระเงินซ้ำ'});res.status(400).json({error:'checkout_failed',message:'สร้างรายการชำระเงินไม่สำเร็จ กรุณาลองอีกครั้ง'})}}};
 }
