@@ -73,3 +73,32 @@ test('empty quota or unavailable account disables new QR checkout',async()=>{
 test('a slip matched to an unrelated registered account cannot authorize a pinned recipient',()=>{
  assert.throws(()=>validateDirectSlip(receipt(),{...order,registeredAccount:{bankCode:'004',bankNumber:'1111111111'}}));
 });
+
+test('switching an unpaid direct order keeps the original receipt verifiable and one active order',{skip:!process.env.DIRECT_TEST_DATABASE_URL},async()=>{
+ const pool=new pg.Pool({connectionString:process.env.DIRECT_TEST_DATABASE_URL});
+ try{
+ const store=createPromptpayIntentStore(pool),base={walletId:'direct-switch-test',scope:'work:switch-fixture',jobId:'',email:'fixture@example.invalid',channel:'direct'};
+ const first=await store.reserve({...base,packageId:'download_99_v1',attempt:'switch_attempt_99_001'});
+ const old=await store.bind(first.id,{id:'es_'+first.id.slice(4),status:'requires_action'});
+ const target={...base,packageId:'download_159_ai5_v1',attempt:'switch_attempt_159_001'};
+ assert.equal((await store.reserve(target)).id,old.id);
+ assert.equal((await store.reserve({...target,switchDirectId:'es_'+'0'.repeat(36)})).id,old.id);
+ const next=await store.reserve({...target,switchDirectId:old.intent_id});
+ assert.notEqual(next.id,old.id);
+ const current=await store.bind(next.id,{id:'es_'+next.id.slice(4),status:'requires_action'});
+ const archived=await store.findByIntent(old.intent_id);
+ assert.equal(archived.active,false);assert.equal(archived.state,'direct_switched');
+ assert.equal((await store.bind(old.id,{id:old.intent_id,status:'requires_action'})).state,'direct_switched');
+ assert.equal((await store.previousDirectOrders(current))[0].id,old.id);
+ assert.equal((await store.findActive(base.walletId,base.scope)).id,current.id);
+ await store.limitDirectVerification(archived.id,base.walletId);
+ const evidence={referenceHash:'e'.repeat(64),date:new Date().toISOString()};
+ assert.equal((await store.claimDirect(archived,evidence)).order_id,archived.id);
+ assert.ok((await store.pendingDirectClaims()).some(row=>row.id===archived.id));
+ await assert.rejects(store.claimDirect(current,evidence),/direct_slip_already_used/);
+ const ownEvidence={referenceHash:'d'.repeat(64),date:new Date().toISOString()};
+ await store.claimDirect(current,ownEvidence);
+ const blocked=await store.reserve({...base,packageId:'download_99_v1',attempt:'switch_attempt_99_002',switchDirectId:current.intent_id});
+ assert.equal(blocked.id,current.id);
+ }finally{await pool.end()}
+});

@@ -331,9 +331,11 @@ export function registerPromptpayApi(app,{validateWorkAiPurchase=async()=>true,h
   const directReady=wantsDirect&&await direct.ready();
   if(wantsDirect&&!directReady)return res.status(503).json({error:'direct_provider_unavailable',message:'ระบบพร้อมเพย์ยังไม่พร้อม กรุณาลองอีกครั้ง หรือเลือกบัตรด้วยตนเอง หากโอนแล้วไม่ต้องโอนซ้ำ'});
   const channel=directReady?'direct':'checkout';
-  const row=await intentStore.reserve({walletId:user.wallet_id,scope,packageId:offer.id,jobId,email:user.email,attempt,channel,payload:channel==='direct'?null:payload});
+  const switchDirectId=channel==='direct'&&req.body?.confirmUnpaid===true&&/^es_[a-f0-9]{36}$/.test(req.body?.switchDirectId||'')?req.body.switchDirectId:'';
+  const row=await intentStore.reserve({walletId:user.wallet_id,scope,packageId:offer.id,jobId,email:user.email,attempt,channel,payload:channel==='direct'?null:payload,switchDirectId});
   if((offer.photoOnly||req.body?.exactPhoto===true||offer.accountEdits)&&row.job_id!==jobId)return res.status(409).json({error:'checkout_photo_mismatch',message:'มีรายการชำระเงินค้างอยู่สำหรับรูปอื่นในงานนี้ กรุณาตรวจสอบหรือยกเลิกรายการเดิมก่อน'});
   if(row.channel==='direct'){
+   if(direct&&channel==='direct'&&row.package_id!==offer.id&&row.job_id===jobId&&row.active&&row.intent_id)return res.status(409).json({error:'direct_package_switch_required',previousOrder:await direct.describe(row),message:'หากยังไม่ได้โอน สามารถเปลี่ยนแพ็กเกจได้ หากโอนแล้วให้แนบสลิปของรายการเดิม'});
    if(!direct||row.package_id!==offer.id||row.job_id!==jobId)return res.status(409).json({error:'payment_package_mismatch',message:'มีรายการโอนเงินเดิมค้างอยู่ กรุณาตรวจสอบรายการเดิมก่อน ไม่ต้องโอนซ้ำ'});
    try{return res.json(await direct.start(row))}catch{return res.status(503).json({error:'direct_provider_unavailable',message:'ยังเปิด QR พร้อมเพย์ไม่ได้ กรุณาตรวจสอบรายการเดิม หากโอนแล้วไม่ต้องโอนซ้ำ'})}
   }
