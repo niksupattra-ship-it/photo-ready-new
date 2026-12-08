@@ -44,7 +44,8 @@ export function createPromptpayIntentStore(pool,{prepare=async()=>{}}={}){
     // resolves to 99; never create a second charge for the same basic attempt.
     const replayPackages=THAI_BASIC_CHECKOUT_IDS.includes(packageId)?THAI_BASIC_CHECKOUT_IDS:THAI_WORK_CHECKOUT_IDS.includes(packageId)?THAI_WORK_CHECKOUT_IDS:[packageId];
     const replay=await c.query('SELECT * FROM promptpay_work_intents WHERE wallet_id=$1 AND package_id=ANY($2::text[]) AND attempt_key=$3 ORDER BY created_at,id LIMIT 1',[walletId,replayPackages,attempt]);
-    if(replay.rows[0]){if(replay.rows[0].work_scope!==scope)throw Error('payment_attempt_mismatch');return replay.rows[0]}
+    if(replay.rows[0]&&replay.rows[0].work_scope!==scope)throw Error('payment_attempt_mismatch');
+    if(replay.rows[0]&&!(directOnly&&channel==='direct'))return replay.rows[0];
     // Stripe is retired for new purchases. Preserve old rows, release only
     // their active-checkout slot, and continue reconciliation of bound receipts.
     // Unbound abandoned reservations were never exposed as a payable session.
@@ -58,6 +59,7 @@ export function createPromptpayIntentStore(pool,{prepare=async()=>{}}={}){
      if(watched.rows[0])return watched.rows[0];
     }
     const withReview=row=>legacyPaymentReview?{...row,legacyPaymentReview:true}:row;
+    if(replay.rows[0])return withReview(replay.rows[0]);
     const active=await c.query('SELECT * FROM promptpay_work_intents WHERE wallet_id=$1 AND work_scope=$2 AND active FOR UPDATE',[walletId,scope]);
     const current=active.rows[0];
     if(current){
