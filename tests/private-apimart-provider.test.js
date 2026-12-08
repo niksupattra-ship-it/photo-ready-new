@@ -6,15 +6,14 @@ import {FEMALE_LAB_PROCESS_VERSION,FEMALE_PORTRAIT_PROMPT} from '../female-portr
 import {FEMALE_PORTRAIT_MODEL,NATIVE_PORTRAIT_OUTPUT_SIZE} from '../seedream-pro-payload.js';
 import {PRODUCTION_LAB_FLASH_PROMPT} from '../female-lab-flash-prompt.js';
 const valid='private_full_'+'a'.repeat(36);
-test('all portrait reservations use APIMart by default; explicit public rollback only; no missing-key fallback',()=>{
- const env={ARK_API_KEY:'byteplus',APIMART_API_KEY:'apimart'},a=()=>{},b=()=>{};
- for(const id of ['','trial_abc','private_full_fake','paid_abc',undefined,valid]){
-  const chosen=portraitProviderForUsage(id,{env,byteplus:b,apimart:a});assert.equal(chosen.requestPortrait,a);assert.equal(chosen.key,'apimart');
-  assert.equal(portraitProviderForUsage(id,{env:{ARK_API_KEY:'byteplus'}}).key,undefined);
+test('all portrait reservations use Runway only, even with old provider flags or missing key',()=>{
+ const runway=()=>{},legacy=()=>{};
+ for(const id of ['', 'trial_abc','private_full_fake','paid_abc',undefined,valid]){
+  for(const env of [{RUNWAYML_API_SECRET:'runway',APIMART_API_KEY:'old',ARK_API_KEY:'old',IDPROM_SEEDREAM_PROVIDER:'byteplus',IDPROM_COMPOSITE_RUNWAY:'0'},{APIMART_API_KEY:'old',ARK_API_KEY:'old'}]){
+   const chosen=portraitProviderForUsage(id,{env,runway,byteplus:legacy,apimart:legacy});
+   assert.equal(chosen.requestPortrait,runway);assert.equal(chosen.key,env.RUNWAYML_API_SECRET);assert.equal(chosen.keyName,'RUNWAYML_API_SECRET');
+  }
  }
- const rollback={...env,IDPROM_SEEDREAM_PROVIDER:'byteplus'};
- assert.equal(portraitProviderForUsage('paid_abc',{env:rollback,byteplus:b,apimart:a}).requestPortrait,b);
- assert.equal(portraitProviderForUsage(valid,{env:rollback,byteplus:b,apimart:a}).requestPortrait,a);
 });
 test('APIMart female and male use 1.5K base and 2K Flash with unchanged prompts and references',async()=>{
  const {MALE_LAB_PROMPT,MALE_LAB_FLASH_PROMPT}=await import('../male-lab-contract.js');
@@ -44,21 +43,6 @@ test('APIMart female and male use 1.5K base and 2K Flash with unchanged prompts 
  assert.equal(privateApimartPayload(legacy).size,'2K');
 });
 
-test('Runway only replaces the validated current composite paths when explicitly enabled',async()=>{
- const {MALE_LAB_PROCESS_VERSION}=await import('../male-lab-contract.js');
- const a=()=>{},runway=()=>{},env={APIMART_API_KEY:'inert-old',RUNWAYML_API_SECRET:'inert-new',IDPROM_COMPOSITE_RUNWAY:'1'};
- const common={portraitComposition:'en-outfit-body-v1',thaiOutfitAiVersion:'th-full-outfit-ai-v1'};
- const female={...common,portraitMode:'female',thaiWholeHeadGuideVersion:FEMALE_LAB_PROCESS_VERSION};
- const male={...common,portraitMode:'male',maleLabProcessVersion:MALE_LAB_PROCESS_VERSION};
- for(const fields of [female,male]){
-  for(const id of ['paid_job','trial_job',valid]){
-   const chosen=portraitProviderForUsage(id,{env,fields,apimart:a,runway});assert.equal(chosen.requestPortrait,runway);assert.equal(chosen.key,'inert-new');
-   assert.equal(portraitProviderForUsage(id,{env:{...env,IDPROM_COMPOSITE_RUNWAY:'0'},fields,apimart:a,runway}).requestPortrait,a);
-  }
- }
- for(const [rollout,fields,expected] of [['female',female,runway],['female',male,a],['male',female,a],['male',male,runway]])assert.equal(portraitProviderForUsage('paid_job',{env:{...env,IDPROM_COMPOSITE_RUNWAY:rollout},fields,apimart:a,runway}).requestPortrait,expected);
- for(const fields of [undefined,{}, {...male,keepCurrentHair:'1'}, {...female,thaiWholeHeadGuideVersion:'old'}])assert.equal(portraitProviderForUsage('paid_job',{env,fields,apimart:a,runway}).requestPortrait,a);
-});
 test('shared Runway adapter sends precisely one reference per stage, using the lab prompts',async()=>{
  const {requestRunwayCompositePortrait}=await import('../runway-composite-provider.js');
  const {RUNWAY_FEMALE_FLASH_PROMPT,RUNWAY_MALE_FLASH_PROMPT}=await import('../runway-portrait-prompts.js');
@@ -73,8 +57,9 @@ test('shared Runway adapter sends precisely one reference per stage, using the l
   assert.deepEqual(calls.map(x=>x.stage),['base','flash']);assert.deepEqual(calls[0].png,guide);assert.deepEqual(calls[1].png,base);assert.equal(calls[0].prompt,prompt);
   assert.equal(calls[1].prompt,gender==='female'?RUNWAY_FEMALE_FLASH_PROMPT:RUNWAY_MALE_FLASH_PROMPT);assert(calls[1].prompt.length<=4000);assert.deepEqual(next.png,finished);
  }
- let calls=0;
- await assert.rejects(requestRunwayCompositePortrait({key:'inert',portrait:guide,prompt:'legacy multi-reference',hair:base},{generate:async()=>{calls++}}),/Invalid Runway composite request/);assert.equal(calls,0);
+ const calls=[];
+ const generic=await requestRunwayCompositePortrait({key:'inert',portrait:guide,prompt:'legacy multi-reference',hair:base},{generate:async args=>{calls.push(args);return finished}});
+ assert.equal(calls.length,1);assert.equal(calls[0].stage,'flash');assert.deepEqual(calls[0].images,[guide,base]);assert.deepEqual(generic.png,finished);
 });
 
 
