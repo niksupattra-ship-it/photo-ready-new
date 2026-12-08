@@ -44,11 +44,11 @@ export function createEasySlip({apiKey,promptpayId,fetchImpl=fetch}={}){
  let health=null,healthFlight=null;const qrCache=new Map();
  async function request(path,body,headers={}){
   if(!valid())throw failure('direct_promptpay_config',503);
-  let response,out;try{response=await fetchImpl(ROOT+path,{method:body===undefined?'GET':'POST',headers:{Authorization:'Bearer '+apiKey,...headers},body,redirect:'error',signal:AbortSignal.timeout(20000)});out=await response.json()}catch{throw failure('direct_provider_unavailable',503)}
-  if(!response.ok)throw failure(response.status===404?'direct_slip_not_found':'direct_provider_unavailable',response.status===404?422:503);
+  let response,out;try{response=await fetchImpl(ROOT+path,{method:body===undefined?'GET':'POST',headers:{Authorization:'Bearer '+String(apiKey).trim(),...headers},body,redirect:'error',signal:AbortSignal.timeout(20000)});out=await response.json()}catch{throw failure('direct_provider_unavailable',503)}
+  if(!response.ok){const error=failure(response.status===404?'direct_slip_not_found':'direct_provider_unavailable',response.status===404?422:503);error.providerStatus=response.status;throw error}
   return out;
  }
- const api={valid,
+ const api={valid,reason:()=>!valid()?'invalid_configuration':health?.reason||null,
   async ready(){
    if(health&&health.until>Date.now())return health.account;
    if(healthFlight)return healthFlight;
@@ -56,10 +56,12 @@ export function createEasySlip({apiKey,promptpayId,fetchImpl=fetch}={}){
     try{
      const [info,accounts]=await Promise.all([request('/v2/info'),request('/v2/bank-accounts?limit=2')]);
      const quota=info?.data?.application?.quota?.remaining,account=accounts?.data?.items?.[0];
-     if(info?.success!==true||info.data?.branch?.isActive!==true||!(quota===null||Number.isFinite(quota)&&quota>0)||accounts?.success!==true||accounts.data.total!==1||!account?.bankCode||!/^\d{6,15}$/.test(digits(account.bankNumber)))throw failure('direct_promptpay_config',503);
+     if(info?.success!==true||info.data?.branch?.isActive!==true)throw failure('branch_inactive',503);
+     if(!(quota===null||Number.isFinite(quota)&&quota>0))throw failure('quota_unavailable',503);
+     if(accounts?.success!==true||accounts.data.total!==1||!account?.bankCode||!/^\d{6,15}$/.test(digits(account.bankNumber)))throw failure('receiver_account_unavailable',503);
      await Promise.all([api.qr(99),api.qr(159)]);
      health={account,until:Date.now()+120000};return account;
-    }catch{health={account:null,until:Date.now()+20000};return null}
+    }catch(error){const code=['branch_inactive','quota_unavailable','receiver_account_unavailable','direct_qr_invalid','direct_promptpay_config','direct_provider_unavailable','direct_slip_not_found'].includes(error.code)?error.code:'provider_error';console.warn('IDPROM EasySlip readiness',JSON.stringify({code,httpStatus:Number(error.providerStatus)||0}));health={account:null,reason:code,until:Date.now()+20000};return null}
    })().finally(()=>{healthFlight=null});return healthFlight;
   },
   async qr(amount){
@@ -121,7 +123,7 @@ export function registerDirectPayment(app,{store,provider,packageFor,creditPaid,
   if(!enabled||!provider.valid()||!await provider.ready())return {...summary(row),qrImage:null,expired:true};
   return {...summary(row),qrImage:await provider.qr(packageFor(row.package_id).price)};
  };
- app.get('/api/payments/methods',async(req,res)=>{res.set('Cache-Control','no-store');res.json({directPromptpay:Boolean(enabled&&provider.valid()&&await provider.ready()),card:true})});
+ app.get('/api/payments/methods',async(req,res)=>{res.set('Cache-Control','no-store');const ready=Boolean(enabled&&provider.valid()&&await provider.ready());res.json({directConfigured:Boolean(enabled),directPromptpay:ready,reason:enabled&&!ready?provider.reason()||'temporarily_unavailable':null,card:true})});
  app.post('/api/payments/direct/:id/verify',async(req,res)=>{
   res.set('Cache-Control','no-store');
   try{
@@ -137,7 +139,7 @@ export function registerDirectPayment(app,{store,provider,packageFor,creditPaid,
    return res.json(await settle(row,claim));
   }catch(e){return sendError(res,e)}
  });
- return {start,enabled:()=>enabled&&provider.valid(),ready:async()=>Boolean(enabled&&provider.valid()&&await provider.ready()),async status(req,res,id){res.set('Cache-Control','no-store');try{const row=await owned(req,id),claim=await store.directClaim(row.id);return res.json(claim?await settle(row,claim):{...summary(row),paymentIntentId:id,ok:false,status:'requires_action',qrImage:null,paymentProcessing:true})}catch(e){return sendError(res,e)}},async confirm(req,res,id){res.set('Cache-Control','no-store');try{const row=await owned(req,id);return res.json(await settle(row,await store.directClaim(row.id)))}catch(e){return sendError(res,e)}},async retry(){
+ return {start,configured:()=>Boolean(enabled),enabled:()=>enabled&&provider.valid(),ready:async()=>Boolean(enabled&&provider.valid()&&await provider.ready()),async status(req,res,id){res.set('Cache-Control','no-store');try{const row=await owned(req,id),claim=await store.directClaim(row.id);return res.json(claim?await settle(row,claim):{...summary(row),paymentIntentId:id,ok:false,status:'requires_action',qrImage:null,paymentProcessing:true})}catch(e){return sendError(res,e)}},async confirm(req,res,id){res.set('Cache-Control','no-store');try{const row=await owned(req,id);return res.json(await settle(row,await store.directClaim(row.id)))}catch(e){return sendError(res,e)}},async retry(){
   if(!store.pendingDirectClaims)return;
   for(const row of await store.pendingDirectClaims())try{await settle(row,await store.directClaim(row.id))}catch{console.warn('IDPROM direct payment reconciliation pending')}
  }};
