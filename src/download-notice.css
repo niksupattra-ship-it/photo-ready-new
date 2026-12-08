@@ -1,0 +1,19 @@
+/* Shared download notices, independent of the classic and Studio themes. */
+.idprom-download-notice-overlay{position:fixed;inset:0;z-index:31000;display:flex;align-items:center;justify-content:center;box-sizing:border-box;padding:max(20px,env(safe-area-inset-top)) max(20px,env(safe-area-inset-right)) max(20px,env(safe-area-inset-bottom)) max(20px,env(safe-area-inset-left));background:#17213580;backdrop-filter:blur(5px);overflow:auto;font:inherit}
+.idprom-download-notice-overlay .idprom-download-notice{position:relative;width:min(420px,100%);max-height:calc(100dvh - 40px);overflow:auto;box-sizing:border-box;padding:32px 28px 24px;margin:auto;background:#fff;border:1px solid #e7e4f0;border-radius:24px;box-shadow:0 24px 80px #18213d38;color:#20243b;text-align:center;color-scheme:light}
+.idprom-download-notice .idprom-download-notice-close{position:absolute;top:12px;right:12px;display:grid;place-items:center;width:44px;height:44px;padding:0;border:0;background:transparent;color:#64748b;border-radius:12px;font:inherit;font-size:26px;line-height:1;cursor:pointer}
+.idprom-download-notice .idprom-download-notice-icon{display:grid;place-items:center;width:60px;height:60px;border-radius:20px;background:#fff5e6;color:#b45309;margin:0 auto 18px}
+.idprom-download-notice-icon svg{width:30px;height:30px}
+.idprom-download-notice h2{font-size:21px;font-weight:800;line-height:1.4;color:#20243b;margin:0 0 10px}
+.idprom-download-notice p{color:#64748b;font-size:14px;line-height:1.75;margin:0;overflow-wrap:anywhere}
+.idprom-download-notice-actions{display:flex;flex-direction:column;gap:10px;margin-top:24px}
+.idprom-download-notice-actions button{appearance:none;display:flex;align-items:center;justify-content:center;gap:12px;min-height:48px;width:100%;box-sizing:border-box;padding:12px 16px;border-radius:13px;border:1px solid transparent;font:inherit;font-size:15px;font-weight:700;line-height:1.5;cursor:pointer}
+.idprom-download-notice-actions .idprom-download-notice-primary{background:#7044ed;color:#fff;box-shadow:0 4px 12px #7044ed24}
+.idprom-download-notice-actions .idprom-download-notice-secondary{background:#fff;color:#46516a;border-color:#dce2ec}
+.idprom-download-notice-actions button:focus-visible,.idprom-download-notice-close:focus-visible{outline:3px solid #a78bfa;outline-offset:3px}
+@media(hover:hover){.idprom-download-notice-primary:hover{background:#5b35d1}.idprom-download-notice-secondary:hover,.idprom-download-notice-close:hover{background:#f3f1fa}}
+.idprom-download-notice[data-state="progress"] .idprom-download-notice-icon{background:#f1edff;color:#7044ed}
+.idprom-download-notice-spinner{width:26px;height:26px;border:3px solid #dcd2ff;border-top-color:#7044ed;border-radius:50%;animation:idprom-download-notice-spin .8s linear infinite}
+@keyframes idprom-download-notice-spin{to{transform:rotate(360deg)}}
+@media(max-width:480px){.idprom-download-notice-overlay .idprom-download-notice{padding:28px 20px 20px;border-radius:22px}.idprom-download-notice h2{font-size:19px}}
+@media(prefers-reduced-motion:reduce){.idprom-download-notice-spinner{animation:none}}
