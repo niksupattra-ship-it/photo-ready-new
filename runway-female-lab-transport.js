@@ -9,16 +9,32 @@ const originalUrls=new WeakMap();
 function runwayHeaders(key){
  return {Authorization:'Bearer '+key,'X-Runway-Version':'2024-11-06','Content-Type':'application/json'};
 }
-export async function runwayCreditState(key,fetchImpl=fetch,required=3){
- if(!key)return 'unconfigured';
+const portraitModels=['seedream5.5','seedream5_flash'];
+async function readRunwayOrganization(key,fetchImpl){
+ if(!key)return null;
  try{
   const response=await fetchImpl(endpoint+'/organization',{method:'GET',headers:runwayHeaders(key),signal:AbortSignal.timeout(6000),redirect:'error'});
-  if(!response.ok){await response.body?.cancel();return 'unavailable';}
-  const {creditBalance}=await response.json();
-  if(typeof creditBalance!=='number'||!Number.isFinite(creditBalance))return 'unavailable';
-  if(creditBalance<=0)return 'empty';
-  return creditBalance<required?'insufficient':'available';
- }catch{return 'unavailable';}
+  if(!response.ok){await response.body?.cancel();return null;}
+  return await response.json();
+ }catch{return null;}
+}
+export async function runwayCreditState(key,fetchImpl=fetch,required=3){
+ if(!key)return 'unconfigured';
+ const data=await readRunwayOrganization(key,fetchImpl);
+ const creditBalance=data?.creditBalance;
+ if(typeof creditBalance!=='number'||!Number.isFinite(creditBalance))return 'unavailable';
+ if(creditBalance<=0)return 'empty';
+ return creditBalance<required?'insufficient':'available';
+}
+export async function runwayPortraitQuota(key,fetchImpl=fetch){
+ const data=await readRunwayOrganization(key,fetchImpl);
+ if(!data)return null;
+ return Object.fromEntries(portraitModels.flatMap(model=>{
+  const used=data.usage?.models?.[model]?.dailyGenerations;
+  const limit=data.tier?.models?.[model]?.maxDailyGenerations;
+  if(!Number.isSafeInteger(used)||used<0||!(limit===null||Number.isSafeInteger(limit)&&limit>=0))return [];
+  return [[model,{used,limit}]];
+ }));
 }
 function runwayRejection(body){
  const text=[body?.error,body?.message,body?.detail,body?.error?.message,body?.code,body?.error?.code].filter(v=>typeof v==='string').join(' ');
@@ -35,7 +51,7 @@ function runwayRejection(body){
 export function runwayErrorDetail(error){
  if(['TimeoutError','AbortError'].includes(error?.name))return 'Runway timeout';
  const message=error?.message||'';
- if(['RUNWAY_CREDIT_UNAVAILABLE','RUNWAY_CONTENT_REJECTED','RUNWAY_REQUEST_REJECTED','RUNWAY_REFERENCE_REJECTED'].includes(error?.code))return error.code;
+ if(['RUNWAY_CREDIT_UNAVAILABLE','RUNWAY_CONTENT_REJECTED','RUNWAY_REQUEST_REJECTED','RUNWAY_REFERENCE_REJECTED','RUNWAY_QUOTA_EXHAUSTED'].includes(error?.code))return error.code;
  return /^(Runway HTTP \d+|Runway image HTTP \d+|Runway task (FAILED|CANCELED|CANCELLED)|Runway missing task ID|Runway invalid API response|Runway invalid output URL|Runway image too large|Runway reference outside upload size limit|Runway upload HTTP \d+|Runway invalid upload response|Runway upload failed|Runway timeout)$/.test(message)?message:'Runway generation failed';
 }
 function retryDelay(response,attempt){
@@ -96,7 +112,7 @@ export async function requestRunwayFemaleImage({key,prompt,png,images,stage,mode
  const inputs=images??[png];
  if(!key||!Array.isArray(inputs)||inputs.length<1||inputs.length>10||inputs.some(image=>!Buffer.isBuffer(image)||!image.length)||typeof prompt!=='string'||!prompt.trim()||prompt.length>4000||!['base','flash'].includes(stage))throw Error('Invalid Runway request');
  const model=requestedModel||(stage==='base'?'seedream5.5':'seedream5_flash'),ratio=requestedRatio||(stage==='base'?'1344:1792':'1728:2304');
- if(!['seedream5.5','seedream5_flash'].includes(model))throw Error('Unsupported Runway model');
+ if(!portraitModels.includes(model))throw Error('Unsupported Runway model');
  const headers=runwayHeaders(key);
  const signal=AbortSignal.timeout(timeoutMs);
  async function json(url,options,retry=false){
@@ -112,6 +128,14 @@ export async function requestRunwayFemaleImage({key,prompt,png,images,stage,mode
     const body=await response.json().catch(()=>null);
     const code=runwayRejection(body);
     error.code=code;
+   }
+   if(url===endpoint+'/text_to_image'&&response.status===429){
+    const body=await response.json().catch(()=>null);
+    const detail=[body?.error,body?.error?.message,body?.message,body?.detail,body?.code].filter(v=>typeof v==='string').join(' ');
+    if(/daily.{0,30}(?:quota|generation|limit)|(?:quota|limit).{0,30}(?:per day|24.?hour|daily)/i.test(detail)){
+     error.code='RUNWAY_QUOTA_EXHAUSTED';
+     throw error;
+    }
    }
    // A 429 rejects creation. A failed status read can safely use the same ID.
    // Never resubmit after a timeout, a 5xx on creation, or an invalid 2xx.
@@ -135,6 +159,12 @@ export async function requestRunwayFemaleImage({key,prompt,png,images,stage,mode
    const creditState=await runwayCreditState(key,fetchImpl,minimum);
    if(creditState==='empty'||creditState==='insufficient')error.code='RUNWAY_CREDIT_UNAVAILABLE';
    else console.info('Runway account credit status:',creditState);
+  }
+  if(error.code==='RUNWAY_QUOTA_EXHAUSTED'||error.message==='Runway HTTP 429'){
+   const quota=await runwayPortraitQuota(key,fetchImpl);
+   const modelQuota=quota?.[model];
+   if(modelQuota?.limit!=null&&modelQuota.used>=modelQuota.limit)error.code='RUNWAY_QUOTA_EXHAUSTED';
+   console.warn('Runway submission throttled:',JSON.stringify({stage,model,quota:quota??'unavailable'}));
   }
   if(error.code)console.warn('Runway submission rejected:',JSON.stringify({stage,model,code:error.code}));
   // An explicitly rejected reference has no task. Resend the same bytes via

@@ -10,7 +10,7 @@ import {registerFemaleProductionLab} from './female-production-lab.js';
 import {registerApimartLab} from './apimart-lab.js';
 import {registerFemaleGuideEditLab} from './female-guide-edit-lab.js';
 import {seedreamLabPayload} from './seedream-review-transport.js';
-import {runwayCreditState} from './runway-female-lab-transport.js';
+import {runwayCreditState,runwayPortraitQuota} from './runway-female-lab-transport.js';
 import {requestRunwayPayload} from './runway-composite-provider.js';
 import {sanitizeAiError} from './ai-error-sanitizer.js';
 import {isThaiPremiumJobSuit} from './thai-female-suit-policy.js';
@@ -1008,6 +1008,7 @@ app.use((req,res)=>res.set("Cache-Control","no-cache").sendFile(path.join(dir,"d
 app.listen(process.env.PORT||3000,()=>{
  console.log("BG Remover ready");
  void runwayCreditState(process.env.RUNWAYML_API_SECRET).then(state=>console.info('Runway account credit status:',state));
+ void runwayPortraitQuota(process.env.RUNWAYML_API_SECRET).then(quota=>console.info('Runway portrait usage:',JSON.stringify(quota??'unavailable')));
 });
 startSavedWorkRetentionCleanup();
 

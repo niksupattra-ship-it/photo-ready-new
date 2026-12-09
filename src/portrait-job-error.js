@@ -2,7 +2,7 @@
 export function portraitJobError(raw){
  const detail=String(raw||'ประมวลผลไม่สำเร็จ');
  let body=null;try{body=JSON.parse(detail.slice(detail.indexOf('{')))}catch{}
- const runwayCode=detail.match(/\bRUNWAY_(?:CREDIT_UNAVAILABLE|CONTENT_REJECTED|REQUEST_REJECTED|REFERENCE_REJECTED)\b/)?.[0];
+ const runwayCode=detail.match(/\bRUNWAY_(?:CREDIT_UNAVAILABLE|CONTENT_REJECTED|REQUEST_REJECTED|REFERENCE_REJECTED|QUOTA_EXHAUSTED)\b/)?.[0];
  if(runwayCode)return Object.assign(Error(detail),{code:runwayCode});
  const providerCode=body?.error?.code||body?.code||detail.match(/(?:Output|Input)ImageSensitiveContentDetected/)?.[0];
  if(providerCode==='OutputImageSensitiveContentDetected')return Object.assign(Error('ผู้ให้บริการ AI ปฏิเสธภาพผลลัพธ์ จึงไม่สามารถส่งภาพกลับมาได้ กรุณาเลือกภาพบุคคลที่เหมาะสมใหม่'),{code:'AI_OUTPUT_REJECTED',providerCode});
