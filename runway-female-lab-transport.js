@@ -9,18 +9,20 @@ const originalUrls=new WeakMap();
 function runwayHeaders(key){
  return {Authorization:'Bearer '+key,'X-Runway-Version':'2024-11-06','Content-Type':'application/json'};
 }
-export async function runwayCreditState(key,fetchImpl=fetch){
+export async function runwayCreditState(key,fetchImpl=fetch,required=3){
  if(!key)return 'unconfigured';
  try{
   const response=await fetchImpl(endpoint+'/organization',{method:'GET',headers:runwayHeaders(key),signal:AbortSignal.timeout(6000),redirect:'error'});
   if(!response.ok){await response.body?.cancel();return 'unavailable';}
   const {creditBalance}=await response.json();
-  return typeof creditBalance==='number'?(creditBalance>0?'positive':'empty'):'unavailable';
+  if(typeof creditBalance!=='number'||!Number.isFinite(creditBalance))return 'unavailable';
+  if(creditBalance<=0)return 'empty';
+  return creditBalance<required?'insufficient':'available';
  }catch{return 'unavailable';}
 }
 function runwayRejection(body){
- const text=[body?.error,body?.message,body?.error?.message,body?.code,body?.error?.code].filter(v=>typeof v==='string').join(' ');
- if(/insufficient.?credits|not (?:have )?enough credits|out of credits|credit balance.*(?:low|insufficient|zero)|billing.?limit/i.test(text))return 'RUNWAY_CREDIT_UNAVAILABLE';
+ const text=[body?.error,body?.message,body?.detail,body?.error?.message,body?.code,body?.error?.code].filter(v=>typeof v==='string').join(' ');
+ if(/insufficient.?credits|not (?:have )?enough credits|doesn.?t have enough credits|out of credits|credit balance.*(?:low|insufficient|zero)|billing.?limit/i.test(text))return 'RUNWAY_CREDIT_UNAVAILABLE';
  if(/InputImageSensitiveContentDetected|OutputImageSensitiveContentDetected|content moderation|safety policy/i.test(text))return 'RUNWAY_CONTENT_REJECTED';
  const fieldIssues=Array.isArray(body?.issues)?body.issues:[];
  if(!body?.id&&!body?.taskId&&(fieldIssues.some(issue=>Array.isArray(issue?.path)&&issue.path[0]==='referenceImages'&&issue.path.includes('uri'))||
@@ -105,6 +107,7 @@ export async function requestRunwayFemaleImage({key,prompt,png,images,stage,mode
     catch(error){if(signal.aborted)throw error;throw Error('Runway invalid API response');}
    }
    const error=Object.assign(Error('Runway HTTP '+response.status),{status:502});
+   if(url===endpoint+'/text_to_image'&&response.status===402)error.code='RUNWAY_CREDIT_UNAVAILABLE';
    if(url===endpoint+'/text_to_image'&&response.status===400){
     const body=await response.json().catch(()=>null);
     const code=runwayRejection(body);
@@ -127,7 +130,12 @@ export async function requestRunwayFemaleImage({key,prompt,png,images,stage,mode
  const submit=()=>json(endpoint+'/text_to_image',{method:'POST',body:JSON.stringify(payload)},true);
  let task;
  try{task=await submit();}catch(error){
-  if(error.code==='RUNWAY_REQUEST_REJECTED'&&await runwayCreditState(key,fetchImpl)==='empty')error.code='RUNWAY_CREDIT_UNAVAILABLE';
+  if(error.code==='RUNWAY_REQUEST_REJECTED'){
+   const minimum=model==='seedream5_flash'?2:Math.ceil(2+inputs.length*.8);
+   const creditState=await runwayCreditState(key,fetchImpl,minimum);
+   if(creditState==='empty'||creditState==='insufficient')error.code='RUNWAY_CREDIT_UNAVAILABLE';
+   else console.info('Runway account credit status:',creditState);
+  }
   if(error.code)console.warn('Runway submission rejected:',JSON.stringify({stage,model,code:error.code}));
   // An explicitly rejected reference has no task. Resend the same bytes via
   // an ephemeral provider upload; do not repeat ambiguous or billed requests.

@@ -209,6 +209,7 @@ test('Runway account and content rejections do not resubmit portraits',async()=>
  for(const [body,balance,code] of [
   [{error:'insufficient credits'},500,'RUNWAY_CREDIT_UNAVAILABLE'],
   [{error:'request rejected'},0,'RUNWAY_CREDIT_UNAVAILABLE'],
+  [{error:'request rejected'},2,'RUNWAY_CREDIT_UNAVAILABLE'],
   [{error:{code:'InputImageSensitiveContentDetected'}},500,'RUNWAY_CONTENT_REJECTED'],
   [{error:'request rejected'},500,'RUNWAY_REQUEST_REJECTED']
  ]){
