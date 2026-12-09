@@ -1,32 +1,51 @@
-// Shared by production and the Pro lab: identical decoding, 960px sampling,
-// face count/confidence and normalized evidence. Never sends a photo to a server.
-export function createFemaleReferenceAnalyzer({createWorker=()=>new Worker('/female-face-worker.js?reference=shared-v1'),timeoutMs=60000}={}){
+// Shared by production and the Pro lab. Measurements stay in the browser.
+const modelUnavailable='PORTRAIT_MODEL_UNAVAILABLE';
+const modelTimeout='PORTRAIT_MODEL_TIMEOUT';
+const modelCodes=new Set([modelUnavailable,modelTimeout]);
+const inputCodes=new Set(['GUIDE_IMAGE_UNREADABLE','GUIDE_IMAGE_TOO_LARGE','GUIDE_FACE_NOT_FOUND','GUIDE_MULTIPLE_FACES','GUIDE_FACE_FRAMING']);
+const workerUrl='/female-face-worker.js?reference=shared-v2';
+const guideError=(message,code,cause)=>Object.assign(Error(message),{
+ code,stage:modelCodes.has(code)?'prepare_model':inputCodes.has(code)?'input_validation':'prepare_guide',cause
+});
+const unavailable=cause=>guideError('เตรียมเครื่องมือตรวจใบหน้าไม่สำเร็จ กรุณาลองอีกครั้ง',modelUnavailable,cause);
+
+export function createFemaleReferenceAnalyzer({createWorker=()=>new Worker(workerUrl),timeoutMs=30000,retryTimeoutMs=45000}={}){
  const cache=new WeakMap();
+ const attempt=(file,forceCompatible)=>new Promise((resolve,reject)=>{
+  let worker,timer,settled=false;
+  const finish=(error,value)=>{
+   if(settled)return;
+   settled=true;clearTimeout(timer);worker?.terminate();
+   if(error)reject(error);else resolve(value);
+  };
+  try{
+   worker=createWorker();
+   timer=setTimeout(()=>finish(guideError('ตรวจใบหน้าเกินเวลา กรุณาลองอีกครั้ง',modelTimeout)),forceCompatible?retryTimeoutMs:timeoutMs);
+   worker.onmessage=({data})=>{
+    if(data?.error){
+     const error=inputCodes.has(data.code)?guideError(data.error,data.code):modelCodes.has(data.code)?unavailable():guideError(data.error,'GUIDE_PREPARATION_FAILED');
+     finish(error);
+    }else if(!data?.evidence||!data.landmarks||!data.width||!data.height)finish(unavailable());
+    else finish(null,data);
+   };
+   worker.onerror=worker.onmessageerror=()=>finish(unavailable());
+   worker.postMessage({blob:file,evidenceOnly:true,forceCompatible});
+  }catch(cause){finish(unavailable(cause));}
+ });
  return function measureFemaleReference(file){
-  if(!file?.size)return Promise.reject(Error('กรุณาเลือกรูปหน้าตรง'));
+  if(!file?.size)return Promise.reject(guideError('กรุณาเลือกรูปหน้าตรง','GUIDE_IMAGE_UNREADABLE'));
   if(!cache.has(file)){
-   const pending=new Promise((resolve,reject)=>{
-    let worker,timer;
-    const done=()=>{clearTimeout(timer);worker?.terminate();};
-    try{
-     worker=createWorker();timer=setTimeout(()=>{done();reject(Error('ตรวจหน้าเกินเวลา กรุณาลองใหม่'));},timeoutMs);
-     worker.onmessage=({data})=>{done();if(data.error||!data.evidence||!data.landmarks||!data.width||!data.height)reject(Error(data.error||'ไม่พบข้อมูลใบหน้า'));else resolve(data);};
-     worker.onerror=()=>{done();reject(Error('โหลดเครื่องมือตรวจใบหน้าไม่สำเร็จ'));};
-     worker.postMessage({blob:file,evidenceOnly:true});
-    }catch(error){done();reject(error);}
-   });cache.set(file,pending);
+   const pending=attempt(file,false).catch(error=>{
+    if(!modelCodes.has(error.code))throw error;
+    return attempt(file,true);
+   });
+   cache.set(file,pending);
    pending.catch(()=>{if(cache.get(file)===pending)cache.delete(file)});
   }
   return cache.get(file);
  };
 }
-const sharedAnalyzer=createFemaleReferenceAnalyzer();
-export async function measureFemaleReference(file){
- try{return await sharedAnalyzer(file)}catch(error){
-  if(!/โหลดเครื่องมือ|เกินเวลา|wasm|fetch|network|import|module|memory|abort/i.test(String(error.message)))throw error;
-  try{return await sharedAnalyzer(file)}catch(cause){throw Object.assign(Error('เตรียมเครื่องมือตรวจใบหน้าไม่สำเร็จ กรุณาลองอีกครั้ง'),{code:'PORTRAIT_MODEL_UNAVAILABLE',stage:'prepare_model',cause});}
- }
-}
+export const measureFemaleReference=createFemaleReferenceAnalyzer();
 
 // Identical normalized eyebrow evidence for the male lab and live portrait.
 export function maleForeheadBrowEvidence(landmarks){

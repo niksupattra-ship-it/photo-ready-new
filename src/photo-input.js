@@ -1,4 +1,5 @@
 import {withDeadline} from './async-deadline.js';
+import {PORTRAIT_GUIDE_MAX_EDGE,PORTRAIT_GUIDE_MAX_PIXELS} from '../female-preplaced-face-contract.js';
 
 // Bound user photo buffers before Studio creates masks, comparison copies or
 // restore buffers. Layer placement remains independent of source pixel density.
@@ -87,7 +88,9 @@ async function prepare(file){
   });
   const name=String(file.name||'portrait').replace(/\.[^.]*$/,'')+(outputType==='image/jpeg'?'.jpg':'.png');
   const result=new File([blob],name,{type:outputType,lastModified:file.lastModified||Date.now()});
-  if(supportedTypes.has(type))Object.defineProperty(result,'idpromRawUpload',{value:file});
+  if(supportedTypes.has(type)&&Math.max(width,height)<=PORTRAIT_GUIDE_MAX_EDGE&&width*height<=PORTRAIT_GUIDE_MAX_PIXELS){
+   Object.defineProperty(result,'idpromRawUpload',{value:file});
+  }
   for(const key of ['idpromFemaleEyeStyle','idpromPortraitMode'])if(key in file)result[key]=file[key];
   return result;
  }finally{

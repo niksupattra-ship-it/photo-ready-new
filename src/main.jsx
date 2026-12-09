@@ -3261,14 +3261,21 @@ async function replacementFaceIdentityBox(blob,{protectFeatures=false,returnEvid
  const image=shared?null:await decodedPortraitImage(blob),W=shared?.width??image.naturalWidth,H=shared?.height??image.naturalHeight;
  const face=shared?.landmarks??await portraitFaceLandmarks(blob,image);
  const ids=[10,338,297,332,284,251,389,356,454,323,361,288,397,365,379,378,400,377,152,148,176,149,150,136,172,58,132,93,234,127,162,21,54,103,67,109];
- if(!face||ids.some(id=>!Number.isFinite(face[id]?.x)||!Number.isFinite(face[id]?.y)))throw Error('ตรวจใบหน้าในรูปใหม่ไม่สำเร็จ กรุณาใช้รูปที่เห็นใบหน้าชัดเจน');
+ if(!face||ids.some(id=>!Number.isFinite(face[id]?.x)||!Number.isFinite(face[id]?.y))){
+  throw Object.assign(Error('ตรวจใบหน้าในรูปใหม่ไม่สำเร็จ กรุณาใช้รูปที่เห็นใบหน้าชัดเจน'),{code:'GUIDE_FACE_FRAMING',stage:'input_validation'});
+ }
  if(protectFeatures&&!portraitProtectedFeatures(face,W,H))throw Error('ตรวจรูปตาในต้นฉบับไม่ครบ กรุณาใช้รูปหน้าตรงที่เห็นตาชัด');
  const xs=ids.map(id=>face[id].x),ys=ids.map(id=>face[id].y);
  const box=[Math.max(0,Math.min(...xs)),Math.max(0,Math.min(...ys)),Math.min(1,Math.max(...xs)),Math.min(1,Math.max(...ys))];
  if((box[2]-box[0])*W<16||(box[3]-box[1])*H<16)throw Error('ใบหน้าในรูปใหม่เล็กเกินไป กรุณาใช้รูปที่เห็นใบหน้าชัดเจน');
  // Female production and lab use the same worker, downsampling, landmarks
  // and evidence. Other portrait flows retain their existing analysis.
- return returnEvidence?{box,geometry:measureThaiAdaptiveFace(face,W,H),...(includeFemalePreparation?{femalePreplacedFace:shared.evidence}:{}),...(includeMaleForehead?{maleForeheadBrows:maleForeheadBrowEvidence(face)}:{})}:box;
+ if(!returnEvidence)return box;
+ // The current composite is built directly from landmarks. Legacy body
+ // ratios are required only for the older adaptive-body renderer.
+ const evidence=shared?{femalePreplacedFace:shared.evidence}:{geometry:measureThaiAdaptiveFace(face,W,H)};
+ if(includeMaleForehead)evidence.maleForeheadBrows=maleForeheadBrowEvidence(face);
+ return {box,...evidence};
 }
 const englishHairPlacementCache=new WeakMap();
 function measureEnglishHairPlacement(blob){
@@ -3435,9 +3442,9 @@ async function aiFinishPortraitUncached(originalFile,hairId,options={},neckline=
  if(thaiWholeOutfit||maleLab){
   if(selected&&!selected.hidden)fd.append('hairReferenceVersion',HAIR_REFERENCE_VERSION);
   const measured=await replacementFaceIdentityBox(aiInput,{returnEvidence:true,includeFemalePreparation:portraitMode==='female'||maleLab,includeMaleForehead:maleLab})
-   .catch(error=>{throw analyticsTagError(error,{error_stage:'prepare_guide'})});
+   .catch(error=>{throw analyticsTagError(error,{error_stage:error.stage||'prepare_guide'})});
   fd.append('faceIdentityBox',JSON.stringify(measured.box));
-  if(thaiWholeOutfit)fd.append('thaiAdaptiveFaceGeometry',JSON.stringify(measured.geometry));
+  if(thaiWholeOutfit&&measured.geometry)fd.append('thaiAdaptiveFaceGeometry',JSON.stringify(measured.geometry));
   if(measured.femalePreplacedFace)fd.append('femalePreplacedFace',JSON.stringify(measured.femalePreplacedFace));
   if(maleLab&&measured.maleForeheadBrows)fd.append('maleForeheadBrows',JSON.stringify(measured.maleForeheadBrows));
   assertProcessActive(operation);

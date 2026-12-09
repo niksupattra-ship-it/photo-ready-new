@@ -152,10 +152,12 @@ export function validateProductionPortrait(input,fields={}){
  }
  if(fields.neckOutfitReferencePath)checkedOutfitReferencePath(fields.neckOutfitReferencePath);
  parsePortraitIdentityBox(fields.faceIdentityBox);
- if(usesThaiAdaptiveHead(fields)){
-  if(!parsePortraitIdentityBox(fields.faceIdentityBox))throw Error('ตรวจกรอบใบหน้าต้นฉบับไม่ครบ กรุณาลองรูปหน้าตรง');
-  parseThaiAdaptiveFace(fields.thaiAdaptiveFaceGeometry,{required:true});
- }else if(fields.thaiAdaptiveFaceGeometry!==undefined)throw Error('ข้อมูลการวัดใบหน้าไม่ตรงกับเวอร์ชันรูป กรุณารีเฟรชหน้าเว็บ');
+ if(!usesFemaleExactPrompt(fields)&&!usesMaleLabProcess(fields)){
+  if(usesThaiAdaptiveHead(fields)){
+   if(!parsePortraitIdentityBox(fields.faceIdentityBox))throw Error('ตรวจกรอบใบหน้าต้นฉบับไม่ครบ กรุณาลองรูปหน้าตรง');
+   parseThaiAdaptiveFace(fields.thaiAdaptiveFaceGeometry,{required:true});
+  }else if(fields.thaiAdaptiveFaceGeometry!==undefined)throw Error('ข้อมูลการวัดใบหน้าไม่ตรงกับเวอร์ชันรูป กรุณารีเฟรชหน้าเว็บ');
+ }
  parseFemaleMakeupReference(fields,selected);
  parseStudioSkinRequest(fields,selected?.gender||fields.portraitMode);
  return selected;
