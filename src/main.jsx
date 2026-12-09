@@ -6,7 +6,8 @@ import {protectedPreviewMetadata} from './protected-output-contract.js';
 import {FEMALE_CURRENT_PROMPT_CACHE_KEY} from '../female-prompt-cache-key.js';
 import {MALE_LAB_PROCESS_VERSION,maleLabCacheRevision} from '../male-lab-contract.js';
 import {FEMALE_LAB_PROCESS_VERSION as FEMALE_EXACT_PROMPT_VERSION} from '../female-portrait-prompt.js';
-import {measureFemaleReference,maleForeheadBrowEvidence} from '../female-reference-evidence-client.js';
+import {maleForeheadBrowEvidence} from '../female-reference-evidence-client.js';
+import {createPortraitGuideAnalyzer} from './portrait-guide-face.js';
 import {FEMALE_HAIR_SUBMISSION_REVISION,shouldRecoverHairSubmission} from './female-hair-submission.js';
 import {THAI_WHOLE_HEAD_GUIDE_VERSION,thaiFemaleGuideCacheRevision} from '../thai-whole-head-guide.js';
 import './photo-upload-scan.css';
@@ -438,6 +439,7 @@ function decodedPortraitImage(blob){
  }
  return pending;
 }
+const measurePortraitGuide=createPortraitGuideAnalyzer({decode:decodedPortraitImage});
 const portraitFaceLandmarks=createPortraitFaceCache({decode:decodedPortraitImage,landmarker:getLandmarker});
 const portraitGeometryBases=new WeakMap();
 const originalSkinProfileCache=new WeakMap();
@@ -480,7 +482,7 @@ function warmPortraitResources(sourceBlob,templatePath,{requiresSegmentation=tru
     last:String(cause?.code||cause?.name||'load_error').slice(0,60)
    });
    throw Object.assign(Error('เตรียมเครื่องมือตรวจใบหน้าไม่สำเร็จ กรุณาลองอีกครั้ง'),{
-    code:'PORTRAIT_MODEL_UNAVAILABLE',stage:'prepare_model',cause,initialCause:firstError
+    code:'PORTRAIT_MODEL_UNAVAILABLE',stage:'prepare_model',component:'portrait_preflight',cause,initialCause:firstError
    });
   }
  });
@@ -3257,7 +3259,7 @@ async function measuredHairRootTarget(blob){
  }finally{URL.revokeObjectURL(url)}
 }
 async function replacementFaceIdentityBox(blob,{protectFeatures=false,returnEvidence=false,includeFemalePreparation=false,includeMaleForehead=false}={}){
- const shared=includeFemalePreparation?await measureFemaleReference(blob):null;
+ const shared=includeFemalePreparation?await measurePortraitGuide(blob):null;
  const image=shared?null:await decodedPortraitImage(blob),W=shared?.width??image.naturalWidth,H=shared?.height??image.naturalHeight;
  const face=shared?.landmarks??await portraitFaceLandmarks(blob,image);
  const ids=[10,338,297,332,284,251,389,356,454,323,361,288,397,365,379,378,400,377,152,148,176,149,150,136,172,58,132,93,234,127,162,21,54,103,67,109];
@@ -3392,14 +3394,13 @@ async function aiFinishPortraitUncached(originalFile,hairId,options={},neckline=
   ?pendingPortraitSubmission.id:crypto.randomUUID().replaceAll('-','');
  pendingPortraitSubmission={source:originalFile,scope:ownerScope,key:submissionKey,id:submissionId};
  if(operation)operation.submissionId=submissionId;
- // The paid replacement's full-outfit request uses the upload scan or
- // reference worker below. Do not initialize a second detector just to submit it.
- const paidOutfitReplacement=thaiWholeOutfit&&originalFile.idpromPaidPhotoReplacement===true;
- if(!alreadyOwned&&!paidOutfitReplacement)await warmPortraitResources(originalFile,options.templatePath||options.jobContext?.uniformTemplate,{requiresSegmentation:options.requiresSegmentation,english:englishPreviewEnabled()||thaiWholeOutfit});
- assertProcessActive(operation);
  const selected=PRODUCTION_HAIR_CATALOG.find(h=>h.id===hairId);
  const portraitMode=options.portraitMode||originalFile.idpromPortraitMode||selected?.gender||'female',originalAi=portraitMode==='female';
  const maleLab=portraitMode==='male'&&(thaiWholeOutfit||englishPreviewEnabled()&&Boolean(options.templatePath||options.jobContext?.uniformTemplate)&&!options.manualOutfitFallback)&&!options.keepCurrentHair;
+ const usesGuideFaceAnalysis=thaiWholeOutfit||maleLab;
+ // Full composite guides measure the original with their own face analyzer.
+ if(!alreadyOwned&&!usesGuideFaceAnalysis)await warmPortraitResources(originalFile,options.templatePath||options.jobContext?.uniformTemplate,{requiresSegmentation:options.requiresSegmentation,english:englishPreviewEnabled()});
+ assertProcessActive(operation);
  const originalInputRequired=maleLab||originalAi;
  const rawUpload=originalFile.idpromRawUpload;
  const originalInput=originalFile.idpromOriginalAiInput||((maleLab||thaiWholeOutfit)&&rawUpload?.size<=20*1024*1024&&/^image\/(png|jpeg|webp)$/.test(rawUpload.type)?rawUpload:originalFile);
@@ -3428,7 +3429,7 @@ async function aiFinishPortraitUncached(originalFile,hairId,options={},neckline=
   else {if(portraitMode==='female')fd.append('thaiWholeHeadGuideVersion',FEMALE_EXACT_PROMPT_VERSION);fd.append('thaiCollarContextVersion',THAI_COLLAR_CONTEXT_VERSION);fd.append('thaiPortraitPolishVersion',THAI_PORTRAIT_POLISH_VERSION);if(portraitMode==='female'){fd.append('thaiFemaleHeadSizeVersion',THAI_FEMALE_HEAD_SIZE_VERSION);fd.append('thaiSoftEyeMakeupVersion',THAI_SOFT_EYE_MAKEUP_VERSION);}fd.append('thaiBodyGeometryVersion',THAI_BODY_GEOMETRY_VERSION);if(options.thaiBodyReference)fd.append('thaiBodyReference',JSON.stringify(options.thaiBodyReference));fd.append('thaiOutfitAiVersion',THAI_OUTFIT_AI_VERSION);fd.append('thaiOutfitAppearanceVersion',THAI_OUTFIT_APPEARANCE_VERSION);fd.append('thaiSingleCollarVersion',THAI_SINGLE_COLLAR_VERSION);fd.append('thaiRealFaceVersion',THAI_REAL_FACE_VERSION);fd.append('thaiCollarlessVersion',THAI_COLLARLESS_VERSION);fd.append('thaiRearHairShortNeckVersion',THAI_REAR_HAIR_SHORT_NECK_VERSION);}
   fd.append('portraitComposition',ENGLISH_BODY_PORTRAIT_VERSION);fd.append('englishStudioFinishVersion',englishTemplateBodyFinishForGender(portraitMode));
   if(options.keepCurrentHair){fd.append('keepCurrentHair','1');if(options.preserveHairJobId)fd.append('preserveHairJobId',options.preserveHairJobId);}
-  else if(selected&&!maleLab){const fit=await measureEnglishHairPlacement(aiInput);assertProcessActive(operation);if(fit)fd.append('englishHairFit',JSON.stringify(fit));}
+  else if(selected&&!usesGuideFaceAnalysis){const fit=await measureEnglishHairPlacement(aiInput);assertProcessActive(operation);if(fit)fd.append('englishHairFit',JSON.stringify(fit));}
  }
  if(portraitMode==='female'){
   fd.append('femaleFinishSingleVersion',FEMALE_SINGLE_FINISH_VERSION);
@@ -3439,7 +3440,7 @@ async function aiFinishPortraitUncached(originalFile,hairId,options={},neckline=
  // needs a measured FACE identity envelope. Without it the server falls back
  // to the original camera crop and head/body scale varies by upload.
  if(maleLab)fd.append('maleLabProcessVersion',MALE_LAB_PROCESS_VERSION);
- if(thaiWholeOutfit||maleLab){
+ if(usesGuideFaceAnalysis){
   if(selected&&!selected.hidden)fd.append('hairReferenceVersion',HAIR_REFERENCE_VERSION);
   const measured=await replacementFaceIdentityBox(aiInput,{returnEvidence:true,includeFemalePreparation:portraitMode==='female'||maleLab,includeMaleForehead:maleLab})
    .catch(error=>{throw analyticsTagError(error,{error_stage:error.stage||'prepare_guide'})});
