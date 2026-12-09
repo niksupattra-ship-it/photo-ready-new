@@ -26,7 +26,7 @@ async function preview(){
   const blob=await r.blob();if(current!==sequence)return;guideBlob=blob;guideInputs=[person,outfit,hair];url=URL.createObjectURL(blob);image.src=url;image.hidden=false;download.href=url;download.hidden=false;
   status.textContent=hair
    ?r.headers.get('X-IDPROM-Hair-Fit')==='adaptive-long-v1'
-    ?'ภาพที่ส่งให้ AI · ปรับผมยาวตามกรอบหน้า'
+    ?'ภาพที่ส่งให้ AI · วางผมยาวหลังกรอบหน้าและคอ'
     :'ภาพที่ส่งให้ AI · ใช้ชุดและทรงผมที่เลือก'
    :'ไกด์เบื้องต้น · เลือกทรงผมเพื่อดูไกด์สุดท้าย';
  }catch(e){if(current===sequence)status.textContent=e.message;}

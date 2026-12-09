@@ -430,8 +430,9 @@ test('all four khaki templates balance intact face scale against the visible gar
    if(halfX===.22){
     const lab=await createCurrentFemaleGuide({...options,fields:{femalePreplacedFace:fields.femalePreplacedFace}});
     assert.deepEqual(png,lab,'stock upload and production catalogue have identical guide pixels');
-    const withSourceHair=await createCurrentFemaleGuide(options,undefined,undefined,undefined,undefined,undefined,{earSource:person});
-    assert.deepEqual(withSourceHair,png,'khaki must never composite source ear-side pixels or original hair');
+    const darkSource=await sharp({create:{width:480,height:640,channels:4,background:'#1d1918'}}).png().toBuffer();
+    const withSourceHair=await createCurrentFemaleGuide(options,undefined,undefined,undefined,undefined,undefined,{earSource:darkSource});
+    assert.deepEqual(withSourceHair,png,'khaki must keep dark original hair out of the ear layer');
    }
   }
  }
@@ -442,16 +443,43 @@ test('all four khaki templates balance intact face scale against the visible gar
 });
 
 
-test('female selected hair guide ignores all original ear-side source pixels on a non-khaki outfit',async()=>{
+test('female guide layers upper hair over the face and lower hair behind the jaw and neck, with original ears on top',async()=>{
  const {createCurrentFemaleGuide}=await import('../female-current-composite.js');
  const outfit=await asset('government-uniforms/female-operational.png');
- const points=[];
- for(const [i,id]of FEMALE_FACE_OUTLINE.entries()){const a=2*Math.PI*i/FEMALE_FACE_OUTLINE.length;points[id]={x:.5+.22*Math.sin(a),y:.475-.275*Math.cos(a)};}
- for(const [id,x,y]of [[33,.35,.4],[263,.65,.4],[1,.5,.55],[152,.5,.75],[234,.28,.5],[454,.72,.5]])points[id]={x,y};
- const options={files:{person:[{buffer:person}],outfit:[{buffer:outfit}],hair:[{buffer:hair}]},fields:{femalePreplacedFace:JSON.stringify(captureFemaleFaceEvidence(points,480,640))}};
- const baseline=await createCurrentFemaleGuide(options);
- const sourcePatch=await sharp({create:{width:480,height:640,channels:4,background:'#725044'}}).png().toBuffer();
- assert.deepEqual(await createCurrentFemaleGuide(options,undefined,undefined,undefined,undefined,undefined,{earSource:sourcePatch}),baseline);
+ const hairColor=[31,28,26],earColor=[185,111,78];
+ const rgba=([r,g,b])=>({r,g,b,alpha:1});
+ const earPatch=await sharp({create:{width:29,height:45,channels:4,background:rgba(earColor)}}).png().toBuffer();
+ const darkPatch=await sharp({create:{width:29,height:45,channels:4,background:rgba(hairColor)}}).png().toBuffer();
+ const earSource=await sharp({create:{width:480,height:640,channels:4,background:'#00000000'}})
+  .composite([{input:earPatch,left:107,top:296},{input:darkPatch,left:352,top:296}]).png().toBuffer();
+ const options={files:{person:[{buffer:person}],outfit:[{buffer:outfit}],hair:[{buffer:hair}]},fields};
+ let target,anchors;
+ const guide=await createCurrentFemaleGuide(options,undefined,undefined,undefined,undefined,async(_hair,faceTarget)=>{
+  target=faceTarget;
+  anchors=labHeadAnchors(target,evidence);
+  const block=await sharp({create:{width:1536,height:2048,channels:4,background:rgba(hairColor)}}).png().toBuffer();
+  return {input:block,left:0,top:0};
+ },{earSource});
+ const noHair=await createCurrentFemaleGuide({...options,files:{...options.files,hair:null}});
+ const [pixels,base]=await Promise.all([guide,noHair].map(png=>sharp(png).ensureAlpha().raw().toBuffer()));
+ const pixel=(data,x,y)=>Array.from(data.subarray((Math.round(y)*1536+Math.round(x))*4,(Math.round(y)*1536+Math.round(x))*4+3));
+ const x=target.cx*2,split=anchors.left.y+anchors.right.y;
+ assert.deepEqual(pixel(pixels,x,split-22),hairColor,'upper hair keeps its original foreground placement');
+ assert.deepEqual(pixel(pixels,x,split+22),pixel(base,x,split+22),'jaw and face cover the lower hair');
+ assert.deepEqual(pixel(pixels,x,(target.chin+12)*2),pixel(base,x,(target.chin+12)*2),'neck covers the lower hair');
+ assert.deepEqual(pixel(pixels,50,split+22),hairColor,'lower hair remains outside the face');
+ assert.deepEqual(pixel(pixels,anchors.left.x*2-20,split-14),earColor,'visible original ear stays above the upper hair');
+ assert.deepEqual(pixel(pixels,anchors.right.x*2+20,split-14),hairColor,'dark source hair is excluded from the ear layer');
+ assert.deepEqual(pixel(pixels,x,1900),pixel(base,x,1900),'garment stays on top of both hair layers');
+});
+
+test('source ear preparation preserves the original display orientation for EXIF photos',async()=>{
+ const {prepareFemaleGuideEarSource}=await import('../female-current-composite.js');
+ const rotated=await sharp({create:{width:30,height:60,channels:3,background:'#c99880'}}).withMetadata({orientation:6}).jpeg().toBuffer();
+ const oriented=await prepareFemaleGuideEarSource(rotated,async source=>source);
+ const metadata=await sharp(oriented).metadata();
+ assert.deepEqual([metadata.width,metadata.height,metadata.orientation],[60,30,undefined]);
+ assert.equal(await prepareFemaleGuideEarSource(person,async source=>source),person);
 });
 
  test('female native PNG path retains source pixels and is the shared production and trial fitter',async()=>{

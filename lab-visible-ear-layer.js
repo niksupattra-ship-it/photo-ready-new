@@ -1,7 +1,7 @@
 import sharp from 'sharp';
 import {femaleFaceCropGeometry,FEMALE_FACE_OUTLINE} from './female-preplaced-face-contract.js';
 
-// Experimental only: project original matted source pixels into the existing
+// Project original matted source pixels into the existing
 // face coordinate system. No change to face crop dimensions or hair anchors.
 export async function visibleEarLayer(source,evidence,target,ratio){
  const g=femaleFaceCropGeometry(evidence);
