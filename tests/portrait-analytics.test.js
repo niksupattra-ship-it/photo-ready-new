@@ -13,7 +13,7 @@ test('portrait failures keep their actual stage and only carry a valid server re
   if(originalStorage)Object.defineProperty(globalThis,'localStorage',originalStorage);else delete globalThis.localStorage;
  });
 
- const model=Object.assign(Error('เตรียมเครื่องมือตรวจใบหน้าไม่สำเร็จ'),{stage:'prepare_model',code:'PORTRAIT_MODEL_UNAVAILABLE'});
+ const model=Object.assign(Error('เตรียมเครื่องมือตรวจใบหน้าไม่สำเร็จ'),{stage:'prepare_model',code:'PORTRAIT_MODEL_UNAVAILABLE',component:'guide_browser_fallback'});
  const upload=Object.assign(Error('upload rejected'),{stage:'submit_job',status:503});
  analyticsTagError(upload,{error_stage:'submit_job',request_id:'1234abcd5678ef90'});
  analyticsTagError(upload,{http_status:503});
@@ -27,7 +27,7 @@ test('portrait failures keep their actual stage and only carry a valid server re
  analyticsProcessFailure(Error('decode failed'),'local_finish');
 
  assert.deepEqual(events,[
-  {name:'idprom_process_error',error_stage:'prepare_model',failure_reason:'model_initialization_failed',error_code:'PORTRAIT_MODEL_UNAVAILABLE'},
+  {name:'idprom_process_error',error_stage:'prepare_model',failure_reason:'model_initialization_failed',error_code:'PORTRAIT_MODEL_UNAVAILABLE',error_component:'guide_browser_fallback'},
   {name:'idprom_process_error',error_stage:'submit_job',failure_reason:'server_response_error',http_status:503,request_id:'1234abcd5678ef90'},
   {name:'idprom_process_blocked',error_stage:'submit_job',failure_reason:'trial_or_credit_required',http_status:402,error_code:'daily_trial_limit'},
   {name:'idprom_process_error',error_stage:'prepare_input',failure_reason:'input_preparation_failed'},

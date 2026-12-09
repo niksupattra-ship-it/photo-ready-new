@@ -40,6 +40,7 @@ export function analyticsTagError(error,details){try{if(error&&typeof error==='o
 export function analyticsProcessFailure(error,stage,extra={}){try{
  const details=error&&typeof error==='object'?diagnosticErrors.get(error)||{}:{};
  const status=Number(details.http_status||error?.status||0);
+ const component=['guide_browser_fallback','portrait_preflight'].includes(error?.component)?error.component:'';
  const requestId=/^[a-f0-9]{16}$/.test(details.request_id||'')?details.request_id:'';
  let code='';try{code=JSON.parse(String(error?.message||'')).error||''}catch{}
  code=safeText(error?.code||code);
@@ -81,6 +82,7 @@ export function analyticsProcessFailure(error,stage,extra={}){try{
   ...extra,error_stage:errorStage,failure_reason:reason,
   ...(status?{http_status:status}:{}),
   ...(code?{error_code:code}:{}),
+  ...(component?{error_component:component}:{}),
   ...(requestId?{request_id:requestId}:{})
  });
  }catch{}}
