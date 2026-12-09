@@ -1,5 +1,5 @@
 import {usesFemaleExactPrompt} from '../female-portrait-prompt.js';
-import {FEMALE_CURRENT_PROMPT_CACHE_KEY} from '../female-prompt-cache-key.js';
+import {femalePromptCacheKeyForOutfit} from '../female-prompt-cache-key.js';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import express from 'express';
@@ -63,7 +63,7 @@ test('actual production submission validates reused originals before reservation
   inputForWork:async()=>assert.fail('Original requests must use validated upload bytes'),
   attach:async()=>events.push('attach')
  };
- const env={usesFemaleExactPrompt,usesMaleLabProcess,FEMALE_CURRENT_PROMPT_CACHE_KEY,app,crypto:{randomBytes:await import('node:crypto').then(m=>m.randomBytes)},preparePortraitUpload,downloadPolicy:policy,recoverPortraitWork,requiresOriginalPortraitInput,validateOriginalPortraitUpload,
+ const env={usesFemaleExactPrompt,usesMaleLabProcess,femalePromptCacheKeyForOutfit,app,crypto:{randomBytes:await import('node:crypto').then(m=>m.randomBytes)},preparePortraitUpload,downloadPolicy:policy,recoverPortraitWork,requiresOriginalPortraitInput,validateOriginalPortraitUpload,
   validateProductionPortrait:(image,fields)=>{if(!fields.maleLabProcessVersion)validateProductionPortrait(image,fields)},
   upload:multer({storage:multer.memoryStorage(),limits:{fileSize:20*1024*1024,files:2,fields:20,parts:24}}),walletId:req=>req.get('X-Wallet-Id'),getAiJobResult:async()=>null,loadCurrentHairReference:async()=>{},
   requireCredit:async()=>{events.push('reserve');return {usageId:'test-usage'}},refundCredit:async()=>events.push('refund'),

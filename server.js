@@ -2,7 +2,7 @@ import {registerRetiredSurfaces} from './retired-surfaces.js';
 import {databaseServiceFor,registerStorageInspection} from './storage-inspection.js';
 import {femaleBytesHash} from './female-request-proof.js';
 import {protectedImagePreview,PROTECTED_PREVIEW_VERSION} from './protected-image-preview.js';
-import {FEMALE_CURRENT_PROMPT_CACHE_KEY} from './female-prompt-cache-key.js';
+import {femalePromptCacheKeyForOutfit} from './female-prompt-cache-key.js';
 import {usesFemaleExactPrompt} from './female-portrait-prompt.js';
 import {usesMaleLabProcess} from './male-lab-contract.js';
 import {registerSeedreamProLab} from './seedream-pro-lab.js';
@@ -727,7 +727,7 @@ app.post('/api/ai-jobs',(req,res,next)=>{
   // Original-AI jobs then use those proven original bytes, even for an older
   // work whose separate canonical input was previously levelled or encoded.
   // Existing field name is retained for saved-job compatibility; it now describes the shared lab viewport for either gender.
-  const pinned=requiresOriginalPortraitInput(req.body)?originalSource:await downloadPolicy.inputForWork(walletId(req),downloadWorkId),fields={...req.body,downloadWorkId,femalePromptCacheKey:usesFemaleExactPrompt(req.body)?FEMALE_CURRENT_PROMPT_CACHE_KEY:null,femaleFrameVersion:(usesFemaleExactPrompt(req.body)||usesMaleLabProcess(req.body))?'seedream-lab-preframed-v1':null,delivery_pending:true,delivery_confirmed:false};
+  const pinned=requiresOriginalPortraitInput(req.body)?originalSource:await downloadPolicy.inputForWork(walletId(req),downloadWorkId),fields={...req.body,downloadWorkId,femalePromptCacheKey:usesFemaleExactPrompt(req.body)?femalePromptCacheKeyForOutfit(req.body.neckOutfitReferencePath):null,femaleFrameVersion:(usesFemaleExactPrompt(req.body)||usesMaleLabProcess(req.body))?'seedream-lab-preframed-v1':null,delivery_pending:true,delivery_confirmed:false};
   // Only the immutable, owned work input reaches generation. A raw-upload proof
   // does not authorize substituting unrelated pixels beside that proof.
    if(!pinned.buffer.equals(image.buffer)){
