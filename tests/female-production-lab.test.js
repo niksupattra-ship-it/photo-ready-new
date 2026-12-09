@@ -189,7 +189,7 @@ test('female base uses the exact hair and garment protection prompt within the p
  assert(Buffer.byteLength(FEMALE_55_LAB_PROMPT,'utf8')<=4000);
  assert.equal(createHash('sha256').update(FEMALE_55_LAB_PROMPT).digest('hex'),'07779ac0213dea29746e5b1b4e6b8f53fdcdf4f53d6afac1b51b6aab6beea2e8');
  assert.match(PRODUCTION_LAB_FLASH_PROMPT,/Do not regenerate the face\./);
- assert.match(PRODUCTION_LAB_FLASH_PROMPT,/Create bright, soft, luminous and evenly distributed illumination across the entire face, ears and visible neck/);
+ assert.match(PRODUCTION_LAB_FLASH_PROMPT,/Use soft, bright, luminous, even light across the face, ears and neck/);
 });
 
 
