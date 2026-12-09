@@ -10,7 +10,7 @@ import {shouldRecoverHairSubmission} from '../src/female-hair-submission.js';
 import {THAI_OUTFIT_AI_VERSION} from '../thai-outfit-ai-policy.js';
 const hash=bytes=>createHash('sha256').update(bytes).digest('hex');
 test('current female prompt, cache identity and male generator retain their approved bytes',async()=>{
- assert.equal(hash(FEMALE_PORTRAIT_PROMPT),'07779ac0213dea29746e5b1b4e6b8f53fdcdf4f53d6afac1b51b6aab6beea2e8','Use the exact current production-lab base prompt');
+ assert.equal(hash(FEMALE_PORTRAIT_PROMPT),'c54d1450ca5a065a6cb2ab494a3ac5c2bf33b0d0da249d2f0149ed48ebb57682','Use the exact current production-lab base prompt');
  assert.notEqual(FEMALE_CURRENT_PROMPT_CACHE_KEY,'female-prompt-a74b86687c43e593','The adaptive guide must not reuse results of the previous fit');
  assert.notEqual(FEMALE_CURRENT_PROMPT_CACHE_KEY,'female-prompt-9db379cf89c33b35');
  assert.notEqual(FEMALE_CURRENT_PROMPT_CACHE_KEY,'female-prompt-4685021441c27773','The replaced Flash prompt must not reuse its previous cache identity');
@@ -76,7 +76,7 @@ test('all active female 5.5 paths share the exact approved composite prompt',asy
  assert.equal(FEMALE_GUIDE_EDIT_LAB_PROMPT,FEMALE_PORTRAIT_PROMPT);
  assert.notEqual(FEMALE_CURRENT_PROMPT_CACHE_KEY,femalePromptCacheKey("ABSOLUTE HAIRSTYLE LOCK — HIGHEST PRIORITY\n\nCopy the selected hairstyle exactly as shown in the supplied composite guide. Treat the hairstyle as fixed source artwork, not as inspiration for generating a new hairstyle.\n\nPreserve the exact hairline, parting position, parting direction, crown height, side volume, silhouette, length, lower endpoints, strand direction, curvature, and overall hairstyle structure.\n\nPreserve all distinctive hairstyle details exactly as shown, including asymmetry, side contours, layered sections, swept sections, braided sections, tied sections, fringe, and the exact position of hair relative to the ears, neck, shoulders, and garment.\n\nNever simplify, standardize, normalize, redesign, reinterpret, or replace the selected hairstyle.\n\nNever turn different long hairstyles into the same generic hairstyle.\n\nMaintain the exact left and right contours independently. Do not introduce artificial symmetry.\n\nStraight hair must remain exactly straight. Curved or wavy hair must retain only its original curvature and wave pattern. Do not introduce new curves, waves, curls, bends, or changes in strand direction.\n\nKeep every existing hair strand within its original position and boundary. Do not add, extend, remove, or create any new hair strands.\n\nDo not generate baby hairs, hairline hairs, flyaways, stray hairs, loose strands, wisps, or any hair outside the exact visible hairstyle boundary.\n\nDo not create any hair across the forehead, temples, eyebrows, ears, cheeks, neck, shoulders, garment, or background beyond what is explicitly visible in the supplied guide.\n\nPreserve the exact existing hairline without adding any fine hairs along its edge."));
  assert(!FEMALE_PORTRAIT_PROMPT.includes('Image 2'));
- assert(!FEMALE_PORTRAIT_PROMPT.includes('Refine only the internal photographic texture of the existing hair.'));
+ assert(FEMALE_PORTRAIT_PROMPT.includes('Refine only the internal photographic texture of the existing hair.'));
  assert.equal(FEMALE_PORTRAIT_PROMPT,(await import('../female-composite-prompt.js')).FEMALE_55_LAB_PROMPT);
 });
 
