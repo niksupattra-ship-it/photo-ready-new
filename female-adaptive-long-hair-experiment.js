@@ -67,8 +67,8 @@ export function makeAdaptiveLongHairFitter({fringe=false,onFit=()=>{}}={}){
   const polygon=g.polygon.map(p=>({x:target.left+((p.x-g.minX)*g.q+3)*target.width/g.width,y:target.top+((p.y-g.minY)*g.q+3)*target.height/g.height}));
   const fit=searchUniformHairFit({head,source,target,polygon,alpha:m.data,width:m.info.width,height:m.info.height,initial,fringe,crownY:m.bounds.top});
   const layer=await placeNativeCatalogueHairAtFit(hair,fit,renderScale);
-  if(!layer){onFit({method:'fallback'});return fitFemaleTrialNativeHair(hair,target,evidence,renderScale,hairScale,hairLift);}
+  if(!layer){onFit({method:'fallback'});const original=await fitFemaleTrialNativeHair(hair,target,evidence,renderScale,hairScale,hairLift);return {...original,clearJaw:true};}
   onFit({method:'adaptive-long-v1',scale:fit.q,baselineScore:fit.baselineScore,score:fit.score});
-  return layer;
+  return {...layer,clearJaw:true};
  };
 }
