@@ -6,9 +6,36 @@ const endpoint='https://api.dev.runwayml.com/v1';
 // exact in-memory PNG from this job; no persistent URL cache or public link.
 const maxDataUri=5_000_000,maxUrlBytes=16_000_000,maxUploadBytes=200_000_000;
 const originalUrls=new WeakMap();
+function runwayHeaders(key){
+ return {Authorization:'Bearer '+key,'X-Runway-Version':'2024-11-06','Content-Type':'application/json'};
+}
+export async function runwayCreditState(key,fetchImpl=fetch,required=3){
+ if(!key)return 'unconfigured';
+ try{
+  const response=await fetchImpl(endpoint+'/organization',{method:'GET',headers:runwayHeaders(key),signal:AbortSignal.timeout(6000),redirect:'error'});
+  if(!response.ok){await response.body?.cancel();return 'unavailable';}
+  const {creditBalance}=await response.json();
+  if(typeof creditBalance!=='number'||!Number.isFinite(creditBalance))return 'unavailable';
+  if(creditBalance<=0)return 'empty';
+  return creditBalance<required?'insufficient':'available';
+ }catch{return 'unavailable';}
+}
+function runwayRejection(body){
+ const text=[body?.error,body?.message,body?.detail,body?.error?.message,body?.code,body?.error?.code].filter(v=>typeof v==='string').join(' ');
+ if(/insufficient.?credits|not (?:have )?enough credits|doesn.?t have enough credits|out of credits|credit balance.*(?:low|insufficient|zero)|billing.?limit/i.test(text))return 'RUNWAY_CREDIT_UNAVAILABLE';
+ if(/InputImageSensitiveContentDetected|OutputImageSensitiveContentDetected|content moderation|safety policy/i.test(text))return 'RUNWAY_CONTENT_REJECTED';
+ const fieldIssues=Array.isArray(body?.issues)?body.issues:[];
+ if(!body?.id&&!body?.taskId&&(fieldIssues.some(issue=>Array.isArray(issue?.path)&&issue.path[0]==='referenceImages'&&issue.path.includes('uri'))||
+  /(?:invalid|unable|failed|could not).{0,60}(?:data uri|base64|reference image url)|(?:data uri|base64|reference image url).{0,60}(?:invalid|not supported|too (?:long|large))/i.test(text))){
+  return 'RUNWAY_REFERENCE_REJECTED';
+ }
+ return 'RUNWAY_REQUEST_REJECTED';
+}
+
 export function runwayErrorDetail(error){
  if(['TimeoutError','AbortError'].includes(error?.name))return 'Runway timeout';
  const message=error?.message||'';
+ if(['RUNWAY_CREDIT_UNAVAILABLE','RUNWAY_CONTENT_REJECTED','RUNWAY_REQUEST_REJECTED','RUNWAY_REFERENCE_REJECTED'].includes(error?.code))return error.code;
  return /^(Runway HTTP \d+|Runway image HTTP \d+|Runway task (FAILED|CANCELED|CANCELLED)|Runway missing task ID|Runway invalid API response|Runway invalid output URL|Runway image too large|Runway reference outside upload size limit|Runway upload HTTP \d+|Runway invalid upload response|Runway upload failed|Runway timeout)$/.test(message)?message:'Runway generation failed';
 }
 function retryDelay(response,attempt){
@@ -49,14 +76,14 @@ async function uploadOriginal(png,json,fetchImpl,signal){
  if(!response.ok)throw Error('Runway upload HTTP '+response.status);
  return upload.runwayUri;
 }
-async function referenceUri(png,stage,json,fetchImpl,signal){
- if(stage==='flash'){
+async function referenceUri(png,stage,json,fetchImpl,signal,forceUpload=false){
+ if(!forceUpload&&stage==='flash'){
   const url=await usableOriginalUrl(png,fetchImpl,signal);
   if(url)return {uri:url,method:'original-url'};
  }
  const fitsDataUri=22+4*Math.ceil(png.length/3)<=maxDataUri;
  // For a small original PNG a data URI is also byte-for-byte lossless.
- if(fitsDataUri)return {uri:'data:image/png;base64,'+png.toString('base64'),method:'original-data-uri'};
+ if(!forceUpload&&fitsDataUri)return {uri:'data:image/png;base64,'+png.toString('base64'),method:'original-data-uri'};
  // A fresh ephemeral upload on failure, not a repeat of the signed upload.
  // No generation has started yet, so this cannot create a duplicate AI task.
  for(let attempt=0;attempt<2;attempt++){
@@ -70,7 +97,7 @@ export async function requestRunwayFemaleImage({key,prompt,png,images,stage,mode
  if(!key||!Array.isArray(inputs)||inputs.length<1||inputs.length>10||inputs.some(image=>!Buffer.isBuffer(image)||!image.length)||typeof prompt!=='string'||!prompt.trim()||prompt.length>4000||!['base','flash'].includes(stage))throw Error('Invalid Runway request');
  const model=requestedModel||(stage==='base'?'seedream5.5':'seedream5_flash'),ratio=requestedRatio||(stage==='base'?'1344:1792':'1728:2304');
  if(!['seedream5.5','seedream5_flash'].includes(model))throw Error('Unsupported Runway model');
- const headers={Authorization:'Bearer '+key,'X-Runway-Version':'2024-11-06','Content-Type':'application/json'};
+ const headers=runwayHeaders(key);
  const signal=AbortSignal.timeout(timeoutMs);
  async function json(url,options,retry=false){
   for(let attempt=0;;attempt++){
@@ -80,6 +107,12 @@ export async function requestRunwayFemaleImage({key,prompt,png,images,stage,mode
     catch(error){if(signal.aborted)throw error;throw Error('Runway invalid API response');}
    }
    const error=Object.assign(Error('Runway HTTP '+response.status),{status:502});
+   if(url===endpoint+'/text_to_image'&&response.status===402)error.code='RUNWAY_CREDIT_UNAVAILABLE';
+   if(url===endpoint+'/text_to_image'&&response.status===400){
+    const body=await response.json().catch(()=>null);
+    const code=runwayRejection(body);
+    error.code=code;
+   }
    // A 429 rejects creation. A failed status read can safely use the same ID.
    // Never resubmit after a timeout, a 5xx on creation, or an invalid 2xx.
    const canRetry=retry&&(response.status===429||
@@ -94,7 +127,26 @@ export async function requestRunwayFemaleImage({key,prompt,png,images,stage,mode
  const references=[];
  for(const input of inputs){const reference=await referenceUri(input,stage,json,fetchImpl,signal);references.push({uri:reference.uri});console.info('Runway image reference:',JSON.stringify({stage,method:reference.method,bytes:input.length}));}
  const payload={model,ratio,promptText:prompt,referenceImages:references,outputCount:1,outputFormat:'png'};
- const task=await json(endpoint+'/text_to_image',{method:'POST',body:JSON.stringify(payload)},true);
+ const submit=()=>json(endpoint+'/text_to_image',{method:'POST',body:JSON.stringify(payload)},true);
+ let task;
+ try{task=await submit();}catch(error){
+  if(error.code==='RUNWAY_REQUEST_REJECTED'){
+   const minimum=model==='seedream5_flash'?2:Math.ceil(2+inputs.length*.8);
+   const creditState=await runwayCreditState(key,fetchImpl,minimum);
+   if(creditState==='empty'||creditState==='insufficient')error.code='RUNWAY_CREDIT_UNAVAILABLE';
+   else console.info('Runway account credit status:',creditState);
+  }
+  if(error.code)console.warn('Runway submission rejected:',JSON.stringify({stage,model,code:error.code}));
+  // An explicitly rejected reference has no task. Resend the same bytes via
+  // an ephemeral provider upload; do not repeat ambiguous or billed requests.
+  if(error.code!=='RUNWAY_REFERENCE_REJECTED'||!references.some(({uri})=>!uri.startsWith('runway://')))throw error;
+  payload.referenceImages=[];
+  for(const input of inputs){
+   const {uri}=await referenceUri(input,stage,json,fetchImpl,signal,true);
+   payload.referenceImages.push({uri});
+  }
+  task=await submit();
+ }
  const taskId=task?.id;
  if(typeof taskId!=='string'||! /^[a-zA-Z0-9_-]{1,150}$/.test(taskId))throw Error('Runway missing task ID');
  while(!signal.aborted){
