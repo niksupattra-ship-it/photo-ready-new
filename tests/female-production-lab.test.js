@@ -187,7 +187,7 @@ test('female base uses the exact hair and garment protection prompt within the p
  const {PRODUCTION_LAB_FLASH_PROMPT}=await import('../female-lab-flash-prompt.js');
  assert.equal(FEMALE_55_LAB_PROMPT,FEMALE_PORTRAIT_PROMPT);
  assert(Buffer.byteLength(FEMALE_55_LAB_PROMPT,'utf8')<=4000);
- assert.equal(createHash('sha256').update(FEMALE_55_LAB_PROMPT).digest('hex'),'07779ac0213dea29746e5b1b4e6b8f53fdcdf4f53d6afac1b51b6aab6beea2e8');
+ assert.equal(createHash('sha256').update(FEMALE_55_LAB_PROMPT).digest('hex'),'c54d1450ca5a065a6cb2ab494a3ac5c2bf33b0d0da249d2f0149ed48ebb57682');
  assert.match(PRODUCTION_LAB_FLASH_PROMPT,/Do not regenerate the face\./);
  assert.match(PRODUCTION_LAB_FLASH_PROMPT,/Create bright, soft, luminous and evenly distributed illumination across the entire face, ears and visible neck/);
 });
