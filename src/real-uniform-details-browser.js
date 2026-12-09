@@ -1,7 +1,12 @@
-import {detectUniformDetails,matchUniformDetails,insideDetail,REAL_UNIFORM_DETAILS_VERSION,REAL_UNIFORM_DETAIL_TEMPLATES,realUniformDetailsVersionFor,finalUniformDetailScale} from './real-uniform-details.js';
+import {detectUniformDetails,matchUniformDetails,insideDetail,KHAKI_SHOULDER_TEMPLATES,REAL_UNIFORM_DETAIL_TEMPLATES,realUniformDetailsVersionFor,usesMaleUniformDetailReference,finalUniformDetailScale} from './real-uniform-details.js';
 const make=(w,h)=>Object.assign(document.createElement('canvas'),{width:w,height:h});
 const load=source=>source instanceof HTMLCanvasElement?Promise.resolve(source):new Promise((resolve,reject)=>{const im=new Image();im.onload=()=>resolve(im);im.onerror=()=>reject(Error('โหลดภาพชุดจริงไม่สำเร็จ'));im.src=source});
-function analyze(im){const scale=640/im.width,c=make(640,Math.round(im.height*scale));c.getContext('2d').drawImage(im,0,0,c.width,c.height);return {pixels:c.getContext('2d').getImageData(0,0,c.width,c.height),geometry:detectUniformDetails(c.getContext('2d').getImageData(0,0,c.width,c.height)),scale:im.width/640}}
+function analyze(im,options){
+ const scale=640/im.width,c=make(640,Math.round(im.height*scale)),ctx=c.getContext('2d');
+ ctx.drawImage(im,0,0,c.width,c.height);
+ const pixels=ctx.getImageData(0,0,c.width,c.height);
+ return {pixels,geometry:detectUniformDetails(pixels,options),scale:im.width/640};
+}
 const expanded=(g,pad)=>g.hull.map(p=>{const dx=p.x-g.cx,dy=p.y-g.cy,d=Math.hypot(dx,dy)||1;return {x:p.x+pad*dx/d,y:p.y+pad*dy/d}});
 function cleanOldDetails(im,analysis,parts,replacements){
  const {pixels,scale}=analysis,{width:w,height:h,data}=pixels,mask=new Uint8Array(w*h);
@@ -37,10 +42,13 @@ function sourceCutout(im,g,scale){
  const c=make(right-left,bottom-top),ctx=c.getContext('2d');ctx.beginPath();hull.forEach((p,i)=>i?ctx.lineTo(p.x-left,p.y-top):ctx.moveTo(p.x-left,p.y-top));ctx.closePath();ctx.clip();ctx.drawImage(im,-left,-top);return {canvas:c,left,top};
 }
 export async function prepareRealUniformDetails({originalSource,templatePath}){
- if(!REAL_UNIFORM_DETAIL_TEMPLATES.has(templatePath))return null;
+ const khakiShouldersOnly=KHAKI_SHOULDER_TEMPLATES.has(templatePath);
+ if(!khakiShouldersOnly&&!REAL_UNIFORM_DETAIL_TEMPLATES.has(templatePath))return null;
  const [portrait,reference]=await Promise.all([load(originalSource),load(templatePath)]);
  if(portrait.width*portrait.height>33554432)throw Error('ภาพใหญ่เกินสำหรับวางรายละเอียดชุด');
- const [a,b]=[analyze(reference),analyze(portrait)],pairs=matchUniformDetails(a.geometry,b.geometry,{maleReference:realUniformDetailsVersionFor(templatePath)!==REAL_UNIFORM_DETAILS_VERSION});
+ const maleReference=usesMaleUniformDetailReference(templatePath);
+ const options={khakiShouldersOnly};
+ const [a,b]=[analyze(reference,options),analyze(portrait,options)],pairs=matchUniformDetails(a.geometry,b.geometry,{maleReference});
  if(!pairs.length)return null;
  const parts=[];
  for(const {source,target,name}of pairs){
@@ -54,7 +62,6 @@ export async function prepareRealUniformDetails({originalSource,templatePath}){
  }
  // Male reference patches already cover the detected detail. Avoid allocating
  // multiple full-resolution RGBA buffers on mobile and never erase shoulder alpha.
- const maleReference=realUniformDetailsVersionFor(templatePath)!==REAL_UNIFORM_DETAILS_VERSION;
  const cleaned=maleReference?null:cleanOldDetails(portrait,b,pairs,parts);
  const cleanedSource=cleaned?cleaned.toDataURL('image/png'):typeof originalSource==='string'?originalSource:(()=>{const c=make(portrait.width,portrait.height);c.getContext('2d').drawImage(portrait,0,0);return c.toDataURL('image/png')})();
  for(const part of parts)delete part.canvas;

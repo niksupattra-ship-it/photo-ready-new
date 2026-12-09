@@ -14,7 +14,7 @@ import {THAI_FEMALE_HEAD_SIZE_VERSION,THAI_FEMALE_HEAD_SCALE} from '../thai-fema
 import {PreviewWatermark} from './preview-watermark.jsx';
 import {planThaiBodyFrame,fitThaiBodyScene} from './thai-body-framing.js';
 import {THAI_REAL_FACE_VERSION} from '../thai-real-face-policy.js';
-import {REAL_UNIFORM_DETAIL_TEMPLATES,realUniformDetailsVersionFor,hasAdjustedRealUniformDetails} from './real-uniform-details.js';
+import {KHAKI_SHOULDER_TEMPLATES,REAL_UNIFORM_DETAIL_TEMPLATES,realUniformDetailsVersionFor,hasAdjustedRealUniformDetails} from './real-uniform-details.js';
 import {orderThaiFemaleSuits,isThaiPremiumJobSuit} from '../thai-female-suit-policy.js';
 import {withoutObsoleteThaiNeckBridges} from './thai-collar-layers.js';
 import {ENGLISH_TEMPLATE_BODY_FRAMING_VERSION,englishTemplateBodyFinishForGender} from '../english-template-body-policy.js';
@@ -1530,11 +1530,12 @@ export function StudioEditor({purchaseSourcePickerRef,onLoadCleanOutput,onDownlo
  };
  const realDetailMemory=useRef(new Map()),realDetailSkip=useRef(new Set()),realDetailBusy=useRef(false),realDetailScope=useRef(accountScope),realDetailSeen=useRef(null);
  const realDetailInitialJobs=useRef(new Set((initialLayers||[]).filter(l=>l.kind==='head'&&l.jobId).map(l=>l.jobId)));
- const realDetailEligible=governmentResult&&REAL_UNIFORM_DETAIL_TEMPLATES.has(governmentTemplate)&&governmentImageHead?.portraitComposition===ENGLISH_BODY_PORTRAIT_VERSION&&!layers.some(l=>layerKind(l)==='suit'&&l.visible);
+ const realDetailShouldersOnly=KHAKI_SHOULDER_TEMPLATES.has(governmentTemplate);
+ const realDetailEligible=governmentResult&&(realDetailShouldersOnly||REAL_UNIFORM_DETAIL_TEMPLATES.has(governmentTemplate))&&governmentImageHead?.portraitComposition===ENGLISH_BODY_PORTRAIT_VERSION&&!layers.some(l=>layerKind(l)==='suit'&&l.visible);
  const applyRealUniformDetails=async({automatic=false}={})=>{
   const head=state.current.find(l=>l.id===governmentImageHead?.id);
   if(!head||!realDetailEligible||!ready||processActive||assetBusy||realDetailBusy.current)return;
-  if(automatic&&head.hairReferenceContractVersion===FEMALE_LAB_PROCESS_VERSION)return;
+  if(automatic&&head.hairReferenceContractVersion===FEMALE_LAB_PROCESS_VERSION&&!realDetailShouldersOnly)return;
   if(head.locked||head.visible===false){if(!automatic)setStatus('ปลดล็อกและแสดงเลเยอร์ภาพก่อนวางรายละเอียดชุดจริง');return}
   if(automatic&&(head.mask||head.eraseRestoreSource))return;
   if(automatic&&head.realUniformDetailsVersion&&hasAdjustedRealUniformDetails(state.current,head))return;
@@ -1553,7 +1554,7 @@ export function StudioEditor({purchaseSourcePickerRef,onLoadCleanOutput,onDownlo
     const restored=cached?.result.cleanedSource===head.source?source:await withDeadline(async()=>{const {restoreRealUniformDetails}=await import('./real-uniform-details-browser.js');return restoreRealUniformDetails({currentSource:head.source,originalSource:source,regions:head.realUniformDetailRegions})},{timeoutMs:12000});
     next=previous.filter(l=>!l.realUniformDetail||l.hairHeadId!==head.id).map(l=>l.id===head.id?{...l,source:restored,realUniformDetailsVersion:null,realUniformOriginalSource:null,realUniformDetailRegions:null}:l);
    }else{
-    setStatus('กำลังวางกระดุมและอินทรธนูจากชุดจริง…');
+    setStatus(realDetailShouldersOnly?'กำลังวางเครื่องหมายบ่าจากชุดจริง…':'กำลังวางกระดุมและอินทรธนูจากชุดจริง…');
     const cached=realDetailMemory.current.get(key);
     const result=cached?.original===source?cached.result:await withDeadline(async()=>{
      const {prepareRealUniformDetails}=await import('./real-uniform-details-browser.js');
@@ -1573,7 +1574,8 @@ export function StudioEditor({purchaseSourcePickerRef,onLoadCleanOutput,onDownlo
    if(!await hydrate(next,new Set(previous.filter(l=>next.includes(l)).map(l=>l.id)),current))throw Error('แสดงรายละเอียดชุดไม่สำเร็จ');
    undo.current.push(previous);if(undo.current.length>15)undo.current.shift();redo.current=[];
    if(next.some(l=>l.id===head.id&&l.realUniformDetailsVersion))realDetailSkip.current.delete(key);
-   setRevision(v=>v+1);setSelected(head.id);setStatus(next.some(l=>l.realUniformDetail&&l.hairHeadId===head.id)?'วางกระดุมและอินทรธนูจากชุดจริงแล้ว · ลากปรับบนรูปได้':'กลับไปใช้รายละเอียดภาพ AI เดิมแล้ว');
+   const active=next.some(l=>l.realUniformDetail&&l.hairHeadId===head.id);
+   setRevision(v=>v+1);setSelected(head.id);setStatus(active?(realDetailShouldersOnly?'วางเครื่องหมายบ่าจากชุดจริงแล้ว · ลากปรับบนรูปได้':'วางกระดุมและอินทรธนูจากชุดจริงแล้ว · ลากปรับบนรูปได้'):'กลับไปใช้รายละเอียดภาพ AI เดิมแล้ว');
   }catch(error){console.warn('Native uniform detail placement unavailable',error?.message);if(current())setStatus(/[ก-๙]/.test(error?.message||'')?error.message:'วางรายละเอียดชุดยังไม่สำเร็จ · ภาพเดิมยังอยู่')}
   finally{if(realDetailBusy.current===detailOperation){realDetailBusy.current=false;if(mounted.current&&outputScopeRef.current===scope)setAssetBusy(false)}}
  };
@@ -2528,12 +2530,12 @@ export function StudioEditor({purchaseSourcePickerRef,onLoadCleanOutput,onDownlo
  };
  const nameplateControls=nameplateGarment?{id:nameplateGarment.id,value:nameplateForLayer(nameplateGarment),onApply:applyNameplate}:null;
  const studioNameplateForm=!easyMode&&visiblePicker==='collar'&&nameplateControls&&<KhakiNameplateForm key={nameplateControls.id} {...nameplateControls} busy={!ready||assetBusy||processActive||comparing}/>;
- const governmentInsigniaUi=<GovernmentInsigniaChooser nameplate={nameplateControls} collarPins={collarPins} chestPins={chestPins} ribbons={ribbons} onRealDetails={realDetailEligible?()=>void applyRealUniformDetails():null} realDetailsActive={Boolean(governmentImageHead?.realUniformDetailsVersion)} selected={Object.fromEntries(['collar','chest','ribbon'].map(kind=>[kind,layers.find(l=>layerKind(l)===kind)?.assetId||null]))} busy={!ready||blockingAssetBusy||processActive} onChoose={(kind,option)=>void selectAsset(kind,option,{governmentAutoPlace:true})} onClose={()=>setGovernmentPanelOpen(false)}/>;
+ const governmentInsigniaUi=<GovernmentInsigniaChooser nameplate={nameplateControls} collarPins={collarPins} chestPins={chestPins} ribbons={ribbons} onRealDetails={realDetailEligible?()=>void applyRealUniformDetails():null} realDetailShouldersOnly={realDetailShouldersOnly} realDetailsActive={Boolean(governmentImageHead?.realUniformDetailsVersion)} selected={Object.fromEntries(['collar','chest','ribbon'].map(kind=>[kind,layers.find(l=>layerKind(l)===kind)?.assetId||null]))} busy={!ready||blockingAssetBusy||processActive} onChoose={(kind,option)=>void selectAsset(kind,option,{governmentAutoPlace:true})} onClose={()=>setGovernmentPanelOpen(false)}/>;
  // The finished-photo controls edit the EXACT Studio asset layer, so undo,
  // saved work and purchased PNG/PDF receive the same placement.
  const resultInsigniaUi=governmentResult&&insigniaForLanguage()
   ?<GovernmentInsigniaChooser quickResult nameplate={nameplateControls} placementReview={easyInsigniaNeedsReview} collarPins={collarPins} chestPins={chestPins} ribbons={ribbons}
-   onRealDetails={realDetailEligible?()=>void applyRealUniformDetails():null} realDetailsActive={Boolean(governmentImageHead?.realUniformDetailsVersion)} selected={Object.fromEntries(['collar','chest','ribbon'].map(kind=>[kind,layers.find(l=>layerKind(l)===kind)?.assetId||null]))}
+   onRealDetails={realDetailEligible?()=>void applyRealUniformDetails():null} realDetailShouldersOnly={realDetailShouldersOnly} realDetailsActive={Boolean(governmentImageHead?.realUniformDetailsVersion)} selected={Object.fromEntries(['collar','chest','ribbon'].map(kind=>[kind,layers.find(l=>layerKind(l)===kind)?.assetId||null]))}
    busy={!ready||blockingAssetBusy||processActive}
    onChoose={(kind,option)=>void selectAsset(kind,option,{resultInsigniaDirect:true})}/>
   :null;

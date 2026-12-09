@@ -3,8 +3,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import sharp from 'sharp';
 import {readFile} from 'node:fs/promises';
-import {detectUniformDetails,matchUniformDetails,REAL_UNIFORM_DETAIL_TEMPLATES,realUniformDetailsVersionFor,hasAdjustedRealUniformDetails,finalUniformDetailScale} from '../src/real-uniform-details.js';
+import {detectUniformDetails,matchUniformDetails,KHAKI_SHOULDER_TEMPLATES,REAL_UNIFORM_DETAIL_TEMPLATES,realUniformDetailsVersionFor,usesMaleUniformDetailReference,hasAdjustedRealUniformDetails,finalUniformDetailScale} from '../src/real-uniform-details.js';
 import {replaceHairstyleLayer} from '../src/replace-hairstyle-layer.js';
+import {FEMALE_LAB_PROCESS_VERSION} from '../female-portrait-prompt.js';
 const root=new URL('..',import.meta.url);
 async function pixels(file){return sharp(await readFile(new URL('public/assets/government-uniforms/'+file,root))).resize({width:640}).ensureAlpha().raw().toBuffer({resolveWithObject:true}).then(({data,info})=>({data,width:info.width,height:info.height}))}
 test('real female and male references and actual finished portraits locate their own two shoulders and buttons',async()=>{
@@ -42,23 +43,49 @@ test('saved work retains the original reversible image and validates its resourc
 });
 
 
-test('every supported real garment supplies both native boards and its actual button row',async()=>{
- for(const path of REAL_UNIFORM_DETAIL_TEMPLATES){const measured=detectUniformDetails(await pixels(path.split('/').at(-1)));assert(measured,path);assert.equal(measured.boards.length,2);assert(measured.buttons.length>0,path)}
+test('each white garment supplies both native boards and only its detected gold buttons',async()=>{
+ for(const path of REAL_UNIFORM_DETAIL_TEMPLATES){
+  const filename=path.split('/').at(-1),measured=detectUniformDetails(await pixels(filename));
+  assert(measured,path);
+  assert.equal(measured.boards.length,2);
+  assert.equal(measured.buttons.length,filename==='female-government-employee.png'?0:usesMaleUniformDetailReference(path)?3:1,path);
+ }
 });
 
+test('khaki placement follows the finished shoulders and transfers only the two native boards',async()=>{
+ const options={khakiShouldersOnly:true};
+ for(const template of KHAKI_SHOULDER_TEMPLATES){
+  const image=await pixels(template.split('/').at(-1));
+  const reference=detectUniformDetails(image,options);
+  const shifted=await sharp(image.data,{raw:{width:image.width,height:image.height,channels:4}})
+   .extend({top:95,bottom:0,left:0,right:0,background:'#00000000'}).raw().toBuffer({resolveWithObject:true});
+  const portrait=detectUniformDetails({data:shifted.data,width:shifted.info.width,height:shifted.info.height},options);
+  const pairs=matchUniformDetails(reference,portrait);
+  assert.equal(pairs.length,2,template);
+  assert(pairs.every(({source,target})=>source.kind==='shoulder'&&target.kind==='shoulder'),template);
+  assert(pairs.every(({source,target})=>Math.abs(target.cy-source.cy-95)<1&&Math.abs(target.angle-source.angle)<1e-8),template);
+  assert(!usesMaleUniformDetailReference(template));
+  const missing=Buffer.from(shifted.data);
+  for(let y=0;y<shifted.info.height;y++)missing.fill(0,y*image.width*4,(y*image.width+image.width/2)*4);
+  assert.equal(detectUniformDetails({data:missing,width:image.width,height:shifted.info.height},options),null,template);
+ }
+ const employee='/assets/government-uniforms/female-khaki-employee.png';
+ assert.equal(KHAKI_SHOULDER_TEMPLATES.has(employee),false);
+ assert.equal(detectUniformDetails(await pixels('female-khaki-employee.png'),options),null);
+});
 
 test('automatic details never modify a locked, hidden or manually masked portrait',async()=>{
  const editor=await readFile(new URL('../src/studio-editor.jsx',import.meta.url),'utf8');
  const start=editor.indexOf(' const applyRealUniformDetails=async'),end=editor.indexOf(' useEffect(()=>{',start);
  for(const patch of [{locked:true},{visible:false},{mask:'manual-mask'}]){
   const head={id:'head',source:'original pixels',...patch};
-  const env={state:{current:[head]},governmentImageHead:head,realDetailEligible:true,ready:true,processActive:false,assetBusy:false,realDetailBusy:{current:false}};
+  const env={state:{current:[head]},governmentImageHead:head,realDetailEligible:true,FEMALE_LAB_PROCESS_VERSION,ready:true,processActive:false,assetBusy:false,realDetailBusy:{current:false}};
   const apply=Function('env','with(env){'+editor.slice(start,end)+';return applyRealUniformDetails}')(env);
   await apply({automatic:true});assert.equal(head.source,'original pixels');assert.equal(env.realDetailBusy.current,false);
  }
  for(const archived of ['editingPurchasedImage','savedWorkUnlocked']){
   const head={id:'head',jobId:'initial-job',source:'paid original pixels'};
-  const env={accountScope:'same-account',governmentTemplate:'/assets/government-uniforms/female-operational.png',realDetailInitialJobs:{current:new Set(['initial-job'])},realDetailMemory:{current:new Map()},state:{current:[head]},governmentImageHead:head,realDetailEligible:true,ready:true,processActive:false,assetBusy:false,realDetailBusy:{current:false},editingPurchasedImage:false,savedWorkUnlocked:false,[archived]:true};
+  const env={accountScope:'same-account',governmentTemplate:'/assets/government-uniforms/female-operational.png',realDetailInitialJobs:{current:new Set(['initial-job'])},realDetailMemory:{current:new Map()},state:{current:[head]},governmentImageHead:head,realDetailEligible:true,FEMALE_LAB_PROCESS_VERSION,ready:true,processActive:false,assetBusy:false,realDetailBusy:{current:false},editingPurchasedImage:false,savedWorkUnlocked:false,[archived]:true};
   const apply=Function('env','with(env){'+editor.slice(start,end)+';return applyRealUniformDetails}')(env);
   await apply({automatic:true});assert.equal(head.source,'paid original pixels');
  }
@@ -76,20 +103,22 @@ test('native detail auto-placement follows cached hairstyle changes even when th
  env.governmentImageHead={jobId:'cached-job',hairId:'thai-male-auto',realUniformDetailsVersion:realUniformDetailsVersionFor(env.governmentTemplate)};effect(env);assert.equal(calls,2,'Restored native layers are not pasted twice');
 });
 
-test('restored male placement preserves native insignia aspect and approved button size',async()=>{
+test('restored male placement keeps equal boards and the approved button size',async()=>{
  const reference=detectUniformDetails(await pixels('male-government-employee.png')),portrait=detectUniformDetails(await pixels('male-operational-example.png'));
  const before=structuredClone(portrait),parts=matchUniformDetails(reference,portrait,{maleReference:true});
  const xs=portrait.boards.flatMap(b=>b.hull.map(p=>p.x)),span=Math.max(...xs)-Math.min(...xs);
+ const boardWidth=Math.max(...portrait.boards.map(g=>g.w)),boardHeight=boardWidth*Math.max(...reference.boards.map(g=>g.h/g.w));
  assert.equal(parts.length,5);
  for(const p of parts){
   if(p.source.kind==='button'){assert.equal(p.target.w,span*.053);assert.equal(p.target.h,span*.053)}
-  else assert(Math.abs(p.target.w/p.target.h-p.source.w/p.source.h)<1e-10);
+  else {assert.equal(p.target.w,boardWidth);assert.equal(p.target.h,boardHeight)}
  }
  assert.deepEqual(portrait,before,'Read-only placement geometry never rewrites the native or AI photo');
  assert.equal(realUniformDetailsVersionFor('/assets/government-uniforms/female-operational.png'),'real-uniform-details-v6-button105-alpha-safe-cleanup');
  assert.equal(realUniformDetailsVersionFor('/assets/government-uniforms/interior-01.png'),'real-uniform-details-v6-button105-male-equal-boards');
  const measured=matchUniformDetails(reference,portrait);for(const part of measured){const original=part.source.kind==='button'?portrait.buttons[measured.filter(p=>p.source.kind==='button').indexOf(part)]:portrait.boards[part.name.endsWith('ขวา')?1:0];assert.equal(part.target.w,original.w);assert.equal(part.target.h,original.h);assert.equal(part.target.angle,original.angle)}
- const browser=await readFile(new URL('../src/real-uniform-details-browser.js',import.meta.url),'utf8');assert(browser.includes('maleReference:realUniformDetailsVersionFor(templatePath)!==REAL_UNIFORM_DETAILS_VERSION'),'Male native aspect is restored while the female path is unchanged');
+ assert(usesMaleUniformDetailReference('/assets/government-uniforms/interior-01.png'));
+ assert(!usesMaleUniformDetailReference('/assets/government-uniforms/female-operational.png'));
 });
 
 test('detail revision upgrades preserve manual moves and unrelated chest/collar accessories',()=>{
