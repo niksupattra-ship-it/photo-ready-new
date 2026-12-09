@@ -12,14 +12,23 @@ async function preview(){
  if(!person||!outfit){status.textContent='เลือกรูปคนและชุดเพื่อดูไกด์';return;}
  status.textContent='กำลังจัดไกด์ใบหน้า–คอใหม่ตามชุด…';
  try{
-  const data=new FormData();data.set('person',person);data.set('outfit',outfit);if(hair)data.set('hair',hair);await prepareLabSubmission(data);if(current!==sequence)return;
   const root=document.documentElement.dataset;
   const endpoint=root.endpoint||'/api/female-production-lab';
+  const data=new FormData();data.set('person',person);data.set('outfit',outfit);
+  if(hair){
+   data.set('hair',hair);
+   if(endpoint!=='/api/male-production-lab')data.set('hairId',form.elements.hair.dataset.catalogueId||'upload-long');
+  }
+  await prepareLabSubmission(data);if(current!==sequence)return;
   const nativeHair=endpoint==='/api/female-production-lab'&&root.nativeHair==='on';
   const r=await fetch(endpoint+'/guide'+(nativeHair?'?hairPixels=native':''),{method:'POST',body:data,signal:AbortSignal.any([active.signal,AbortSignal.timeout(30000)])});
   if(!r.ok)throw Error('เตรียมไกด์ไม่สำเร็จ กรุณาเลือกรูปหน้าตรงและชุดใหม่');
   const blob=await r.blob();if(current!==sequence)return;guideBlob=blob;guideInputs=[person,outfit,hair];url=URL.createObjectURL(blob);image.src=url;image.hidden=false;download.href=url;download.hidden=false;
-  status.textContent=hair?'ภาพที่ 1 ที่ส่งให้ AI จริง · วางผมทับใบหน้า · ชุดอยู่บนสุด':'ไกด์เบื้องต้น · เลือกทรงผมเพื่อดูไกด์สุดท้าย';
+  status.textContent=hair
+   ?r.headers.get('X-IDPROM-Hair-Fit')==='adaptive-long-v1'
+    ?'ภาพที่ส่งให้ AI · ปรับผมยาวตามกรอบหน้า'
+    :'ภาพที่ส่งให้ AI · ใช้ชุดและทรงผมที่เลือก'
+   :'ไกด์เบื้องต้น · เลือกทรงผมเพื่อดูไกด์สุดท้าย';
  }catch(e){if(current===sequence)status.textContent=e.message;}
 }
 export async function prepareCompositeSubmission(data){

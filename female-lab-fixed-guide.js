@@ -457,9 +457,20 @@ export async function createFixedFemaleLabBase(outfit,face,hair=null,evidence=nu
  // and skin-color mask. The selected hair PNG still covers the ears where it
  // actually overlaps them. Female selected-hair behavior remains unchanged.
  const ears=(preserveSourceEars||!hair&&!khaki)&&earSource&&evidence?await visibleEarLayer(earSource,evidence,target,renderScale):null;
- // Lab only: composite neck, original face, selected hair, then garment.
- // The topmost garment occludes any overlapping hair; no layer moves.
- return sharp({create:{width:W*renderScale,height:H*renderScale,channels:4,background:'#ffffff'}}).composite([...(fillNeck?[{input:neck}]:[]),...(ears?[ears]:[]),faceLayer,...(hairLayer?[{input:hairLayer.input,left:hairLayer.left,top:hairLayer.top}]:[]),garmentLayer]).png().toBuffer();
+ // For the adaptive long-hair fit, keep the existing lower face visible in
+ // front of the hair. The selected garment is still the topmost layer.
+ let jawLayer=null;
+ if(hairLayer?.clearJaw===true){
+  const {data:rgba,info}=await sharp(faceImage).ensureAlpha().raw().toBuffer({resolveWithObject:true});
+  const first=Math.floor(info.height*.28),full=Math.ceil(info.height*.48);
+  for(let y=0;y<info.height;y++){
+   const t=Math.max(0,Math.min(1,(y-first)/Math.max(1,full-first)));
+   const weight=t*t*(3-2*t);
+   for(let x=0;x<info.width;x++){const a=(y*info.width+x)*4+3;rgba[a]=Math.round(rgba[a]*weight);}
+  }
+  jawLayer={input:await sharp(rgba,{raw:{width:info.width,height:info.height,channels:4}}).png().toBuffer(),left:faceLayer.left,top:faceLayer.top};
+ }
+ return sharp({create:{width:W*renderScale,height:H*renderScale,channels:4,background:'#ffffff'}}).composite([...(fillNeck?[{input:neck}]:[]),...(ears?[ears]:[]),faceLayer,...(hairLayer?[{input:hairLayer.input,left:hairLayer.left,top:hairLayer.top}]:[]),...(jawLayer?[jawLayer]:[]),garmentLayer]).png().toBuffer();
 }
 export async function fixedFemaleLabPayload({prompt,order,files,fields}){
  if(order!=='person-outfit-hair')throw Error('Invalid reference order');
