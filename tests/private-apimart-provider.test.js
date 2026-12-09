@@ -162,6 +162,7 @@ test('Runway submits once when the creation response is ambiguous or asks for a 
  ]){
   let submits=0;
   const fetchImpl=async(input,options)=>{
+   if(new URL(input).pathname==='/v1/organization')return Response.json({});
    assert.equal(new URL(input).pathname,'/v1/text_to_image');
    assert.equal(options.method,'POST');
    submits++;
@@ -228,4 +229,27 @@ test('Runway account and content rejections do not resubmit portraits',async()=>
   });
   assert.equal(submissions,1);
  }
+});
+
+test('Runway reports only active portrait quota counts and stops retrying an explicit daily limit',async()=>{
+ const {requestRunwayFemaleImage,runwayPortraitQuota,runwayErrorDetail}=await import('../runway-female-lab-transport.js');
+ const {portraitJobError}=await import('../src/portrait-job-error.js');
+ const {describePortraitFailure}=await import('../src/portrait-process-failure.js');
+ const model='seedream5_flash';
+ const status={creditBalance:1234,tier:{models:{[model]:{maxDailyGenerations:200},'seedream5.5':{maxDailyGenerations:null}}},usage:{models:{[model]:{dailyGenerations:200},'seedream5.5':{dailyGenerations:99}}}};
+ let submits=0;
+ const fetchImpl=async input=>{
+  const path=new URL(input).pathname;
+  if(path==='/v1/organization')return Response.json(status);
+  assert.equal(path,'/v1/text_to_image');submits++;
+  return Response.json({error:'You have reached the daily generation limit'},{status:429});
+ };
+ assert.deepEqual(await runwayPortraitQuota('inert',fetchImpl),{'seedream5.5':{used:99,limit:null},[model]:{used:200,limit:200}});
+ await assert.rejects(requestRunwayFemaleImage({key:'inert',prompt:'same guide',png:Buffer.from('inert'),stage:'flash',fetchImpl}),error=>{
+  assert.equal(runwayErrorDetail(error),'RUNWAY_QUOTA_EXHAUSTED');
+  const display=describePortraitFailure(portraitJobError(runwayErrorDetail(error)));
+  assert.match(display.title,/โควต้า/);
+  return true;
+ });
+ assert.equal(submits,1);
 });

@@ -15,6 +15,12 @@ export function describePortraitFailure(error,english=false){
  if(error?.idpromRecoverableJob){
   return make('recover_result','AI finished — recover your photo','The photo was generated, but Studio could not finish displaying it. Choose Recover original result to reopen the SAME job without another AI generation or credit reservation.','AI สร้างรูปเสร็จแล้ว · รับผลเดิมได้','AI สร้างรูปสำเร็จ แต่ Studio เปิดผลไม่ครบ กด “รับผลเดิม” เพื่อเปิดงานเดิม โดยไม่สร้างซ้ำหรือจองเครดิตใหม่');
  }
+ if(code==='RUNWAY_QUOTA_EXHAUSTED'){
+  return make('provider_unavailable','Photo generation quota reached','The image provider has reached its rolling 24-hour quota. Your source photo is kept.','โควต้าสร้างรูปชั่วคราวเต็ม','ผู้ให้บริการรับงานครบตามโควต้าย้อนหลัง 24 ชั่วโมง รูปต้นฉบับยังอยู่');
+ }
+ if(/\bRunway HTTP 429\b/.test(message)){
+  return make('provider_unavailable','Photo service temporarily busy','The image provider temporarily declined this request. Your source photo is kept.','ระบบสร้างรูปยังรับงานเพิ่มไม่ได้','ผู้ให้บริการจำกัดการรับงานชั่วคราว รูปต้นฉบับยังอยู่');
+ }
  if(code==='RUNWAY_CREDIT_UNAVAILABLE'){
   return make('provider_unavailable','Photo service temporarily unavailable','The image service cannot start new jobs right now. Your source photo is kept.','ระบบสร้างรูปหยุดชั่วคราว','ผู้ให้บริการยังรับงานใหม่ไม่ได้ รูปต้นฉบับยังอยู่ กรุณาลองอีกครั้งเมื่อระบบพร้อม');
  }
