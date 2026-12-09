@@ -923,16 +923,6 @@
       "sha256": "e7958de289a2f336b6b9f3eb82cf632c76cbf964fa8c1696d4ccad3b095a69d9"
     },
     {
-      "id": "seedream-07",
-      "name": "ทรงผม 7",
-      "gender": "female",
-      "group": "hair",
-      "groupName": "ทรงผม",
-      "preview": "/assets/seedream-hairstyles/previews/7.webp",
-      "reference": "/assets/seedream-hairstyles/references/7.png",
-      "sha256": "85a4c6a1cb2a6a46c796070fffe768d06a7531dd091e4fe74602e74daa6fee2e"
-    },
-    {
       "id": "seedream-03",
       "name": "ทรงผม 3",
       "gender": "female",
@@ -951,16 +941,6 @@
       "preview": "/assets/seedream-hairstyles/previews/5.webp",
       "reference": "/assets/seedream-hairstyles/references/5.png",
       "sha256": "8abd2d69039e09b264c80b4988acdf439289c38c58eef85e2bc1fe43af4b4a40"
-    },
-    {
-      "id": "seedream-18",
-      "name": "ทรงผม 18",
-      "gender": "female",
-      "group": "hair",
-      "groupName": "ทรงผม",
-      "preview": "/assets/seedream-hairstyles/previews/18.webp",
-      "reference": "/assets/seedream-hairstyles/references/18.png",
-      "sha256": "0c02be790e351a4e4d1a9490131d4241b3a3b962e4d312353f8f203f9e6333e3"
     },
     {
       "id": "seedream-20",
