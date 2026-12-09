@@ -1,0 +1,35 @@
+<!doctype html><html lang="th"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ID พร้อม | ทดลองไกด์ผมยาว</title>
+<style>*{box-sizing:border-box}body{font:16px system-ui,sans-serif;background:#f5f7fa;color:#18283e;margin:0}main{max-width:1050px;margin:auto;padding:24px}h1{font-size:25px;margin:8px 0}p{line-height:1.6}section{background:white;border:1px solid #d9e0e8;border-radius:14px;padding:18px;margin:16px 0}.inputs,.results{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}label{display:block;font-weight:600;margin-bottom:12px}input,select,button{font:inherit;max-width:100%;padding:9px;border-radius:8px;border:1px solid #c7d0db}select{width:100%}input[type=file]{width:100%}button{background:#173b65;color:white;cursor:pointer;border:0;padding:12px 20px}button:disabled{opacity:.5}img{width:100%;max-height:560px;object-fit:contain;background:#fff;border:1px solid #e5e8ef;border-radius:8px}img:not([src]){display:none}a{color:#164879}small{color:#55647a}@media(max-width:620px){main{padding:14px}.inputs{grid-template-columns:1fr}.results{gap:8px}section{padding:12px}}</style>
+<main><small>พื้นที่ทดลองแยกจากเว็บไซต์จริง · ไม่มีการเรียก Runway</small><h1>ทดลองจัดไกด์ผมยาวผู้หญิง</h1><p>เปรียบเทียบตำแหน่งเดิมและตำแหน่งใหม่ด้วยภาพคน ชุด และ PNG เดียวกัน โดยรักษาสัดส่วนผม ไม่ยืดหรือบีบภาพ</p>
+<section><form id="form"><label>รูปคนหน้าตรง<input type="file" name="person" required accept="image/*"></label><div class="inputs"><div><label>ชุดจากแค็ตตาล็อก<select id="outfitSelect"><option value="">เลือกชุด หรืออัปโหลดเอง</option></select></label><label>หรืออัปโหลดชุด<input type="file" name="outfit" accept="image/png"></label></div><div><label>ทรงผมจากแค็ตตาล็อก<select id="hairSelect"><option value="">เลือกทรงผม หรืออัปโหลดเอง</option></select></label><label>หรืออัปโหลด PNG ผม<input type="file" name="hair" accept="image/png"></label></div></div><button id="go">เปรียบเทียบไกด์</button><p id="status" role="status" aria-live="polite"></p></form></section>
+<div class="results"><section><h2>ไกด์เดิม</h2><img id="before" alt="ไกด์เดิม"><p><a id="saveBefore" hidden download="guide-before.png">บันทึกไกด์เดิม</a></p></section><section><h2>ไกด์ทดลอง</h2><img id="after" alt="ไกด์ใหม่"><p><a id="saveAfter" hidden download="guide-adaptive.png">บันทึกไกด์ใหม่</a></p></section></div><p><small>ผมสั้นและผมรวบจากแค็ตตาล็อกยังใช้การจัดวางเดิม ส่วนผมอัปโหลดเองจะถือเป็นผมยาว หน้านี้ทดลองเฉพาะไกด์ก่อน AI ไม่แตะระบบชำระเงินหรือฐานข้อมูลเดิม</small></p></main>
+<script type="module">
+import {measureFemaleReference} from '/female-reference-evidence-client.js';
+const $=id=>document.getElementById(id),form=$('form'),go=$('go'),status=$('status');
+let catalog,urls=[];
+try{const r=await fetch('/catalogue');if(!r.ok)throw Error();catalog=await r.json();for(const [id,items] of [['outfitSelect',catalog.outfits],['hairSelect',catalog.hairs]])for(const item of items){const opt=document.createElement('option');opt.value=item.id;opt.textContent=item.name+(item.kind==='long'?' · ผมยาว':'');$(id).append(opt);}}catch{status.textContent='โหลดรายการไม่ได้ สามารถอัปโหลดไฟล์เองได้';}
+for(const [name,id] of [['hair','hairSelect'],['outfit','outfitSelect']]){
+ form.elements[name].addEventListener('change',()=>{$(id).value='';});
+ $(id).addEventListener('change',()=>{form.elements[name].value='';});
+}
+async function reference(name){
+ const local=form.elements[name].files[0];if(local)return local;
+ const id=$(name+'Select').value,item=(name==='hair'?catalog?.hairs:catalog?.outfits)?.find(x=>x.id===id);
+ if(!item)throw Error('กรุณาเลือก'+(name==='hair'?'ทรงผม':'ชุด'));
+ const r=await fetch(item.reference);if(!r.ok)throw Error('โหลดภาพอ้างอิงไม่ได้');
+ return new File([await r.blob()],item.reference.split('/').at(-1),{type:'image/png'});
+}
+form.addEventListener('submit',async ev=>{
+ ev.preventDefault();go.disabled=true;for(const url of urls)URL.revokeObjectURL(url);urls=[];
+ for(const id of ['before','after'])$(id).removeAttribute('src');$('saveBefore').hidden=$('saveAfter').hidden=true;
+ try{
+ status.textContent='กำลังอ่านข้อมูลกรอบหน้าเพื่อประกอบไกด์…';
+ const person=form.elements.person.files[0],outfit=await reference('outfit'),hair=await reference('hair');
+ const evidence=(await measureFemaleReference(person)).evidence;
+ const run=async(fit,img,link)=>{const data=new FormData();data.set('person',person);data.set('outfit',outfit);data.set('hair',hair);data.set('femalePreplacedFace',JSON.stringify(evidence));data.set('hairId',$('hairSelect').value||'upload-long');const r=await fetch('/api/female-production-lab/guide?fit='+fit,{method:'POST',body:data});if(!r.ok)throw Error((await r.json()).error||'สร้างไกด์ไม่สำเร็จ');const url=URL.createObjectURL(await r.blob());urls.push(url);$(img).src=url;$(link).href=url;$(link).hidden=false;return r.headers.get('X-IDPROM-Hair-Fit');};
+ status.textContent='กำลังสร้างไกด์เดิม…';await run('original','before','saveBefore');
+ status.textContent='กำลังคำนวณตำแหน่งผมใหม่…';const method=await run('adaptive','after','saveAfter');
+ status.textContent=method==='adaptive-long-v1'?'พร้อมเปรียบเทียบ · ใช้การจัดวางผมยาวแบบปรับตามกรอบหน้าแล้ว':'ทรงนี้ใช้การจัดวางเดิม หรือไม่พบตำแหน่งใหม่ที่ใช้ได้';
+ }catch(e){status.textContent=e.message;}finally{go.disabled=false;}
+});
+</script></html>
