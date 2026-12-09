@@ -72,7 +72,10 @@ export function describePortraitFailure(error,english=false){
  if(/failed to fetch|networkerror|fetch failed|load failed|network request failed/i.test(message)||status===502||status===503||status===504){
   return make('network','Connection interrupted','The connection was interrupted. Check the current job status before retrying.','การเชื่อมต่อขัดข้อง','ตรวจสอบสถานะงานที่กำลังทำอยู่ก่อนลองอีกครั้ง');
  }
- if(/ตรวจใบหน้า|ไม่พบใบหน้า|รูปหน้าตรง|แนวผม|ตำแหน่งคาง|ใบหน้าในรูปใหม่เล็ก|face.*detect|invalid image/i.test(message)){
+ if(code==='GUIDE_IMAGE_TOO_LARGE'||code==='GUIDE_IMAGE_UNREADABLE'){
+  return make('face_validation','Could not read this photo','Choose a JPG, PNG or WebP image your device can open.','เปิดรูปสำหรับตรวจใบหน้าไม่สำเร็จ','กรุณาเลือกไฟล์ JPG, PNG หรือ WebP ที่เปิดได้บนอุปกรณ์');
+ }
+ if(['GUIDE_FACE_NOT_FOUND','GUIDE_MULTIPLE_FACES','GUIDE_FACE_FRAMING'].includes(code)||/ตรวจใบหน้า|ไม่พบใบหน้า|รูปหน้าตรง|แนวผม|ตำแหน่งคาง|ใบหน้าในรูปใหม่เล็ก|face.*detect|invalid image/i.test(message)){
   return make('face_validation','Could not analyze this face','Use a clear, front-facing photo showing the face and hairline.','ตรวจสอบใบหน้าในรูปไม่ได้','ลองใช้รูปหน้าตรงที่เห็นใบหน้าและแนวผมชัดเจน');
  }
  if(error?.idpromRecoverableJob||['local_finish','fetch_result','fetch_makeup','verify_rights'].includes(stage)){

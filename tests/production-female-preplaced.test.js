@@ -6,7 +6,7 @@ import sharp from 'sharp';
 import {frameProductionLabFinal} from '../female-current-output.js';
 import {preserveExactFemalePixels} from '../female-exact-matting.js';
 import {FEMALE_LAB_PROCESS_VERSION as VERSION} from '../female-portrait-prompt.js';
-import {processProductionPortrait} from '../production-portrait-pipeline.js';
+import {processProductionPortrait,validateProductionPortrait} from '../production-portrait-pipeline.js';
 import {createMakeupRequestAudit} from '../makeup-generation-audit.js';
 import {seedreamReviewPayload} from '../seedream-review-transport.js';
 import {requestRunwayCompositePortrait} from '../runway-composite-provider.js';
@@ -37,6 +37,16 @@ const evidence=captureFemaleFaceEvidence(landmarks,480,640);
 const png=await sharp({create:{width:480,height:640,channels:4,background:{r:176,g:143,b:127,alpha:.8}}}).png().toBuffer();
 const input={buffer:png,mimetype:'image/png'};
 const fields={...base,femalePreplacedFace:JSON.stringify(evidence),hairId:'seedream-14',neckOutfitReferencePath:'/assets/government-uniforms/female-operational.png'};
+
+test('current composite uses valid measured landmarks even when the legacy body ratios are absent or out of range',()=>{
+ const noLegacyRatios={...fields};
+ delete noLegacyRatios.thaiAdaptiveFaceGeometry;
+ assert.equal(validateProductionPortrait(input,noLegacyRatios).id,'seedream-14');
+ const oldBodyRatios=JSON.stringify({version:1,faceAspect:.91,jawRatio:.75,eyeRatio:.53});
+ assert.equal(validateProductionPortrait(input,{...noLegacyRatios,thaiAdaptiveFaceGeometry:oldBodyRatios}).id,'seedream-14');
+ const {thaiWholeHeadGuideVersion,...legacy}=fields;
+ assert.throws(()=>validateProductionPortrait(input,{...legacy,thaiAdaptiveFaceGeometry:oldBodyRatios}),/วัดสัดส่วน/);
+});
 
 test('missing or invalid face evidence fails before provider, never falls back to old prompts',async()=>{
  let calls=0;const requestPortrait=async()=>{calls++;throw Error('UNEXPECTED_CALL');};

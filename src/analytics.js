@@ -45,7 +45,7 @@ export function analyticsProcessFailure(error,stage,extra={}){try{
  code=safeText(error?.code||code);
  const message=String(error?.message||'');
  const network=/failed to fetch|load failed|networkerror|fetch failed|network request failed/i.test(message);
- const timeout=/timeout|timed out|หมดเวลา|หมดเวลารอ/i.test(message)||code==='ETIMEDOUT';
+ const timeout=/timeout|timed out|หมดเวลา|หมดเวลารอ/i.test(message)||['ETIMEDOUT','PORTRAIT_MODEL_TIMEOUT'].includes(code);
  const validation=/ไม่พบใบหน้า|ตรวจใบหน้า|ตำแหน่งคาง|ตรวจรูปตา|แนวผม|รูปหน้าตรง|face.?detect|invalid image|invalid file/i.test(message);
  const busy=status===429||code==='ACTIVE_AI_JOB';
  const blocked=status===402||code==='credit_required'||code==='private_trial_inactive';
@@ -66,7 +66,7 @@ export function analyticsProcessFailure(error,stage,extra={}){try{
  else if(error?.name==='AbortError')reason='request_aborted';
  else if(network)reason='network_error';
  else if(errorStage==='prepare_model')reason='model_initialization_failed';
- else if(validation)reason='input_validation_failed';
+ else if(errorStage==='input_validation'||validation)reason='input_validation_failed';
  else if(errorStage==='prepare_guide')reason='guide_preparation_failed';
  else if(errorStage==='prepare_input')reason='input_preparation_failed';
  else if(errorStage==='verify_rights')reason='result_rights_check_failed';
