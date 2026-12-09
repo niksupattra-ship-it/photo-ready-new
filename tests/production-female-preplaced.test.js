@@ -50,7 +50,7 @@ test('live creation and hair changes use the exact production-lab guide and 5.5-
  const {productionLabPayload,productionLabPrompt}=await import('../female-production-lab.js');
  for(const [path,id,file]of [['job-uniforms/female-job-navy-notch-white-shirt.png','seedream-80','80.png'],['government-uniforms/female-operational.png','seedream-81','81.png'],['gown-uniforms/kmitl-female.png','seedream-79','79.png'],['student-uniforms/female-01.png','seedream-24','24.png']]){
   const outfit=await readFile(root+'public/assets/'+path),hair=await readFile(root+'public/assets/seedream-hairstyles/references/'+file);
-  const options={prompt:productionLabPrompt(),files:{person:[input],outfit:[{buffer:outfit}],hair:[{buffer:hair}]},fields};
+  const options={prompt:productionLabPrompt(),files:{person:[input],outfit:[{buffer:outfit}],hair:[{buffer:hair}]},fields:{...fields,hairId:id,neckOutfitReferencePath:'/assets/'+path}};
   const expected=await productionLabPayload(options),guide=await createCurrentFemaleGuide(options);
   assert.equal(expected.model,'dola-seedream-5-5-261028');assert.equal(expected.size,'1728x2304');assert.deepEqual(expected.image,['data:image/png;base64,'+guide.toString('base64')]);
   let calls=0;const audit=createMakeupRequestAudit(async args=>{
@@ -101,11 +101,12 @@ test('repeated hairstyle edits use the original upload and exact selected PNG in
  const hash=value=>createHash('sha256').update(value).digest('hex');
  for(const n of [80,79,80,79]){
   const id='seedream-'+n,hair=await readFile(root+'public/assets/seedream-hairstyles/references/'+n+'.png');
-  const expected=await productionLabPayload({prompt:productionLabPrompt(),files:{person:[input],outfit:[{buffer:outfit}],hair:[{buffer:hair}]},fields});
+  const selectedFields={...fields,hairId:id};
+  const expected=await productionLabPayload({prompt:productionLabPrompt(),files:{person:[input],outfit:[{buffer:outfit}],hair:[{buffer:hair}]},fields:selectedFields});
   const digest=hash(expected.image[0]);if(guides.has(n))assert.equal(digest,guides.get(n));else guides.set(n,digest);
   let stage=0;const audit=createMakeupRequestAudit(async request=>{calls++;stage++;if(stage===1)assert.equal(hash(JSON.stringify(seedreamReviewPayload(request))),hash(JSON.stringify(expected)));else {assert.equal(stage,2);assert.equal(request.prompt,PRODUCTION_LAB_FLASH_PROMPT);assert.deepEqual(request.portrait,png);}return {png};},{requirePolicy:true});
   const mask=await sharp({create:{width:478,height:638,channels:4,background:'#fff'}}).extend({left:1,right:1,top:1,bottom:1,background:'#00000000'}).png().toBuffer();
-  await processProductionPortrait({input,fields:{...fields,hairId:id,sourceJobId:'previous-completed-job',creditKind:'hairstyle'},root,key:'inert',currentHair:Buffer.from('must not become reference'),removeBackground:async()=>mask,requestPortrait:audit.requestPortrait});
+  await processProductionPortrait({input,fields:{...selectedFields,sourceJobId:'previous-completed-job',creditKind:'hairstyle'},root,key:'inert',currentHair:Buffer.from('must not become reference'),removeBackground:async()=>mask,requestPortrait:audit.requestPortrait});
  }
  assert.notEqual(guides.get(79),guides.get(80));assert.equal(calls,8);
 });
@@ -125,7 +126,7 @@ test('physical provider bodies and final pixels match the production lab when no
  const app=express();registerFemaleProductionLab(app,{runwayGenerate:lab.runwayGenerate,removeBackground:async source=>{if(source.equals(png))return emptyEarSource;assert.deepEqual(source,final);return mask;}});
  const server=app.listen(0,'127.0.0.1');await new Promise(resolve=>server.once('listening',resolve));t.after(()=>{server.closeAllConnections();server.close();});
  const base='http://127.0.0.1:'+server.address().port+'/api/female-production-lab',form=new FormData();
- for(const [name,buffer]of [['person',png],['outfit',outfit],['hair',hair]])form.set(name,new Blob([buffer],{type:'image/png'}),name+'.png');form.set('femalePreplacedFace',JSON.stringify(evidence));
+ for(const [name,buffer]of [['person',png],['outfit',outfit],['hair',hair]])form.set(name,new Blob([buffer],{type:'image/png'}),name+'.png');form.set('femalePreplacedFace',JSON.stringify(evidence));form.set('hairId',fields.hairId);
  const response=await fetch(base+'/guide',{method:'POST',body:form});assert.equal(response.status,200);const guide=Buffer.from(await response.arrayBuffer());
  const id=randomUUID(),submit=new FormData();submit.set('key','inert-key');submit.set('requestId',id);submit.set('guide',new Blob([guide],{type:'image/png'}),'guide.png');
  assert.equal((await fetch(base,{method:'POST',body:submit})).status,202);

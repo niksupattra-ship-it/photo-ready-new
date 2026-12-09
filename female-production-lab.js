@@ -21,15 +21,16 @@ export const FEMALE_PRODUCTION_EXPERIMENT_PROMPT=FEMALE_55_LAB_PROMPT;
 export const productionLabPayload=currentFemaleCompositePayload;
 export {completeCurrentFemaleResult as productionLabResult} from './female-current-output.js';
 export function registerFemaleGuidePreview(app,route,removeBackground){
- const upload=multer({storage:multer.memoryStorage(),limits:{fileSize:20*1024*1024,files:3,fields:1,parts:4,fieldSize:12000}}).fields([{name:'person',maxCount:1},{name:'outfit',maxCount:1},{name:'hair',maxCount:1}]);
+ const upload=multer({storage:multer.memoryStorage(),limits:{fileSize:20*1024*1024,files:3,fields:2,parts:5,fieldSize:12000}}).fields([{name:'person',maxCount:1},{name:'outfit',maxCount:1},{name:'hair',maxCount:1}]);
  app.post(route+'/guide',(req,res)=>upload(req,res,async error=>{
   res.set('Cache-Control','no-store');
   try{
    const person=req.files?.person?.[0]?.buffer;
    if(error||!req.files?.outfit?.[0]||!person)throw Error('Missing references');
    const earSource=await removeBackground(person);
-   const guide=await createCurrentFemaleGuide({files:req.files,fields:req.body},undefined,undefined,undefined,undefined,undefined,{earSource});
-   res.set('X-IDPROM-Guide-Hair','native-png-v1').type('png').send(guide);
+   let method='original';
+   const guide=await createCurrentFemaleGuide({files:req.files,fields:req.body},undefined,undefined,undefined,undefined,undefined,{earSource,onHairFit:fit=>{method=fit.method;}});
+   res.set({'X-IDPROM-Guide-Hair':'native-png-v1','X-IDPROM-Hair-Fit':method}).type('png').send(guide);
   }catch{res.status(400).json({error:'เตรียมไกด์ไม่ได้ กรุณาใช้รูปหน้าตรงและเลือกชุดใหม่'});}
  }));
 }
