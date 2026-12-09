@@ -5,6 +5,7 @@ import sharp from 'sharp';
 import {captureFemaleFaceEvidence,FEMALE_FACE_OUTLINE} from '../female-preplaced-face-contract.js';
 import {createCurrentFemaleGuide} from '../female-current-composite.js';
 import {createCurrentMaleGuide} from '../male-current-composite.js';
+import {FEMALE_NAVY_BUTTON_UP_TEMPLATE} from '../female-guide-settings.js';
 
 const outfits=[
  ['female-job-white-button-up-shirt.png','female-white-shirt.png'],
@@ -24,7 +25,8 @@ const person=await sharp({create:{width:480,height:640,channels:3,background:'#a
 
 for(const [added,existing] of outfits){
  const male=added.startsWith('male-');
- test(added+(male?' matches the reference head and hair':' keeps the approved female head, hair and neck while aligning the garment'),async()=>{
+ const navyButtonUp=FEMALE_NAVY_BUTTON_UP_TEMPLATE.endsWith('/'+added);
+ test(added+' uses its approved head and neck proportions while aligning the garment',async()=>{
   const [outfit,reference]=await Promise.all([asset('job-uniforms/'+added),asset('job-uniforms/'+existing)]);
   const render=male?createCurrentMaleGuide:createCurrentFemaleGuide;
   const guide=(garment,hair,template='',originalname='')=>render({
@@ -39,10 +41,10 @@ for(const [added,existing] of outfits){
     guide(outfit,hair,added),guide(reference,hair,existing),male?null:guide(outfit,hair)
    ]);
    const approvedHead=male?referenceGuide:native;
-   assert((await section(stock,head)).equals(await section(approvedHead,head)),'the same selected hair follows the same face position and scale');
+   assert.equal((await section(stock,head)).equals(await section(approvedHead,head)),!navyButtonUp,'only the navy button-up changes the female head and hair fit');
    assert(!(await section(stock,torso)).equals(await section(referenceGuide,torso)),'the selected new garment remains in the guide');
    if(!male){
-    assert((await section(stock,neck)).equals(await section(native,neck)),'the exposed neck stays in place');
+    if(!navyButtonUp)assert((await section(stock,neck)).equals(await section(native,neck)),'the exposed neck stays in place');
     assert(!(await section(stock,torso)).equals(await section(native,torso)),'the garment still aligns to the previous shoulder span');
    }
    if(i===0){
@@ -52,3 +54,31 @@ for(const [added,existing] of outfits){
   }
  });
 }
+
+test('navy button-up enlarges the intact head and widens the exposed neck while keeping the chin centered',async()=>{
+ const outfit=await asset(FEMALE_NAVY_BUTTON_UP_TEMPLATE.slice('/assets/'.length));
+ const render=async templatePath=>{
+  let fit;
+  const guide=await createCurrentFemaleGuide({
+   files:{person:[{buffer:person}],outfit:[{buffer:outfit}],hair:[{buffer:Buffer.from([1])}]},
+   fields:{femalePreplacedFace,neckOutfitReferencePath:templatePath}
+  },undefined,undefined,undefined,undefined,(_hair,target)=>{fit=target;return null;});
+  return {fit,guide};
+ };
+ const [stock,native]=await Promise.all([render(FEMALE_NAVY_BUTTON_UP_TEMPLATE),render()]);
+ assert(stock.fit.width>=native.fit.width*1.05);
+ assert(stock.fit.height>=native.fit.height*1.05);
+ assert.equal(stock.fit.cx,native.fit.cx);
+ assert.equal(stock.fit.chin,native.fit.chin);
+ assert(stock.fit.top<native.fit.top);
+ const neckWidth=async ({fit,guide})=>{
+  const {data,info}=await sharp(guide).extract({left:0,top:Math.round((fit.chin+4)*2),width:1536,height:1}).raw().toBuffer({resolveWithObject:true});
+  let width=0;
+  for(let x=0;x<info.width;x++){
+   const i=x*info.channels;
+   if(data[i]===171&&data[i+1]===128&&data[i+2]===108)width++;
+  }
+  return width;
+ };
+ assert(await neckWidth(stock)>await neckWidth(native)*1.07);
+});

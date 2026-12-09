@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {femalePromptCacheKey,FEMALE_CURRENT_PROMPT_CACHE_KEY} from '../female-prompt-cache-key.js';
+import {femalePromptCacheKey,femalePromptCacheKeyForOutfit,FEMALE_CURRENT_PROMPT_CACHE_KEY} from '../female-prompt-cache-key.js';
+import {FEMALE_NAVY_BUTTON_UP_TEMPLATE} from '../female-guide-settings.js';
 import {FEMALE_PORTRAIT_PROMPT} from '../female-portrait-prompt.js';
 import {thaiFemaleGuideCacheRevision} from '../thai-whole-head-guide.js';
 import {createAiResultCache} from '../src/ai-result-cache.js';
@@ -28,11 +29,15 @@ test('portrait generation, submission recovery and accepted hair history all car
  assert(thaiFemaleGuideCacheRevision(true,'female').includes(FEMALE_CURRENT_PROMPT_CACHE_KEY));
  assert.deepEqual(thaiFemaleGuideCacheRevision(true,'male'),[]);
  assert.deepEqual(thaiFemaleGuideCacheRevision(false,'female'),[]);
+ const navyKey=femalePromptCacheKeyForOutfit(FEMALE_NAVY_BUTTON_UP_TEMPLATE);
+ assert.notEqual(navyKey,FEMALE_CURRENT_PROMPT_CACHE_KEY);
+ assert(thaiFemaleGuideCacheRevision(true,'female',FEMALE_NAVY_BUTTON_UP_TEMPLATE).includes(navyKey));
+ assert.equal(femalePromptCacheKeyForOutfit('/assets/job-uniforms/female-job-navy-notch-white-shirt.png'),FEMALE_CURRENT_PROMPT_CACHE_KEY);
  const main=readFileSync(new URL('../src/main.jsx',import.meta.url),'utf8');
  const hair=main.slice(main.indexOf(' const hairResultKey='),main.indexOf(' const hairResultScope='));
- assert(hair.includes('...thaiFemaleGuideCacheRevision(!englishPreviewEnabled(),mode)'));
+ assert(hair.includes('...thaiFemaleGuideCacheRevision(!englishPreviewEnabled(),mode,outfitReferencePath'));
  const portrait=main.slice(main.indexOf(' const key=JSON.stringify([SINGLE_PASS_PORTRAIT_VERSION'),main.indexOf('const cached=await portraitResultCache.get'));
- assert(portrait.includes('...thaiFemaleGuideCacheRevision(thaiWholeOutfit,gender)'));
+ assert(portrait.includes('...thaiFemaleGuideCacheRevision(thaiWholeOutfit,gender,template)'));
  const submission=main.slice(main.indexOf(' const submissionKey=JSON.stringify'),main.indexOf(' const sourceDigest=',main.indexOf(' const submissionKey=JSON.stringify')));
- assert(submission.includes('...thaiFemaleGuideCacheRevision(thaiWholeOutfit,options.portraitMode)'));
+ assert(submission.includes('...thaiFemaleGuideCacheRevision(thaiWholeOutfit,options.portraitMode,template)'));
 });
