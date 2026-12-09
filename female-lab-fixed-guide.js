@@ -375,7 +375,23 @@ export function raiseGuideHeadForNeck(target,rise=0){
 export function extendedGuideNeckBacking({cx,span,chin,collar,colour,renderScale=LAB_GUIDE_RENDER_SCALE,growth=1}){
  return Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${W*renderScale}" height="${H*renderScale}" viewBox="0 0 768 1024"><path ${growth===1?'':`transform="translate(${cx} ${chin}) scale(${growth}) translate(${-cx} ${-chin})"`} d="M ${cx-span*.10} ${chin-span*.03} L ${cx-span*.12} ${collar+span*.10} L ${cx-span*.22} ${collar+span*.22} L ${cx-span*.27} ${Math.min(H,collar+span*.65)} L ${cx+span*.27} ${Math.min(H,collar+span*.65)} L ${cx+span*.22} ${collar+span*.22} L ${cx+span*.12} ${collar+span*.10} L ${cx+span*.10} ${chin-span*.03} Z" fill="${colour}"/></svg>`);
 }
-export async function createFixedFemaleLabBase(outfit,face,hair=null,evidence=null,renderScale=LAB_GUIDE_RENDER_SCALE,headScale=1,hairScale=1,hairLift=.082,guideHeadMultiplier=1,hairDownOffset=0,neckRise=0,neckColourFace=face,hairFitter=fitLabHairBehindFace,{fillNeck=true,earSource=null,templatePath,uploadName,matchOutfitHead=false,preserveSourceEars=false}={}){
+async function splitHairAtEarLevel(layer,target,evidence,renderScale){
+ const {left,right}=labHeadAnchors(target,evidence);
+ const split=Math.round((left.y+right.y)/2*renderScale)-layer.top;
+ const {width,height}=await sharp(layer.input).metadata();
+ if(split<=0)return {behind:layer,front:null};
+ if(split>=height)return {behind:null,front:layer};
+ const [upper,lower]=await Promise.all([
+  sharp(layer.input).extract({left:0,top:0,width,height:split}).png().toBuffer(),
+  sharp(layer.input).extract({left:0,top:split,width,height:height-split}).png().toBuffer()
+ ]);
+ return {
+  behind:{input:lower,left:layer.left,top:layer.top+split},
+  front:{input:upper,left:layer.left,top:layer.top}
+ };
+}
+
+export async function createFixedFemaleLabBase(outfit,face,hair=null,evidence=null,renderScale=LAB_GUIDE_RENDER_SCALE,headScale=1,hairScale=1,hairLift=.082,guideHeadMultiplier=1,hairDownOffset=0,neckRise=0,neckColourFace=face,hairFitter=fitLabHairBehindFace,{fillNeck=true,earSource=null,templatePath,uploadName,matchOutfitHead=false,preserveSourceEars=false,layerHairAtEars=false}={}){
  if(![1,LAB_GUIDE_RENDER_SCALE].includes(renderScale))throw Error('Invalid guide render scale');
  const canonical=await reference();
  const adaptive=renderScale===2&&headScale===1.045&&hairLift===.162;
@@ -453,24 +469,23 @@ export async function createFixedFemaleLabBase(outfit,face,hair=null,evidence=nu
  const garmentLayer=await renderRegisteredGarment(outfit,layout,garment,renderScale);
  const faceImage=renderScale===1?target.placed:await sharp(face).resize({width:target.width*renderScale,height:target.height*renderScale,fit:'fill'}).png().toBuffer();
  const faceLayer={input:faceImage,left:target.left*renderScale,top:target.top*renderScale};
- // Male guides retain original visible ear skin using the bounded source-alpha
- // and skin-color mask. The selected hair PNG still covers the ears where it
- // actually overlaps them. Female selected-hair behavior remains unchanged.
- const ears=(preserveSourceEars||!hair&&!khaki)&&earSource&&evidence?await visibleEarLayer(earSource,evidence,target,renderScale):null;
- // For the adaptive long-hair fit, keep the existing lower face visible in
- // front of the hair. The selected garment is still the topmost layer.
- let jawLayer=null;
- if(hairLayer?.clearJaw===true){
-  const {data:rgba,info}=await sharp(faceImage).ensureAlpha().raw().toBuffer({resolveWithObject:true});
-  const first=Math.floor(info.height*.28),full=Math.ceil(info.height*.48);
-  for(let y=0;y<info.height;y++){
-   const t=Math.max(0,Math.min(1,(y-first)/Math.max(1,full-first)));
-   const weight=t*t*(3-2*t);
-   for(let x=0;x<info.width;x++){const a=(y*info.width+x)*4+3;rgba[a]=Math.round(rgba[a]*weight);}
-  }
-  jawLayer={input:await sharp(rgba,{raw:{width:info.width,height:info.height,channels:4}}).png().toBuffer(),left:faceLayer.left,top:faceLayer.top};
- }
- return sharp({create:{width:W*renderScale,height:H*renderScale,channels:4,background:'#ffffff'}}).composite([...(fillNeck?[{input:neck}]:[]),...(ears?[ears]:[]),faceLayer,...(hairLayer?[{input:hairLayer.input,left:hairLayer.left,top:hairLayer.top}]:[]),...(jawLayer?[jawLayer]:[]),garmentLayer]).png().toBuffer();
+ const preserveEars=layerHairAtEars||preserveSourceEars||!hair&&!khaki;
+ const [ears,hairParts]=await Promise.all([
+  preserveEars&&earSource&&evidence?visibleEarLayer(earSource,evidence,target,renderScale):null,
+  layerHairAtEars&&hairLayer?splitHairAtEarLevel(hairLayer,target,evidence,renderScale):{behind:null,front:hairLayer}
+ ]);
+ // Keep the fitted hair at exactly the same coordinates. The neck and
+ // face occlude its lower lengths, and visible source ears cover both parts.
+ const layers=[
+  hairParts.behind,
+  fillNeck?{input:neck}:null,
+  layerHairAtEars?null:ears,
+  faceLayer,
+  hairParts.front,
+  layerHairAtEars?ears:null,
+  garmentLayer
+ ].filter(Boolean);
+ return sharp({create:{width:W*renderScale,height:H*renderScale,channels:4,background:'#ffffff'}}).composite(layers).png().toBuffer();
 }
 export async function fixedFemaleLabPayload({prompt,order,files,fields}){
  if(order!=='person-outfit-hair')throw Error('Invalid reference order');

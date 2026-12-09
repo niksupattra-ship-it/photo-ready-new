@@ -1,7 +1,8 @@
+import {FEMALE_GUIDE_LAYER_REVISION} from './female-guide-settings.js';
 import {FEMALE_55_LAB_PROMPT} from './female-55-lab-prompt.js';
 import {PRODUCTION_LAB_FLASH_PROMPT} from './female-lab-flash-prompt.js';
 import {completeCurrentFemaleResult} from './female-current-output.js';
-import {createCurrentFemaleGuide,currentFemaleCompositePayload} from './female-current-composite.js';
+import {createCurrentFemaleGuide,currentFemaleCompositePayload,prepareFemaleGuideEarSource} from './female-current-composite.js';
 import multer from 'multer';
 import {fileURLToPath} from 'node:url';
 import {registerFemaleLabTransport} from './female-full-lab-transport.js';
@@ -27,10 +28,10 @@ export function registerFemaleGuidePreview(app,route,removeBackground){
   try{
    const person=req.files?.person?.[0]?.buffer;
    if(error||!req.files?.outfit?.[0]||!person)throw Error('Missing references');
-   const earSource=await removeBackground(person);
+   const earSource=await prepareFemaleGuideEarSource(person,removeBackground);
    let method='original';
    const guide=await createCurrentFemaleGuide({files:req.files,fields:req.body},undefined,undefined,undefined,undefined,undefined,{earSource,onHairFit:fit=>{method=fit.method;}});
-   res.set({'X-IDPROM-Guide-Hair':'native-png-v1','X-IDPROM-Hair-Fit':method}).type('png').send(guide);
+   res.set({'X-IDPROM-Guide-Hair':'native-png-v1','X-IDPROM-Guide-Revision':FEMALE_GUIDE_LAYER_REVISION,'X-IDPROM-Hair-Fit':method}).type('png').send(guide);
   }catch{res.status(400).json({error:'เตรียมไกด์ไม่ได้ กรุณาใช้รูปหน้าตรงและเลือกชุดใหม่'});}
  }));
 }

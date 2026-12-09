@@ -1,3 +1,4 @@
+import sharp from 'sharp';
 import {createFixedFemaleLabBase,fitLabHairBehindFace} from './female-lab-fixed-guide.js';
 import {fitFemaleTrialNativeHair} from './female-trial-native-hair.js';
 import {makeAdaptiveLongHairFitter} from './female-adaptive-long-hair.js';
@@ -17,12 +18,20 @@ function femaleGuideHairFitter(hairId,onFit){
  return fitFemaleTrialNativeHair;
 }
 
+// MODNet returns a new raster without the upload's EXIF tag. Align it to
+// the same display orientation as the face crop before extracting ear pixels.
+export async function prepareFemaleGuideEarSource(person,removeBackground){
+ const input=sharp(person);
+ const {orientation}=await input.metadata();
+ return removeBackground(orientation>1?await input.rotate().png().toBuffer():person);
+}
+
 // Shared female guide for production and the two built-in lab pages.
 export async function createCurrentFemaleGuide({files,fields},guideHeadMultiplier=FEMALE_GUIDE_HEAD_MULTIPLIER,hairDownOffset=0,hairScaleMultiplier=1,neckRise=FEMALE_GUIDE_NECK_RISE,hairFitter,guideOptions){
  const person=files?.person?.[0]?.buffer,outfit=files?.outfit?.[0]?.buffer,hair=files?.hair?.[0]?.buffer;
  if(!person?.length||!outfit?.length)throw Error('Missing composite references');
  const face=files?.face?.[0]?.buffer||await prepareFemaleFace(person,fields?.femalePreplacedFace);
- return createFixedFemaleLabBase(outfit,face,hair||null,fields?.femalePreplacedFace,2,1.045,hairScaleMultiplier,.162,guideHeadMultiplier,hairDownOffset,neckRise,face,hairFitter??(guideOptions?.matchOutfitHead?fitLabHairBehindFace:femaleGuideHairFitter(fields?.hairId,guideOptions?.onHairFit)),{...guideOptions,templatePath:fields?.neckOutfitReferencePath,uploadName:files?.outfit?.[0]?.originalname});
+ return createFixedFemaleLabBase(outfit,face,hair||null,fields?.femalePreplacedFace,2,1.045,hairScaleMultiplier,.162,guideHeadMultiplier,hairDownOffset,neckRise,face,hairFitter??(guideOptions?.matchOutfitHead?fitLabHairBehindFace:femaleGuideHairFitter(fields?.hairId,guideOptions?.onHairFit)),{...guideOptions,layerHairAtEars:!guideOptions?.matchOutfitHead,templatePath:fields?.neckOutfitReferencePath,uploadName:files?.outfit?.[0]?.originalname});
 }
 const fromGuide=female55LabPayloadFrom(()=>{throw Error('Missing complete guide');},FEMALE_55_LAB_PROMPT);
 export async function currentFemaleCompositePayload(options){
