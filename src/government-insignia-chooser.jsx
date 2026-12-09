@@ -31,9 +31,9 @@ export function KhakiNameplateForm({value,onApply,busy=false}){
 
 // This panel uses the existing Studio asset library and its undo/export path.
 // It never creates an AI job or chooses a civil-service rank for the customer.
-export function GovernmentInsigniaChooser({collarPins=[],chestPins=[],ribbons=[],selected={},busy=false,onChoose,onClose,quickResult=false,placementReview=false,onRealDetails=null,realDetailsActive=false,nameplate=null}){
+export function GovernmentInsigniaChooser({collarPins=[],chestPins=[],ribbons=[],selected={},busy=false,onChoose,onClose,quickResult=false,placementReview=false,onRealDetails=null,realDetailsActive=false,realDetailShouldersOnly=false,nameplate=null}){
  const [tab,setTab]=useState('collar');
- const tabs=[['collar','ปกคอ'],['chest','เข็มติดอก'],['ribbon','แพรแถบ'],...(onRealDetails?[['details','กระดุม/บ่า']]:[]),...(nameplate?[['nameplate','ป้ายชื่อ']]:[])];
+ const tabs=[['collar','ปกคอ'],['chest','เข็มติดอก'],['ribbon','แพรแถบ'],...(onRealDetails?[['details',realDetailShouldersOnly?'เครื่องหมายบ่า':'กระดุม/บ่า']]:[]),...(nameplate?[['nameplate','ป้ายชื่อ']]:[])];
  const options=tab==='collar'?collarPins:tab==='chest'?chestPins:tab==='ribbon'?ribbons:[];
  // Use prebuilt small WebP menu images. Preserve the original PNG files
  // and paired left/right images for actual placement and full Studio.
@@ -47,8 +47,8 @@ export function GovernmentInsigniaChooser({collarPins=[],chestPins=[],ribbons=[]
   <nav className="idprom-government-insignia-tabs" aria-label="ประเภทเครื่องหมาย">
    {tabs.map(([id,label])=><button type="button" key={id} className={tab===id?'selected':''} aria-pressed={tab===id} onClick={()=>setTab(id)}>{label}</button>)}
   </nav>
-  {tab==='nameplate'&&nameplate?<KhakiNameplateForm key={nameplate.id} {...nameplate} busy={busy}/>:tab==='details'?<div className="idprom-government-real-details">
-   <button type="button" disabled={busy} onClick={onRealDetails}>{realDetailsActive?'ใช้รายละเอียดภาพ AI เดิม':'วางกระดุมและบ่าจากชุดจริง'}</button>
+  {tab==='nameplate'&&nameplate?<KhakiNameplateForm key={nameplate.id} {...nameplate} busy={busy}/>:tab==='details'&&onRealDetails?<div className="idprom-government-real-details">
+   <button type="button" disabled={busy} onClick={onRealDetails}>{realDetailsActive?(realDetailShouldersOnly?'ใช้เครื่องหมายบ่าเดิม':'ใช้รายละเอียดภาพ AI เดิม'):(realDetailShouldersOnly?'วางเครื่องหมายบ่าจากชุดจริง':'วางกระดุมและบ่าจากชุดจริง')}</button>
   </div>:<>
    <div className="idprom-government-insignia-options">
     <button type="button" className={!selected[tab]?'selected':''} disabled={busy} onClick={()=>onChoose(tab,null)}>

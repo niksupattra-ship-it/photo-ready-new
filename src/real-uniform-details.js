@@ -1,7 +1,12 @@
 // Pure image geometry. Never infer details from face landmarks or fixed output coordinates.
 export const REAL_UNIFORM_DETAILS_VERSION='real-uniform-details-v6-button105-alpha-safe-cleanup';
 export const REAL_UNIFORM_DETAIL_TEMPLATES=new Set(['female-operational','female-academic','female-senior','female-government-employee','male-government-employee','interior-01','interior-02','interior-03'].map(name=>'/assets/government-uniforms/'+name+'.png'));
-export function realUniformDetailsVersionFor(template=''){return /\/(?:male-government-employee|interior-0[123])\.png$/.test(template)?'real-uniform-details-v6-button105-male-equal-boards':REAL_UNIFORM_DETAILS_VERSION}
+export const KHAKI_SHOULDER_TEMPLATES=new Set(['operational','academic','senior'].map(level=>'/assets/government-uniforms/female-khaki-'+level+'.png'));
+export const usesMaleUniformDetailReference=template=>/\/(?:male-government-employee|interior-0[123])\.png$/.test(template);
+export function realUniformDetailsVersionFor(template=''){
+ if(KHAKI_SHOULDER_TEMPLATES.has(template))return 'real-uniform-details-khaki-shoulders-v1';
+ return usesMaleUniformDetailReference(template)?'real-uniform-details-v6-button105-male-equal-boards':REAL_UNIFORM_DETAILS_VERSION;
+}
 // Only the final native button overlay grows; retain its center and aspect.
 export function finalUniformDetailScale(kind,sx,sy){
  if(kind!=='button')return {sx,sy};
@@ -9,6 +14,8 @@ export function finalUniformDetailScale(kind,sx,sy){
  return {sx:scale,sy:scale};
 }
 const gold=(r,g,b,a)=>a>100&&r>115&&g>75&&r>b+28&&g>b+12&&r>g*.82;
+// On khaki straps, cloth is already yellow-brown and the gold bars may be separated.
+const khakiGold=(r,g,b,a)=>a>130&&r>125&&g>90&&r-b>55&&g-b>36;
 const cross=(o,a,b)=>(a.x-o.x)*(b.y-o.y)-(a.y-o.y)*(b.x-o.x);
 export function detailHull(points){
  const sorted=[...points].sort((a,b)=>a.x-b.x||a.y-b.y),lower=[],upper=[];
@@ -26,7 +33,7 @@ function geometry(points,angleOverride){
  const loU=minU-1,hiU=maxU+1,loV=minV-1,hiV=maxV+1;
  return {cx:cx+(loU+hiU)/2*c-(loV+hiV)/2*s,cy:cy+(loU+hiU)/2*s+(loV+hiV)/2*c,w:hiU-loU,h:hiV-loV,angle,hull:detailHull(points)};
 }
-function boardGeometry(group,data,width){
+function boardGeometry(group,data,width,khakiShouldersOnly){
  const columns=new Map();for(const p of group.points){const old=columns.get(p.x)||{x:p.x,lo:Infinity,hi:-Infinity};old.lo=Math.min(old.lo,p.y);old.hi=Math.max(old.hi,p.y);columns.set(p.x,old)}
  const middle=[...columns.values()].filter(p=>p.x>group.left+group.w*.22&&p.x<group.right-group.w*.22);
  if(middle.length<group.w*.25)return null;
@@ -35,14 +42,22 @@ function boardGeometry(group,data,width){
  const angle=Math.atan((top.slope+bottom.slope)/2);if(Math.abs(angle)>.7)return null;
  const points=group.points.filter(p=>p.y>=top.slope*p.x+top.intercept-2&&p.y<=bottom.slope*p.x+bottom.intercept+2);
  if(points.length<20)return null;
- const result=geometry(points,angle);if(result.h>result.w*.48||result.h<result.w*.08)return null;
+ const result=geometry(khakiShouldersOnly?group.points:points,angle);if(result.h>result.w*.48||result.h<result.w*.08)return null;
+ if(khakiShouldersOnly)return result;
  let dark=0,total=0;for(const p of points){const y=Math.round((top.slope*p.x+top.intercept+bottom.slope*p.x+bottom.intercept)/2),i=(y*width+p.x)*4;if(data[i+3]>100){total++;if(Math.max(data[i],data[i+1],data[i+2])<145)dark++}}
  return dark>total*.08?result:null;
 }
-export function detectUniformDetails({data,width:w,height:h}={}){
+export function detectUniformDetails({data,width:w,height:h}={},{khakiShouldersOnly=false}={}){
  if(!data||!Number.isInteger(w)||!Number.isInteger(h)||w<160||h<160||w>1200||h>2000||data.length!==w*h*4)return null;
  const mask=new Uint8Array(w*h),dilated=new Uint8Array(w*h),seen=new Uint8Array(w*h),queue=new Int32Array(w*h);
- for(let y=0;y<h;y++)for(let x=0;x<w;x++){const n=y*w+x,i=n*4;if(gold(data[i],data[i+1],data[i+2],data[i+3])){mask[n]=1;for(let dy=-2;dy<=2;dy++)for(let dx=-2;dx<=2;dx++){if(x+dx>=0&&x+dx<w&&y+dy>=0&&y+dy<h)dilated[(y+dy)*w+x+dx]=1}}}
+ const isGold=khakiShouldersOnly?khakiGold:gold,radiusX=khakiShouldersOnly?8:2,radiusY=khakiShouldersOnly?4:2;
+ for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+  const n=y*w+x,i=n*4;
+  if(!isGold(data[i],data[i+1],data[i+2],data[i+3]))continue;
+  mask[n]=1;
+  const left=Math.max(0,x-radiusX),right=Math.min(w,x+radiusX+1);
+  for(let row=Math.max(0,y-radiusY);row<=Math.min(h-1,y+radiusY);row++)dilated.fill(1,row*w+left,row*w+right);
+ }
  const groups=[];
  for(let n=0;n<mask.length;n++){
   if(!dilated[n]||seen[n])continue;
@@ -59,10 +74,11 @@ export function detectUniformDetails({data,width:w,height:h}={}){
   if(!pair||score>pair.score)pair={a,b,score};
  }
  if(!pair)return null;
- const shapes=[pair.a,pair.b].map(g=>boardGeometry(g,data,w));
+ const shapes=[pair.a,pair.b].map(g=>boardGeometry(g,data,w,khakiShouldersOnly));
  if(shapes.some(g=>!g))return null;
  const boards=shapes.map(g=>({...g,kind:'shoulder'}));
  if(boards.some(g=>g.w/g.h<2||g.w/g.h>12||Math.abs(g.angle)>.8))return null;
+ if(khakiShouldersOnly)return {boards,buttons:[],width:w,height:h};
  const center=(pair.a.cx+pair.b.cx)/2,shoulderY=(pair.a.cy+pair.b.cy)/2;
  const buttons=groups.filter(g=>Math.abs(g.cx-center)<w*.04&&g.cy>shoulderY+h*.015&&g.w>w*.009&&g.w<w*.065&&g.h>h*.006&&g.h<h*.065&&g.w/g.h>.6&&g.w/g.h<1.5).sort((a,b)=>a.cy-b.cy).slice(0,6).map(g=>({kind:'button',cx:g.cx,cy:g.cy,w:g.w+2,h:g.h+2,angle:0,hull:detailHull(g.points)}));
  return {boards,buttons,width:w,height:h};
