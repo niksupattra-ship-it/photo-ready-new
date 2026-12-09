@@ -101,11 +101,12 @@ test('repeated hairstyle edits use the original upload and exact selected PNG in
  const hash=value=>createHash('sha256').update(value).digest('hex');
  for(const n of [80,79,80,79]){
   const id='seedream-'+n,hair=await readFile(root+'public/assets/seedream-hairstyles/references/'+n+'.png');
-  const expected=await productionLabPayload({prompt:productionLabPrompt(),files:{person:[input],outfit:[{buffer:outfit}],hair:[{buffer:hair}]},fields});
+  const selectedFields={...fields,hairId:id};
+  const expected=await productionLabPayload({prompt:productionLabPrompt(),files:{person:[input],outfit:[{buffer:outfit}],hair:[{buffer:hair}]},fields:selectedFields});
   const digest=hash(expected.image[0]);if(guides.has(n))assert.equal(digest,guides.get(n));else guides.set(n,digest);
   let stage=0;const audit=createMakeupRequestAudit(async request=>{calls++;stage++;if(stage===1)assert.equal(hash(JSON.stringify(seedreamReviewPayload(request))),hash(JSON.stringify(expected)));else {assert.equal(stage,2);assert.equal(request.prompt,PRODUCTION_LAB_FLASH_PROMPT);assert.deepEqual(request.portrait,png);}return {png};},{requirePolicy:true});
   const mask=await sharp({create:{width:478,height:638,channels:4,background:'#fff'}}).extend({left:1,right:1,top:1,bottom:1,background:'#00000000'}).png().toBuffer();
-  await processProductionPortrait({input,fields:{...fields,hairId:id,sourceJobId:'previous-completed-job',creditKind:'hairstyle'},root,key:'inert',currentHair:Buffer.from('must not become reference'),removeBackground:async()=>mask,requestPortrait:audit.requestPortrait});
+  await processProductionPortrait({input,fields:{...selectedFields,sourceJobId:'previous-completed-job',creditKind:'hairstyle'},root,key:'inert',currentHair:Buffer.from('must not become reference'),removeBackground:async()=>mask,requestPortrait:audit.requestPortrait});
  }
  assert.notEqual(guides.get(79),guides.get(80));assert.equal(calls,8);
 });
