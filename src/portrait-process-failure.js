@@ -15,7 +15,13 @@ export function describePortraitFailure(error,english=false){
  if(error?.idpromRecoverableJob){
   return make('recover_result','AI finished — recover your photo','The photo was generated, but Studio could not finish displaying it. Choose Recover original result to reopen the SAME job without another AI generation or credit reservation.','AI สร้างรูปเสร็จแล้ว · รับผลเดิมได้','AI สร้างรูปสำเร็จ แต่ Studio เปิดผลไม่ครบ กด “รับผลเดิม” เพื่อเปิดงานเดิม โดยไม่สร้างซ้ำหรือจองเครดิตใหม่');
  }
- if(code==='AI_INPUT_REJECTED'||code==='AI_OUTPUT_REJECTED'||/SensitiveContentDetected/.test(message)){
+ if(code==='RUNWAY_CREDIT_UNAVAILABLE'){
+  return make('provider_unavailable','Photo service temporarily unavailable','The image service cannot start new jobs right now. Your source photo is kept.','ระบบสร้างรูปหยุดชั่วคราว','ผู้ให้บริการยังรับงานใหม่ไม่ได้ รูปต้นฉบับยังอยู่ กรุณาลองอีกครั้งเมื่อระบบพร้อม');
+ }
+ if(['RUNWAY_REQUEST_REJECTED','RUNWAY_REFERENCE_REJECTED'].includes(code)){
+  return make('network','Could not start this photo','The image provider could not start the job. Try the same photo again.','เริ่มสร้างรูปไม่ได้','ผู้ให้บริการยังเริ่มงานนี้ไม่ได้ กด “ลองอีกครั้ง” เพื่อใช้รูปเดิม');
+ }
+ if(code==='RUNWAY_CONTENT_REJECTED'||code==='AI_INPUT_REJECTED'||code==='AI_OUTPUT_REJECTED'||/SensitiveContentDetected/.test(message)){
   return make('provider_rejected','Image could not be generated','The image provider did not return a usable image. No photo will be substituted for a rejected output.','AI ไม่อนุญาตให้สร้างภาพนี้','ผู้ให้บริการ AI ไม่ส่งผลลัพธ์สำหรับภาพนี้ ระบบจะไม่ใช้ภาพอื่นแทน');
  }
  if(stage==='quality_check'||code==='portrait_finish_incomplete'||code==='selected_hairstyle_mismatch'){

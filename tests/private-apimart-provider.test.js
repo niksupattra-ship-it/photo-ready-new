@@ -171,3 +171,60 @@ test('Runway submits once when the creation response is ambiguous or asks for a 
   assert.equal(submits,1);
  }
 });
+
+test('Runway changes reference transport after a definitive URI rejection without changing PNG bytes',async()=>{
+ const sharp=(await import('sharp')).default;
+ const {requestRunwayFemaleImage}=await import('../runway-female-lab-transport.js');
+ const png=await sharp(Buffer.alloc(64*80*3).map((_,i)=>(i*37+(i>>8))%256),{raw:{width:64,height:80,channels:3}}).png().toBuffer();
+ const output='https://example.cloudfront.net/recovered.png';
+ let submits=0,uploaded=false;
+ const fetchImpl=async(input,options)=>{
+  const path=new URL(input).pathname;
+  if(path==='/v1/text_to_image'){
+   const payload=JSON.parse(options.body);
+   if(++submits===1){
+    assert.match(payload.referenceImages[0].uri,/^data:image\/png;base64,/);
+    return Response.json({issues:[{path:['referenceImages',0,'uri']}]},{status:400});
+   }
+   assert.equal(payload.referenceImages[0].uri,'runway://original');
+   assert.equal(payload.promptText,'same guide');
+   return Response.json({id:'accepted'});
+  }
+  if(path==='/v1/uploads')return Response.json({uploadUrl:'https://upload.example.com/signed',fields:{key:'inert'},runwayUri:'runway://original'});
+  if(path==='/signed'){
+   assert.deepEqual(Buffer.from(await options.body.get('file').arrayBuffer()),png);
+   assert.equal(options.headers,undefined);uploaded=true;return new Response(null,{status:204});
+  }
+  if(path==='/v1/tasks/accepted')return Response.json({status:'SUCCEEDED',output:[output]});
+  assert.equal(String(input),output);return new Response(png);
+ };
+ assert.deepEqual(await requestRunwayFemaleImage({key:'inert',prompt:'same guide',png,stage:'base',fetchImpl,pollMs:1}),png);
+ assert.equal(submits,2);assert(uploaded);
+});
+
+test('Runway account and content rejections do not resubmit portraits',async()=>{
+ const {requestRunwayFemaleImage,runwayErrorDetail}=await import('../runway-female-lab-transport.js');
+ const {portraitJobError}=await import('../src/portrait-job-error.js');
+ const {describePortraitFailure}=await import('../src/portrait-process-failure.js');
+ for(const [body,balance,code] of [
+  [{error:'insufficient credits'},500,'RUNWAY_CREDIT_UNAVAILABLE'],
+  [{error:'request rejected'},0,'RUNWAY_CREDIT_UNAVAILABLE'],
+  [{error:{code:'InputImageSensitiveContentDetected'}},500,'RUNWAY_CONTENT_REJECTED'],
+  [{error:'request rejected'},500,'RUNWAY_REQUEST_REJECTED']
+ ]){
+  let submissions=0;
+  const fetchImpl=async input=>{
+   const path=new URL(input).pathname;
+   if(path==='/v1/organization')return Response.json({creditBalance:balance});
+   assert.equal(path,'/v1/text_to_image');submissions++;
+   return Response.json(body,{status:400});
+  };
+  await assert.rejects(requestRunwayFemaleImage({key:'inert',prompt:'unchanged',png:Buffer.from('inert'),stage:'base',fetchImpl}),error=>{
+   assert.equal(runwayErrorDetail(error),code);
+   assert.equal(portraitJobError('failed: '+code).code,code);
+   if(code==='RUNWAY_CREDIT_UNAVAILABLE')assert.equal(describePortraitFailure(portraitJobError(code)).code,'provider_unavailable');
+   return true;
+  });
+  assert.equal(submissions,1);
+ }
+});
