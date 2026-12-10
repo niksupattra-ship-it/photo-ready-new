@@ -32,7 +32,7 @@ export function registerFemaleGuidePreview(app,route,removeBackground,guideOptio
    const earSource=await prepareFemaleGuideEarSource(person,removeBackground);
    let method='original';
    const guide=await createCurrentFemaleGuide({files:req.files,fields:req.body},undefined,undefined,undefined,undefined,undefined,{...guideOptions,earSource,onHairFit:fit=>{method=fit.method;}});
-   res.set({'X-IDPROM-Guide-Hair':'native-png-v1','X-IDPROM-Guide-Revision':guideOptions?.labAdaptiveRegistration?'lab-legacy-hair-v5':FEMALE_GUIDE_LAYER_REVISION,'X-IDPROM-Hair-Fit':method}).type('png').send(guide);
+   res.set({'X-IDPROM-Guide-Hair':'native-png-v1','X-IDPROM-Guide-Revision':guideOptions?.labAdaptiveRegistration?'lab-pixel-calibration-v6':FEMALE_GUIDE_LAYER_REVISION,'X-IDPROM-Hair-Fit':method}).type('png').send(guide);
   }catch{res.status(400).json({error:'เตรียมไกด์ไม่ได้ กรุณาใช้รูปหน้าตรงและเลือกชุดใหม่'});}
  }));
 }

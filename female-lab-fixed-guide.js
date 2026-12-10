@@ -5,6 +5,7 @@ import {createHash} from 'node:crypto';
 import {createFemaleGarmentLayout,femaleLabChinPlacement,guardCollarRegistration} from './female-portrait-layout.js';
 import {prepareFemaleFace,labVisibleForeheadLayer} from './female-preplaced-face.js';
 import {hairPreviewTransform} from './female-lab-legacy-hair-fit.js';
+import {calibrateLabHairPreview} from './female-lab-hair-calibration.js';
 import {femaleFaceCropGeometry,FEMALE_FACE_OUTLINE,parseFemaleFaceEvidence} from './female-preplaced-face-contract.js';
 import {seedreamProPayload} from './seedream-pro-payload.js';
 import {measureUniformAnchors} from './src/portrait-uniform-fit.js';
@@ -385,9 +386,11 @@ export function extendedGuideNeckBacking({cx,span,chin,collar,colour,renderScale
  const upper=span*.10*widthScale,base=span*.12*widthScale;
  return Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${W*renderScale}" height="${H*renderScale}" viewBox="0 0 768 1024"><path ${growth===1?'':`transform="translate(${cx} ${chin}) scale(${growth}) translate(${-cx} ${-chin})"`} d="M ${cx-upper} ${chin-span*.03} L ${cx-base} ${collar+span*.10} L ${cx-span*.22} ${collar+span*.22} L ${cx-span*.27} ${Math.min(H,collar+span*.65)} L ${cx+span*.27} ${Math.min(H,collar+span*.65)} L ${cx+span*.22} ${collar+span*.22} L ${cx+base} ${collar+span*.10} L ${cx+upper} ${chin-span*.03} Z" fill="${colour}"/></svg>`);
 }
-async function splitHairAtEarLevel(layer,target,evidence,renderScale){
+async function splitHairAtEarLevel(layer,target,evidence,renderScale,lab=false){
  const {left,right}=labHeadAnchors(target,evidence);
- const split=Math.round((left.y+right.y)/2*renderScale)-layer.top;
+ const g=lab?femaleFaceCropGeometry(evidence):null;
+ const eyeY=g?target.top+(-g.minY*g.q+3)*target.height/g.height:(left.y+right.y)/2;
+ const split=Math.round(eyeY*renderScale)-layer.top;
  const {width,height}=await sharp(layer.input).metadata();
  if(split<=0)return {behind:layer,front:null};
  if(split>=height)return {behind:null,front:layer};
@@ -527,7 +530,7 @@ function labSourceLandmarks(source,reference,width,height){
  }
  return {points:Object.fromEntries(Object.entries(points).map(([id,p])=>[id,{x:p.x/width,y:p.y/height}])),method};
 }
-export async function fitLabRegisteredHairV2(hair,target,evidence,renderScale=1,hairScale=1,hairLift=0,onFit,reference){
+export async function fitLabRegisteredHairV2(hair,target,evidence,renderScale=1,hairScale=1,hairLift=0,onFit,reference,hairId){
  const meta=await sharp(hair,{limitInputPixels:33554432}).metadata();
  if(meta.format!=='png'||!meta.hasAlpha||!evidence)throw Error('Invalid lab hair reference');
  const m=await measureLabHair(hair);
@@ -535,19 +538,37 @@ export async function fitLabRegisteredHairV2(hair,target,evidence,renderScale=1,
  const source=m.calibration||{forehead:{x:m.center,y:m.forehead},left:{x:m.anchor.left,y:m.anchor.y},right:{x:m.anchor.right,y:m.anchor.y}};
  const {g,points}=labLocalLandmarks(evidence);
  const to=Object.fromEntries(Object.entries(points).map(([id,p])=>[id,{x:(target.left+((p.x-g.minX)*g.q+3)*target.width/g.width)/W,y:(target.top+((p.y-g.minY)*g.q+3)*target.height/g.height)/H}]));
- let from=labSourceLandmarks(source,reference,meta.width,meta.height),matrix;
+ const calibrated=await calibrateLabHairPreview(hair,hairId,reference);
+ let from=calibrated?{points:calibrated.points,method:'pixel-calibrated-v6'}:labSourceLandmarks(source,null,meta.width,meta.height),matrix;
  try{matrix=hairPreviewTransform(from.points,meta.width,meta.height,to,W,H);}
  catch(error){
-  if(from.method!=='legacy-preview-landmarks')throw error;
+  if(!calibrated)throw error;
   from=labSourceLandmarks(source,null,meta.width,meta.height);
   matrix=hairPreviewTransform(from.points,meta.width,meta.height,to,W,H);
  }
- // Both sets of landmarks are leveled on their eye axis. The old rigid
- // transform is therefore a uniform scale plus translation in guide space.
  const q=Math.hypot(matrix.a,matrix.b);
- if(!(q>0)||Math.abs(matrix.b)>q*.0001)throw Error('Invalid leveled hair transform');
- const fit={q,tx:matrix.e,ty:matrix.f};
- const layer=await placeNativeCatalogueHairAtFit(hair,fit,renderScale);
+ if(!(q>0)||!Number.isFinite(q))throw Error('Invalid hair transform');
+ // The original rigid solver can return a small eye-axis rotation. Render
+ // the exact similarity matrix in one pass; never approximate it by moving
+ // the face or changing separate horizontal/vertical scale factors.
+ const angle=Math.atan2(matrix.b,matrix.a);
+ if(Math.abs(angle)>.20)throw Error('Hair reference angle is incompatible');
+ const {g:geom,points:local}=labLocalLandmarks(evidence);
+ const guidePoint=p=>({x:target.left+((p.x-geom.minX)*geom.q+3)*target.width/geom.width,y:target.top+((p.y-geom.minY)*geom.q+3)*target.height/geom.height});
+ const head=labHeadAnchors(target,evidence),polygon=geom.polygon.map(guidePoint);
+ const eyes=[guidePoint(local[33]),guidePoint(local[263])];
+ // Check the exact alpha at the eye line and contour. For estimated references
+ // only, refine the placement against the actual source opening instead of
+ // trusting fabricated preview landmarks.
+ let layer;
+ if(from.method!=='pixel-calibrated-v6'){
+  const initial={q,tx:matrix.e,ty:matrix.f};
+  const fit=optimizeLabHairOpening({head,polygon,eyes,source,target,alpha:m.data,width:m.info.width,height:m.info.height,initial,bounds:m.bounds});
+  layer=await placeNativeCatalogueHairAtFit(hair,fit,renderScale);
+ }else{
+  const svg=Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${W*renderScale}" height="${H*renderScale}" viewBox="0 0 ${W} ${H}"><image width="${meta.width}" height="${meta.height}" transform="matrix(${matrix.a} ${matrix.b} ${matrix.c} ${matrix.d} ${matrix.e} ${matrix.f})" xlink:href="data:image/png;base64,${hair.toString('base64')}"/></svg>`);
+  layer={input:await sharp(svg,{unlimited:true}).png().toBuffer(),left:0,top:0};
+ }
  if(!layer)throw Error('Could not register hair PNG');
  onFit?.({method:from.method,scale:q});
  return layer;
@@ -668,7 +689,7 @@ export async function createFixedFemaleLabBase(outfit,face,hair=null,evidence=nu
  const preserveEars=layerHairAtEars||preserveSourceEars||!hair&&!khaki;
  const [ears,hairParts,forehead]=await Promise.all([
   preserveEars&&earSource&&evidence?visibleEarLayer(earSource,evidence,target,renderScale):null,
-  layerHairAtEars&&hairLayer?splitHairAtEarLevel(hairLayer,target,evidence,renderScale):{behind:null,front:hairLayer},
+  layerHairAtEars&&hairLayer?splitHairAtEarLevel(hairLayer,target,evidence,renderScale,labAdaptiveRegistration):{behind:null,front:hairLayer},
   labAdaptiveRegistration?labVisibleForeheadLayer(labSkinSource,evidence,target,renderScale):null
  ]);
  // Keep the fitted hair at exactly the same coordinates. The neck and

@@ -32,7 +32,7 @@ export async function createCurrentFemaleGuide({files,fields},guideHeadMultiplie
  if(!person?.length||!outfit?.length)throw Error('Missing composite references');
  const face=files?.face?.[0]?.buffer||await prepareFemaleFace(person,fields?.femalePreplacedFace);
  const labV2=guideOptions?.labAdaptiveRegistration===true;
- const fitter=labV2?((...args)=>fitLabRegisteredHairV2(...args,guideOptions.onHairFit,fields?.labHairReference)):hairFitter??(guideOptions?.matchOutfitHead?fitLabHairBehindFace:femaleGuideHairFitter(fields?.hairId,guideOptions?.onHairFit));
+ const fitter=labV2?((...args)=>fitLabRegisteredHairV2(...args,guideOptions.onHairFit,fields?.labHairReference,fields?.hairId)):hairFitter??(guideOptions?.matchOutfitHead?fitLabHairBehindFace:femaleGuideHairFitter(fields?.hairId,guideOptions?.onHairFit));
  return createFixedFemaleLabBase(outfit,face,hair||null,fields?.femalePreplacedFace,2,labV2?1:1.045,hairScaleMultiplier,labV2?0:.162,labV2?1:guideHeadMultiplier,labV2?0:hairDownOffset,labV2?0:neckRise,face,fitter,{...guideOptions,labSkinSource:labV2?(guideOptions?.earSource||person):undefined,layerHairAtEars:!guideOptions?.matchOutfitHead,templatePath:fields?.neckOutfitReferencePath,uploadName:files?.outfit?.[0]?.originalname});
 }
 const fromGuide=female55LabPayloadFrom(()=>{throw Error('Missing complete guide');},FEMALE_55_LAB_PROMPT);

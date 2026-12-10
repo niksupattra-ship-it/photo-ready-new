@@ -46,8 +46,8 @@ async function preview(){
   if(!r.ok)throw Error('เตรียมไกด์ไม่สำเร็จ กรุณาเลือกรูปหน้าตรงและชุดใหม่');
   const blob=await r.blob();if(current!==sequence)return;guideBlob=blob;guideInputs=[person,outfit,hair];url=URL.createObjectURL(blob);image.src=url;image.hidden=false;download.href=url;download.hidden=false;
   status.textContent=hair
-   ?r.headers.get('X-IDPROM-Guide-Revision')==='lab-legacy-hair-v5'
-    ?(r.headers.get('X-IDPROM-Hair-Fit')==='legacy-preview-landmarks'?'ภาพไกด์ V5 · ระบบวาง PNG เดิม (จุดอ้างอิงจากภาพตัวอย่าง)':'ภาพไกด์ V5 · ระบบวาง PNG เดิม (ประมาณจุดจากช่องเปิด PNG)')
+   ?r.headers.get('X-IDPROM-Guide-Revision')==='lab-pixel-calibration-v6'
+    ?(r.headers.get('X-IDPROM-Hair-Fit')==='pixel-calibrated-v6'?'ภาพไกด์ V6 · เทียบขอบ PNG กับภาพตัวอย่างจริง':'ภาพไกด์ V6 · จัดจากช่องเปิด PNG (ยังไม่ได้ยืนยันพิกัดภาพตัวอย่าง)')
     :r.headers.get('X-IDPROM-Hair-Fit')==='adaptive-long-v1'
     ?'ภาพที่ส่งให้ AI · วางผมยาวหลังกรอบหน้าและคอ'
     :'ภาพที่ส่งให้ AI · ใช้ชุดและทรงผมที่เลือก'
