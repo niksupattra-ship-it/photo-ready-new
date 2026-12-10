@@ -9,6 +9,10 @@ import {createCurrentMaleGuide} from '../male-current-composite.js';
 import {FEMALE_NAVY_BUTTON_UP_TEMPLATE} from '../female-guide-settings.js';
 import {registerFemaleProductionLab,productionLabPayload} from '../female-production-lab.js';
 import {registerFemaleGuideEditLab} from '../female-guide-edit-lab.js';
+import {academicUniformTemplates} from '../academic-uniform-templates.js';
+import {academicUniformTemplateForUpload,restoreAcademicUniformDetails} from '../academic-uniform-details.js';
+import {nativeGarmentRegistration} from '../female-lab-fixed-guide.js';
+import {createFemaleGarmentLayout} from '../female-portrait-layout.js';
 
 const outfits=[
  ['female-job-white-button-up-shirt.png','female-white-shirt.png'],
@@ -103,6 +107,7 @@ test('all outfit groups use the calibrated fit in the Production Lab preview and
   form.set('hairId','seedream-80');
   const response=await fetch(origin+route+'/guide',{method:'POST',body:form});
   assert.equal(response.status,200);
+  assert.equal(response.headers.get('x-idprom-academic-uniform'),academicUniformTemplateForUpload({buffer:outfit}));
   return Buffer.from(await response.arrayBuffer());
  };
  const hair=await asset('seedream-hairstyles/references/80.png');
@@ -123,5 +128,45 @@ test('all outfit groups use the calibrated fit in the Production Lab preview and
   assert(guideEdit.equals(standard),path);
   assert(lab.equals(Buffer.from(payload.image[0].split(',')[1],'base64')),path);
   assert(!lab.equals(standard),path);
+ }
+});
+
+test('academic insignia use the selected source pixels and keep the existing transparency',async()=>{
+ const template='/assets/student-uniforms/female-msu.png';
+ const outfit=await asset(template.slice('/assets/'.length));
+ const {x,y,width,height}=await nativeGarmentRegistration(outfit,await createFemaleGarmentLayout(outfit),1);
+ const sample=await sharp(outfit).resize(width,height,{fit:'fill'}).ensureAlpha().raw().toBuffer();
+ const row=(px,py)=>((y+py)*768+x+px)*4;
+ // Simulate an AI output with the college pin and buttons replaced by cloth.
+ const canvas=Buffer.alloc(768*1024*4);
+ for(let i=0;i<canvas.length;i+=4)canvas.set([234,230,245,255],i);
+ for(let py=Math.max(0,-y);py<Math.min(height,1024-y);py++){
+  const left=Math.max(0,-x),right=Math.min(width,768-x);
+  sample.copy(canvas,row(left,py),(py*width+left)*4,(py*width+right)*4);
+ }
+ canvas[3]=0;
+ const positions=[[.647,.395],[.752,.625],[.500,.630]];
+ for(const [px,py] of positions)canvas.set([234,230,245,255],row(Math.round(width*px),Math.round(height*py)));
+ const restored=await restoreAcademicUniformDetails(await sharp(canvas,{raw:{width:768,height:1024,channels:4}}).png().toBuffer(),template);
+ const pixels=await sharp(restored).raw().toBuffer();
+ for(const [px,py] of positions){
+  const sx=Math.round(width*px),sy=Math.round(height*py);
+  const at=row(sx,sy),from=(sy*width+sx)*4;
+  assert.deepEqual(pixels.subarray(at,at+4),sample.subarray(from,from+4),'exact artwork at its guide coordinates');
+  assert.notDeepEqual(pixels.subarray(at,at+4),canvas.subarray(at,at+4));
+ }
+ assert.deepEqual(pixels.subarray(0,4),canvas.subarray(0,4));
+ const outside=(822*768+65)*4;
+ assert.deepEqual(pixels.subarray(outside,outside+4),canvas.subarray(outside,outside+4));
+ assert.equal(academicUniformTemplateForUpload({buffer:outfit,originalname:'custom.png'}),template);
+ assert.equal(academicUniformTemplateForUpload({buffer:restored,originalname:'female-msu.png'}),null);
+ assert.equal(await restoreAcademicUniformDetails(restored,'/assets/student-uniforms/male-02.png'),restored);
+});
+
+test('every marked gown and student reference resolves to its own artwork',async()=>{
+ for(const [template,{regions}] of academicUniformTemplates){
+  const garment=await asset(template.slice('/assets/'.length));
+  assert.equal(academicUniformTemplateForUpload({buffer:garment}),template);
+  assert(regions.length>0);
  }
 });

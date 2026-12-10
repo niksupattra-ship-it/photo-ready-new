@@ -251,14 +251,14 @@ export async function processProductionPortrait({input,fields,root,removeBackgro
  // legacy paired Makeup, reference boards or automatic repair generations.
  if(usesFemaleExactPrompt(fields)){
   const result=await generateExactFemalePortrait({input,fields,root,key,chosen:requestedHair,currentHair,requestPortrait,onStage,removeBackground});
-  await onStage('matting');const foreground=await prepareCurrentFemaleForeground(result.png,removeBackground);
+  await onStage('matting');const foreground=await prepareCurrentFemaleForeground(result.png,removeBackground,fields.neckOutfitReferencePath);
   // Only new female jobs marked by the server use the same bicubic viewport as the lab.
   const delivered=fields.femaleFrameVersion==='seedream-lab-preframed-v1'?await frameProductionLabFinal(foreground):foreground;
   await onStage('edges');return delivered;
  }
  if(usesMaleLabProcess(fields)){
   const result=await generateExactMalePortrait({input,fields,root,key,chosen:requestedHair,requestPortrait,onStage,removeBackground});
-  await onStage('matting');const foreground=await prepareCurrentFemaleForeground(result.png,removeBackground);
+  await onStage('matting');const foreground=await prepareCurrentFemaleForeground(result.png,removeBackground,fields.neckOutfitReferencePath);
   // New male jobs use the same server-side lossless foreground framing as the owner lab; legacy queued jobs retain their prior contract.
   const delivered=fields.femaleFrameVersion==='seedream-lab-preframed-v1'?await frameProductionLabFinal(foreground):foreground;
   await onStage('edges');return delivered;

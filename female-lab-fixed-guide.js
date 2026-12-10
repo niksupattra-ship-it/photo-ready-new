@@ -145,11 +145,15 @@ async function transformGarment(layout,target,face){
 // Render the native garment from the original asset at the final guide size.
 // Geometry is measured on the existing 768px proxy, so registration, margins,
 // and the approved body/face proportions do not depend on output resolution.
-async function renderNativeGarment(outfit,layout,ratio){
+export async function nativeGarmentRegistration(outfit,layout,ratio){
  const {data,info}=await sharp(outfit).ensureAlpha().raw().toBuffer({resolveWithObject:true});
  const u=measureUniformAnchors(data,info.width,info.height),scale=layout.shoulderSpan/u.shoulderWidth;
  const x=Math.round(layout.centerX-u.centerX*scale)*ratio,y=Math.round(layout.collarTopY-u.collarTopY*scale)*ratio;
  const width=Math.max(1,Math.round(info.width*scale))*ratio,height=Math.max(1,Math.round(info.height*scale))*ratio;
+ return {x,y,width,height};
+}
+async function renderNativeGarment(outfit,layout,ratio){
+ const {x,y,width,height}=await nativeGarmentRegistration(outfit,layout,ratio);
  const resized=await sharp(outfit).resize({width,height,fit:'fill'}).png().toBuffer();
  const sx=Math.max(0,-x),sy=Math.max(0,-y),dx=Math.max(0,x),dy=Math.max(0,y);
  const iw=Math.min(width-sx,W*ratio-dx),ih=Math.min(height-sy,H*ratio-dy);

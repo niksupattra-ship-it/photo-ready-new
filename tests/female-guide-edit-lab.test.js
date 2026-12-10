@@ -63,7 +63,7 @@ test('trial page submits one 5.5 request without Flash, recovers the same result
  assert.equal(data('storage-key'),'female-guide-edit-lab-guide-only-55-composite-15k-v19');assert.equal(data('face-preparation'),'on');assert.equal(data('model-label'),'Runway · Seedream 5.5');
  assert(html.includes('Runway API key'));
  assert.equal(data('identity-endpoint'),undefined);assert(!html.includes('identity-image'));assert(!html.includes('female-guide-edit-identity-client.js'));
- assert.equal(data('guide-module'),'./female-production-lab-guide.js?v=22');assert.equal(data('composite-only'),'on');assert(html.includes('href="/female-production-lab.html"'));
+ assert.equal(data('guide-module'),'./female-production-lab-guide.js?v=30');assert.equal(data('composite-only'),'on');assert(html.includes('href="/female-production-lab.html"'));
  assert.equal(await(await fetch(base+data('prompt-url'))).text(),FEMALE_55_LAB_PROMPT);
  assert.equal(await(await fetch(base+'/api/female-production-lab/prompt')).text(),FEMALE_55_LAB_PROMPT);
  const form=()=>{const f=new FormData();for(const [name,buffer] of [['person',person],['outfit',outfit],['hair',hair]])f.set(name,new Blob([buffer],{type:'image/png'}),name+'.png');f.set('femalePreplacedFace',fields.femalePreplacedFace);f.set('hairId','seedream-80');return f;};

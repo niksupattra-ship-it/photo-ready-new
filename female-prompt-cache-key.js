@@ -1,6 +1,7 @@
 import {FEMALE_PORTRAIT_PROMPT} from './female-portrait-prompt.js';
 import {FEMALE_PORTRAIT_MODEL,NATIVE_PORTRAIT_OUTPUT_SIZE} from './seedream-pro-payload.js';
 import {FEMALE_CALIBRATED_GUIDE_REVISION,FEMALE_NAVY_BUTTON_UP_TEMPLATE,FEMALE_NAVY_BUTTON_UP_PROPORTIONS} from './female-guide-settings.js';
+import {academicUniformDetailsRevision} from './academic-uniform-templates.js';
 
 import {PRODUCTION_LAB_FLASH_PROMPT} from './female-lab-flash-prompt.js';
 import {RUNWAY_FEMALE_FLASH_PROMPT} from './runway-portrait-prompts.js';
@@ -16,6 +17,8 @@ export function femalePromptCacheKey(prompt=FEMALE_PORTRAIT_PROMPT,model=FEMALE_
 }
 export const FEMALE_CURRENT_PROMPT_CACHE_KEY=femalePromptCacheKey();
 export function femalePromptCacheKeyForOutfit(templatePath){
+ const [academicRevision]=academicUniformDetailsRevision(templatePath);
+ if(academicRevision)return FEMALE_CURRENT_PROMPT_CACHE_KEY+':'+academicRevision;
  if(templatePath!==FEMALE_NAVY_BUTTON_UP_TEMPLATE)return FEMALE_CURRENT_PROMPT_CACHE_KEY;
  const {headScale,neckWidth}=FEMALE_NAVY_BUTTON_UP_PROPORTIONS;
  return `${FEMALE_CURRENT_PROMPT_CACHE_KEY}:navy-button-up-${headScale}-${neckWidth}`;
