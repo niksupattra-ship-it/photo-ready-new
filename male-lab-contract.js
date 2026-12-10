@@ -1,6 +1,7 @@
 import {RUNWAY_MALE_FLASH_PROMPT} from './runway-portrait-prompts.js';
 // Browser-safe shared male composite contract. Both lab and live AI outfit use these exact prompts.
 export const MALE_LAB_PROCESS_VERSION='male-composite55-flash50-guide95-v1';
+export const MALE_FEMALE_STYLE_GUIDE_REVISION='male-lab-female-layout-v1';
 export const MALE_LAB_PROMPT=`Use the supplied composite portrait as the sole input. Return exactly ONE authentic, photorealistic studio ID portrait. Perform localized photographic compositing only. This is NOT a full-image regeneration task.
 
 **ABSOLUTE GARMENT PROTECTION — HIGHEST PRIORITY**
@@ -199,5 +200,5 @@ export const MALE_GUIDE_REVISION='male-reference-png-ear-crown-coverage-v24-pres
 // Change result reuse when the prompt changes while preserving the lookup key
 // of a submitted job that may still be finishing.
 export const maleLabCacheRevision=(enabled,gender,{forSubmission=false}={})=>gender!=='male'?[]:enabled
- ?[MALE_LAB_PROCESS_VERSION,forSubmission?'male-reference-png-ear-crown-coverage-v23-selected-reference-only':MALE_GUIDE_REVISION,'male-55-temples-ears-neck-v4','male-lab-live-parity-v4-flash-rear-hair',...(forSubmission?[]:['male-55-garment-protection-local-composite-v4','male-flash-soft-frontal-studio-v2'])]
+ ?[MALE_LAB_PROCESS_VERSION,forSubmission?'male-reference-png-ear-crown-coverage-v23-selected-reference-only':MALE_FEMALE_STYLE_GUIDE_REVISION,'male-55-temples-ears-neck-v4','male-lab-live-parity-v4-flash-rear-hair',...(forSubmission?[]:['male-55-garment-protection-local-composite-v4','male-flash-soft-frontal-studio-v2'])]
  :[MALE_GUIDE_REVISION];

@@ -1,4 +1,5 @@
-import {createMaleTrialGuide} from './male-trial-guide.js';
+import {createMaleFemaleStyleGuide} from './male-lab-female-style-guide.js';
+import {prepareFemaleGuideEarSource} from './female-current-composite.js';
 import {maleTrialCatalogue} from './male-trial-catalogue.js';
 import {female55LabPayloadFrom,FEMALE_55_LAB_PROMPT} from './female-55-lab-prompt.js';
 import {MALE_LAB_PROMPT,MALE_LAB_FLASH_PROMPT,usesMaleLabProcess} from './male-lab-contract.js';
@@ -10,7 +11,7 @@ import {createHash} from 'node:crypto';
 const sha256=value=>createHash('sha256').update(value).digest('hex');
 import path from 'node:path';
 
-export const createCurrentMaleGuide=createMaleTrialGuide;
+export const createCurrentMaleGuide=createMaleFemaleStyleGuide;
 const fromGuide=female55LabPayloadFrom(()=>{throw Error('Missing complete guide');},FEMALE_55_LAB_PROMPT,'1344x1792');
 export async function currentMaleCompositePayload(options){
  const guide=options.files?.guide?.[0]?.buffer;
@@ -42,7 +43,7 @@ export async function generateExactMalePortrait({input,fields,root,key,chosen,re
  const reference=(await maleTrialCatalogue()).hairs.find(h=>h.id===selected.id)?.reference;
  if(!reference)throw Error('Missing current male hairstyle reference');
  const [outfit,hair]=await Promise.all([readFile(path.join(root,'public',fields.neckOutfitReferencePath.slice(1))),readFile(path.join(root,'public',reference.slice(1)))]);
- const earSource=removeBackground?await removeBackground(input.buffer).catch(()=>null):null;
+ const earSource=removeBackground?await prepareFemaleGuideEarSource(input.buffer,removeBackground).catch(()=>null):null;
  const preparedMalePayload=await currentMaleCompositePayload({earSource,files:{person:[input],outfit:[{buffer:outfit}],hair:[{buffer:hair}]},fields});
  return runMaleCompositeGeneration({preparedMalePayload,key,requestPortrait,onStage});
 }
