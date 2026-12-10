@@ -7,6 +7,7 @@ import express from 'express';
 import sharp from 'sharp';
 import {FEMALE_GUIDE_EDIT_LAB_PROMPT,guideEditLabPayload,registerFemaleGuideEditLab} from '../female-guide-edit-lab.js';
 import {productionLabPayload,productionLabPrompt,registerFemaleProductionLab} from '../female-production-lab.js';
+import {currentFemaleCompositePayload} from '../female-current-composite.js';
 import {PRO_LAB_MODEL} from '../seedream-pro-payload.js';
 import {FEMALE_FACE_OUTLINE,captureFemaleFaceEvidence} from '../female-preplaced-face-contract.js';
 import {runwayImageFixture} from './helpers/runway-image-fixture.js';
@@ -19,7 +20,7 @@ const person=await sharp({create:{width:480,height:640,channels:4,background:'#b
 const hair=await readFile(root+'public/assets/seedream-hairstyles/references/80.png');
 const asset=path=>readFile(root+'public/assets/'+path);
 
-test('both female lab variants build the same current guide for 5.5',async()=>{
+test('Guide Edit Lab uses the standard guide while Production Lab trials new proportions with the same prompt',async()=>{
  const originalPrompt=productionLabPrompt();assert.equal(FEMALE_GUIDE_EDIT_LAB_PROMPT,originalPrompt);
  for(const [path,hairFile,hairId,adaptive] of [
   ['government-uniforms/female-operational.png','5.png','seedream-05',false],
@@ -30,11 +31,14 @@ test('both female lab variants build the same current guide for 5.5',async()=>{
   const selected=await asset('seedream-hairstyles/references/'+hairFile);
   const files={person:[{buffer:person}],outfit:[{buffer:await asset(path)}],hair:[{buffer:selected}]};
   const options={files,fields:{...fields,hairId},order:'person-outfit-hair'};
-  const baseline=await productionLabPayload({...options,prompt:originalPrompt});
+  const baseline=await currentFemaleCompositePayload({...options,prompt:originalPrompt});
   const experiment=await guideEditLabPayload({...options,prompt:FEMALE_GUIDE_EDIT_LAB_PROMPT});
   assert.equal(experiment.prompt,baseline.prompt);assert.equal(experiment.image.length,1);
   assert.ok(experiment.image[0]===baseline.image[0],path+' guide must match the standard production composite');
-  const original=await productionLabPayload({files,fields});
+  const productionLab=await productionLabPayload({...options,prompt:originalPrompt});
+  assert.equal(productionLab.prompt,baseline.prompt);
+  assert.ok(productionLab.image[0]!==baseline.image[0],path+' experimental guide must use the new proportions');
+  const original=await currentFemaleCompositePayload({files,fields});
   assert.equal(experiment.image[0]!==original.image[0],adaptive,path+' '+hairId);
   assert.equal(experiment.model,'dola-seedream-5-5-261028');
   assert.equal(productionLabPrompt(),originalPrompt);
@@ -64,12 +68,13 @@ test('trial page submits one 5.5 request without Flash, recovers the same result
  assert.equal(await(await fetch(base+'/api/female-production-lab/prompt')).text(),FEMALE_55_LAB_PROMPT);
  const form=()=>{const f=new FormData();for(const [name,buffer] of [['person',person],['outfit',outfit],['hair',hair]])f.set(name,new Blob([buffer],{type:'image/png'}),name+'.png');f.set('femalePreplacedFace',fields.femalePreplacedFace);f.set('hairId','seedream-80');return f;};
  const guideForm=form();const guideResponse=await fetch(base+'/api/female-production-lab/guide',{method:'POST',body:guideForm});
- assert.equal(guideResponse.status,200);assert.equal(guideResponse.headers.get('x-idprom-hair-fit'),'adaptive-long-v1');const guide=Buffer.from(await guideResponse.arrayBuffer());
+ assert.equal(guideResponse.status,200);assert.equal(guideResponse.headers.get('x-idprom-hair-fit'),'adaptive-long-v1');const productionGuide=Buffer.from(await guideResponse.arrayBuffer());
  const legacyPreview=await fetch(base+endpoint+'/guide',{method:'POST',body:form()});
  assert.equal(legacyPreview.status,200);
  assert.equal(legacyPreview.headers.get('x-idprom-guide-hair'),'native-png-v1');
  assert.equal(legacyPreview.headers.get('x-idprom-hair-fit'),'adaptive-long-v1');
- assert.ok(Buffer.from(await legacyPreview.arrayBuffer()).equals(guide),'the old lab preview and current preview must be byte-identical');
+ const guide=Buffer.from(await legacyPreview.arrayBuffer());
+ assert(!guide.equals(productionGuide),'Guide Edit Lab must keep its standard proportions');
  assert.equal(requests.length,0);
  const invalid=form(),id=randomUUID();invalid.set('key','inert-test-key');invalid.set('requestId',id);invalid.set('order','person-outfit-hair');invalid.set('prompt',productionLabPrompt()+' changed');
  assert.equal((await fetch(base+endpoint,{method:'POST',body:invalid})).status,400);assert.equal(requests.length,0);

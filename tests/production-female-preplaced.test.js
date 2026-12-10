@@ -27,7 +27,7 @@ const root=new URL('..',import.meta.url).pathname;
 const base={faceIdentityBox:JSON.stringify([.2,.1,.8,.7]),thaiAdaptiveFaceGeometry:JSON.stringify({version:1,faceAspect:1.48,jawRatio:.75,eyeRatio:.53}),portraitMode:'female',femaleEyeStyle:'makeup',thaiWholeHeadGuideVersion:VERSION,thaiOutfitAiVersion:THAI_OUTFIT_AI_VERSION,thaiOutfitAppearanceVersion:THAI_OUTFIT_APPEARANCE_VERSION,thaiBodyGeometryVersion:THAI_BODY_GEOMETRY_VERSION,thaiCollarlessVersion:THAI_COLLARLESS_VERSION,thaiRealFaceVersion:THAI_REAL_FACE_VERSION,thaiPortraitPolishVersion:THAI_PORTRAIT_POLISH_VERSION,thaiCollarContextVersion:THAI_COLLAR_CONTEXT_VERSION,thaiFemaleHeadSizeVersion:THAI_FEMALE_HEAD_SIZE_VERSION,englishStudioFinishVersion:ENGLISH_FEMALE_BALANCED_PROPORTION_VERSION,englishOutfitFidelityVersion:ENGLISH_OUTFIT_FIDELITY_VERSION,portraitComposition:'en-outfit-body-v1',studioSkinVersion:ORIGINAL_PORTRAIT_AI_VERSION,femaleFinishSingleVersion:FEMALE_SINGLE_FINISH_VERSION,singlePassPortraitVersion:'single-pass-portrait-v1',hairReferenceVersion:'picker-hair-v1'};
 
 import {captureFemaleFaceEvidence,FEMALE_FACE_OUTLINE,parseFemaleFaceEvidence} from '../female-preplaced-face-contract.js';
-import {createCurrentFemaleGuide} from '../female-current-composite.js';
+import {createCurrentFemaleGuide,currentFemaleCompositePayload} from '../female-current-composite.js';
 import {PRODUCTION_LAB_FLASH_PROMPT} from '../female-lab-flash-prompt.js';
 import {prepareFemaleFace} from '../female-preplaced-face.js';
 const landmarks=[];
@@ -56,12 +56,12 @@ test('missing or invalid face evidence fails before provider, never falls back t
  assert.equal(calls,0);
 });
 
-test('live creation and hair changes use the exact production-lab guide and 5.5-to-Flash request sequence',async()=>{
- const {productionLabPayload,productionLabPrompt}=await import('../female-production-lab.js');
+test('live creation and hair changes use the standard guide and 5.5-to-Flash request sequence',async()=>{
+ const {productionLabPrompt}=await import('../female-production-lab.js');
  for(const [path,id,file]of [['job-uniforms/female-job-navy-notch-white-shirt.png','seedream-80','80.png'],['government-uniforms/female-operational.png','seedream-81','81.png'],['gown-uniforms/kmitl-female.png','seedream-79','79.png'],['student-uniforms/female-01.png','seedream-24','24.png']]){
   const outfit=await readFile(root+'public/assets/'+path),hair=await readFile(root+'public/assets/seedream-hairstyles/references/'+file);
   const options={prompt:productionLabPrompt(),files:{person:[input],outfit:[{buffer:outfit}],hair:[{buffer:hair}]},fields:{...fields,hairId:id,neckOutfitReferencePath:'/assets/'+path}};
-  const expected=await productionLabPayload(options),guide=await createCurrentFemaleGuide(options);
+  const expected=await currentFemaleCompositePayload(options),guide=await createCurrentFemaleGuide(options);
   assert.equal(expected.model,'dola-seedream-5-5-261028');assert.equal(expected.size,'1728x2304');assert.deepEqual(expected.image,['data:image/png;base64,'+guide.toString('base64')]);
   let calls=0;const audit=createMakeupRequestAudit(async args=>{
    calls++;assert.equal(args.singleAttempt,true);
@@ -106,13 +106,13 @@ test('previous generated portrait cannot replace selected hair PNG in exact Thai
 });
 
 test('repeated hairstyle edits use the original upload and exact selected PNG in a reproducible composite',async()=>{
- const {productionLabPayload,productionLabPrompt}=await import('../female-production-lab.js');
+ const {productionLabPrompt}=await import('../female-production-lab.js');
  const outfit=await readFile(root+'public/assets/government-uniforms/female-operational.png'),guides=new Map();let calls=0;
  const hash=value=>createHash('sha256').update(value).digest('hex');
  for(const n of [80,79,80,79]){
   const id='seedream-'+n,hair=await readFile(root+'public/assets/seedream-hairstyles/references/'+n+'.png');
   const selectedFields={...fields,hairId:id};
-  const expected=await productionLabPayload({prompt:productionLabPrompt(),files:{person:[input],outfit:[{buffer:outfit}],hair:[{buffer:hair}]},fields:selectedFields});
+  const expected=await currentFemaleCompositePayload({prompt:productionLabPrompt(),files:{person:[input],outfit:[{buffer:outfit}],hair:[{buffer:hair}]},fields:selectedFields});
   const digest=hash(expected.image[0]);if(guides.has(n))assert.equal(digest,guides.get(n));else guides.set(n,digest);
   let stage=0;const audit=createMakeupRequestAudit(async request=>{calls++;stage++;if(stage===1)assert.equal(hash(JSON.stringify(seedreamReviewPayload(request))),hash(JSON.stringify(expected)));else {assert.equal(stage,2);assert.equal(request.prompt,PRODUCTION_LAB_FLASH_PROMPT);assert.deepEqual(request.portrait,png);}return {png};},{requirePolicy:true});
   const mask=await sharp({create:{width:478,height:638,channels:4,background:'#fff'}}).extend({left:1,right:1,top:1,bottom:1,background:'#00000000'}).png().toBuffer();
@@ -121,7 +121,7 @@ test('repeated hairstyle edits use the original upload and exact selected PNG in
  assert.notEqual(guides.get(79),guides.get(80));assert.equal(calls,8);
 });
 
-test('physical provider bodies and final pixels match the production lab when no source ear pixels are visible',async t=>{
+test('the lab changes the guide while keeping production provider settings and final framing',async t=>{
  const {default:express}=await import('express');
  const {registerFemaleProductionLab}=await import('../female-production-lab.js');
  const {compositeFemaleLabBackground}=await import('../female-lab-output.js');
@@ -142,8 +142,13 @@ test('physical provider bodies and final pixels match the production lab when no
  assert.equal((await fetch(base,{method:'POST',body:submit})).status,202);
  let delivered;for(let n=0;n<200;n++){delivered=await fetch(base+'/'+id);if(delivered.status!==202)break;await new Promise(resolve=>setTimeout(resolve,20));}
  assert.equal(delivered.status,200);
- const digest=body=>createHash('sha256').update(JSON.stringify(body)).digest('hex');
- assert.deepEqual(main.requests.map(digest),lab.requests.map(digest),'Both Runway requests must be identical, including their guide bytes');
+ const [{referenceImages:mainReferences,...mainBase},mainFlash]=main.requests;
+ const [{referenceImages:labReferences,...labBase},labFlash]=lab.requests;
+ assert.deepEqual(mainBase,labBase);
+ assert.deepEqual(mainFlash,labFlash);
+ assert.equal(mainReferences.length,1);
+ assert.deepEqual(labReferences,[{uri:'data:image/png;base64,'+guide.toString('base64')}]);
+ assert.notEqual(mainReferences[0].uri,labReferences[0].uri);
  assert.equal(main.requests.length,2);assert.equal(audit.snapshot().providerCalls,2);assert.equal(audit.snapshot().makeupPolicyVersion,VERSION);
  assert.deepEqual(await compositeFemaleLabBackground(await frameProductionLabFinal(foreground)),Buffer.from(await delivered.arrayBuffer()));
 });

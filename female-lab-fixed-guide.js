@@ -374,6 +374,12 @@ export function raiseGuideHeadForNeck(target,rise=0){
  const dy=Math.max(0,Math.min(Math.floor(target.top),Math.round(target.height*rise)));
  return {...target,top:target.top-dy,chin:target.chin-dy};
 }
+async function scaleRegisteredFace(target,multiplier,keepInside=false){
+ const placed=await sharp(target.placed).resize({width:Math.max(1,Math.round(target.width*multiplier)),height:Math.max(1,Math.round(target.height*multiplier)),fit:'inside'}).png().toBuffer();
+ const {width,height}=await sharp(placed).metadata();
+ const left=Math.round(target.cx+(target.left-target.cx)*width/target.width),top=Math.round(target.chin+(target.top-target.chin)*height/target.height);
+ return {...target,placed,width,height,left:keepInside?Math.max(0,Math.min(W-width,left)):left,top:keepInside?Math.max(0,Math.min(H-height,top)):top};
+}
 export function extendedGuideNeckBacking({cx,span,chin,collar,colour,renderScale=LAB_GUIDE_RENDER_SCALE,growth=1,widthScale=1}){
  const upper=span*.10*widthScale,base=span*.12*widthScale;
  return Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${W*renderScale}" height="${H*renderScale}" viewBox="0 0 768 1024"><path ${growth===1?'':`transform="translate(${cx} ${chin}) scale(${growth}) translate(${-cx} ${-chin})"`} d="M ${cx-upper} ${chin-span*.03} L ${cx-base} ${collar+span*.10} L ${cx-span*.22} ${collar+span*.22} L ${cx-span*.27} ${Math.min(H,collar+span*.65)} L ${cx+span*.27} ${Math.min(H,collar+span*.65)} L ${cx+span*.22} ${collar+span*.22} L ${cx+base} ${collar+span*.10} L ${cx+upper} ${chin-span*.03} Z" fill="${colour}"/></svg>`);
@@ -394,7 +400,7 @@ async function splitHairAtEarLevel(layer,target,evidence,renderScale){
  };
 }
 
-export async function createFixedFemaleLabBase(outfit,face,hair=null,evidence=null,renderScale=LAB_GUIDE_RENDER_SCALE,headScale=1,hairScale=1,hairLift=.082,guideHeadMultiplier=1,hairDownOffset=0,neckRise=0,neckColourFace=face,hairFitter=fitLabHairBehindFace,{fillNeck=true,earSource=null,templatePath,uploadName,matchOutfitHead=false,preserveSourceEars=false,layerHairAtEars=false,navyButtonUpProportions=FEMALE_NAVY_BUTTON_UP_PROPORTIONS}={}){
+export async function createFixedFemaleLabBase(outfit,face,hair=null,evidence=null,renderScale=LAB_GUIDE_RENDER_SCALE,headScale=1,hairScale=1,hairLift=.082,guideHeadMultiplier=1,hairDownOffset=0,neckRise=0,neckColourFace=face,hairFitter=fitLabHairBehindFace,{fillNeck=true,earSource=null,templatePath,uploadName,matchOutfitHead=false,preserveSourceEars=false,layerHairAtEars=false,guideProportions}={}){
  if(![1,LAB_GUIDE_RENDER_SCALE].includes(renderScale))throw Error('Invalid guide render scale');
  const canonical=await reference();
  const adaptive=renderScale===2&&headScale===1.045&&hairLift===.162;
@@ -407,7 +413,7 @@ export async function createFixedFemaleLabBase(outfit,face,hair=null,evidence=nu
  // The lab checks the stock PNG bytes in jobOutfitGuideReference before applying its fit.
  const navyButtonUp=adaptive&&!matchOutfitHead&&previousAnchors&&
   (templatePath?templatePath===FEMALE_NAVY_BUTTON_UP_TEMPLATE:uploadName===navyButtonUpFilename);
- const headMultiplier=guideHeadMultiplier*(navyButtonUp?navyButtonUpProportions.headScale:1);
+ const headMultiplier=guideHeadMultiplier*(navyButtonUp?FEMALE_NAVY_BUTTON_UP_PROPORTIONS.headScale:1);
  const alignedLayout=previousAnchors?await alignJobGuideGarment(outfit,nativeLayout,previousAnchors,matchOutfitHead):nativeLayout;
  const layoutForGuide=matchOutfitHead?alignedLayout:nativeLayout;
  const faceSpan=matchOutfitHead&&previousAnchors?previousAnchors.shoulderSpan:layoutForGuide.shoulderSpan;
@@ -452,19 +458,17 @@ export async function createFixedFemaleLabBase(outfit,face,hair=null,evidence=nu
    if(above>0)limits.push(target.chin/above);
    if(below>0)limits.push((H-target.chin)/below);
   }
-  const multiplier=Math.min(...limits);
-  const placed=await sharp(target.placed).resize({width:Math.max(1,Math.round(target.width*multiplier)),height:Math.max(1,Math.round(target.height*multiplier)),fit:'inside'}).png().toBuffer();
-  const {width,height}=await sharp(placed).metadata();
-  const left=Math.round(target.cx+(target.left-target.cx)*width/target.width),top=Math.round(target.chin+(target.top-target.chin)*height/target.height);
-  target={...target,placed,width,height,left:headMultiplier>1?Math.max(0,Math.min(W-width,left)):left,top:headMultiplier>1?Math.max(0,Math.min(H-height,top)):top};
+  target=await scaleRegisteredFace(target,Math.min(...limits),headMultiplier>1);
  }
  // The native garment remains fixed; hair registration follows the translated face.
  if(adaptive&&!khaki)target=raiseGuideHeadForNeck(target,neckRise);
  const isCanonical=outfit.equals(canonical.outfit);
- const hairLayer=hair?await hairFitter(hair,target,evidence,renderScale,hairScale,hairLift-hairDownOffset):null;
  let layout=(adaptive||khaki)?alignedLayout:isCanonical?canonical.layout:await createFemaleGarmentLayout(outfit);
  if(adaptive&&previousAnchors&&!matchOutfitHead&&await coversMoreFace(layout,nativeLayout,target))layout=nativeLayout;
  const garment=(adaptive||khaki||isCanonical)?{visible:layout.nativeForeground,left:0,top:0,collar:layout.collarTopY}:await transformGarment(layout,target,await fixedLabFacePlacement(face,canonical.layout,{legacy:true}));
+ // Apply the lab proportions after the garment and chin are registered.
+ if(guideProportions)target=await scaleRegisteredFace(target,guideProportions.faceScale);
+ const hairLayer=hair?await hairFitter(hair,target,evidence,renderScale,hairScale,hairLift-hairDownOffset):null;
  const {cx,span,chin}=target;
  const {data}=await sharp(neckColourFace).ensureAlpha().raw().toBuffer({resolveWithObject:true});
  let r=0,g=0,b=0,n=0;
@@ -472,7 +476,8 @@ export async function createFixedFemaleLabBase(outfit,face,hair=null,evidence=nu
  const colour=n?`rgb(${Math.round(r/n)},${Math.round(g/n)},${Math.round(b/n)})`:'#cba28c';
  const collar=(adaptive||khaki)?layoutForGuide.collarTopY:isCanonical?garment.collar:Math.max(chin,garment.collar);
  // Extend the original tapered neck backing beneath the chest; garment stays topmost.
- const neck=extendedGuideNeckBacking({cx,span,chin,collar,colour,renderScale,growth:khakiGrowth,widthScale:navyButtonUp?navyButtonUpProportions.neckWidth:1});
+ const neckWidth=(navyButtonUp?FEMALE_NAVY_BUTTON_UP_PROPORTIONS.neckWidth:1)*(guideProportions?.neckWidth??1);
+ const neck=extendedGuideNeckBacking({cx,span,chin,collar,colour,renderScale,growth:khakiGrowth,widthScale:neckWidth});
  const garmentLayer=await renderRegisteredGarment(outfit,layout,garment,renderScale);
  const faceImage=renderScale===1?target.placed:await sharp(face).resize({width:target.width*renderScale,height:target.height*renderScale,fit:'fill'}).png().toBuffer();
  const faceLayer={input:faceImage,left:target.left*renderScale,top:target.top*renderScale};
