@@ -5,7 +5,7 @@ import sharp from 'sharp';
 import {readFile} from 'node:fs/promises';
 import {detectUniformDetails,matchUniformDetails,KHAKI_SHOULDER_TEMPLATES,REAL_UNIFORM_DETAIL_TEMPLATES,realUniformDetailsVersionFor,usesMaleUniformDetailReference,hasAdjustedRealUniformDetails,finalUniformDetailScale} from '../src/real-uniform-details.js';
 import {replaceHairstyleLayer} from '../src/replace-hairstyle-layer.js';
-import {FEMALE_LAB_PROCESS_VERSION} from '../female-portrait-prompt.js';
+import {isFemaleCompositeProcessVersion} from '../female-portrait-prompt.js';
 const root=new URL('..',import.meta.url);
 async function pixels(file){return sharp(await readFile(new URL('public/assets/government-uniforms/'+file,root))).resize({width:640}).ensureAlpha().raw().toBuffer({resolveWithObject:true}).then(({data,info})=>({data,width:info.width,height:info.height}))}
 test('real female and male references and actual finished portraits locate their own two shoulders and buttons',async()=>{
@@ -79,13 +79,13 @@ test('automatic details never modify a locked, hidden or manually masked portrai
  const start=editor.indexOf(' const applyRealUniformDetails=async'),end=editor.indexOf(' useEffect(()=>{',start);
  for(const patch of [{locked:true},{visible:false},{mask:'manual-mask'}]){
   const head={id:'head',source:'original pixels',...patch};
-  const env={state:{current:[head]},governmentImageHead:head,realDetailEligible:true,FEMALE_LAB_PROCESS_VERSION,ready:true,processActive:false,assetBusy:false,realDetailBusy:{current:false}};
+  const env={state:{current:[head]},governmentImageHead:head,realDetailEligible:true,isFemaleCompositeProcessVersion,ready:true,processActive:false,assetBusy:false,realDetailBusy:{current:false}};
   const apply=Function('env','with(env){'+editor.slice(start,end)+';return applyRealUniformDetails}')(env);
   await apply({automatic:true});assert.equal(head.source,'original pixels');assert.equal(env.realDetailBusy.current,false);
  }
  for(const archived of ['editingPurchasedImage','savedWorkUnlocked']){
   const head={id:'head',jobId:'initial-job',source:'paid original pixels'};
-  const env={accountScope:'same-account',governmentTemplate:'/assets/government-uniforms/female-operational.png',realDetailInitialJobs:{current:new Set(['initial-job'])},realDetailMemory:{current:new Map()},state:{current:[head]},governmentImageHead:head,realDetailEligible:true,FEMALE_LAB_PROCESS_VERSION,ready:true,processActive:false,assetBusy:false,realDetailBusy:{current:false},editingPurchasedImage:false,savedWorkUnlocked:false,[archived]:true};
+  const env={accountScope:'same-account',governmentTemplate:'/assets/government-uniforms/female-operational.png',realDetailInitialJobs:{current:new Set(['initial-job'])},realDetailMemory:{current:new Map()},state:{current:[head]},governmentImageHead:head,realDetailEligible:true,isFemaleCompositeProcessVersion,ready:true,processActive:false,assetBusy:false,realDetailBusy:{current:false},editingPurchasedImage:false,savedWorkUnlocked:false,[archived]:true};
   const apply=Function('env','with(env){'+editor.slice(start,end)+';return applyRealUniformDetails}')(env);
   await apply({automatic:true});assert.equal(head.source,'paid original pixels');
  }

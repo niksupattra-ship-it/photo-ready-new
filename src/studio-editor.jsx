@@ -7,7 +7,7 @@ import {refitGovernmentInsignia} from './refit-government-insignia.js';
 import {currentGuideOutfit} from './portrait-guide-outfit.js';
 import {isThaiOutfitPath} from '../thai-outfit-ai-policy.js';
 import {studioStarterPlan} from './studio-starter.js';
-import {FEMALE_LAB_PROCESS_VERSION} from '../female-portrait-prompt.js';
+import {FEMALE_LAB_PROCESS_VERSION,isFemaleCompositeProcessVersion} from '../female-portrait-prompt.js';
 import {retainedGovernmentInsignia,isGovernmentAccessory,clearSwitchedOutfitInsignia} from './government-insignia-retention.js';
 import {THAI_PORTRAIT_POLISH_VERSION} from '../thai-portrait-polish.js';
 import {THAI_FEMALE_HEAD_SIZE_VERSION,THAI_FEMALE_HEAD_SCALE} from '../thai-female-head-size.js';
@@ -975,7 +975,7 @@ export function StudioEditor({purchaseSourcePickerRef,onLoadCleanOutput,onDownlo
    const heads=next.filter(l=>l.kind==='head'&&l.portraitComposition===ENGLISH_BODY_PORTRAIT_VERSION);
    const head=heads.length===1?heads[0]:null,asset=head&&map.get(head.id);
    const rearHairFrame=head?.hairReferenceContractVersion==='thai-female-exact-three-ref-pro-v12-age-face-lock';
-   if(head?.portraitFramingVersion!=='seedream-lab-preframed-v1'&&head?.hairReferenceContractVersion!==FEMALE_LAB_PROCESS_VERSION&&(rearHairFrame||head?.thaiRealFaceVersion===THAI_REAL_FACE_VERSION&&head.portraitFramingVersion!=='seedream-lab-native-frame-v1' )&&asset?.original&&!asset.warped){
+   if(head?.portraitFramingVersion!=='seedream-lab-preframed-v1'&&!isFemaleCompositeProcessVersion(head?.hairReferenceContractVersion)&&(rearHairFrame||head?.thaiRealFaceVersion===THAI_REAL_FACE_VERSION&&head.portraitFramingVersion!=='seedream-lab-native-frame-v1' )&&asset?.original&&!asset.warped){
     const im=asset.original,c=Object.assign(document.createElement('canvas'),{width:im.width,height:im.height});
     try{
      const ctx=c.getContext('2d',{willReadFrequently:true});ctx.drawImage(im,0,0);
@@ -1535,7 +1535,7 @@ export function StudioEditor({purchaseSourcePickerRef,onLoadCleanOutput,onDownlo
  const applyRealUniformDetails=async({automatic=false}={})=>{
   const head=state.current.find(l=>l.id===governmentImageHead?.id);
   if(!head||!realDetailEligible||!ready||processActive||assetBusy||realDetailBusy.current)return;
-  if(automatic&&head.hairReferenceContractVersion===FEMALE_LAB_PROCESS_VERSION&&!realDetailShouldersOnly)return;
+  if(automatic&&isFemaleCompositeProcessVersion(head.hairReferenceContractVersion)&&!realDetailShouldersOnly)return;
   if(head.locked||head.visible===false){if(!automatic)setStatus('ปลดล็อกและแสดงเลเยอร์ภาพก่อนวางรายละเอียดชุดจริง');return}
   if(automatic&&(head.mask||head.eraseRestoreSource))return;
   if(automatic&&head.realUniformDetailsVersion&&hasAdjustedRealUniformDetails(state.current,head))return;
