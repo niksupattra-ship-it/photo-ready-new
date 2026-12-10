@@ -48,17 +48,23 @@ export function createFemaleReferenceAnalyzer({createWorker=()=>new Worker(worke
 export const measureFemaleReference=createFemaleReferenceAnalyzer();
 
 const catalogueHairEvidence=new Map();
-export function measureCatalogueHairReference(id){
- const number=/^(?:seedream-0*|female-trial-)([1-9][0-9]{0,2})$/.exec(id||'')?.[1];
+function measureHairPreview(directory,number){
  if(!number)return Promise.resolve(null);
- if(!catalogueHairEvidence.has(number)){
-  const pending=fetch('/assets/seedream-hairstyles/previews/'+number+'.webp',{signal:AbortSignal.timeout(6000)})
+ const url='/assets/'+directory+'/previews/'+number+'.webp';
+ if(!catalogueHairEvidence.has(url)){
+  const pending=fetch(url,{signal:AbortSignal.timeout(6000)})
    .then(async response=>response.ok?(await measureFemaleReference(await response.blob())).evidence:null)
    .catch(()=>null);
-  catalogueHairEvidence.set(number,pending);
-  pending.then(evidence=>{if(!evidence&&catalogueHairEvidence.get(number)===pending)catalogueHairEvidence.delete(number);});
+  catalogueHairEvidence.set(url,pending);
+  pending.then(evidence=>{if(!evidence&&catalogueHairEvidence.get(url)===pending)catalogueHairEvidence.delete(url);});
  }
- return catalogueHairEvidence.get(number);
+ return catalogueHairEvidence.get(url);
+}
+export function measureCatalogueHairReference(id){
+ return measureHairPreview('seedream-hairstyles',/^(?:seedream-0*|female-trial-)([1-9][0-9]{0,2})$/.exec(id||'')?.[1]);
+}
+export function measureMaleCatalogueHairReference(id){
+ return measureHairPreview('male-hairstyles',/^seedream-([1-9][0-9]{0,2})$/.exec(id||'')?.[1]);
 }
 
 // Identical normalized eyebrow evidence for the male lab and live portrait.

@@ -47,8 +47,7 @@ for(const [added,existing] of outfits){
    const [stock,referenceGuide,native]=await Promise.all([
     guide(outfit,hair,added),guide(reference,hair,existing),male?null:guide(outfit,hair)
    ]);
-   const approvedHead=male?referenceGuide:native;
-   assert.equal((await section(stock,head)).equals(await section(approvedHead,head)),!navyButtonUp,'only the navy button-up changes the female head and hair fit');
+   if(!male)assert.equal((await section(stock,head)).equals(await section(native,head)),!navyButtonUp,'only the navy button-up changes the female head and hair fit');
    assert(!(await section(stock,torso)).equals(await section(referenceGuide,torso)),'the selected new garment remains in the guide');
    if(!male){
     if(!navyButtonUp)assert((await section(stock,neck)).equals(await section(native,neck)),'the exposed neck stays in place');

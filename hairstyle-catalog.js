@@ -5,7 +5,7 @@ import {ENGLISH_MALE_HAIR_CATALOG,RETIRED_ENGLISH_MALE_HAIR_CATALOG,englishMaleH
 export const PRODUCTION_HAIR_CATALOG=[
  {"id":"seedream-100","gender":"female","name":"รวบผมแสกกลาง","file":"100.png","src":"/assets/seedream-hairstyles/previews/100.webp","nativeFemaleGuide":true,"referenceSha256":"6729c0c4122573d5583d8b216d6e70614b1516f97cef56eea52c9f7206e9c354"},
  {"id":"seedream-101","gender":"female","name":"รวบผมแสกข้าง","file":"101.png","src":"/assets/seedream-hairstyles/previews/101.webp","nativeFemaleGuide":true,"referenceSha256":"3427cf7a44698efe73069a59861b816d348809df405a60f8eb07dee3e0ef448b"},
- {"id":"seedream-102","gender":"female","name":"ถักเปียคาดศีรษะ","file":"102.png","src":"/assets/seedream-hairstyles/previews/102.webp","nativeFemaleGuide":true,"referenceSha256":"d61c2f3e41c363337f12e5542ba355d886faf2fa1daa18556861c8947a8379fe"},
+ {"id":"seedream-102","gender":"female","name":"ถักเปียคาดศีรษะ","file":"102.png","src":"/assets/seedream-hairstyles/previews/102.webp","nativeFemaleGuide":true,"referenceSha256":"5d270f1431b07fb5ba117fdc3f53650a66d3447635c9b4bdc7af70dde5795d43"},
  {"id":"seedream-103","gender":"female","name":"ผมยาวตรงแสกข้าง","file":"103.png","src":"/assets/seedream-hairstyles/previews/103.webp","nativeFemaleGuide":true,"referenceSha256":"5ceefafebdbb32310106b2ca3e5eadfe411704477cabf46e2102e8de722cc328"},
  {id:'seedream-80',gender:'female',name:'ผมยาวแสกกลางใหม่',file:'80.png',src:'/assets/seedream-hairstyles/previews/80.webp'},
  {id:'seedream-81',gender:'female',name:'ผมสั้นรวบเรียบใหม่',file:'81.png',src:'/assets/seedream-hairstyles/previews/81.webp'},

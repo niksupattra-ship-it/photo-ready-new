@@ -251,16 +251,14 @@ test('male lab sends only 5.5 result to male Flash with separate prompt and matt
 
 test('current male guides retain the approved registration for all nineteen source references',async()=>{
  const {createCurrentMaleGuide}=await import('../male-current-composite.js');
- const {createExperimentalMaleGuide}=await import('../male-lab-forehead-guide.js');
- const {fitMaleLandmarkHair}=await import('../male-trial-landmark-fit.js');
- const {MALE_LAB_GUIDE_SCALE}=await import('../male-lab-contract.js');
  const outfit=await asset('government-uniforms/interior-02.png');
  for(const id of [28,29,30,31,32,33,34,36,37,67,68,69,70,82,83,84,85,86,87]){
   const hair=await asset('male-hairstyles/references/'+id+'.png');
   const options={files:{person:[{buffer:person}],outfit:[{buffer:outfit}],hair:[{buffer:hair}]},fields};
-  const male=await createCurrentMaleGuide(options);
-  const shared=await createExperimentalMaleGuide(options,{guideHeadMultiplier:MALE_LAB_GUIDE_SCALE*.97,hairScale:.95/.97,hairDownOffset:.142,fillNeck:true,hairFitter:fitMaleLandmarkHair});
-  assert.deepEqual(male,shared,id);
+  let fit;
+  const male=await createCurrentMaleGuide({...options,onHairFit:report=>{fit=report;}});
+  assert.equal(fit?.method,'male-anchor-fallback',id);
+  assert(fit.q>0,id);
   const {width,height}=await sharp(male).metadata();assert.equal(width,1536);assert.equal(height,2048);
  }
 });

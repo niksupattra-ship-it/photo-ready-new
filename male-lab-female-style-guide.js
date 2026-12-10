@@ -8,7 +8,6 @@ import {maleTrialHairReference} from './male-trial-catalogue.js';
 import {prepareMaleReferenceHair} from './male-reference-hair.js';
 import {fitMaleLandmarkHair,trialEyeSamples} from './male-trial-landmark-fit.js';
 
-export const MALE_FEMALE_STYLE_GUIDE_REVISION='male-lab-female-layout-v1';
 const W=768,H=1024;
 export function maleLabPlacedLandmarks(target,evidence){
  const v=parseFemaleFaceEvidence(evidence),g=femaleFaceCropGeometry(v),c=Math.cos(-g.angle),s=Math.sin(-g.angle);
@@ -52,8 +51,7 @@ export async function fitMaleFemaleStyleHair(hair,target,evidence,renderScale=2,
  const layer=await fitMaleLandmarkHair(hair,target,evidence,renderScale,1);
  return {...layer,fitReport:{...layer.fitReport,method:'male-anchor-fallback'}};
 }
-// Only the male experimental page calls this function. Do not modify
-// createMaleTrialGuide or its production alias, nor any female defaults.
+// Shared male composite for the Lab preview and new production results.
 export async function createMaleFemaleStyleGuide({files,fields,earSource,onHairFit}){
  const person=files?.person?.[0]?.buffer,outfit=files?.outfit?.[0]?.buffer,hair=files?.hair?.[0]?.buffer;
  if(!person?.length||!outfit?.length)throw Error('Missing references');
