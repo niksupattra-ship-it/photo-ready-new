@@ -1,5 +1,5 @@
 import sharp from 'sharp';
-import {createFixedFemaleLabBase,fitLabHairBehindFace} from './female-lab-fixed-guide.js';
+import {createFixedFemaleLabBase,fitLabHairBehindFace,fitLabRegisteredHairV2} from './female-lab-fixed-guide.js';
 import {fitFemaleTrialNativeHair} from './female-trial-native-hair.js';
 import {makeAdaptiveLongHairFitter} from './female-adaptive-long-hair.js';
 import {productionHair,selectedHairDesign} from './hairstyle-catalog.js';
@@ -31,7 +31,9 @@ export async function createCurrentFemaleGuide({files,fields},guideHeadMultiplie
  const person=files?.person?.[0]?.buffer,outfit=files?.outfit?.[0]?.buffer,hair=files?.hair?.[0]?.buffer;
  if(!person?.length||!outfit?.length)throw Error('Missing composite references');
  const face=files?.face?.[0]?.buffer||await prepareFemaleFace(person,fields?.femalePreplacedFace);
- return createFixedFemaleLabBase(outfit,face,hair||null,fields?.femalePreplacedFace,2,1.045,hairScaleMultiplier,.162,guideHeadMultiplier,hairDownOffset,neckRise,face,hairFitter??(guideOptions?.matchOutfitHead?fitLabHairBehindFace:femaleGuideHairFitter(fields?.hairId,guideOptions?.onHairFit)),{...guideOptions,layerHairAtEars:!guideOptions?.matchOutfitHead,templatePath:fields?.neckOutfitReferencePath,uploadName:files?.outfit?.[0]?.originalname});
+ const labV2=guideOptions?.labAdaptiveRegistration===true;
+ const fitter=labV2?((...args)=>fitLabRegisteredHairV2(...args,guideOptions.onHairFit)):hairFitter??(guideOptions?.matchOutfitHead?fitLabHairBehindFace:femaleGuideHairFitter(fields?.hairId,guideOptions?.onHairFit));
+ return createFixedFemaleLabBase(outfit,face,hair||null,fields?.femalePreplacedFace,2,labV2?1:1.045,hairScaleMultiplier,labV2?0:.162,labV2?1:guideHeadMultiplier,labV2?0:hairDownOffset,labV2?0:neckRise,face,fitter,{...guideOptions,layerHairAtEars:!guideOptions?.matchOutfitHead,templatePath:fields?.neckOutfitReferencePath,uploadName:files?.outfit?.[0]?.originalname});
 }
 const fromGuide=female55LabPayloadFrom(()=>{throw Error('Missing complete guide');},FEMALE_55_LAB_PROMPT);
 export async function currentFemaleCompositePayload(options,guideOptions){

@@ -16,7 +16,7 @@ export {MALE_LAB_FLASH_PROMPT} from './male-lab-contract.js';
 export {frameProductionLabFinal} from './female-current-output.js';
 
 const route='/api/female-production-lab';
-const productionLabGuideOptions={guideProportions:{faceScale:1/1.06,neckWidth:1.24/1.12}};
+const productionLabGuideOptions={labAdaptiveRegistration:true};
 // Keep legacy export names while using the same current contract as production.
 export const productionLabPrompt=()=>FEMALE_55_LAB_PROMPT;
 export const FEMALE_PRODUCTION_EXPERIMENT_PROMPT=FEMALE_55_LAB_PROMPT;
@@ -31,15 +31,8 @@ export function registerFemaleGuidePreview(app,route,removeBackground,guideOptio
    if(error||!req.files?.outfit?.[0]||!person)throw Error('Missing references');
    const earSource=await prepareFemaleGuideEarSource(person,removeBackground);
    let method='original';
-   // Trial parameter only on the existing female Production Lab preview route.
-   const trialLift=req.query.hairLift;
-   let hairDownOffset;
-   if(route==='/api/female-production-lab'&&trialLift!==undefined){
-    if(typeof trialLift!=='string'||!['16.2','10','5','0'].includes(trialLift))throw Error('Invalid lab hair lift');
-    hairDownOffset=.162-Number(trialLift)/100;
-   }
-   const guide=await createCurrentFemaleGuide({files:req.files,fields:req.body},undefined,hairDownOffset,undefined,undefined,undefined,{...guideOptions,earSource,onHairFit:fit=>{method=fit.method;}});
-   res.set({'X-IDPROM-Guide-Hair':'native-png-v1','X-IDPROM-Guide-Revision':FEMALE_GUIDE_LAYER_REVISION,'X-IDPROM-Hair-Fit':method}).type('png').send(guide);
+   const guide=await createCurrentFemaleGuide({files:req.files,fields:req.body},undefined,undefined,undefined,undefined,undefined,{...guideOptions,earSource,onHairFit:fit=>{method=fit.method;}});
+   res.set({'X-IDPROM-Guide-Hair':'native-png-v1','X-IDPROM-Guide-Revision':guideOptions?.labAdaptiveRegistration?'lab-registration-v2':FEMALE_GUIDE_LAYER_REVISION,'X-IDPROM-Hair-Fit':method}).type('png').send(guide);
   }catch{res.status(400).json({error:'เตรียมไกด์ไม่ได้ กรุณาใช้รูปหน้าตรงและเลือกชุดใหม่'});}
  }));
 }

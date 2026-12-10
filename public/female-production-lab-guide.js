@@ -1,14 +1,11 @@
 import {measureFemaleReference} from './female-reference-evidence-client.js';
 const form=document.getElementById('form'),panel=document.getElementById('guide-panel'),image=document.getElementById('guide-image'),status=document.getElementById('guide-status'),download=document.getElementById('guide-download');
-const trialControl=document.getElementById('lab-hair-lift');
-const trialLift=()=>trialControl?.value??null;
-let sequence=0,controller,url,guideBlob=null,guideInputs=null,guideLift=null,previewPending=null;
+let sequence=0,controller,url,guideBlob=null,guideInputs=null,previewPending=null;
 const selectedFiles=()=>['person','outfit','hair'].map(name=>form.elements[name].files[0]);
 export async function prepareEvidence(file){return (await measureFemaleReference(file)).evidence;}
 export async function prepareLabSubmission(data){data.set('femalePreplacedFace',JSON.stringify(await prepareEvidence(data.get('person'))));}
 async function preview(){
- guideBlob=null;guideInputs=null;guideLift=null;
- const lift=trialLift();
+ guideBlob=null;guideInputs=null;
  const current=++sequence;controller?.abort();controller=new AbortController();const active=controller;
  if(url)URL.revokeObjectURL(url);url=null;image.removeAttribute('src');image.hidden=true;download.removeAttribute('href');download.hidden=true;
  const person=form.elements.person.files[0],outfit=form.elements.outfit.files[0],hair=form.elements.hair.files[0];panel.hidden=!person&&!outfit;
@@ -25,13 +22,14 @@ async function preview(){
   await prepareLabSubmission(data);if(current!==sequence)return;
   const nativeHair=endpoint==='/api/female-production-lab'&&root.nativeHair==='on';
   const params=new URLSearchParams();if(nativeHair)params.set('hairPixels','native');
-  if(endpoint==='/api/female-production-lab'&&lift!==null)params.set('hairLift',lift);
   const query=params.toString();
   const r=await fetch(endpoint+'/guide'+(query?'?'+query:''),{method:'POST',body:data,signal:AbortSignal.any([active.signal,AbortSignal.timeout(30000)])});
   if(!r.ok)throw Error('เตรียมไกด์ไม่สำเร็จ กรุณาเลือกรูปหน้าตรงและชุดใหม่');
-  const blob=await r.blob();if(current!==sequence)return;guideBlob=blob;guideInputs=[person,outfit,hair];guideLift=lift;url=URL.createObjectURL(blob);image.src=url;image.hidden=false;download.href=url;download.hidden=false;
+  const blob=await r.blob();if(current!==sequence)return;guideBlob=blob;guideInputs=[person,outfit,hair];url=URL.createObjectURL(blob);image.src=url;image.hidden=false;download.href=url;download.hidden=false;
   status.textContent=hair
-   ?r.headers.get('X-IDPROM-Hair-Fit')==='adaptive-long-v1'
+   ?r.headers.get('X-IDPROM-Guide-Revision')==='lab-registration-v2'
+    ?'ภาพไกด์ V2 · จัดวางตามจุดอ้างอิงใบหน้าและปกเสื้อ'
+    :r.headers.get('X-IDPROM-Hair-Fit')==='adaptive-long-v1'
     ?'ภาพที่ส่งให้ AI · วางผมยาวหลังกรอบหน้าและคอ'
     :'ภาพที่ส่งให้ AI · ใช้ชุดและทรงผมที่เลือก'
    :'ไกด์เบื้องต้น · เลือกทรงผมเพื่อดูไกด์สุดท้าย';
@@ -42,12 +40,12 @@ export async function prepareCompositeSubmission(data){
  const male=document.documentElement.dataset.endpoint==='/api/male-production-lab';
  if(inputs.some(file=>!file))throw Error('เลือกรูปคน ชุด และทรงผมเพื่อประกอบไกด์ก่อน');
  // Male lab must not send a guide cached before the latest server deploy.
- if(male){await preview();}
- if(!guideBlob||!guideInputs?.every((file,i)=>file===inputs[i])||guideLift!==trialLift()){
+ if(male||document.documentElement.dataset.endpoint==='/api/female-production-lab'){await preview();}
+ if(!guideBlob||!guideInputs?.every((file,i)=>file===inputs[i])){
   if(previewPending)await previewPending;
-  if(!guideBlob||!guideInputs?.every((file,i)=>file===inputs[i])||guideLift!==trialLift())await preview();
+  if(!guideBlob||!guideInputs?.every((file,i)=>file===inputs[i]))await preview();
  }
- if(!guideBlob||!guideInputs?.every((file,i)=>file===inputs[i])||guideLift!==trialLift())throw Error('เตรียมภาพไกด์ไม่สำเร็จ');
+ if(!guideBlob||!guideInputs?.every((file,i)=>file===inputs[i]))throw Error('เตรียมภาพไกด์ไม่สำเร็จ');
  const result=new FormData();
  result.set('guide',guideBlob,'idprom-guide.png');
  result.set('key',data.get('key'));
@@ -55,5 +53,3 @@ export async function prepareCompositeSubmission(data){
  return result;
 }
 for(const name of ['person','outfit','hair'])form.elements[name].addEventListener('change',()=>{previewPending=preview();});
-
-trialControl?.addEventListener('change',()=>{previewPending=preview();});

@@ -400,11 +400,59 @@ async function splitHairAtEarLevel(layer,target,evidence,renderScale){
  };
 }
 
-export async function createFixedFemaleLabBase(outfit,face,hair=null,evidence=null,renderScale=LAB_GUIDE_RENDER_SCALE,headScale=1,hairScale=1,hairLift=.082,guideHeadMultiplier=1,hairDownOffset=0,neckRise=0,neckColourFace=face,hairFitter=fitLabHairBehindFace,{fillNeck=true,earSource=null,templatePath,uploadName,matchOutfitHead=false,preserveSourceEars=false,layerHairAtEars=false,guideProportions}={}){
+// Lab-only: one uniform transform fits the three measured anchors without
+// moving the face or deforming the hairstyle PNG. No fixed vertical lift.
+export function labAnchorRegistrationV2(head,source){
+ const keys=['forehead','left','right'];
+ const weights=[2,1,1],total=4;
+ const mean=points=>keys.reduce((a,k,i)=>({x:a.x+weights[i]*points[k].x/total,y:a.y+weights[i]*points[k].y/total}),{x:0,y:0});
+ const a=mean(source),b=mean(head);
+ let dot=0,norm=0;
+ for(let i=0;i<keys.length;i++){
+  const k=keys[i],x=source[k].x-a.x,y=source[k].y-a.y;
+  dot+=weights[i]*(x*(head[k].x-b.x)+y*(head[k].y-b.y));
+  norm+=weights[i]*(x*x+y*y);
+ }
+ const widthScale=(head.right.x-head.left.x)/(source.right.x-source.left.x);
+ if(!Number.isFinite(widthScale)||widthScale<=0||!(norm>0)||!Number.isFinite(dot))return null;
+ // Protect registration against an incorrectly detected vertical anchor.
+ const q=Math.max(widthScale*.90,Math.min(widthScale*1.10,dot/norm));
+ return {q,tx:b.x-q*a.x,ty:b.y-q*a.y};
+}
+export async function fitLabRegisteredHairV2(hair,target,evidence,renderScale=1,hairScale=1,hairLift=0,onFit){
+ const meta=await sharp(hair,{limitInputPixels:33554432}).metadata();
+ if(meta.format!=='png'||!meta.hasAlpha||!evidence)throw Error('Invalid lab hair reference');
+ const m=await measureLabHair(hair);
+ if(!m||(!m.calibration&&!m.anchor))throw Error('Missing hair anchors');
+ const source=m.calibration||{forehead:{x:m.center,y:m.forehead},left:{x:m.anchor.left,y:m.anchor.y},right:{x:m.anchor.right,y:m.anchor.y}};
+ const fit=labAnchorRegistrationV2(labHeadAnchors(target,evidence),source);
+ const layer=await placeNativeCatalogueHairAtFit(hair,fit,renderScale);
+ if(!layer)throw Error('Could not register hair PNG');
+ onFit?.({method:'lab-registration-v2',scale:fit.q});
+ return layer;
+}
+// Fill only the collar opening with the existing backing; measure the
+// selected garment alpha instead of applying a fixed extra neck enlargement.
+async function labCollarBackingWidth(layout){
+ const {data,info}=await sharp(layout.nativeForeground).ensureAlpha().raw().toBuffer({resolveWithObject:true});
+ const {width:w,height:h}=info,cx=Math.round(layout.centerX),span=layout.shoulderSpan;
+ const y=Math.max(0,Math.min(h-1,Math.round(layout.collarTopY+span*.10)));
+ if(cx<0||cx>=w)return 1;
+ const opaque=x=>data[(y*w+x)*4+3]>96;
+ if(opaque(cx))return 1;
+ let l=cx,r=cx;
+ while(l>0&&!opaque(l))l--;
+ while(r<w-1&&!opaque(r))r++;
+ if(l===0||r===w-1)return 1;
+ return Math.max(.85,Math.min(1.25,(r-l+2)/(span*.24)));
+}
+
+export async function createFixedFemaleLabBase(outfit,face,hair=null,evidence=null,renderScale=LAB_GUIDE_RENDER_SCALE,headScale=1,hairScale=1,hairLift=.082,guideHeadMultiplier=1,hairDownOffset=0,neckRise=0,neckColourFace=face,hairFitter=fitLabHairBehindFace,{fillNeck=true,earSource=null,templatePath,uploadName,matchOutfitHead=false,preserveSourceEars=false,layerHairAtEars=false,guideProportions,labAdaptiveRegistration=false}={}){
  if(![1,LAB_GUIDE_RENDER_SCALE].includes(renderScale))throw Error('Invalid guide render scale');
  const canonical=await reference();
- const adaptive=renderScale===2&&headScale===1.045&&hairLift===.162;
- const khaki=await isKhakiGuideOutfit(outfit,templatePath);
+ const adaptive=labAdaptiveRegistration||(renderScale===2&&headScale===1.045&&hairLift===.162);
+ const khaki=!labAdaptiveRegistration&&await isKhakiGuideOutfit(outfit,templatePath);
+ if(labAdaptiveRegistration&&!evidence)throw Error('Missing lab face registration');
  // Only female khaki stock templates; male callers set matchOutfitHead.
  const khakiGrowth=khaki&&!matchOutfitHead?FEMALE_KHAKI_GUIDE_GROWTH:1;
  const [nativeLayout,previousAnchors]=(adaptive||khaki)
@@ -413,9 +461,9 @@ export async function createFixedFemaleLabBase(outfit,face,hair=null,evidence=nu
  // The lab checks the stock PNG bytes in jobOutfitGuideReference before applying its fit.
  const navyButtonUp=adaptive&&!matchOutfitHead&&previousAnchors&&
   (templatePath?templatePath===FEMALE_NAVY_BUTTON_UP_TEMPLATE:uploadName===navyButtonUpFilename);
- const headMultiplier=guideHeadMultiplier*(navyButtonUp?FEMALE_NAVY_BUTTON_UP_PROPORTIONS.headScale:1);
+ const headMultiplier=labAdaptiveRegistration?1:guideHeadMultiplier*(navyButtonUp?FEMALE_NAVY_BUTTON_UP_PROPORTIONS.headScale:1);
  const alignedLayout=previousAnchors?await alignJobGuideGarment(outfit,nativeLayout,previousAnchors,matchOutfitHead):nativeLayout;
- const layoutForGuide=matchOutfitHead?alignedLayout:nativeLayout;
+ const layoutForGuide=matchOutfitHead||labAdaptiveRegistration?alignedLayout:nativeLayout;
  const faceSpan=matchOutfitHead&&previousAnchors?previousAnchors.shoulderSpan:layoutForGuide.shoulderSpan;
  let target=await fixedLabFacePlacement(face,layoutForGuide,{headScale,faceSpan});
  if(khaki)target=await placeKhakiGuideFace(face,layoutForGuide,target,evidence,guideHeadMultiplier,neckRise,khakiGrowth);
@@ -443,8 +491,8 @@ export async function createFixedFemaleLabBase(outfit,face,hair=null,evidence=nu
    while(top>minTop&&overlaps(top))top--;
    if(left>=0&&left+width<=W&&top>=0&&top+height<=H&&!overlaps(top)){
     target={...target,placed,width,height,left,top,chin:top+chinY,cx:layoutForGuide.centerX,span};
-   }
-  }
+   }else if(labAdaptiveRegistration){throw Error('Face and collar registration did not fit');}
+  }else if(labAdaptiveRegistration){throw Error('Invalid face anchor geometry');}
  }
  // Scale the registered head around its chin/center anchor; hair registration follows the same resized face.
  if(!khaki&&headMultiplier!==1){
@@ -461,10 +509,10 @@ export async function createFixedFemaleLabBase(outfit,face,hair=null,evidence=nu
   target=await scaleRegisteredFace(target,Math.min(...limits),headMultiplier>1);
  }
  // The native garment remains fixed; hair registration follows the translated face.
- if(adaptive&&!khaki)target=raiseGuideHeadForNeck(target,neckRise);
+ if(adaptive&&!khaki&&!labAdaptiveRegistration)target=raiseGuideHeadForNeck(target,neckRise);
  const isCanonical=outfit.equals(canonical.outfit);
  let layout=(adaptive||khaki)?alignedLayout:isCanonical?canonical.layout:await createFemaleGarmentLayout(outfit);
- if(adaptive&&previousAnchors&&!matchOutfitHead&&await coversMoreFace(layout,nativeLayout,target))layout=nativeLayout;
+ if(adaptive&&previousAnchors&&!matchOutfitHead&&!labAdaptiveRegistration&&await coversMoreFace(layout,nativeLayout,target))layout=nativeLayout;
  const garment=(adaptive||khaki||isCanonical)?{visible:layout.nativeForeground,left:0,top:0,collar:layout.collarTopY}:await transformGarment(layout,target,await fixedLabFacePlacement(face,canonical.layout,{legacy:true}));
  // Apply the lab proportions after the garment and chin are registered.
  if(guideProportions)target=await scaleRegisteredFace(target,guideProportions.faceScale);
@@ -476,10 +524,10 @@ export async function createFixedFemaleLabBase(outfit,face,hair=null,evidence=nu
  const colour=n?`rgb(${Math.round(r/n)},${Math.round(g/n)},${Math.round(b/n)})`:'#cba28c';
  const collar=(adaptive||khaki)?layoutForGuide.collarTopY:isCanonical?garment.collar:Math.max(chin,garment.collar);
  // Extend the original tapered neck backing beneath the chest; garment stays topmost.
- const neckWidth=(navyButtonUp?FEMALE_NAVY_BUTTON_UP_PROPORTIONS.neckWidth:1)*(guideProportions?.neckWidth??1);
+ const neckWidth=labAdaptiveRegistration?await labCollarBackingWidth(layoutForGuide):(navyButtonUp?FEMALE_NAVY_BUTTON_UP_PROPORTIONS.neckWidth:1)*(guideProportions?.neckWidth??1);
  const neck=extendedGuideNeckBacking({cx,span,chin,collar,colour,renderScale,growth:khakiGrowth,widthScale:neckWidth});
  const garmentLayer=await renderRegisteredGarment(outfit,layout,garment,renderScale);
- const faceImage=renderScale===1?target.placed:await sharp(face).resize({width:target.width*renderScale,height:target.height*renderScale,fit:'fill'}).png().toBuffer();
+ const faceImage=renderScale===1?target.placed:await sharp(face).resize({width:target.width*renderScale,height:target.height*renderScale,fit:labAdaptiveRegistration?'inside':'fill'}).png().toBuffer();
  const faceLayer={input:faceImage,left:target.left*renderScale,top:target.top*renderScale};
  const preserveEars=layerHairAtEars||preserveSourceEars||!hair&&!khaki;
  const [ears,hairParts]=await Promise.all([
