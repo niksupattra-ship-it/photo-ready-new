@@ -16,7 +16,7 @@ export {MALE_LAB_FLASH_PROMPT} from './male-lab-contract.js';
 export {frameProductionLabFinal} from './female-current-output.js';
 
 const route='/api/female-production-lab';
-const productionLabGuideOptions={navyButtonUpProportions:{headScale:1,neckWidth:1.24}};
+const productionLabGuideOptions={guideProportions:{faceScale:1/1.06,neckWidth:1.24/1.12}};
 // Keep legacy export names while using the same current contract as production.
 export const productionLabPrompt=()=>FEMALE_55_LAB_PROMPT;
 export const FEMALE_PRODUCTION_EXPERIMENT_PROMPT=FEMALE_55_LAB_PROMPT;

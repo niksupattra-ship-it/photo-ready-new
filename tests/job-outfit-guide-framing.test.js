@@ -86,7 +86,7 @@ test('navy button-up enlarges the intact head and widens the exposed neck while 
  assert(await neckWidth(stock)>await neckWidth(native)*1.07);
 });
 
-test('the navy button-up refit applies only to the Production Lab preview and upload payload',async t=>{
+test('all outfit groups use the new fit only in the Production Lab preview and upload payload',async t=>{
  const app=express();
  const earSource=await sharp({create:{width:480,height:640,channels:4,background:'#00000000'}}).png().toBuffer();
  const removeBackground=async()=>earSource;
@@ -106,20 +106,24 @@ test('the navy button-up refit applies only to the Production Lab preview and up
   return Buffer.from(await response.arrayBuffer());
  };
  const hair=await asset('seedream-hairstyles/references/80.png');
- const [navy,other]=await Promise.all(['female-job-navy-blazer-white-button-up.png','female-job-navy-notch-white-shirt.png'].map(async name=>{
-  const outfit=await asset('job-uniforms/'+name);
+ const torso=image=>sharp(image).extract({left:0,top:1400,width:1536,height:648}).raw().toBuffer();
+ for(const path of [
+  'job-uniforms/female-job-navy-blazer-white-button-up.png',
+  'job-uniforms/female-job-navy-notch-white-shirt.png',
+  'government-uniforms/female-khaki-operational.png',
+  'student-uniforms/female-01.png',
+  'gown-uniforms/kmitl-female.png'
+ ]){
+  const outfit=await asset(path),name=path.split('/').at(-1);
   const files={person:[{buffer:person}],outfit:[{buffer:outfit,originalname:name}],hair:[{buffer:hair}]};
   const options={files,fields:{femalePreplacedFace,hairId:'seedream-80'},earSource};
   const [lab,guideEdit,live,payload]=await Promise.all([
    preview('female-production-lab',outfit,name,hair),preview('female-guide-edit-lab',outfit,name,hair),
    createCurrentFemaleGuide(options,undefined,undefined,undefined,undefined,undefined,{earSource}),productionLabPayload(options)
   ]);
-  assert(guideEdit.equals(live));
-  assert(lab.equals(Buffer.from(payload.image[0].split(',')[1],'base64')));
-  return {lab,live};
- }));
- assert(other.lab.equals(other.live));
- assert(!navy.lab.equals(navy.live));
- const torso=image=>sharp(image).extract({left:0,top:1400,width:1536,height:648}).raw().toBuffer();
- assert((await torso(navy.lab)).equals(await torso(navy.live)));
+  assert(guideEdit.equals(live),path);
+  assert(lab.equals(Buffer.from(payload.image[0].split(',')[1],'base64')),path);
+  assert(!lab.equals(live),path);
+  assert((await torso(lab)).equals(await torso(live)),path);
+ }
 });
