@@ -3,7 +3,7 @@ import {visibleEarLayer} from './lab-visible-ear-layer.js';
 import {readFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import {createFemaleGarmentLayout,femaleLabChinPlacement,guardCollarRegistration} from './female-portrait-layout.js';
-import {prepareFemaleFace} from './female-preplaced-face.js';
+import {prepareFemaleFace,labVisibleForeheadLayer} from './female-preplaced-face.js';
 import {femaleFaceCropGeometry,FEMALE_FACE_OUTLINE} from './female-preplaced-face-contract.js';
 import {seedreamProPayload} from './seedream-pro-payload.js';
 import {measureUniformAnchors} from './src/portrait-uniform-fit.js';
@@ -447,7 +447,22 @@ async function labCollarBackingWidth(layout){
  return Math.max(.85,Math.min(1.25,(r-l+2)/(span*.24)));
 }
 
-export async function createFixedFemaleLabBase(outfit,face,hair=null,evidence=null,renderScale=LAB_GUIDE_RENDER_SCALE,headScale=1,hairScale=1,hairLift=.082,guideHeadMultiplier=1,hairDownOffset=0,neckRise=0,neckColourFace=face,hairFitter=fitLabHairBehindFace,{fillNeck=true,earSource=null,templatePath,uploadName,matchOutfitHead=false,preserveSourceEars=false,layerHairAtEars=false,guideProportions,labAdaptiveRegistration=false}={}){
+// Lab backing follows the registered jaw; the original face is composited on
+// top, and opaque garment pixels still cover the entire collar/chest backing.
+export function labJawNeckBacking({target,evidence,collar,colour,renderScale=LAB_GUIDE_RENDER_SCALE,widthScale=1}){
+ const g=femaleFaceCropGeometry(evidence);
+ const at=id=>{const p=g.polygon[FEMALE_FACE_OUTLINE.indexOf(id)];return {x:target.left+((p.x-g.minX)*g.q+3)*target.width/g.width,y:target.top+((p.y-g.minY)*g.q+3)*target.height/g.height};};
+ const l=at(172),r=at(397),j=at(152),{cx,span}=target;
+ if(![l.x,l.y,r.x,r.y,j.y,cx,span].every(Number.isFinite)||l.x>=r.x)throw Error('Invalid lab jaw anchors');
+ const jw=r.x-l.x,upperL=l.x+jw*.025,upperR=r.x-jw*.025;
+ const topL=l.y-target.height*.018,topR=r.y-target.height*.018;
+ const seat=Math.max(j.y+target.height*.04,collar+span*.10);
+ const half=Math.max(span*.12*widthScale,jw*.38);
+ const base=Math.min(H,Math.max(seat+span*.12,collar+span*.22));
+ const bottom=Math.min(H,Math.max(base,collar+span*.65));
+ return Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${W*renderScale}" height="${H*renderScale}" viewBox="0 0 ${W} ${H}"><path d="M ${upperL} ${topL} L ${upperR} ${topR} Q ${upperR} ${j.y} ${cx+half} ${seat} L ${cx+span*.22} ${base} L ${cx+span*.27} ${bottom} L ${cx-span*.27} ${bottom} L ${cx-span*.22} ${base} L ${cx-half} ${seat} Q ${upperL} ${j.y} ${upperL} ${topL} Z" fill="${colour}"/></svg>`);
+}
+export async function createFixedFemaleLabBase(outfit,face,hair=null,evidence=null,renderScale=LAB_GUIDE_RENDER_SCALE,headScale=1,hairScale=1,hairLift=.082,guideHeadMultiplier=1,hairDownOffset=0,neckRise=0,neckColourFace=face,hairFitter=fitLabHairBehindFace,{fillNeck=true,earSource=null,templatePath,uploadName,matchOutfitHead=false,preserveSourceEars=false,layerHairAtEars=false,guideProportions,labAdaptiveRegistration=false,labSkinSource=null}={}){
  if(![1,LAB_GUIDE_RENDER_SCALE].includes(renderScale))throw Error('Invalid guide render scale');
  const canonical=await reference();
  const adaptive=labAdaptiveRegistration||(renderScale===2&&headScale===1.045&&hairLift===.162);
@@ -525,14 +540,15 @@ export async function createFixedFemaleLabBase(outfit,face,hair=null,evidence=nu
  const collar=(adaptive||khaki)?layoutForGuide.collarTopY:isCanonical?garment.collar:Math.max(chin,garment.collar);
  // Extend the original tapered neck backing beneath the chest; garment stays topmost.
  const neckWidth=labAdaptiveRegistration?await labCollarBackingWidth(layoutForGuide):(navyButtonUp?FEMALE_NAVY_BUTTON_UP_PROPORTIONS.neckWidth:1)*(guideProportions?.neckWidth??1);
- const neck=extendedGuideNeckBacking({cx,span,chin,collar,colour,renderScale,growth:khakiGrowth,widthScale:neckWidth});
+ const neck=labAdaptiveRegistration?labJawNeckBacking({target,evidence,collar,colour,renderScale,widthScale:neckWidth}):extendedGuideNeckBacking({cx,span,chin,collar,colour,renderScale,growth:khakiGrowth,widthScale:neckWidth});
  const garmentLayer=await renderRegisteredGarment(outfit,layout,garment,renderScale);
  const faceImage=renderScale===1?target.placed:await sharp(face).resize({width:target.width*renderScale,height:target.height*renderScale,fit:labAdaptiveRegistration?'inside':'fill'}).png().toBuffer();
  const faceLayer={input:faceImage,left:target.left*renderScale,top:target.top*renderScale};
  const preserveEars=layerHairAtEars||preserveSourceEars||!hair&&!khaki;
- const [ears,hairParts]=await Promise.all([
+ const [ears,hairParts,forehead]=await Promise.all([
   preserveEars&&earSource&&evidence?visibleEarLayer(earSource,evidence,target,renderScale):null,
-  layerHairAtEars&&hairLayer?splitHairAtEarLevel(hairLayer,target,evidence,renderScale):{behind:null,front:hairLayer}
+  layerHairAtEars&&hairLayer?splitHairAtEarLevel(hairLayer,target,evidence,renderScale):{behind:null,front:hairLayer},
+  labAdaptiveRegistration?labVisibleForeheadLayer(labSkinSource,evidence,target,renderScale):null
  ]);
  // Keep the fitted hair at exactly the same coordinates. The neck and
  // face occlude its lower lengths, and visible source ears cover both parts.
@@ -540,6 +556,7 @@ export async function createFixedFemaleLabBase(outfit,face,hair=null,evidence=nu
   hairParts.behind,
   fillNeck?{input:neck}:null,
   layerHairAtEars?null:ears,
+  forehead,
   faceLayer,
   hairParts.front,
   layerHairAtEars?ears:null,
