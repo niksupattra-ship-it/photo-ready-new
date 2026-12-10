@@ -4,7 +4,8 @@ import {readFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import {createFemaleGarmentLayout,femaleLabChinPlacement,guardCollarRegistration} from './female-portrait-layout.js';
 import {prepareFemaleFace,labVisibleForeheadLayer} from './female-preplaced-face.js';
-import {femaleFaceCropGeometry,FEMALE_FACE_OUTLINE} from './female-preplaced-face-contract.js';
+import {hairPreviewTransform} from './female-lab-legacy-hair-fit.js';
+import {femaleFaceCropGeometry,FEMALE_FACE_OUTLINE,parseFemaleFaceEvidence} from './female-preplaced-face-contract.js';
 import {seedreamProPayload} from './seedream-pro-payload.js';
 import {measureUniformAnchors} from './src/portrait-uniform-fit.js';
 import {FEMALE_NAVY_BUTTON_UP_TEMPLATE,FEMALE_NAVY_BUTTON_UP_PROPORTIONS} from './female-guide-settings.js';
@@ -493,26 +494,62 @@ export function optimizeLabHairOpening({head,polygon,eyes,source,target,alpha,wi
  return baseline-bestCost>=.5?best:initial;
 }
 
-export async function fitLabRegisteredHairV2(hair,target,evidence,renderScale=1,hairScale=1,hairLift=0,onFit){
+// Register the old preview transform against the current PNG. Catalogue preview
+// landmarks are measured in the browser; the transparent PNG's own opening
+// establishes its source coordinate system. Do not assume preview and PNG sizes match.
+function labLocalLandmarks(evidence){
+ const v=parseFemaleFaceEvidence(evidence),g=femaleFaceCropGeometry(v),c=Math.cos(-g.angle),s=Math.sin(-g.angle);
+ const ids=[10,33,263,127,356,234,454,152];
+ const points=Object.fromEntries(ids.map(id=>{
+  const dx=v.points[id].x*v.width-g.mid.x,dy=v.points[id].y*v.height-g.mid.y;
+  return [id,{x:c*dx-s*dy,y:s*dx+c*dy}];
+ }));
+ return {g,points};
+}
+function labSourceLandmarks(source,reference,width,height){
+ const span=source.right.x-source.left.x,mid=(source.left.x+source.right.x)/2,sideY=(source.left.y+source.right.y)/2;
+ if(!(span>0))throw Error('Invalid source hair opening');
+ let points=null,method='legacy-opening-estimate';
+ if(reference){
+  try{
+   const p=labLocalLandmarks(reference).points,refSpan=p[454].x-p[234].x;
+   if(!(refSpan>0))throw Error('Invalid preview span');
+   const q=span/refSpan,refMid=(p[234].x+p[454].x)/2;
+   points=Object.fromEntries(Object.entries(p).map(([id,v])=>[id,{x:mid+(v.x-refMid)*q,y:source.forehead.y+(v.y-p[10].y)*q}]));
+   method='legacy-preview-landmarks';
+  }catch{/* Unavailable or incompatible preview: estimate only the transparent opening. */}
+ }
+ if(!points){
+  const d=Math.max(span*.28,sideY-source.forehead.y),eyeY=source.forehead.y+d*.82;
+  points={10:source.forehead,33:{x:mid-span*.34,y:eyeY},263:{x:mid+span*.34,y:eyeY},
+   127:{x:source.left.x+span*.035,y:sideY-d*.23},356:{x:source.right.x-span*.035,y:sideY-d*.23},
+   234:source.left,454:source.right,152:{x:mid,y:source.forehead.y+Math.max(span*1.12,d*1.9)}};
+ }
+ return {points:Object.fromEntries(Object.entries(points).map(([id,p])=>[id,{x:p.x/width,y:p.y/height}])),method};
+}
+export async function fitLabRegisteredHairV2(hair,target,evidence,renderScale=1,hairScale=1,hairLift=0,onFit,reference){
  const meta=await sharp(hair,{limitInputPixels:33554432}).metadata();
  if(meta.format!=='png'||!meta.hasAlpha||!evidence)throw Error('Invalid lab hair reference');
  const m=await measureLabHair(hair);
  if(!m||(!m.calibration&&!m.anchor))throw Error('Missing hair anchors');
  const source=m.calibration||{forehead:{x:m.center,y:m.forehead},left:{x:m.anchor.left,y:m.anchor.y},right:{x:m.anchor.right,y:m.anchor.y}};
- const head=labHeadAnchors(target,evidence),initial=labAnchorRegistrationV2(head,source);
- if(!initial)throw Error('Invalid hair registration');
- const g=femaleFaceCropGeometry(evidence);
- const map=p=>({x:target.left+((p.x-g.minX)*g.q+3)*target.width/g.width,y:target.top+((p.y-g.minY)*g.q+3)*target.height/g.height});
- const polygon=g.polygon.map(map);
- // The evidence already contains both outer eye corners and the eye-line midpoint.
- const eyes=[map({x:0,y:0}),map({x:0,y:0})];
- const eyeLine=eyes[0].y;
- eyes[0]={x:head.left.x+(head.right.x-head.left.x)*.28,y:eyeLine};
- eyes[1]={x:head.left.x+(head.right.x-head.left.x)*.72,y:eyeLine};
- const fit=optimizeLabHairOpening({head,polygon,eyes,source,target,alpha:m.data,width:m.info.width,height:m.info.height,initial,bounds:m.bounds});
+ const {g,points}=labLocalLandmarks(evidence);
+ const to=Object.fromEntries(Object.entries(points).map(([id,p])=>[id,{x:(target.left+((p.x-g.minX)*g.q+3)*target.width/g.width)/W,y:(target.top+((p.y-g.minY)*g.q+3)*target.height/g.height)/H}]));
+ let from=labSourceLandmarks(source,reference,meta.width,meta.height),matrix;
+ try{matrix=hairPreviewTransform(from.points,meta.width,meta.height,to,W,H);}
+ catch(error){
+  if(from.method!=='legacy-preview-landmarks')throw error;
+  from=labSourceLandmarks(source,null,meta.width,meta.height);
+  matrix=hairPreviewTransform(from.points,meta.width,meta.height,to,W,H);
+ }
+ // Both sets of landmarks are leveled on their eye axis. The old rigid
+ // transform is therefore a uniform scale plus translation in guide space.
+ const q=Math.hypot(matrix.a,matrix.b);
+ if(!(q>0)||Math.abs(matrix.b)>q*.0001)throw Error('Invalid leveled hair transform');
+ const fit={q,tx:matrix.e,ty:matrix.f};
  const layer=await placeNativeCatalogueHairAtFit(hair,fit,renderScale);
  if(!layer)throw Error('Could not register hair PNG');
- onFit?.({method:'lab-opening-fit-v4',scale:fit.q});
+ onFit?.({method:from.method,scale:q});
  return layer;
 }
 // Fill only the collar opening with the existing backing; measure the
