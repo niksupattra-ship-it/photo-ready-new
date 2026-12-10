@@ -34,11 +34,11 @@ export async function createCurrentFemaleGuide({files,fields},guideHeadMultiplie
  return createFixedFemaleLabBase(outfit,face,hair||null,fields?.femalePreplacedFace,2,1.045,hairScaleMultiplier,.162,guideHeadMultiplier,hairDownOffset,neckRise,face,hairFitter??(guideOptions?.matchOutfitHead?fitLabHairBehindFace:femaleGuideHairFitter(fields?.hairId,guideOptions?.onHairFit)),{...guideOptions,layerHairAtEars:!guideOptions?.matchOutfitHead,templatePath:fields?.neckOutfitReferencePath,uploadName:files?.outfit?.[0]?.originalname});
 }
 const fromGuide=female55LabPayloadFrom(()=>{throw Error('Missing complete guide');},FEMALE_55_LAB_PROMPT);
-export async function currentFemaleCompositePayload(options){
+export async function currentFemaleCompositePayload(options,guideOptions){
  const prompt=typeof options.prompt==='string'?options.prompt.replace(/\r\n/g,'\n'):options.prompt;
  if(prompt!==undefined&&prompt!==FEMALE_55_LAB_PROMPT)throw Error('Prompt does not match current 5.5 experiment');
  if(options.files?.guide?.length)return fromGuide(options);
  if(!options.files?.hair?.[0]?.buffer?.length)throw Error('Missing selected hair');
- const guide=await createCurrentFemaleGuide(options,undefined,undefined,undefined,undefined,undefined,{earSource:options.earSource});
+ const guide=await createCurrentFemaleGuide(options,undefined,undefined,undefined,undefined,undefined,{...guideOptions,earSource:options.earSource});
  return fromGuide({files:{guide:[{buffer:guide}]},prompt:FEMALE_55_LAB_PROMPT});
 }

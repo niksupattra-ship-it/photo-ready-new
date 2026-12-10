@@ -2,10 +2,13 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import test from 'node:test';
 import sharp from 'sharp';
+import express from 'express';
 import {captureFemaleFaceEvidence,FEMALE_FACE_OUTLINE} from '../female-preplaced-face-contract.js';
 import {createCurrentFemaleGuide} from '../female-current-composite.js';
 import {createCurrentMaleGuide} from '../male-current-composite.js';
 import {FEMALE_NAVY_BUTTON_UP_TEMPLATE} from '../female-guide-settings.js';
+import {registerFemaleProductionLab,productionLabPayload} from '../female-production-lab.js';
+import {registerFemaleGuideEditLab} from '../female-guide-edit-lab.js';
 
 const outfits=[
  ['female-job-white-button-up-shirt.png','female-white-shirt.png'],
@@ -81,4 +84,42 @@ test('navy button-up enlarges the intact head and widens the exposed neck while 
   return width;
  };
  assert(await neckWidth(stock)>await neckWidth(native)*1.07);
+});
+
+test('the navy button-up refit applies only to the Production Lab preview and upload payload',async t=>{
+ const app=express();
+ const earSource=await sharp({create:{width:480,height:640,channels:4,background:'#00000000'}}).png().toBuffer();
+ const removeBackground=async()=>earSource;
+ registerFemaleProductionLab(app,{removeBackground});
+ registerFemaleGuideEditLab(app,{removeBackground});
+ const server=app.listen(0,'127.0.0.1');
+ await new Promise(resolve=>server.once('listening',resolve));
+ t.after(()=>{server.closeAllConnections();server.close();});
+ const origin='http://127.0.0.1:'+server.address().port+'/api/';
+ const preview=async (route,outfit,filename,hair)=>{
+  const form=new FormData();
+  for(const [name,buffer,file] of [['person',person,'person.png'],['outfit',outfit,filename],['hair',hair,'80.png']])form.set(name,new Blob([buffer],{type:'image/png'}),file);
+  form.set('femalePreplacedFace',femalePreplacedFace);
+  form.set('hairId','seedream-80');
+  const response=await fetch(origin+route+'/guide',{method:'POST',body:form});
+  assert.equal(response.status,200);
+  return Buffer.from(await response.arrayBuffer());
+ };
+ const hair=await asset('seedream-hairstyles/references/80.png');
+ const [navy,other]=await Promise.all(['female-job-navy-blazer-white-button-up.png','female-job-navy-notch-white-shirt.png'].map(async name=>{
+  const outfit=await asset('job-uniforms/'+name);
+  const files={person:[{buffer:person}],outfit:[{buffer:outfit,originalname:name}],hair:[{buffer:hair}]};
+  const options={files,fields:{femalePreplacedFace,hairId:'seedream-80'},earSource};
+  const [lab,guideEdit,live,payload]=await Promise.all([
+   preview('female-production-lab',outfit,name,hair),preview('female-guide-edit-lab',outfit,name,hair),
+   createCurrentFemaleGuide(options,undefined,undefined,undefined,undefined,undefined,{earSource}),productionLabPayload(options)
+  ]);
+  assert(guideEdit.equals(live));
+  assert(lab.equals(Buffer.from(payload.image[0].split(',')[1],'base64')));
+  return {lab,live};
+ }));
+ assert(other.lab.equals(other.live));
+ assert(!navy.lab.equals(navy.live));
+ const torso=image=>sharp(image).extract({left:0,top:1400,width:1536,height:648}).raw().toBuffer();
+ assert((await torso(navy.lab)).equals(await torso(navy.live)));
 });

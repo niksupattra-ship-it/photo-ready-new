@@ -16,12 +16,13 @@ export {MALE_LAB_FLASH_PROMPT} from './male-lab-contract.js';
 export {frameProductionLabFinal} from './female-current-output.js';
 
 const route='/api/female-production-lab';
+const productionLabGuideOptions={navyButtonUpProportions:{headScale:1,neckWidth:1.24}};
 // Keep legacy export names while using the same current contract as production.
 export const productionLabPrompt=()=>FEMALE_55_LAB_PROMPT;
 export const FEMALE_PRODUCTION_EXPERIMENT_PROMPT=FEMALE_55_LAB_PROMPT;
-export const productionLabPayload=currentFemaleCompositePayload;
+export const productionLabPayload=options=>currentFemaleCompositePayload(options,productionLabGuideOptions);
 export {completeCurrentFemaleResult as productionLabResult} from './female-current-output.js';
-export function registerFemaleGuidePreview(app,route,removeBackground){
+export function registerFemaleGuidePreview(app,route,removeBackground,guideOptions){
  const upload=multer({storage:multer.memoryStorage(),limits:{fileSize:20*1024*1024,files:3,fields:2,parts:5,fieldSize:12000}}).fields([{name:'person',maxCount:1},{name:'outfit',maxCount:1},{name:'hair',maxCount:1}]);
  app.post(route+'/guide',(req,res)=>upload(req,res,async error=>{
   res.set('Cache-Control','no-store');
@@ -30,7 +31,7 @@ export function registerFemaleGuidePreview(app,route,removeBackground){
    if(error||!req.files?.outfit?.[0]||!person)throw Error('Missing references');
    const earSource=await prepareFemaleGuideEarSource(person,removeBackground);
    let method='original';
-   const guide=await createCurrentFemaleGuide({files:req.files,fields:req.body},undefined,undefined,undefined,undefined,undefined,{earSource,onHairFit:fit=>{method=fit.method;}});
+   const guide=await createCurrentFemaleGuide({files:req.files,fields:req.body},undefined,undefined,undefined,undefined,undefined,{...guideOptions,earSource,onHairFit:fit=>{method=fit.method;}});
    res.set({'X-IDPROM-Guide-Hair':'native-png-v1','X-IDPROM-Guide-Revision':FEMALE_GUIDE_LAYER_REVISION,'X-IDPROM-Hair-Fit':method}).type('png').send(guide);
   }catch{res.status(400).json({error:'เตรียมไกด์ไม่ได้ กรุณาใช้รูปหน้าตรงและเลือกชุดใหม่'});}
  }));
@@ -40,7 +41,7 @@ export function registerFemaleProductionLab(app,{removeBackground, ...options}={
  app.get('/female-reference-evidence-client.js',(_req,res)=>res.type('application/javascript').sendFile(fileURLToPath(new URL('./female-reference-evidence-client.js',import.meta.url))));
  app.get(route+'/prompt',(_req,res)=>res.set('Cache-Control','no-store').type('text').send(FEMALE_PRODUCTION_EXPERIMENT_PROMPT));
  app.get(route+'/face-contract.js',(_req,res)=>res.type('application/javascript').sendFile(fileURLToPath(new URL('./female-preplaced-face-contract.js',import.meta.url))));
- registerFemaleGuidePreview(app,route,removeBackground);
+ registerFemaleGuidePreview(app,route,removeBackground,productionLabGuideOptions);
  registerFemaleLabTransport(app,{...options,route,fieldLimit:5,extraFiles:['guide'],flashFinish:true,flashPrompt:PRODUCTION_LAB_FLASH_PROMPT,payloadFor:productionLabPayload,processResult:png=>completeCurrentFemaleResult(png,removeBackground)});
 }
 
