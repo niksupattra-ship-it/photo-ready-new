@@ -207,3 +207,27 @@ test('new female live output is the same framed transparent foreground as the la
  assert.deepEqual(main,expected);
  assert.deepEqual(await compositeFemaleLabBackground(main),await productionLabResult(png,async()=>mask));
 });
+
+test('academic details are restored before framing both live full-outfit results',async()=>{
+ const {MALE_LAB_PROCESS_VERSION}=await import('../male-lab-contract.js');
+ const {englishTemplateBodyFinishForGender}=await import('../english-template-body-policy.js');
+ const {restoreAcademicUniformDetails}=await import('../academic-uniform-details.js');
+ const mask=await sharp({create:{width:450,height:610,channels:4,background:'#fff'}}).extend({left:15,right:15,top:15,bottom:15,background:'#00000000'}).png().toBuffer();
+ const foreground=(await preserveExactFemalePixels(png,mask)).png;
+ const unchanged=await frameProductionLabFinal(foreground);
+ for(const [portraitMode,template] of [
+  ['female','/assets/student-uniforms/female-msu.png'],
+  ['male','/assets/gown-uniforms/kmitl-male.png']
+ ]){
+  const female=portraitMode==='female';
+  const request={
+   ...fields,portraitMode,neckOutfitReferencePath:template,femaleFrameVersion:'seedream-lab-preframed-v1',
+   ...(female?{}:{thaiWholeHeadGuideVersion:undefined,femaleFinishSingleVersion:undefined,studioSkinVersion:undefined,maleLabProcessVersion:MALE_LAB_PROCESS_VERSION,
+    hairId:'seedream-33',femaleEyeStyle:'natural',englishStudioFinishVersion:englishTemplateBodyFinishForGender('male')})
+  };
+  const output=await processProductionPortrait({input,fields:request,root,key:'inert',removeBackground:async()=>mask,requestPortrait:async()=>({png})});
+  const expected=await frameProductionLabFinal(await restoreAcademicUniformDetails(foreground,template));
+  assert.deepEqual(output,expected,template);
+  assert(!unchanged.equals(output),template);
+ }
+});

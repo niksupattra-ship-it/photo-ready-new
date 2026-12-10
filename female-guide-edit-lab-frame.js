@@ -3,6 +3,7 @@ import {balancePortraitFill} from './female-portrait-fill-light.js';
 import {femaleMasterSize} from './female-body-guide-fit.js';
 import {preserveExactFemalePixels} from './female-exact-matting.js';
 import {compositeFemaleLabBackground} from './female-lab-output.js';
+import {restoreAcademicUniformDetails} from './academic-uniform-details.js';
 
 // PR #279 framing shared by Thai female production and the labs: one uniform transform of the whole native-resolution person.
 export {planGuideEditLabFrame} from './src/portrait-full-frame.js';
@@ -21,10 +22,10 @@ export async function frameGuideEditLabForeground(png){
  return sharp({create:{...size,channels:4,background:'#00000000'}}).composite([{input:visible,left:dx,top:dy}]).png().toBuffer();
 }
 
-export async function prepareGuideEditForeground(original,removeBackground){
+export async function prepareGuideEditForeground(original,removeBackground,template){
  const {png,alpha}=await preserveExactFemalePixels(original,await removeBackground(original));
  if(!alpha||alpha.min>=250||alpha.max<=5)throw Error('Background removal did not produce a valid portrait');
- return balancePortraitFill(await frameGuideEditLabForeground(png));
+ return balancePortraitFill(await frameGuideEditLabForeground(await restoreAcademicUniformDetails(png,template)));
 }
 
-export async function completeGuideEditLabResult(original,removeBackground){return compositeFemaleLabBackground(await prepareGuideEditForeground(original,removeBackground));}
+export async function completeGuideEditLabResult(original,removeBackground,template){return compositeFemaleLabBackground(await prepareGuideEditForeground(original,removeBackground,template));}

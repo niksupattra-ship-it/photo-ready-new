@@ -44,7 +44,7 @@ export function registerFemaleLabTransport(app,{fetchImpl=fetch,timeoutMs=240000
    const originalPayload=await payloadFor({prompt:req.body?.prompt,order:req.body?.order,files:req.files,fields:req.body});
    const experimental=['/api/female-production-lab','/api/female-guide-edit-lab'].includes(route);
    const payload=experimental?{...originalPayload,model:'dola-seedream-5-5-261028'}:originalPayload;
-   const body=JSON.stringify(payload),fingerprint=createHash('sha256').update(key).update(body).digest('hex');
+   const body=JSON.stringify(payload),fingerprint=createHash('sha256').update(key).update(body).update(JSON.stringify(req.body?.academicUniformTemplate??null)).digest('hex');
    const proof=['/api/female-production-lab','/api/female-guide-edit-lab'].includes(route)?femaleRequestProof(payload,{allowSingleGuide:experimental}):null;
    const prior=jobs.get(id);
    if(prior){if(prior.fingerprint!==fingerprint)return res.status(409).json({error:'ข้อมูลไม่ตรงกับงานเดิม กรุณาเริ่มงานใหม่'});return res.status(202).json({id});}
