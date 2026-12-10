@@ -5,8 +5,8 @@ import {planGuideEditLabFrame,portraitCanvasSize} from './portrait-full-frame.js
 import {protectedPreviewMetadata} from './protected-output-contract.js';
 import {femalePromptCacheKeyForOutfit} from '../female-prompt-cache-key.js';
 import {MALE_LAB_PROCESS_VERSION,maleLabCacheRevision} from '../male-lab-contract.js';
-import {FEMALE_LAB_PROCESS_VERSION as FEMALE_EXACT_PROMPT_VERSION} from '../female-portrait-prompt.js';
-import {maleForeheadBrowEvidence} from '../female-reference-evidence-client.js';
+import {FEMALE_LAB_PROCESS_VERSION as FEMALE_EXACT_PROMPT_VERSION,isFemaleCompositeProcessVersion} from '../female-portrait-prompt.js';
+import {maleForeheadBrowEvidence,measureCatalogueHairReference} from '../female-reference-evidence-client.js';
 import {createPortraitGuideAnalyzer} from './portrait-guide-face.js';
 import {FEMALE_HAIR_SUBMISSION_REVISION,shouldRecoverHairSubmission} from './female-hair-submission.js';
 import {THAI_WHOLE_HEAD_GUIDE_VERSION,thaiFemaleGuideCacheRevision} from '../thai-whole-head-guide.js';
@@ -78,7 +78,7 @@ import {encodeSavedWorkRequest} from './saved-work-request.js';
 import {decodedStudioImage} from './studio-image-cache.js';
 import {fitHairMasterFrame} from './hair-master-frame.js';
 import {createStudioPortraitHairHistory} from './studio-portrait-hair-history.js';
-import {PRODUCTION_HAIR_CATALOG,THAI_FREE_FEMALE_HAIR_IDS,THAI_FREE_MALE_HAIR_IDS,isTrialHairAllowed,HAIR_DESIGN_VERSION,selectedHairDesign} from '../hairstyle-catalog.js';
+import {PRODUCTION_HAIR_CATALOG,FIRST_GENERATION_FEMALE_HAIR,THAI_FREE_FEMALE_HAIR_IDS,THAI_FREE_MALE_HAIR_IDS,isTrialHairAllowed,HAIR_DESIGN_VERSION,selectedHairDesign} from '../hairstyle-catalog.js';
 import {ENGLISH_FEMALE_HAIR_CATALOG} from '../english-female-hair-catalog.js';
 import {ENGLISH_MALE_HAIR_CATALOG} from '../english-male-hair-catalog.js';
 import {orderEnglishStudioHair,englishStudioDiamondActive} from './english-studio-hair-policy.js';
@@ -1727,7 +1727,7 @@ function femaleFinishMetadata(master,head={}){
  const reference=head.femaleFinishReference||master?.idpromFemaleFinishReference;
  return {...(isFemaleFinishProfile(profile)?{femaleFinishProfile:profile}:{}),...(isFemaleFinishReference(reference)?{femaleFinishReference:reference}:{})};
 }
-function femaleHairContractMetadata(master){const version=master?.idpromMakeupPolicyVersion;return typeof version==='string'&&(version===FEMALE_EXACT_PROMPT_VERSION||version.startsWith('thai-female-exact-three-ref-'))?{hairReferenceContractVersion:version}:{}}
+function femaleHairContractMetadata(master){const version=master?.idpromMakeupPolicyVersion;return typeof version==='string'&&(isFemaleCompositeProcessVersion(version)||version.startsWith('thai-female-exact-three-ref-'))?{hairReferenceContractVersion:version}:{}}
 function femaleFinishHeadMetadata(master,head={}){const metadata=femaleFinishMetadata(master,head);return Object.keys(metadata).length?{...metadata,portraitMode:'female',femaleEyeStyle:'makeup',initialFemaleEyeStyle:'makeup'}:{}}
 function femaleFinishAnchor(source,master,head={}){const metadata=femaleFinishMetadata(master,head);const legacyBaseSource=!metadata.femaleFinishProfile&&head.makeupStyles?.look&&typeof head.makeupBaseSource==='string'&&/^data:image\/(png|jpeg|webp);base64,/.test(head.makeupBaseSource)?head.makeupBaseSource:null;return {source,master,...metadata,...(legacyBaseSource?{legacyBaseSource}:{})}}
 async function runFemaleFinishWorker(input,profile){
@@ -3443,11 +3443,16 @@ async function aiFinishPortraitUncached(originalFile,hairId,options={},neckline=
  if(maleLab)fd.append('maleLabProcessVersion',MALE_LAB_PROCESS_VERSION);
  if(usesGuideFaceAnalysis){
   if(selected&&!selected.hidden)fd.append('hairReferenceVersion',HAIR_REFERENCE_VERSION);
-  const measured=await replacementFaceIdentityBox(aiInput,{returnEvidence:true,includeFemalePreparation:portraitMode==='female'||maleLab,includeMaleForehead:maleLab})
-   .catch(error=>{throw analyticsTagError(error,{error_stage:error.stage||'prepare_guide'})});
+  const hairReference=thaiWholeOutfit&&portraitMode==='female'?measureCatalogueHairReference(selected?.id||FIRST_GENERATION_FEMALE_HAIR):null;
+  const [measured,reference]=await Promise.all([
+   replacementFaceIdentityBox(aiInput,{returnEvidence:true,includeFemalePreparation:portraitMode==='female'||maleLab,includeMaleForehead:maleLab})
+    .catch(error=>{throw analyticsTagError(error,{error_stage:error.stage||'prepare_guide'})}),
+   hairReference
+  ]);
   fd.append('faceIdentityBox',JSON.stringify(measured.box));
   if(thaiWholeOutfit&&measured.geometry)fd.append('thaiAdaptiveFaceGeometry',JSON.stringify(measured.geometry));
   if(measured.femalePreplacedFace)fd.append('femalePreplacedFace',JSON.stringify(measured.femalePreplacedFace));
+  if(reference)fd.append('labHairReference',JSON.stringify(reference));
   if(maleLab&&measured.maleForeheadBrows)fd.append('maleForeheadBrows',JSON.stringify(measured.maleForeheadBrows));
   assertProcessActive(operation);
  }

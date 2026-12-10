@@ -6,6 +6,7 @@ import {FEMALE_PORTRAIT_PROMPT,FEMALE_LAB_PROCESS_VERSION,usesFemaleExactPrompt}
 import {FIRST_GENERATION_FEMALE_HAIR} from './hairstyle-catalog.js';
 import {loadCatalogueHairGuide} from './catalogue-hair-guide.js';
 import {isThaiOutfitPath} from './thai-outfit-ai-policy.js';
+import {FEMALE_CALIBRATED_GUIDE_OPTIONS} from './female-guide-settings.js';
 
 
 
@@ -31,9 +32,9 @@ export async function generateExactFemalePortrait({input,fields,root,key,chosen,
  const [portrait,hair,outfit]=await Promise.all([input.buffer,hairReference(),readFile(path.join(root,'public',fields.neckOutfitReferencePath.slice(1)))]);
  await onStage('preparing');
  const earSource=removeBackground?await prepareFemaleGuideEarSource(portrait,removeBackground).catch(()=>null):null;
- const prompt=FEMALE_PORTRAIT_PROMPT,preparedFemalePayload=await currentFemaleCompositePayload({prompt,fields:{...fields,hairId},earSource,files:{person:[{buffer:portrait}],outfit:[{buffer:outfit}],hair:[{buffer:hair}]}});
+ const prompt=FEMALE_PORTRAIT_PROMPT,preparedFemalePayload=await currentFemaleCompositePayload({prompt,fields:{...fields,hairId},earSource,files:{person:[{buffer:portrait}],outfit:[{buffer:outfit}],hair:[{buffer:hair}]}},FEMALE_CALIBRATED_GUIDE_OPTIONS);
  await onStage('generation');
- const base=await requestPortrait({key,prompt,preparedFemalePayload,femalePreplacedVersion:fields.thaiWholeHeadGuideVersion,singleAttempt:true});
+ const base=await requestPortrait({key,prompt,preparedFemalePayload,femalePreplacedVersion:FEMALE_LAB_PROCESS_VERSION,singleAttempt:true});
  await onStage('flash');
  const png=await finishFemaleLabWithFlash(base.png,{key,prompt:PRODUCTION_LAB_FLASH_PROMPT,allowDifferentSize:true,requestPortrait,femaleFinishingVersion:FEMALE_LAB_PROCESS_VERSION});
  return {...base,png};

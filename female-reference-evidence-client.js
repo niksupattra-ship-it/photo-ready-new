@@ -47,6 +47,20 @@ export function createFemaleReferenceAnalyzer({createWorker=()=>new Worker(worke
 }
 export const measureFemaleReference=createFemaleReferenceAnalyzer();
 
+const catalogueHairEvidence=new Map();
+export function measureCatalogueHairReference(id){
+ const number=/^(?:seedream-0*|female-trial-)([1-9][0-9]{0,2})$/.exec(id||'')?.[1];
+ if(!number)return Promise.resolve(null);
+ if(!catalogueHairEvidence.has(number)){
+  const pending=fetch('/assets/seedream-hairstyles/previews/'+number+'.webp',{signal:AbortSignal.timeout(6000)})
+   .then(async response=>response.ok?(await measureFemaleReference(await response.blob())).evidence:null)
+   .catch(()=>null);
+  catalogueHairEvidence.set(number,pending);
+  pending.then(evidence=>{if(!evidence&&catalogueHairEvidence.get(number)===pending)catalogueHairEvidence.delete(number);});
+ }
+ return catalogueHairEvidence.get(number);
+}
+
 // Identical normalized eyebrow evidence for the male lab and live portrait.
 export function maleForeheadBrowEvidence(landmarks){
  const ids=[46,53,52,65,55,70,63,105,66,107,276,283,282,295,285,300,293,334,296,336];

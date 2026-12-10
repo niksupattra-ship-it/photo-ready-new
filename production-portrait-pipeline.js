@@ -1,8 +1,7 @@
 import {PORTRAIT_AI_OUTPUT_SIZE} from './seedream-pro-payload.js';
 import {preserveExactFemalePixels} from './female-exact-matting.js';
 import {prepareCurrentFemaleForeground,frameProductionLabFinal} from './female-current-output.js';
-import {hasFemaleExactPromptMarker,usesFemaleExactPrompt} from './female-portrait-prompt.js';
-import {FEMALE_LAB_PROCESS_VERSION} from './female-portrait-prompt.js';
+import {hasFemaleExactPromptMarker,isFemaleCompositeProcessVersion,usesFemaleExactPrompt} from './female-portrait-prompt.js';
 import {parseFemaleFaceEvidence} from './female-preplaced-face-contract.js';
 import {generateExactFemalePortrait} from './female-exact-reference-request.js';
 import {usesMaleLabProcess} from './male-lab-contract.js';
@@ -123,7 +122,7 @@ export async function checkedFemaleMakeupReference(image){
 }
 
 export function validateProductionPortrait(input,fields={}){
- if(fields.thaiWholeHeadGuideVersion===FEMALE_LAB_PROCESS_VERSION)parseFemaleFaceEvidence(fields.femalePreplacedFace);
+ if(isFemaleCompositeProcessVersion(fields.thaiWholeHeadGuideVersion))parseFemaleFaceEvidence(fields.femalePreplacedFace);
  if(fields.maleLabProcessVersion){if(!usesMaleLabProcess(fields))throw Error('Invalid male composite version');parseFemaleFaceEvidence(fields.femalePreplacedFace);}
  fields=thaiOutfitGenerationFields(fields);
  // Reject mixed old/new variants before provider/version-specific validation or credits.

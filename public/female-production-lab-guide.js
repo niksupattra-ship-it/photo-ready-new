@@ -1,24 +1,7 @@
-import {measureFemaleReference} from './female-reference-evidence-client.js';
+import {measureFemaleReference,measureCatalogueHairReference} from './female-reference-evidence-client.js?v=hair-calibration';
 const form=document.getElementById('form'),panel=document.getElementById('guide-panel'),image=document.getElementById('guide-image'),status=document.getElementById('guide-status'),download=document.getElementById('guide-download');
 let sequence=0,controller,url,guideBlob=null,guideInputs=null,previewPending=null;
 const selectedFiles=()=>['person','outfit','hair'].map(name=>form.elements[name].files[0]);
-const legacyHairEvidenceCache=new Map();
-async function legacyHairEvidence(id){
- const match=/^(?:seedream-0*|female-trial-)([1-9][0-9]*)$/.exec(id||'');
- if(!match)return null;
- const key=match[1];
- if(!legacyHairEvidenceCache.has(key)){
-  const task=(async()=>{
-   const response=await fetch('/assets/seedream-hairstyles/previews/'+key+'.webp',{signal:AbortSignal.timeout(6000)});
-   if(!response.ok)return null;
-   const blob=await response.blob();
-   return (await measureFemaleReference(new File([blob],key+'.webp',{type:blob.type}))).evidence;
-  })().catch(()=>null);
-  legacyHairEvidenceCache.set(key,task);
-  task.then(value=>{if(!value&&legacyHairEvidenceCache.get(key)===task)legacyHairEvidenceCache.delete(key);});
- }
- return legacyHairEvidenceCache.get(key);
-}
 export async function prepareEvidence(file){return (await measureFemaleReference(file)).evidence;}
 export async function prepareLabSubmission(data){data.set('femalePreplacedFace',JSON.stringify(await prepareEvidence(data.get('person'))));}
 async function preview(){
@@ -36,7 +19,7 @@ async function preview(){
    data.set('hair',hair);
    if(endpoint!=='/api/male-production-lab')data.set('hairId',form.elements.hair.dataset.catalogueId||'upload-long');
   }
-  const reference=endpoint==='/api/female-production-lab'&&hair?legacyHairEvidence(form.elements.hair.dataset.catalogueId):Promise.resolve(null);
+  const reference=endpoint==='/api/female-production-lab'&&hair?measureCatalogueHairReference(form.elements.hair.dataset.catalogueId):Promise.resolve(null);
   const [,ref]=await Promise.all([prepareLabSubmission(data),reference]);if(current!==sequence)return;
   if(ref)data.set('labHairReference',JSON.stringify(ref));
   const nativeHair=endpoint==='/api/female-production-lab'&&root.nativeHair==='on';
