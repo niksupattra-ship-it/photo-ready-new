@@ -58,20 +58,21 @@ async function raster(buffer){
  const {data,info}=await sharp(buffer,{limitInputPixels:33554432}).ensureAlpha().resize({width:160,height:160,fit:'inside'}).raw().toBuffer({resolveWithObject:true});
  return {data,w:info.width,h:info.height};
 }
-export async function calibrateLabHairPreview(hair,id,reference){
+export async function calibrateLabHairPreview(hair,id,reference,{directory='seedream-hairstyles',maskHair=hair}={}){
+ if(!['seedream-hairstyles','male-hairstyles'].includes(directory))return null;
  const number=/^(?:seedream-0*|female-trial-)([1-9][0-9]{0,2})$/.exec(String(id||''))?.[1];
  if(!number||!reference)return null;
  let ev;try{ev=parseFemaleFaceEvidence(reference)}catch{return null}
  const digest=hash(hair);
- const key=digest+':'+number+':'+JSON.stringify(ev);
+ const key=directory+':'+digest+':'+hash(maskHair)+':'+number+':'+JSON.stringify(ev);
  if(cache.has(key))return cache.get(key);
  const task=(async()=>{
-  const native=await readFile(new URL('./public/assets/seedream-hairstyles/references/'+number+'.png',import.meta.url));
+  const native=await readFile(new URL('./public/assets/'+directory+'/references/'+number+'.png',import.meta.url));
   if(hash(native)!==digest)return null; // never use calibration from a different file
-  const previewBytes=await readFile(new URL('./public/assets/seedream-hairstyles/previews/'+number+'.webp',import.meta.url));
+  const previewBytes=await readFile(new URL('./public/assets/'+directory+'/previews/'+number+'.webp',import.meta.url));
   const pm=await sharp(previewBytes).metadata(),sm=await sharp(hair).metadata();
   if(pm.width!==ev.width||pm.height!==ev.height)return null;
-  const [s,p]=await Promise.all([raster(hair),raster(previewBytes)]);
+  const [s,p]=await Promise.all([raster(maskHair),raster(previewBytes)]);
   const source={w:s.w,h:s.h,a:Float32Array.from({length:s.w*s.h},(_,i)=>s.data[i*4+3]/255)};
   const eyeY=(ev.points[33].y+ev.points[263].y)*p.h/2;
   const faceWidth=(ev.points[454].x-ev.points[234].x)*p.w;
