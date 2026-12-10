@@ -58,19 +58,20 @@ test('missing or invalid face evidence fails before provider, never falls back t
 
 test('live creation and hair changes use the calibrated Lab guide and 5.5-to-Flash request sequence',async()=>{
  const mask=await sharp({create:{width:480,height:640,channels:4,background:'#00000000'}}).png().toBuffer();
+ const finishedMatte=await sharp({create:{width:478,height:638,channels:4,background:'#fff'}}).extend({left:1,right:1,top:1,bottom:1,background:'#00000000'}).png().toBuffer();
  for(const [path,id,file]of [['job-uniforms/female-job-navy-notch-white-shirt.png','seedream-80','80.png'],['government-uniforms/female-operational.png','seedream-81','81.png'],['gown-uniforms/kmitl-female.png','seedream-79','79.png'],['student-uniforms/female-01.png','seedream-24','24.png']]){
   const outfit=await readFile(root+'public/assets/'+path),hair=await readFile(root+'public/assets/seedream-hairstyles/references/'+file);
   const options={prompt:productionLabPrompt(),files:{person:[input],outfit:[{buffer:outfit,originalname:path.split('/').at(-1)}],hair:[{buffer:hair}]},fields:{...fields,hairId:id},earSource:mask};
   const expected=await productionLabPayload(options);
   assert.equal(expected.model,'dola-seedream-5-5-261028');assert.equal(expected.size,'1728x2304');assert.equal(expected.image.length,1);
-  let calls=0;const audit=createMakeupRequestAudit(async args=>{
+  let calls=0,mattes=0;const audit=createMakeupRequestAudit(async args=>{
    calls++;assert.equal(args.singleAttempt,true);
    if(calls===1)assert.deepEqual(seedreamReviewPayload(args),expected);
    else {assert.equal(calls,2);assert.equal(args.prompt,PRODUCTION_LAB_FLASH_PROMPT);assert.deepEqual(args.portrait,png);assert.equal(args.outputSize,'1728x2304');assert.equal(args.femaleFinishingVersion,VERSION);assert.equal(seedreamReviewPayload(args).model,'dola-seedream-5-0-flash-260915');}
    return {png};
   },{requirePolicy:true});
   const version=id==='seedream-24'?'thai-female-exact-composite55-flash-v16-lab-v19':VERSION;
-  await processProductionPortrait({input,fields:{...fields,thaiWholeHeadGuideVersion:version,hairId:id,sourceJobId:'previous-completed-job',creditKind:'hairstyle',neckOutfitReferencePath:'/assets/'+path},root,key:'inert',removeBackground:async()=>mask,requestPortrait:audit.requestPortrait});
+  await processProductionPortrait({input,fields:{...fields,thaiWholeHeadGuideVersion:version,hairId:id,sourceJobId:'previous-completed-job',creditKind:'hairstyle',neckOutfitReferencePath:'/assets/'+path},root,key:'inert',removeBackground:async()=>++mattes===1?mask:finishedMatte,requestPortrait:audit.requestPortrait});
   assert.equal(calls,2);assert.equal(audit.snapshot().providerCalls,2);assert.equal(audit.snapshot().makeupPolicyVersion,VERSION);
  }
 });
