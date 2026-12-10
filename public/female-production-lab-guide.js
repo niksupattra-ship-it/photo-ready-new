@@ -27,8 +27,8 @@ async function preview(){
   if(!r.ok)throw Error('เตรียมไกด์ไม่สำเร็จ กรุณาเลือกรูปหน้าตรงและชุดใหม่');
   const blob=await r.blob();if(current!==sequence)return;guideBlob=blob;guideInputs=[person,outfit,hair];url=URL.createObjectURL(blob);image.src=url;image.hidden=false;download.href=url;download.hidden=false;
   status.textContent=hair
-   ?r.headers.get('X-IDPROM-Guide-Revision')==='lab-jaw-forehead-v3'
-    ?'ภาพไกด์ V3 · เก็บผิวหน้าผากต้นฉบับและเติมรอยต่อคอถึงกราม'
+   ?r.headers.get('X-IDPROM-Guide-Revision')==='lab-opening-fit-v4'
+    ?'ภาพไกด์ V4 · จัดตำแหน่งช่องเปิดทรงผมตามใบหน้า'
     :r.headers.get('X-IDPROM-Hair-Fit')==='adaptive-long-v1'
     ?'ภาพที่ส่งให้ AI · วางผมยาวหลังกรอบหน้าและคอ'
     :'ภาพที่ส่งให้ AI · ใช้ชุดและทรงผมที่เลือก'

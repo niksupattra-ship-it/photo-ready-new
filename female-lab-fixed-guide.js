@@ -419,16 +419,100 @@ export function labAnchorRegistrationV2(head,source){
  const q=Math.max(widthScale*.90,Math.min(widthScale*1.10,dot/norm));
  return {q,tx:b.x-q*a.x,ty:b.y-q*a.y};
 }
+// Optimize the placement of the entire hair PNG, not its pixels. Use the
+// actual opening and face contour, and protect the eyes from accidental overlap.
+export function optimizeLabHairOpening({head,polygon,eyes,source,target,alpha,width,height,initial,bounds}){
+ if(!initial||!(initial.q>0)||!alpha||!polygon?.length)return initial;
+ const fh=target.height,span=head.right.x-head.left.x;
+ if(!(span>0&&fh>0))return initial;
+ const sample=(x,y,fit)=>{
+  const u=Math.round((x-fit.tx)/fit.q),v=Math.round((y-fit.ty)/fit.q);
+  return u>=0&&u<width&&v>=0&&v<height?alpha[(v*width+u)*4+3]/255:0;
+ };
+ const rows=[];
+ // Use the forehead and temples only. Lower cheeks need not be covered
+ // by a short hairstyle, and long hair must retain its native silhouette.
+ for(const level of [.10,.16,.22,.28,.34,.40,.46,.52]){
+  const y=target.top+fh*level,xs=[];
+  for(let i=0;i<polygon.length;i++){
+   const a=polygon[i],b=polygon[(i+1)%polygon.length];
+   if((a.y<=y&&b.y>y)||(b.y<=y&&a.y>y))xs.push(a.x+(y-a.y)*(b.x-a.x)/(b.y-a.y));
+  }
+  if(xs.length<2)continue;
+  const l=Math.min(...xs),r=Math.max(...xs);
+  if(r-l<span*.15)continue;
+  rows.push({y,l,r,level});
+ }
+ // The reference itself determines whether a fringe is intended. Never
+ // erase that fringe or force an exterior contact where the template is open.
+ const refForehead=source.forehead.y,refSideY=(source.left.y+source.right.y)/2;
+ const sourceSpan=source.right.x-source.left.x;
+ const refSample=(x,y)=>sample(x,y,{q:1,tx:0,ty:0});
+ const samples=[];
+ for(const {y,l,r,level} of rows){
+  const yy=refForehead+(y-head.forehead.y)*Math.max(1,refSideY-refForehead)/Math.max(1,(head.left.y+head.right.y)/2-head.forehead.y);
+  const center=(source.left.x+source.right.x)/2;
+  // Limit contact constraints to the outer upper-face region. For styles
+  // with open temples, don't invent hair or shift to cover the ears.
+  for(const side of [-1,1]){
+   const x=side<0?l:r;
+   for(const offset of [.035,.075]){
+    const reference=refSample(center+side*sourceSpan*(.5+offset),yy);
+    if(reference>.65)samples.push({x:x+side*span*offset,y,desired:1,w:2.4});
+   }
+   samples.push({x:x-side*span*.055,y,desired:0,w:level<.25?1:2.5});
+  }
+  for(const frac of [.25,.5,.75]){
+   const ref=refSample(center+(frac-.5)*sourceSpan,yy);
+   if(ref<.35||level>=.40)samples.push({x:l+(r-l)*frac,y,desired:0,w:level>=.40?7:2});
+  }
+ }
+ for(const e of eyes||[])for(const dx of [-.04,0,.04])for(const dy of [-.025,0,.025])samples.push({x:e.x+span*dx,y:e.y+fh*dy,desired:0,w:14});
+ const mid=(head.left.x+head.right.x)/2,srcMid=(source.left.x+source.right.x)/2;
+ const top=bounds?.top??0;
+ const crown=initial.ty+initial.q*top;
+ const cost=fit=>{
+  let s=0;
+  for(const p of samples){const a=sample(p.x,p.y,fit);s+=p.w*(p.desired?1-a:a);}
+  const q=fit.q,shiftX=fit.tx+q*srcMid-mid,shiftY=fit.ty+q*top-crown;
+  s+=22*Math.abs(Math.log(q/initial.q))+12*Math.abs(shiftX)/span+18*Math.abs(shiftY)/fh;
+  // Keep the crown inside the frame. Never solve a mismatch by clipping it.
+  if(fit.ty+q*top<0)s+=1000;
+  return s;
+ };
+ let best=initial,bestCost=cost(initial);
+ const baseline=bestCost;
+ for(let k=-5;k<=7;k++){
+  const q=initial.q*(1+k*.02);
+  for(let dx=-2;dx<=2;dx++)for(let dy=-10;dy<=7;dy++){
+   const candidate={q,tx:mid-q*srcMid+dx*span*.008,ty:initial.ty+initial.q*refForehead-q*refForehead+dy*fh*.015};
+   const c=cost(candidate);
+   if(c<bestCost){best=candidate;bestCost=c;}
+  }
+ }
+ return baseline-bestCost>=.5?best:initial;
+}
+
 export async function fitLabRegisteredHairV2(hair,target,evidence,renderScale=1,hairScale=1,hairLift=0,onFit){
  const meta=await sharp(hair,{limitInputPixels:33554432}).metadata();
  if(meta.format!=='png'||!meta.hasAlpha||!evidence)throw Error('Invalid lab hair reference');
  const m=await measureLabHair(hair);
  if(!m||(!m.calibration&&!m.anchor))throw Error('Missing hair anchors');
  const source=m.calibration||{forehead:{x:m.center,y:m.forehead},left:{x:m.anchor.left,y:m.anchor.y},right:{x:m.anchor.right,y:m.anchor.y}};
- const fit=labAnchorRegistrationV2(labHeadAnchors(target,evidence),source);
+ const head=labHeadAnchors(target,evidence),initial=labAnchorRegistrationV2(head,source);
+ if(!initial)throw Error('Invalid hair registration');
+ const g=femaleFaceCropGeometry(evidence);
+ const map=p=>({x:target.left+((p.x-g.minX)*g.q+3)*target.width/g.width,y:target.top+((p.y-g.minY)*g.q+3)*target.height/g.height});
+ const polygon=g.polygon.map(map);
+ // The evidence already contains both outer eye corners and the eye-line midpoint.
+ const eyes=[map({x:0,y:0}),map({x:0,y:0})];
+ const eyeLine=eyes[0].y;
+ eyes[0]={x:head.left.x+(head.right.x-head.left.x)*.28,y:eyeLine};
+ eyes[1]={x:head.left.x+(head.right.x-head.left.x)*.72,y:eyeLine};
+ const fit=optimizeLabHairOpening({head,polygon,eyes,source,target,alpha:m.data,width:m.info.width,height:m.info.height,initial,bounds:m.bounds});
  const layer=await placeNativeCatalogueHairAtFit(hair,fit,renderScale);
  if(!layer)throw Error('Could not register hair PNG');
- onFit?.({method:'lab-registration-v2',scale:fit.q});
+ onFit?.({method:'lab-opening-fit-v4',scale:fit.q});
  return layer;
 }
 // Fill only the collar opening with the existing backing; measure the
