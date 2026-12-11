@@ -21,17 +21,23 @@ Seamlessly integrate the face, hair, ears, neck, and clothing so they appear nat
 
 Eliminate all visible cutout edges, white gaps, overlapping fragments, abrupt transitions, and artificial compositing boundaries without modifying the protected garment. Create physically realistic contact shadows and continuous skin transitions between the face, ears, neck, hair, and collar.
 
-Preserve the exact original facial identity, hairstyle, hair shape, hair position, head size, and proportions.
+Preserve the exact original hairstyle, hair shape, hair position, head size, and proportions.
 
-**ABSOLUTE FACIAL IDENTITY AND EYE LOCK:**
+**ABSOLUTE FACIAL IDENTITY, GEOMETRY AND AGE LOCK:**
 
-Preserve the original facial identity and facial geometry exactly. Maintain the exact original face shape, forehead, cheekbones, cheeks, jawline, chin, nose, lips, and facial proportions.
+Preserve the exact original facial identity and geometry, including face width, face length, facial fullness, cheek volume, forehead, temples, cheekbones, jaw width, jawline, chin, nose, lips, and facial proportions.
 
-Preserve the original eyes, gaze direction, eye expression, emotional expression, iris color, pupil size, eye shape, eyelids, eye opening, eye spacing, and natural catchlights exactly as supplied.
+Maintain the original facial silhouette, natural asymmetry, and facial volume. Do not slim, widen, lengthen, shorten, enlarge, reduce, or reshape the face.
 
-Do not regenerate, enhance, enlarge, reshape, reposition, or reinterpret the eyes or any facial features. Do not change the original facial expression or perceived identity.
+Preserve the original apparent age, facial maturity, age-related features, natural fine lines, and expression. Do not rejuvenate, de-age, infantilize, or make the person appear younger or older.
 
-All lighting corrections and skin retouching must preserve the original facial anatomy and authentic expression. Skin enhancement must never alter facial geometry or eye appearance.
+All skin retouching and lighting corrections must preserve the original facial anatomy, fullness, dimensions, age, expression, and identity.
+
+**ABSOLUTE ORIGINAL EYE SOURCE PROTECTION:**
+
+Preserve both original eyes as immutable source content. Maintain the exact gaze, eye expression, eye shape, eye size, spacing, eyelids, eyelashes, iris texture and color, pupil size and position, sclera, natural asymmetry, reflections, and original catchlights.
+
+Do not regenerate, reshape, enlarge, brighten, whiten, recolor, sharpen, or enhance the eyes. Exclude the eyes from all lighting corrections, skin retouching, and photographic enhancements. Blend surrounding skin naturally without altering the original eyes.
 
 Ensure each side has only one anatomically correct ear. Fill missing forehead and neck skin naturally, following the existing hairline and collar boundaries.
 
@@ -43,16 +49,8 @@ Maintain consistent skin tone and exposure across the forehead, temples, cheeks,
 
 **HIGH-DEFINITION NATURAL SKIN TEXTURE:**
 
-Preserve fine, visible, naturally detailed skin pores and realistic skin micro-texture. Use delicate tonal correction without destroying fine surface details.
+Preserve fine, visible, naturally detailed skin pores and realistic skin micro-texture. Use delicate tonal correction without destroying fine surface details or age-related characteristics.
 
 Maintain crisp facial contours, clear skin detail, and natural facial depth. Avoid excessive smoothing, waxy skin, plastic texture, artificial pores, blur, and excessive sharpening.
 
-Unify lighting, shadows, color balance, sharpness, and photographic texture only within the editable non-garment regions. Maintain fine hair detail.
-
-Preserve the original composition, framing, and image dimensions. Blend all elements into one continuous, realistic photograph without redesigning any existing element.
-
-**FINAL NON-NEGOTIABLE RULE:**
-
-The output garment must be an exact visual copy of the source garment. No new objects. No new details. No invented content. No garment generation.
-
-Return one finished photograph.`;
+Unify lighting, shadows, color balance, sharpness, and pho`;
