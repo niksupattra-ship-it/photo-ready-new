@@ -1,4 +1,4 @@
-import {SEEDREAM_55_COMPOSITE_PROMPT as FEMALE_PRODUCTION_EXPERIMENT_PROMPT} from './seedream-composite-prompt.js';
+import {FEMALE_55_LAB_PROMPT as FEMALE_PRODUCTION_EXPERIMENT_PROMPT} from './female-composite-prompt.js';
 import {PRODUCTION_LAB_FLASH_PROMPT as FEMALE_PRODUCTION_EXPERIMENT_FLASH_PROMPT} from './female-lab-flash-prompt.js';
 import {FEMALE_CALIBRATED_GUIDE_OPTIONS,FEMALE_CALIBRATED_GUIDE_REVISION,FEMALE_GUIDE_LAYER_REVISION} from './female-guide-settings.js';
 import {completeCurrentFemaleResult} from './female-current-output.js';

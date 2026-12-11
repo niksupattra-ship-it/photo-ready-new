@@ -235,7 +235,7 @@ test('male lab sends only 5.5 result to male Flash with separate prompt and matt
  const server=app.listen(0,'127.0.0.1');await new Promise(resolve=>server.once('listening',resolve));t.after(()=>{server.closeAllConnections();server.close();});
  const base='http://127.0.0.1:'+server.address().port+'/api/male-production-lab';
  const firstPrompt=await (await fetch(base+'/prompt')).text();assert.equal(await (await fetch(base+'/flash-prompt')).text(),MALE_LAB_FLASH_PROMPT);assert.notEqual(firstPrompt,MALE_LAB_FLASH_PROMPT);
- assert.equal(createHash('sha256').update(firstPrompt).digest('hex'),'afe991addd2985bfefbd38a583555b7e595c3be1eba2e07d64fc50218d3a8f6f');
+ assert.equal(createHash('sha256').update(firstPrompt).digest('hex'),'cdecb16a72c6472a7e426647612b5d56003aff97b0d455bf0de3f4647e914696');
  assert(firstPrompt.includes('Never generate additional scalp hair behind the ears'));
  const f=new FormData(),id=randomUUID();f.set('key','inert-test-key');f.set('requestId',id);f.set('guide',new Blob([guide],{type:'image/png'}),'guide.png');
  assert.equal((await fetch(base,{method:'POST',body:f})).status,202);
