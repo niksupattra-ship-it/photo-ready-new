@@ -593,22 +593,50 @@ async function labCollarBackingWidth(layout){
  return Math.max(.85,Math.min(1.25,(r-l+2)/(span*.24)));
 }
 
+function measureUpperCollarOpening(alpha,{centerX,shoulderSpan:span,collarTopY}){
+ const center=Math.round(centerX),radius=Math.ceil(span*.30);
+ const leftLimit=Math.max(0,center-radius),rightLimit=Math.min(W-1,center+radius);
+ const start=Math.max(0,Math.floor(collarTopY-span*.05)),end=Math.min(H-1,Math.ceil(collarTopY+span*.08));
+ const needed=Math.max(3,Math.round(span*.012));
+ const centers=[];
+ for(let y=start;y<=end;y++){
+  const row=y*W;
+  let left=center,right=center;
+  while(left>leftLimit&&alpha[row+left]<=96)left--;
+  while(right<rightLimit&&alpha[row+right]<=96)right++;
+  const width=right-left,mid=(left+right)/2;
+  if(left===leftLimit||right===rightLimit||width<span*.13||width>span*.42||Math.abs(mid-centerX)>span*.10){
+   centers.length=0;
+   continue;
+  }
+  centers.push(mid);
+  if(centers.length===needed){
+   // Register at the first sustained pair of upper inner collar edges.
+   centers.sort((a,b)=>a-b);
+   return {cx:centers[Math.floor(needed/2)],y:y-needed+1};
+  }
+ }
+ return null;
+}
+
 // Lab backing follows the registered jaw; the original face is composited on
 // top, and opaque garment pixels still cover the entire collar/chest backing.
-export function labJawNeckBacking({target,evidence,collar,colour,renderScale=LAB_GUIDE_RENDER_SCALE,widthScale=1}){
+export function labJawNeckBacking({target,evidence,collar,colour,renderScale=LAB_GUIDE_RENDER_SCALE,widthScale=1,alignUpperCollar=false}){
  const g=femaleFaceCropGeometry(evidence);
  const at=id=>{const p=g.polygon[FEMALE_FACE_OUTLINE.indexOf(id)];return {x:target.left+((p.x-g.minX)*g.q+3)*target.width/g.width,y:target.top+((p.y-g.minY)*g.q+3)*target.height/g.height};};
  const l=at(172),r=at(397),j=at(152),{cx,span}=target;
  if(![l.x,l.y,r.x,r.y,j.y,cx,span].every(Number.isFinite)||l.x>=r.x)throw Error('Invalid lab jaw anchors');
- const jw=r.x-l.x,upperL=l.x+jw*.025,upperR=r.x-jw*.025;
- const topL=l.y-target.height*.018,topR=r.y-target.height*.018;
+ const jw=r.x-l.x;
+ const upperL=alignUpperCollar?cx-jw*.475:l.x+jw*.025,upperR=alignUpperCollar?cx+jw*.475:r.x-jw*.025;
+ const upperY=Math.min(l.y,r.y)-target.height*.018;
+ const topL=alignUpperCollar?upperY:l.y-target.height*.018,topR=alignUpperCollar?upperY:r.y-target.height*.018;
  const seat=Math.max(j.y+target.height*.04,collar+span*.10);
  const half=Math.max(span*.12*widthScale,jw*.38);
  const base=Math.min(H,Math.max(seat+span*.12,collar+span*.22));
  const bottom=Math.min(H,Math.max(base,collar+span*.65));
  return Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${W*renderScale}" height="${H*renderScale}" viewBox="0 0 ${W} ${H}"><path d="M ${upperL} ${topL} L ${upperR} ${topR} Q ${upperR} ${j.y} ${cx+half} ${seat} L ${cx+span*.22} ${base} L ${cx+span*.27} ${bottom} L ${cx-span*.27} ${bottom} L ${cx-span*.22} ${base} L ${cx-half} ${seat} Q ${upperL} ${j.y} ${upperL} ${topL} Z" fill="${colour}"/></svg>`);
 }
-export async function createFixedFemaleLabBase(outfit,face,hair=null,evidence=null,renderScale=LAB_GUIDE_RENDER_SCALE,headScale=1,hairScale=1,hairLift=.082,guideHeadMultiplier=1,hairDownOffset=0,neckRise=0,neckColourFace=face,hairFitter=fitLabHairBehindFace,{fillNeck=true,earSource=null,templatePath,uploadName,matchOutfitHead=false,preserveSourceEars=false,layerHairAtEars=false,guideProportions,labAdaptiveRegistration=false,labSkinSource=null}={}){
+export async function createFixedFemaleLabBase(outfit,face,hair=null,evidence=null,renderScale=LAB_GUIDE_RENDER_SCALE,headScale=1,hairScale=1,hairLift=.082,guideHeadMultiplier=1,hairDownOffset=0,neckRise=0,neckColourFace=face,hairFitter=fitLabHairBehindFace,{fillNeck=true,earSource=null,templatePath,uploadName,matchOutfitHead=false,preserveSourceEars=false,layerHairAtEars=false,guideProportions,labAdaptiveRegistration=false,labSkinSource=null,alignUpperCollar=false}={}){
  if(![1,LAB_GUIDE_RENDER_SCALE].includes(renderScale))throw Error('Invalid guide render scale');
  const canonical=await reference();
  const adaptive=labAdaptiveRegistration||(renderScale===2&&headScale===1.045&&hairLift===.162);
@@ -638,21 +666,30 @@ export async function createFixedFemaleLabBase(outfit,face,hair=null,evidence=nu
    const scale=Math.min(faceSpan*.34/measuredWidth,faceSpan*.45/measuredHeight,faceSpan*.37/g.width,faceSpan*.48/g.height);
    const placed=await sharp(face).resize({width:Math.max(1,Math.round(g.width*scale)),height:Math.max(1,Math.round(g.height*scale)),fit:'inside'}).png().toBuffer();
    const {width,height}=await sharp(placed).metadata();
-   const chinX=((j.x-g.minX)*g.q+3)*width/g.width;
+   const jawMidX=(at(172).x+at(397).x)/2;
+   const faceAnchorX=(((alignUpperCollar?jawMidX:j.x)-g.minX)*g.q+3)*width/g.width;
    const chinY=((j.y-g.minY)*g.q+3)*height/g.height;
-   const left=Math.round(layoutForGuide.centerX-chinX);
-   let top=Math.round(target.chin-chinY);
    const alpha=await sharp(placed).extractChannel(3).raw().toBuffer();
    const cloth=await sharp(layoutForGuide.nativeForeground).extractChannel(3).raw().toBuffer();
-   const overlaps=y0=>{for(let y=0;y<height;y++)for(let x=0;x<width;x++){
-    const xx=x+left,yy=y+y0;
+   const overlaps=(left,top)=>{for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+    const xx=x+left,yy=y+top;
     if(xx>=0&&xx<W&&yy>=0&&yy<H&&alpha[y*width+x]>160&&cloth[yy*W+xx]>96)return true;
    }return false;};
-   const minTop=Math.max(0,top-Math.round(span*.12));
-   while(top>minTop&&overlaps(top))top--;
-   if(left>=0&&left+width<=W&&top>=0&&top+height<=H&&!overlaps(top)){
-    target={...target,placed,width,height,left,top,chin:top+chinY,cx:layoutForGuide.centerX,span};
-   }else if(labAdaptiveRegistration){throw Error('Face and collar registration did not fit');}
+   const upperCollar=alignUpperCollar?measureUpperCollarOpening(cloth,layoutForGuide):null;
+   const defaultAnchor={cx:layoutForGuide.centerX,y:layoutForGuide.collarTopY};
+   let registered=false;
+   for(const {cx,y} of upperCollar?[upperCollar,defaultAnchor]:[defaultAnchor]){
+    const left=Math.round(cx-faceAnchorX);
+    let top=Math.round(target.chin-chinY+(y-defaultAnchor.y));
+    const minTop=Math.max(0,top-Math.round(span*.12));
+    while(top>minTop&&overlaps(left,top))top--;
+    if(left>=0&&left+width<=W&&top>=0&&top+height<=H&&!overlaps(left,top)){
+     target={...target,placed,width,height,left,top,chin:top+chinY,cx:alignUpperCollar?left+faceAnchorX:cx,span,collar:y};
+     registered=true;
+     break;
+    }
+   }
+   if(!registered&&labAdaptiveRegistration)throw Error('Face and collar registration did not fit');
   }else if(labAdaptiveRegistration){throw Error('Invalid face anchor geometry');}
  }
  // Scale the registered head around its chin/center anchor; hair registration follows the same resized face.
@@ -683,10 +720,10 @@ export async function createFixedFemaleLabBase(outfit,face,hair=null,evidence=nu
  let r=0,g=0,b=0,n=0;
  for(let i=0;i<data.length;i+=4)if(data[i+3]>192&&data[i]>data[i+1]&&data[i+1]>data[i+2]){r+=data[i];g+=data[i+1];b+=data[i+2];n++;}
  const colour=n?`rgb(${Math.round(r/n)},${Math.round(g/n)},${Math.round(b/n)})`:'#cba28c';
- const collar=(adaptive||khaki)?layoutForGuide.collarTopY:isCanonical?garment.collar:Math.max(chin,garment.collar);
+ const collar=(adaptive||khaki)?(target.collar??layoutForGuide.collarTopY):isCanonical?garment.collar:Math.max(chin,garment.collar);
  // Extend the original tapered neck backing beneath the chest; garment stays topmost.
  const neckWidth=labAdaptiveRegistration?await labCollarBackingWidth(layoutForGuide):(navyButtonUp?FEMALE_NAVY_BUTTON_UP_PROPORTIONS.neckWidth:1)*(guideProportions?.neckWidth??1);
- const neck=labAdaptiveRegistration?labJawNeckBacking({target,evidence,collar,colour,renderScale,widthScale:neckWidth}):extendedGuideNeckBacking({cx,span,chin,collar,colour,renderScale,growth:khakiGrowth,widthScale:neckWidth});
+ const neck=labAdaptiveRegistration?labJawNeckBacking({target,evidence,collar,colour,renderScale,widthScale:neckWidth,alignUpperCollar}):extendedGuideNeckBacking({cx,span,chin,collar,colour,renderScale,growth:khakiGrowth,widthScale:neckWidth});
  const garmentLayer=await renderRegisteredGarment(outfit,layout,garment,renderScale);
  const faceImage=renderScale===1?target.placed:await sharp(face).resize({width:target.width*renderScale,height:target.height*renderScale,fit:labAdaptiveRegistration?'inside':'fill'}).png().toBuffer();
  const faceLayer={input:faceImage,left:target.left*renderScale,top:target.top*renderScale};
