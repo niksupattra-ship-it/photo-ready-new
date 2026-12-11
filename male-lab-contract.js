@@ -1,90 +1,9 @@
 import {RUNWAY_MALE_FLASH_PROMPT} from './runway-portrait-prompts.js';
+import {SEEDREAM_55_COMPOSITE_PROMPT_REVISION} from './seedream-composite-prompt.js';
 // Browser-safe shared male composite contract. Both lab and live AI outfit use these exact prompts.
 export const MALE_LAB_PROCESS_VERSION='male-composite55-flash50-guide95-v1';
 export const MALE_FEMALE_STYLE_GUIDE_REVISION='male-lab-female-layout-v1';
-export const MALE_LAB_PROMPT=`Use the supplied composite portrait as the sole input. Return exactly ONE authentic, photorealistic studio ID portrait. Perform localized photographic compositing only. This is NOT a full-image regeneration task.
-
-**ABSOLUTE GARMENT PROTECTION — HIGHEST PRIORITY**
-
-Treat the entire clothing region as immutable, read-only source pixels. Copy the supplied garment directly without generating, interpreting, reconstructing or enhancing any part of it.
-
-All clothing pixels below the skin-to-clothing boundary must remain unchanged.
-
-Preserve every existing garment detail and every empty fabric area exactly as supplied. Empty areas must remain empty. Plain fabric must remain plain.
-
-The absence of a detail in the source explicitly prohibits its creation.
-
-ZERO additional symbols, decorations, patterns, accessories or markings are permitted anywhere on the garment.
-
-Never complete, correct or improve any uniform according to learned knowledge, official conventions or expected appearance.
-
-Do not infer any missing garment details from existing accessories.
-
-Preserve the exact original number, shape, size, position, orientation, colors and appearance of all existing accessories.
-
-Do not redraw, replace, duplicate, remove or modify any existing clothing detail.
-
-These restrictions override all photographic realism and enhancement instructions.
-
-**ABSOLUTE GARMENT GEOMETRY LOCK**
-
-Preserve the exact garment silhouette, shoulder width, shoulder slope, torso width, sleeve width, collar shape, collar height, lapels, seams, buttons, pockets, pocket flaps, fabric colors, texture and shading.
-
-Preserve all existing shoulder boards and accessories exactly as supplied.
-
-Do not shift, resize, rotate, stretch, compress, warp, redraw, retailor or regenerate the garment.
-
-Do not change the clothing position or proportions relative to the face or canvas.
-
-**ABSOLUTE FACIAL IDENTITY LOCK**
-
-Preserve the original facial identity, facial geometry, facial width, facial length, forehead, temples, cheeks, jawline, chin, eyes, eyelids, gaze, catchlights, eyebrows, nose, lips, ears, facial hair and expression exactly.
-
-Preserve original complexion, natural facial asymmetry, skin texture and distinguishing characteristics.
-
-Never beautify, reshape, reconstruct, slim, widen, stretch, compress or regenerate the face.
-
-**NATURAL PHOTOREALISTIC HAIRSTYLE**
-
-Faithfully reproduce the supplied hairstyle with natural photographic realism.
-
-Preserve its exact silhouette, hairline, parting, crown height, volume, density, strand direction and side contours.
-
-Treat the supplied hair outline as a fixed boundary.
-
-Maintain soft, naturally flowing hair strands, realistic texture, subtle dimensional depth and controlled reflections.
-
-Avoid stiff hair, helmet-like shapes, synthetic strands and artificial gloss.
-
-Never change the hairstyle, increase its volume or extend its length.
-
-**ABSOLUTE NO EXTRA HAIR**
-
-Remove residual original hair outside the supplied hairstyle boundary.
-
-Never generate additional scalp hair behind the ears, behind the jawline, behind the neck or along either side of the neck.
-
-Keep the visible neck completely free of scalp hair.
-
-No dangling strands, side extensions, baby hairs or flyaways outside the guide.
-
-**RESTRICTED LOCAL EDITING AREA**
-
-Edit only the necessary hair-to-skin transitions, missing forehead skin and flat neck placeholder.
-
-Fill missing forehead skin by matching adjacent original skin without touching the eyebrows or changing facial geometry.
-
-Complete the neck placeholder with natural anatomical shading and matching skin texture.
-
-Remove white gaps, cutout edges, floating borders and hard composite seams.
-
-Blend the skin-to-clothing boundary from the skin side only. Never modify garment pixels to achieve blending.
-
-**ABSOLUTE COMPOSITION LOCK**
-
-Preserve the original canvas, framing, head position, face scale, body proportions, clothing scale, background, lighting, exposure and colors.
-
-Do not crop, zoom, reposition, tilt or rescale`;
+export {SEEDREAM_55_COMPOSITE_PROMPT as MALE_LAB_PROMPT} from './seedream-composite-prompt.js';
 export const MALE_LAB_FLASH_PREVIOUS_PROMPT=`Transform the supplied portrait into exactly ONE authentic, professionally photographed and expertly retouched studio ID photograph.
 
 Perform photographic retouching only, not facial regeneration.
@@ -200,5 +119,5 @@ export const MALE_GUIDE_REVISION='male-reference-png-ear-crown-coverage-v24-pres
 // Change result reuse when the prompt changes while preserving the lookup key
 // of a submitted job that may still be finishing.
 export const maleLabCacheRevision=(enabled,gender,{forSubmission=false}={})=>gender!=='male'?[]:enabled
- ?[MALE_LAB_PROCESS_VERSION,forSubmission?'male-reference-png-ear-crown-coverage-v23-selected-reference-only':MALE_FEMALE_STYLE_GUIDE_REVISION,'male-55-temples-ears-neck-v4','male-lab-live-parity-v4-flash-rear-hair',...(forSubmission?[]:['male-55-garment-protection-local-composite-v4','male-flash-soft-frontal-studio-v2'])]
+ ?[MALE_LAB_PROCESS_VERSION,forSubmission?'male-reference-png-ear-crown-coverage-v23-selected-reference-only':MALE_FEMALE_STYLE_GUIDE_REVISION,'male-55-temples-ears-neck-v4','male-lab-live-parity-v4-flash-rear-hair',...(forSubmission?[]:[SEEDREAM_55_COMPOSITE_PROMPT_REVISION,'male-flash-soft-frontal-studio-v2'])]
  :[MALE_GUIDE_REVISION];

@@ -36,7 +36,7 @@ test('production lab guide is the only 5.5 input; Flash receives only its comple
  const app=express();registerFemaleProductionLab(app,{removeBackground:async source=>{if(source.equals(person)){earMattes++;return earSource;}mattes++;assert.deepEqual(source,flash);return mask;},runwayGenerate});
  const server=app.listen(0,'127.0.0.1');await new Promise(resolve=>server.once('listening',resolve));t.after(()=>{server.closeAllConnections();server.close();});const base='http://127.0.0.1:'+server.address().port+'/api/female-production-lab';
  assert.equal(await (await fetch(base+'/prompt')).text(),FEMALE_PRODUCTION_EXPERIMENT_PROMPT);
- assert.equal(createHash('sha256').update(FEMALE_PRODUCTION_EXPERIMENT_PROMPT).digest('hex'),'6affc863f2ee1a7aff8906fbcb78cd3f83f0b6f6e65b2477f6adfe7b5aa3d205');
+ assert.equal(createHash('sha256').update(FEMALE_PRODUCTION_EXPERIMENT_PROMPT).digest('hex'),'afe991addd2985bfefbd38a583555b7e595c3be1eba2e07d64fc50218d3a8f6f');
  assert.equal(await (await fetch(base+'/flash-prompt')).text(),FEMALE_PRODUCTION_EXPERIMENT_FLASH_PROMPT);
  assert.equal(createHash('sha256').update(FEMALE_PRODUCTION_EXPERIMENT_FLASH_PROMPT).digest('hex'),'c5c0f158bde562af22f26daed1b0891e8340e65bd561ac89c15a918bbeba4092');
  assert(Buffer.byteLength(FEMALE_PRODUCTION_EXPERIMENT_FLASH_PROMPT,'utf8')<=4000);
@@ -188,7 +188,7 @@ test('female base and Flash share the approved Lab prompts within the provider l
  const {PRODUCTION_LAB_FLASH_PROMPT}=await import('../female-lab-flash-prompt.js');
  assert.equal(FEMALE_55_LAB_PROMPT,FEMALE_PORTRAIT_PROMPT);
  assert(Buffer.byteLength(FEMALE_55_LAB_PROMPT,'utf8')<=4000);
- assert.equal(createHash('sha256').update(FEMALE_55_LAB_PROMPT).digest('hex'),'6affc863f2ee1a7aff8906fbcb78cd3f83f0b6f6e65b2477f6adfe7b5aa3d205');
+ assert.equal(createHash('sha256').update(FEMALE_55_LAB_PROMPT).digest('hex'),'afe991addd2985bfefbd38a583555b7e595c3be1eba2e07d64fc50218d3a8f6f');
  assert.equal(PRODUCTION_LAB_FLASH_PROMPT,FEMALE_PRODUCTION_EXPERIMENT_FLASH_PROMPT);
  assert(Buffer.byteLength(PRODUCTION_LAB_FLASH_PROMPT,'utf8')<=4000);
 });
@@ -235,7 +235,7 @@ test('male lab sends only 5.5 result to male Flash with separate prompt and matt
  const server=app.listen(0,'127.0.0.1');await new Promise(resolve=>server.once('listening',resolve));t.after(()=>{server.closeAllConnections();server.close();});
  const base='http://127.0.0.1:'+server.address().port+'/api/male-production-lab';
  const firstPrompt=await (await fetch(base+'/prompt')).text();assert.equal(await (await fetch(base+'/flash-prompt')).text(),MALE_LAB_FLASH_PROMPT);assert.notEqual(firstPrompt,MALE_LAB_FLASH_PROMPT);
- assert.equal(createHash('sha256').update(firstPrompt).digest('hex'),'cdecb16a72c6472a7e426647612b5d56003aff97b0d455bf0de3f4647e914696');
+ assert.equal(createHash('sha256').update(firstPrompt).digest('hex'),'afe991addd2985bfefbd38a583555b7e595c3be1eba2e07d64fc50218d3a8f6f');
  assert(firstPrompt.includes('Never generate additional scalp hair behind the ears'));
  const f=new FormData(),id=randomUUID();f.set('key','inert-test-key');f.set('requestId',id);f.set('guide',new Blob([guide],{type:'image/png'}),'guide.png');
  assert.equal((await fetch(base,{method:'POST',body:f})).status,202);
