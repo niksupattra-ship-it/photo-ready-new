@@ -10,7 +10,7 @@ import {shouldRecoverHairSubmission} from '../src/female-hair-submission.js';
 import {THAI_OUTFIT_AI_VERSION} from '../thai-outfit-ai-policy.js';
 const hash=bytes=>createHash('sha256').update(bytes).digest('hex');
 test('current female prompt, cache identity and male generator retain their approved bytes',async()=>{
- assert.equal(hash(FEMALE_PORTRAIT_PROMPT),'6affc863f2ee1a7aff8906fbcb78cd3f83f0b6f6e65b2477f6adfe7b5aa3d205','Use the exact current production-lab base prompt');
+ assert.equal(hash(FEMALE_PORTRAIT_PROMPT),'afe991addd2985bfefbd38a583555b7e595c3be1eba2e07d64fc50218d3a8f6f','Use the exact current production-lab base prompt');
  assert.notEqual(FEMALE_CURRENT_PROMPT_CACHE_KEY,'female-prompt-a74b86687c43e593','The adaptive guide must not reuse results of the previous fit');
  assert.notEqual(FEMALE_CURRENT_PROMPT_CACHE_KEY,'female-prompt-9db379cf89c33b35');
  assert.notEqual(FEMALE_CURRENT_PROMPT_CACHE_KEY,'female-prompt-4685021441c27773','The replaced Flash prompt must not reuse its previous cache identity');
@@ -67,7 +67,7 @@ test('English creation accepts only the current contract for the selected gender
  }
 });
 
-test('live female 5.5 and both labs share the approved Production Lab prompt',async()=>{
+test('female and male Seedream 5.5 paths share the approved garment protection prompt',async()=>{
  const {FEMALE_55_LAB_PROMPT}=await import('../female-55-lab-prompt.js');
  const {productionLabPrompt}=await import('../female-production-lab.js');
  const {FEMALE_GUIDE_EDIT_LAB_PROMPT}=await import('../female-guide-edit-lab.js');
@@ -77,7 +77,12 @@ test('live female 5.5 and both labs share the approved Production Lab prompt',as
  assert.notEqual(FEMALE_CURRENT_PROMPT_CACHE_KEY,femalePromptCacheKey("ABSOLUTE HAIRSTYLE LOCK — HIGHEST PRIORITY\n\nCopy the selected hairstyle exactly as shown in the supplied composite guide. Treat the hairstyle as fixed source artwork, not as inspiration for generating a new hairstyle.\n\nPreserve the exact hairline, parting position, parting direction, crown height, side volume, silhouette, length, lower endpoints, strand direction, curvature, and overall hairstyle structure.\n\nPreserve all distinctive hairstyle details exactly as shown, including asymmetry, side contours, layered sections, swept sections, braided sections, tied sections, fringe, and the exact position of hair relative to the ears, neck, shoulders, and garment.\n\nNever simplify, standardize, normalize, redesign, reinterpret, or replace the selected hairstyle.\n\nNever turn different long hairstyles into the same generic hairstyle.\n\nMaintain the exact left and right contours independently. Do not introduce artificial symmetry.\n\nStraight hair must remain exactly straight. Curved or wavy hair must retain only its original curvature and wave pattern. Do not introduce new curves, waves, curls, bends, or changes in strand direction.\n\nKeep every existing hair strand within its original position and boundary. Do not add, extend, remove, or create any new hair strands.\n\nDo not generate baby hairs, hairline hairs, flyaways, stray hairs, loose strands, wisps, or any hair outside the exact visible hairstyle boundary.\n\nDo not create any hair across the forehead, temples, eyebrows, ears, cheeks, neck, shoulders, garment, or background beyond what is explicitly visible in the supplied guide.\n\nPreserve the exact existing hairline without adding any fine hairs along its edge."));
  assert(!FEMALE_PORTRAIT_PROMPT.includes('Image 2'));
  assert(FEMALE_PORTRAIT_PROMPT.includes('ABSOLUTE FACIAL IDENTITY AND EYE LOCK'));
- assert.equal(FEMALE_PORTRAIT_PROMPT,(await import('../female-composite-prompt.js')).FEMALE_55_LAB_PROMPT);
+ const {MALE_LAB_PROMPT,maleLabCacheRevision}=await import('../male-lab-contract.js');
+ const {SEEDREAM_55_COMPOSITE_PROMPT,SEEDREAM_55_COMPOSITE_PROMPT_REVISION}=await import('../seedream-composite-prompt.js');
+ assert.equal(FEMALE_PORTRAIT_PROMPT,SEEDREAM_55_COMPOSITE_PROMPT);
+ assert.equal(MALE_LAB_PROMPT,SEEDREAM_55_COMPOSITE_PROMPT);
+ assert(maleLabCacheRevision(true,'male').includes(SEEDREAM_55_COMPOSITE_PROMPT_REVISION));
+ assert(!maleLabCacheRevision(true,'male',{forSubmission:true}).includes(SEEDREAM_55_COMPOSITE_PROMPT_REVISION));
 });
 
 test('retired Flash and four-reference contracts cannot submit or recover guide-only jobs',async()=>{

@@ -3,9 +3,9 @@ import {ENGLISH_OUTFIT_LIGHTING_POLICY} from './male-portrait-prompt.js';
 import {isThaiOutfitAi} from './thai-outfit-ai-policy.js';
 
 // Single current Thai female prompt. Keep transport and image preparation separate.
-const PREVIOUS_FEMALE_COMPOSITE_VERSIONS=new Set(['thai-female-exact-composite55-flash-v16-lab-v19','thai-female-exact-composite55-flash-v17-pixel-calibration']);
-export const FEMALE_LAB_PROCESS_VERSION='thai-female-exact-composite55-flash-v18';
-export {FEMALE_55_LAB_PROMPT as FEMALE_PORTRAIT_PROMPT} from './female-composite-prompt.js';
+const PREVIOUS_FEMALE_COMPOSITE_VERSIONS=new Set(['thai-female-exact-composite55-flash-v16-lab-v19','thai-female-exact-composite55-flash-v17-pixel-calibration','thai-female-exact-composite55-flash-v18']);
+export const FEMALE_LAB_PROCESS_VERSION='thai-female-exact-composite55-flash-v19';
+export {SEEDREAM_55_COMPOSITE_PROMPT as FEMALE_PORTRAIT_PROMPT} from './seedream-composite-prompt.js';
 
 export const hasFemaleExactPromptMarker=fields=>String(fields?.thaiWholeHeadGuideVersion||'').startsWith('thai-female-exact-');
 export const isFemaleCompositeProcessVersion=version=>version===FEMALE_LAB_PROCESS_VERSION||PREVIOUS_FEMALE_COMPOSITE_VERSIONS.has(version);
