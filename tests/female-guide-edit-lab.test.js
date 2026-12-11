@@ -20,8 +20,8 @@ const person=await sharp({create:{width:480,height:640,channels:4,background:'#b
 const hair=await readFile(root+'public/assets/seedream-hairstyles/references/80.png');
 const asset=path=>readFile(root+'public/assets/'+path);
 
-test('Guide Edit Lab uses the standard guide while Production Lab trials new proportions with the same prompt',async()=>{
- const originalPrompt=productionLabPrompt();assert.equal(FEMALE_GUIDE_EDIT_LAB_PROMPT,originalPrompt);
+test('Guide Edit Lab keeps the standard guide and prompt during Production Lab experiments',async()=>{
+ const originalPrompt=FEMALE_55_LAB_PROMPT;assert.equal(FEMALE_GUIDE_EDIT_LAB_PROMPT,originalPrompt);
  for(const [path,hairFile,hairId,adaptive] of [
   ['government-uniforms/female-operational.png','5.png','seedream-05',false],
   ['job-uniforms/female-job-navy-notch-white-shirt.png','80.png','seedream-80',true],
@@ -35,13 +35,13 @@ test('Guide Edit Lab uses the standard guide while Production Lab trials new pro
   const experiment=await guideEditLabPayload({...options,prompt:FEMALE_GUIDE_EDIT_LAB_PROMPT});
   assert.equal(experiment.prompt,baseline.prompt);assert.equal(experiment.image.length,1);
   assert.ok(experiment.image[0]===baseline.image[0],path+' guide must match the standard production composite');
-  const productionLab=await productionLabPayload({...options,prompt:originalPrompt});
-  assert.equal(productionLab.prompt,baseline.prompt);
+  const productionLab=await productionLabPayload({...options,prompt:productionLabPrompt()});
+  assert.equal(productionLab.prompt,productionLabPrompt());
   assert.ok(productionLab.image[0]!==baseline.image[0],path+' experimental guide must use the new proportions');
   const original=await currentFemaleCompositePayload({files,fields});
   assert.equal(experiment.image[0]!==original.image[0],adaptive,path+' '+hairId);
   assert.equal(experiment.model,'dola-seedream-5-5-261028');
-  assert.equal(productionLabPrompt(),originalPrompt);
+  await assert.rejects(productionLabPayload({...options,prompt:originalPrompt}),/current 5.5 experiment/);
   await assert.rejects(guideEditLabPayload({...options,prompt:originalPrompt+' changed'}),/current 5.5 experiment/);
  }
 });
@@ -65,7 +65,7 @@ test('trial page submits one 5.5 request without Flash, recovers the same result
  assert.equal(data('identity-endpoint'),undefined);assert(!html.includes('identity-image'));assert(!html.includes('female-guide-edit-identity-client.js'));
  assert.equal(data('guide-module'),'./female-production-lab-guide.js?v=30');assert.equal(data('composite-only'),'on');assert(html.includes('href="/female-production-lab.html"'));
  assert.equal(await(await fetch(base+data('prompt-url'))).text(),FEMALE_55_LAB_PROMPT);
- assert.equal(await(await fetch(base+'/api/female-production-lab/prompt')).text(),FEMALE_55_LAB_PROMPT);
+ assert.equal(await(await fetch(base+'/api/female-production-lab/prompt')).text(),productionLabPrompt());
  const form=()=>{const f=new FormData();for(const [name,buffer] of [['person',person],['outfit',outfit],['hair',hair]])f.set(name,new Blob([buffer],{type:'image/png'}),name+'.png');f.set('femalePreplacedFace',fields.femalePreplacedFace);f.set('hairId','seedream-80');return f;};
  const guideForm=form();const guideResponse=await fetch(base+'/api/female-production-lab/guide',{method:'POST',body:guideForm});
  assert.equal(guideResponse.status,200);assert.equal(guideResponse.headers.get('x-idprom-guide-revision'),'lab-pixel-calibration-v6');assert.equal(guideResponse.headers.get('x-idprom-hair-fit'),'legacy-opening-estimate');const productionGuide=Buffer.from(await guideResponse.arrayBuffer());
@@ -76,7 +76,7 @@ test('trial page submits one 5.5 request without Flash, recovers the same result
  const guide=Buffer.from(await legacyPreview.arrayBuffer());
  assert(!guide.equals(productionGuide),'Guide Edit Lab must keep its standard proportions');
  assert.equal(requests.length,0);
- const invalid=form(),id=randomUUID();invalid.set('key','inert-test-key');invalid.set('requestId',id);invalid.set('order','person-outfit-hair');invalid.set('prompt',productionLabPrompt()+' changed');
+ const invalid=form(),id=randomUUID();invalid.set('key','inert-test-key');invalid.set('requestId',id);invalid.set('order','person-outfit-hair');invalid.set('prompt',productionLabPrompt());
  assert.equal((await fetch(base+endpoint,{method:'POST',body:invalid})).status,400);assert.equal(requests.length,0);
  const request=new FormData();request.set('key','inert-test-key');request.set('requestId',id);request.set('guide',new Blob([guide],{type:'image/png'}),'guide.png');
  assert.equal((await fetch(base+endpoint,{method:'POST',body:request})).status,202);
@@ -85,12 +85,12 @@ test('trial page submits one 5.5 request without Flash, recovers the same result
  const delivered=await sharp(result).removeAlpha().raw().toBuffer({resolveWithObject:true});
  for(const x of [0,delivered.info.width-1]){const i=((delivered.info.height-1)*delivered.info.width+x)*3;assert.deepEqual([...delivered.data.subarray(i,i+3)],[176,143,127],'delivered lower corners contain the original person, not background margins');}
  assert.equal(requests.length,1);assert.equal(mattes,2);
- const [captured]=requests;assert.equal(captured.promptText,FEMALE_55_LAB_PROMPT);assert.equal(captured.promptText,productionLabPrompt());
+ const [captured]=requests;assert.equal(captured.promptText,FEMALE_55_LAB_PROMPT);
  assert.equal(captured.ratio,'1344:1792');assert.equal(captured.model,'seedream5.5');assert.notEqual(captured.model,PRO_LAB_MODEL);
  assert.deepEqual(captured.referenceImages,[{uri:'data:image/png;base64,'+guide.toString('base64')}]);
  assert.equal((await fetch(base+endpoint,{method:'POST',body:request})).status,202);
  assert.equal(requests.length,1);assert.equal(mattes,2);
  assert.deepEqual(Buffer.from(await(await fetch(base+endpoint+'/'+id)).arrayBuffer()),result);
  assert.equal((await fetch(base+'/api/female-production-lab/'+id)).status,404);
- assert.equal(await(await fetch(base+'/api/female-production-lab/prompt')).text(),FEMALE_55_LAB_PROMPT);
+ assert.equal(await(await fetch(base+'/api/female-production-lab/prompt')).text(),productionLabPrompt());
 });
