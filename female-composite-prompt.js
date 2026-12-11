@@ -1,26 +1,38 @@
-// Shared 5.5 composite-refinement instructions for Thai female production and labs.
-export const FEMALE_55_LAB_PROMPT=`Use the single supplied composite guide to produce one realistic ID photograph. Preserve the original lighting, exposure, colors, and highlights throughout the image.
+// Approved prompt shared by the live female pipeline and Female Production Lab.
+export const FEMALE_55_LAB_PROMPT=`Transform this composite guide into a single, cohesive, photorealistic studio ID photograph.
 
-Copy the hairstyle exactly as shown. Treat its existing outline as an absolutely fixed boundary. Preserve the original hairline, part, crown height, volume, silhouette, strand direction, and hairstyle structure.
+Seamlessly integrate the face, hair, ears, neck, and clothing so they appear naturally connected and photographed together in a single exposure, not assembled from separate layers.
 
-Preserve the exact original hair characteristics. Straight hair must remain perfectly straight. Curved or wavy hair must retain only its existing curvature and wave pattern. Do not introduce new curves, waves, curls, bends, or changes in strand direction.
+Eliminate all visible cutout edges, white gaps, overlapping fragments, abrupt transitions, and artificial compositing boundaries. Create physically realistic contact shadows and continuous skin transitions between the face, ears, neck, hair, and collar.
 
-Refine only the internal photographic texture of the existing hair. Render fine, delicate, realistic individual hair strands with soft tonal transitions, subtle strand separation, natural highlights, and realistic photographic depth.
+Preserve the exact original facial identity, hairstyle, hair shape, hair position, head size, and proportions.
 
-Make the hair appear naturally soft and smooth without altering its original shape, strand arrangement, direction, curvature, or volume. Softness must come exclusively from realistic texture and gentle tonal transitions, not from changing the physical shape of the hair.
+**ABSOLUTE FACIAL IDENTITY AND EYE LOCK:**
 
-Avoid stiff, rigid, artificial, plastic-like, overly sharp, clumped, or wig-like hair textures.
+Preserve the original facial identity and facial geometry exactly. Maintain the exact original face shape, forehead, cheekbones, cheeks, jawline, chin, nose, lips, and facial proportions.
 
-Keep every existing hair strand within its original position and boundary. Do not add, extend, or create any new hair strands. Do not generate baby hairs, fine hairline hairs, flyaways, stray hairs, loose strands, or wisps anywhere.
+Preserve the original eyes, gaze direction, eye expression, emotional expression, iris color, pupil size, eye shape, eyelids, eye opening, eye spacing, and natural catchlights exactly as supplied.
 
-Do not create any hair across the forehead, temples, eyebrows, ears, cheeks, neck, shoulders, garment, or background beyond what is explicitly visible in the supplied guide.
+Do not regenerate, enhance, enlarge, reshape, reposition, or reinterpret the eyes or any facial features. Do not change the original facial expression or perceived identity.
 
-Preserve the exact existing hairline without adding any fine hairs along its edge.
+All lighting corrections and skin retouching must preserve the original facial anatomy and authentic expression. Skin enhancement must never alter facial geometry or eye appearance.
 
-Fill any white cutout gap beneath the hairline with adjacent forehead skin up to the existing hair edge. Fill missing skin around the ears only within the cutout gaps. Preserve the original face, eyebrows, eyes, gaze, catchlights, expression, and jawline.
+Ensure each side has only one anatomically correct ear. Fill missing forehead and neck skin naturally, following the existing hairline and collar boundaries.
 
-Complete any flat neck patch using the adjacent skin as reference. Make the existing neckline sit naturally against the neck while preserving its exact opening, shape, and layer order. Retain every visible garment detail, the original proportions, framing, and background.
+Preserve the exact original outfit and all existing insignia. Never introduce additional pins, badges, logos, accessories, or decorations. Plain fabric must remain plain.
 
-ABSOLUTE GARMENT SOURCE LOCK: Only the currently selected garment visible in the supplied guide is authorized. Never carry over any collar pin, badge, ribbon bar, medal, nameplate, shoulder insignia, embroidery, button or other accessory from an earlier outfit. Preserve the exact number, shape, size and position of existing garment details. Keep every undecorated collar, lapel, pocket and chest area undecorated. Never infer or complete uniform decorations based on convention.
+**EVEN SKIN TONE AND SOFT FRONTAL LIGHTING:**
 
-Return one finished photograph.`;
+Apply soft, evenly distributed frontal studio lighting exclusively to the face, ears, and neck. Neutralize harsh facial shadows, uneven illumination, patchy tonal variations, and unwanted color casts.
+
+Maintain consistent skin tone and exposure across the forehead, temples, cheeks, nose, chin, jawline, ears, and neck while preserving the original natural skin color.
+
+**HIGH-DEFINITION NATURAL SKIN TEXTURE:**
+
+Preserve fine, visible, naturally detailed skin pores and realistic skin micro-texture. Use delicate tonal correction without destroying fine surface details.
+
+Maintain crisp facial contours, clear skin detail, and natural facial depth. Avoid excessive smoothing, waxy skin, plastic texture, artificial pores, blur, and excessive sharpening.
+
+Unify lighting, shadows, color balance, sharpness, and photographic texture across all components. Maintain fine hair detail and sharp fabric texture.
+
+Preserve the original composition, framing, and image dimensions. Blend all elements into one continuous, realistic photograph without redesigning any existing element.`;

@@ -20,7 +20,7 @@ const person=await sharp({create:{width:480,height:640,channels:4,background:'#b
 const hair=await readFile(root+'public/assets/seedream-hairstyles/references/80.png');
 const asset=path=>readFile(root+'public/assets/'+path);
 
-test('Guide Edit Lab keeps the standard guide and prompt during Production Lab experiments',async()=>{
+test('Guide Edit Lab retains its standard guide and shares the production prompt',async()=>{
  const originalPrompt=FEMALE_55_LAB_PROMPT;assert.equal(FEMALE_GUIDE_EDIT_LAB_PROMPT,originalPrompt);
  for(const [path,hairFile,hairId,adaptive] of [
   ['government-uniforms/female-operational.png','5.png','seedream-05',false],
@@ -41,7 +41,7 @@ test('Guide Edit Lab keeps the standard guide and prompt during Production Lab e
   const original=await currentFemaleCompositePayload({files,fields});
   assert.equal(experiment.image[0]!==original.image[0],adaptive,path+' '+hairId);
   assert.equal(experiment.model,'dola-seedream-5-5-261028');
-  await assert.rejects(productionLabPayload({...options,prompt:originalPrompt}),/current 5.5 experiment/);
+  await assert.rejects(productionLabPayload({...options,prompt:originalPrompt+' changed'}),/current 5.5 experiment/);
   await assert.rejects(guideEditLabPayload({...options,prompt:originalPrompt+' changed'}),/current 5.5 experiment/);
  }
 });
@@ -76,7 +76,7 @@ test('trial page submits one 5.5 request without Flash, recovers the same result
  const guide=Buffer.from(await legacyPreview.arrayBuffer());
  assert(!guide.equals(productionGuide),'Guide Edit Lab must keep its standard proportions');
  assert.equal(requests.length,0);
- const invalid=form(),id=randomUUID();invalid.set('key','inert-test-key');invalid.set('requestId',id);invalid.set('order','person-outfit-hair');invalid.set('prompt',productionLabPrompt());
+ const invalid=form(),id=randomUUID();invalid.set('key','inert-test-key');invalid.set('requestId',id);invalid.set('order','person-outfit-hair');invalid.set('prompt',productionLabPrompt()+' changed');
  assert.equal((await fetch(base+endpoint,{method:'POST',body:invalid})).status,400);assert.equal(requests.length,0);
  const request=new FormData();request.set('key','inert-test-key');request.set('requestId',id);request.set('guide',new Blob([guide],{type:'image/png'}),'guide.png');
  assert.equal((await fetch(base+endpoint,{method:'POST',body:request})).status,202);
