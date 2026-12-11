@@ -63,6 +63,31 @@ test('Flash rejects a changed canvas rather than resizing or cropping the finish
  await assert.rejects(finishFemaleLabWithFlash(person,{key:'inert',requestPortrait}),/Flash canvas changed/);assert.equal(requests.length,1);
 });
 
+test('the Lab registers the intact head to the inner collar and preserves the uniform pixels',async()=>{
+ const outfit=await asset('government-uniforms/female-operational.png');
+ const face=await prepareFemaleFace(person,evidence);
+ const layout=await createFemaleGarmentLayout(outfit);
+ const {data:alpha,info}=await sharp(layout.nativeForeground).extractChannel(3).raw().toBuffer({resolveWithObject:true});
+ const y=Math.round(layout.collarTopY+layout.shoulderSpan*.08);
+ const opaque=x=>alpha[y*info.width+x]>96;
+ let left=Math.round(layout.centerX),right=left;
+ while(!opaque(left)&&left>0)left--;
+ while(!opaque(right)&&right<info.width-1)right++;
+ assert(left>0&&right<info.width-1);
+ const collarMidpoint=(left+right)/2;
+ let originalHead,trialHead;
+ const guide=(centerNeckOnCollar,onPlacement)=>createFixedFemaleLabBase(outfit,face,hair,evidence,2,1,1,0,1,0,0,face,(_,placement)=>{onPlacement(placement);return null;},{labAdaptiveRegistration:true,centerNeckOnCollar});
+ const original=await guide(false,placement=>{originalHead=placement;});
+ const centered=await guide(true,placement=>{trialHead=placement;});
+ assert(Math.abs(originalHead.cx-collarMidpoint)>2);
+ assert(Math.abs(trialHead.cx-collarMidpoint)<=1);
+ assert(Math.abs((trialHead.left-originalHead.left)-(trialHead.cx-originalHead.cx))<=1);
+ assert.deepEqual(trialHead.placed,originalHead.placed);
+ assert.notDeepEqual(centered,original);
+ const torso=png=>sharp(png).extract({left:0,top:1400,width:1536,height:648}).raw().toBuffer();
+ assert.deepEqual(await torso(centered),await torso(original));
+});
+
 test('experimental guide preserves garment coordinates and uniformly registers original face layer',async()=>{
  const canonical=await asset('government-uniforms/female-operational.png');
  const face=await prepareFemaleFace(person,evidence);
