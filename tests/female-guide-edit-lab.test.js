@@ -68,7 +68,7 @@ test('trial page submits one 5.5 request without Flash, recovers the same result
  assert.equal(await(await fetch(base+'/api/female-production-lab/prompt')).text(),productionLabPrompt());
  const form=()=>{const f=new FormData();for(const [name,buffer] of [['person',person],['outfit',outfit],['hair',hair]])f.set(name,new Blob([buffer],{type:'image/png'}),name+'.png');f.set('femalePreplacedFace',fields.femalePreplacedFace);f.set('hairId','seedream-80');return f;};
  const guideForm=form();const guideResponse=await fetch(base+'/api/female-production-lab/guide',{method:'POST',body:guideForm});
- assert.equal(guideResponse.status,200);assert.equal(guideResponse.headers.get('x-idprom-guide-revision'),'lab-pixel-calibration-v6');assert.equal(guideResponse.headers.get('x-idprom-hair-fit'),'legacy-opening-estimate');const productionGuide=Buffer.from(await guideResponse.arrayBuffer());
+ assert.equal(guideResponse.status,200);assert.equal(guideResponse.headers.get('x-idprom-guide-revision'),'lab-collar-center-v1');assert.equal(guideResponse.headers.get('x-idprom-hair-fit'),'legacy-opening-estimate');const productionGuide=Buffer.from(await guideResponse.arrayBuffer());
  const legacyPreview=await fetch(base+endpoint+'/guide',{method:'POST',body:form()});
  assert.equal(legacyPreview.status,200);
  assert.equal(legacyPreview.headers.get('x-idprom-guide-hair'),'native-png-v1');

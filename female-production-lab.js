@@ -16,13 +16,15 @@ export {MALE_LAB_FLASH_PROMPT} from './male-lab-contract.js';
 export {frameProductionLabFinal} from './female-current-output.js';
 
 const route='/api/female-production-lab';
+const productionLabGuideRevision='lab-collar-center-v1';
+const productionLabGuideOptions={...FEMALE_CALIBRATED_GUIDE_OPTIONS,centerNeckOnCollar:true};
 function sendAcademicTemplate(res, files){
  const template=academicUniformTemplateForUpload(files?.outfit?.[0]);
  if(template)res.set('X-IDPROM-Academic-Uniform',template);
 }
 export {FEMALE_PRODUCTION_EXPERIMENT_PROMPT,FEMALE_PRODUCTION_EXPERIMENT_FLASH_PROMPT};
 export const productionLabPrompt=()=>FEMALE_PRODUCTION_EXPERIMENT_PROMPT;
-export const productionLabPayload=options=>currentFemaleCompositePayload(options,FEMALE_CALIBRATED_GUIDE_OPTIONS);
+export const productionLabPayload=options=>currentFemaleCompositePayload(options,productionLabGuideOptions);
 export {completeCurrentFemaleResult as productionLabResult} from './female-current-output.js';
 export function registerFemaleGuidePreview(app,route,removeBackground,guideOptions){
  const upload=multer({storage:multer.memoryStorage(),limits:{fileSize:20*1024*1024,files:3,fields:guideOptions?.labAdaptiveRegistration?3:2,parts:guideOptions?.labAdaptiveRegistration?6:5,fieldSize:12000}}).fields([{name:'person',maxCount:1},{name:'outfit',maxCount:1},{name:'hair',maxCount:1}]);
@@ -35,7 +37,8 @@ export function registerFemaleGuidePreview(app,route,removeBackground,guideOptio
    let method='original';
    const guide=await createCurrentFemaleGuide({files:req.files,fields:req.body},undefined,undefined,undefined,undefined,undefined,{...guideOptions,earSource,onHairFit:fit=>{method=fit.method;}});
    sendAcademicTemplate(res,req.files);
-   res.set({'X-IDPROM-Guide-Hair':'native-png-v1','X-IDPROM-Guide-Revision':guideOptions?.labAdaptiveRegistration?FEMALE_CALIBRATED_GUIDE_REVISION:FEMALE_GUIDE_LAYER_REVISION,'X-IDPROM-Hair-Fit':method}).type('png').send(guide);
+   const revision=guideOptions?.centerNeckOnCollar?productionLabGuideRevision:guideOptions?.labAdaptiveRegistration?FEMALE_CALIBRATED_GUIDE_REVISION:FEMALE_GUIDE_LAYER_REVISION;
+   res.set({'X-IDPROM-Guide-Hair':'native-png-v1','X-IDPROM-Guide-Revision':revision,'X-IDPROM-Hair-Fit':method}).type('png').send(guide);
   }catch{res.status(400).json({error:'เตรียมไกด์ไม่ได้ กรุณาใช้รูปหน้าตรงและเลือกชุดใหม่'});}
  }));
 }
@@ -44,7 +47,7 @@ export function registerFemaleProductionLab(app,{removeBackground, ...options}={
  app.get('/female-reference-evidence-client.js',(_req,res)=>res.type('application/javascript').sendFile(fileURLToPath(new URL('./female-reference-evidence-client.js',import.meta.url))));
  app.get(route+'/prompt',(_req,res)=>res.set('Cache-Control','no-store').type('text').send(FEMALE_PRODUCTION_EXPERIMENT_PROMPT));
  app.get(route+'/face-contract.js',(_req,res)=>res.type('application/javascript').sendFile(fileURLToPath(new URL('./female-preplaced-face-contract.js',import.meta.url))));
- registerFemaleGuidePreview(app,route,removeBackground,FEMALE_CALIBRATED_GUIDE_OPTIONS);
+ registerFemaleGuidePreview(app,route,removeBackground,productionLabGuideOptions);
  registerFemaleLabTransport(app,{...options,route,fieldLimit:5,extraFiles:['guide'],flashFinish:true,flashPrompt:FEMALE_PRODUCTION_EXPERIMENT_FLASH_PROMPT,payloadFor:productionLabPayload,processResult:(png,context)=>completeCurrentFemaleResult(png,removeBackground,academicUniformTemplateForLab(context))});
 }
 
