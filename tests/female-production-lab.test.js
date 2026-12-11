@@ -36,7 +36,7 @@ test('production lab guide is the only 5.5 input; Flash receives only its comple
  const app=express();registerFemaleProductionLab(app,{removeBackground:async source=>{if(source.equals(person)){earMattes++;return earSource;}mattes++;assert.deepEqual(source,flash);return mask;},runwayGenerate});
  const server=app.listen(0,'127.0.0.1');await new Promise(resolve=>server.once('listening',resolve));t.after(()=>{server.closeAllConnections();server.close();});const base='http://127.0.0.1:'+server.address().port+'/api/female-production-lab';
  assert.equal(await (await fetch(base+'/prompt')).text(),FEMALE_PRODUCTION_EXPERIMENT_PROMPT);
- assert.equal(createHash('sha256').update(FEMALE_PRODUCTION_EXPERIMENT_PROMPT).digest('hex'),'afe991addd2985bfefbd38a583555b7e595c3be1eba2e07d64fc50218d3a8f6f');
+ assert.equal(createHash('sha256').update(FEMALE_PRODUCTION_EXPERIMENT_PROMPT).digest('hex'),'f80b1f963d3b94aa7e5017afda6e247bc315fdaa8a5df25593353376908ca560');
  assert.equal(await (await fetch(base+'/flash-prompt')).text(),FEMALE_PRODUCTION_EXPERIMENT_FLASH_PROMPT);
  assert.equal(createHash('sha256').update(FEMALE_PRODUCTION_EXPERIMENT_FLASH_PROMPT).digest('hex'),'c5c0f158bde562af22f26daed1b0891e8340e65bd561ac89c15a918bbeba4092');
  assert(Buffer.byteLength(FEMALE_PRODUCTION_EXPERIMENT_FLASH_PROMPT,'utf8')<=4000);
@@ -224,8 +224,8 @@ test('both experiment pages download the displayed hair-aligned guide PNG withou
 test('female base and Flash share the approved Lab prompts within the provider limit',async()=>{
  const {PRODUCTION_LAB_FLASH_PROMPT}=await import('../female-lab-flash-prompt.js');
  assert.equal(FEMALE_55_LAB_PROMPT,FEMALE_PORTRAIT_PROMPT);
- assert(Buffer.byteLength(FEMALE_55_LAB_PROMPT,'utf8')<=4000);
- assert.equal(createHash('sha256').update(FEMALE_55_LAB_PROMPT).digest('hex'),'afe991addd2985bfefbd38a583555b7e595c3be1eba2e07d64fc50218d3a8f6f');
+ assert.equal(FEMALE_55_LAB_PROMPT.length,4000);
+ assert.equal(createHash('sha256').update(FEMALE_55_LAB_PROMPT).digest('hex'),'f80b1f963d3b94aa7e5017afda6e247bc315fdaa8a5df25593353376908ca560');
  assert.equal(PRODUCTION_LAB_FLASH_PROMPT,FEMALE_PRODUCTION_EXPERIMENT_FLASH_PROMPT);
  assert(Buffer.byteLength(PRODUCTION_LAB_FLASH_PROMPT,'utf8')<=4000);
 });
