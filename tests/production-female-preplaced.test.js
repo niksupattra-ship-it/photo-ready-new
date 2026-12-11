@@ -27,7 +27,7 @@ const root=new URL('..',import.meta.url).pathname;
 const base={faceIdentityBox:JSON.stringify([.2,.1,.8,.7]),thaiAdaptiveFaceGeometry:JSON.stringify({version:1,faceAspect:1.48,jawRatio:.75,eyeRatio:.53}),portraitMode:'female',femaleEyeStyle:'makeup',thaiWholeHeadGuideVersion:VERSION,thaiOutfitAiVersion:THAI_OUTFIT_AI_VERSION,thaiOutfitAppearanceVersion:THAI_OUTFIT_APPEARANCE_VERSION,thaiBodyGeometryVersion:THAI_BODY_GEOMETRY_VERSION,thaiCollarlessVersion:THAI_COLLARLESS_VERSION,thaiRealFaceVersion:THAI_REAL_FACE_VERSION,thaiPortraitPolishVersion:THAI_PORTRAIT_POLISH_VERSION,thaiCollarContextVersion:THAI_COLLAR_CONTEXT_VERSION,thaiFemaleHeadSizeVersion:THAI_FEMALE_HEAD_SIZE_VERSION,englishStudioFinishVersion:ENGLISH_FEMALE_BALANCED_PROPORTION_VERSION,englishOutfitFidelityVersion:ENGLISH_OUTFIT_FIDELITY_VERSION,portraitComposition:'en-outfit-body-v1',studioSkinVersion:ORIGINAL_PORTRAIT_AI_VERSION,femaleFinishSingleVersion:FEMALE_SINGLE_FINISH_VERSION,singlePassPortraitVersion:'single-pass-portrait-v1',hairReferenceVersion:'picker-hair-v1'};
 
 import {captureFemaleFaceEvidence,FEMALE_FACE_OUTLINE,parseFemaleFaceEvidence} from '../female-preplaced-face-contract.js';
-import {productionLabPayload,productionLabPrompt} from '../female-production-lab.js';
+import {productionLabPayload,productionLabPrompt,FEMALE_PRODUCTION_EXPERIMENT_FLASH_PROMPT} from '../female-production-lab.js';
 import {PRODUCTION_LAB_FLASH_PROMPT} from '../female-lab-flash-prompt.js';
 import {prepareFemaleFace} from '../female-preplaced-face.js';
 const landmarks=[];
@@ -123,7 +123,7 @@ test('repeated hairstyle edits use the original upload and exact selected PNG in
  assert.notEqual(guides.get(79),guides.get(80));assert.equal(calls,8);
 });
 
-test('the live renderer and Lab send the same calibrated PNG and Flash request for the same inputs',async t=>{
+test('the live renderer and Lab share calibrated guide and Flash references with their own prompts',async t=>{
  const {default:express}=await import('express');
  const {registerFemaleProductionLab}=await import('../female-production-lab.js');
  const {compositeFemaleLabBackground}=await import('../female-lab-output.js');
@@ -146,10 +146,12 @@ test('the live renderer and Lab send the same calibrated PNG and Flash request f
  assert.equal((await fetch(base,{method:'POST',body:submit})).status,202);
  let delivered;for(let n=0;n<200;n++){delivered=await fetch(base+'/'+id);if(delivered.status!==202)break;await new Promise(resolve=>setTimeout(resolve,20));}
  assert.equal(delivered.status,200);
- const [{referenceImages:mainReferences,promptText:mainPrompt,...mainBase},mainFlash]=main.requests;
- const [{referenceImages:labReferences,promptText:labPrompt,...labBase},labFlash]=lab.requests;
+ const [{referenceImages:mainReferences,promptText:mainPrompt,...mainBase},{promptText:mainFlashPrompt,...mainFlash}]=main.requests;
+ const [{referenceImages:labReferences,promptText:labPrompt,...labBase},{promptText:labFlashPrompt,...labFlash}]=lab.requests;
  assert.equal(mainPrompt,FEMALE_PORTRAIT_PROMPT);
  assert.equal(labPrompt,productionLabPrompt());
+ assert.equal(mainFlashPrompt,PRODUCTION_LAB_FLASH_PROMPT);
+ assert.equal(labFlashPrompt,FEMALE_PRODUCTION_EXPERIMENT_FLASH_PROMPT);
  assert.deepEqual(mainBase,labBase);
  assert.deepEqual(mainFlash,labFlash);
  assert.equal(mainReferences.length,1);

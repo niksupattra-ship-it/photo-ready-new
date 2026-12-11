@@ -10,13 +10,14 @@ import {FEMALE_LAB_PROCESS_VERSION} from './female-portrait-prompt.js';
 import {proLabPayload} from './seedream-pro-lab.js';
 
 // Separate BYOK experiment: never touches production prompts, wallet or matting.
-export function registerFemaleLabTransport(app,{fetchImpl=fetch,timeoutMs=240000,ttlMs=600000,route='/api/seedream-pro-lab',payloadFor=proLabPayload,extraFiles=[],fieldLimit=4,flashFinish=false,flashPrompt=PRODUCTION_LAB_FLASH_PROMPT,processResult=async png=>png,runwayFemaleOwner=null,runwayMaleOwner=null,runwayGenerate=requestRunwayFemaleImage}={}){
+export function registerFemaleLabTransport(app,{fetchImpl=fetch,timeoutMs=240000,ttlMs=600000,route='/api/seedream-pro-lab',payloadFor=proLabPayload,extraFiles=[],fieldLimit=4,flashFinish=false,flashPrompt,processResult=async png=>png,runwayFemaleOwner=null,runwayMaleOwner=null,runwayGenerate=requestRunwayFemaleImage}={}){
  const jobs=new Map();
  const runwayOwner=route==='/api/female-production-lab'?runwayFemaleOwner:route==='/api/male-production-lab'?runwayMaleOwner:null;
  const runway=typeof runwayOwner==='function';
  const requestPortrait=args=>requestRunwayCompositePortrait(args,{generate:runwayGenerate,fetchImpl,timeoutMs});
+ const requestLabFlash=async ({key,prompt,portrait})=>({png:await runwayGenerate({key,prompt,png:portrait,stage:'flash',fetchImpl,timeoutMs})});
+ flashPrompt??=runway?(route==='/api/male-production-lab'?RUNWAY_MALE_FLASH_PROMPT:RUNWAY_FEMALE_FLASH_PROMPT):PRODUCTION_LAB_FLASH_PROMPT;
  if(runway){
-  flashPrompt=route==='/api/male-production-lab'?RUNWAY_MALE_FLASH_PROMPT:RUNWAY_FEMALE_FLASH_PROMPT;
   app.use(route,(req,res,next)=>{if(!runwayOwner(req))return res.status(403).json({error:'เข้าสู่ระบบด้วยบัญชีเจ้าของเว็บไซต์ก่อนทดลอง Runway'});next();});
  }
  const compositeOnly=['/api/female-production-lab','/api/female-guide-edit-lab','/api/male-production-lab'].includes(route);
@@ -59,7 +60,7 @@ export function registerFemaleLabTransport(app,{fetchImpl=fetch,timeoutMs=240000
      const base=await runwayGenerate({key,prompt:payload.prompt,png:guide,stage:'base',fetchImpl,timeoutMs});
      job.basePng=base;
      job.phase='flash';
-     const edited=await runwayGenerate({key,prompt:flashPrompt,png:base,stage:'flash',fetchImpl,timeoutMs});
+     const {png:edited}=await requestLabFlash({key,prompt:flashPrompt,portrait:base});
      job.phase='postprocess';
      job.png=await processResult(edited,{files:req.files,fields:req.body,payload});
      job.flashStatus='success';
@@ -88,8 +89,7 @@ export function registerFemaleLabTransport(app,{fetchImpl=fetch,timeoutMs=240000
     if(!flashEnabled){job.png=basePng;return;}
     job.basePng=basePng;job.phase='flash';
     try{
-     const edited=await finishFemaleLabWithFlash(basePng,{key,prompt:flashPrompt,allowDifferentSize:true,requestPortrait,
-      ...(route==='/api/female-production-lab'?{femaleFinishingVersion:FEMALE_LAB_PROCESS_VERSION}:{})});
+     const edited=await finishFemaleLabWithFlash(basePng,{key,prompt:flashPrompt,allowDifferentSize:true,requestPortrait:directFlash?requestLabFlash:requestPortrait});
      job.phase='postprocess';
      const finalPng=directFlash?await processResult(edited,{files:req.files,fields:req.body,payload}):edited;
      job.flashStatus='success';job.png=finalPng;
