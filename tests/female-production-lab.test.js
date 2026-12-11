@@ -1,4 +1,4 @@
-import {createFixedFemaleLabBase,fixedLabFacePlacement,fixedFemaleLabPayload,fitLabHairBehindFace,labHeadAnchors,measureLabHair,labHairRegistration,nativeCatalogueHairRegistration} from '../female-lab-fixed-guide.js';
+import {createFixedFemaleLabBase,fixedLabFacePlacement,fixedFemaleLabPayload,fitLabHairBehindFace,labHeadAnchors,labJawNeckBacking,measureLabHair,labHairRegistration,nativeCatalogueHairRegistration} from '../female-lab-fixed-guide.js';
 import {createFemaleGarmentLayout} from '../female-portrait-layout.js';
 import {LAB_FLASH_MODEL,finishFemaleLabWithFlash} from '../female-lab-flash-finish.js';
 import {FEMALE_55_LAB_PROMPT} from '../female-55-lab-prompt.js';
@@ -9,7 +9,7 @@ import {randomUUID,createHash} from 'node:crypto';
 import express from 'express';
 import sharp from 'sharp';
 import {registerFemaleProductionLab,productionLabPayload,productionLabPrompt,productionLabResult,FEMALE_PRODUCTION_EXPERIMENT_PROMPT,FEMALE_PRODUCTION_EXPERIMENT_FLASH_PROMPT} from '../female-production-lab.js';
-import {FEMALE_FACE_OUTLINE,captureFemaleFaceEvidence} from '../female-preplaced-face-contract.js';
+import {FEMALE_FACE_OUTLINE,captureFemaleFaceEvidence,femaleFaceCropGeometry} from '../female-preplaced-face-contract.js';
 import {prepareFemaleFace} from '../female-preplaced-face.js';
 import {FEMALE_PORTRAIT_MODEL as PRO_LAB_MODEL} from '../seedream-pro-payload.js';
 import {currentFemalePortraitPayload} from '../female-portrait-payload.js';
@@ -61,6 +61,43 @@ test('Flash rejects a changed canvas rather than resizing or cropping the finish
  const {requests,runwayGenerate}=runwayImageFixture([other]);
  const requestPortrait=args=>requestRunwayCompositePortrait(args,{generate:runwayGenerate});
  await assert.rejects(finishFemaleLabWithFlash(person,{key:'inert',requestPortrait}),/Flash canvas changed/);assert.equal(requests.length,1);
+});
+
+test('female guide aligns the jaw and neck to the topmost collar with the original face size',async()=>{
+ const outfit=await asset('government-uniforms/female-khaki-senior.png');
+ const layout=await createFemaleGarmentLayout(outfit);
+ const asymmetric=landmarks.slice();
+ for(const id of [172,397])asymmetric[id]={...landmarks[id],x:landmarks[id].x+.022,y:landmarks[id].y+(id===172?.01:0)};
+ const source=captureFemaleFaceEvidence(asymmetric,480,640),face=await prepareFemaleFace(person,source);
+ const initial={labAdaptiveRegistration:true};
+ const render=async(alignUpperCollar)=>{
+  let target;
+  const png=await createFixedFemaleLabBase(outfit,face,hair,source,2,1,1,0,1,0,0,face,(_hair,placement)=>{target=placement;return null;},{...initial,alignUpperCollar});
+  return {target,png};
+ };
+ const original=await render(false),aligned=await render(true);
+ assert.deepEqual(aligned.target.placed,original.target.placed);
+ assert(Math.abs(aligned.target.collar-layout.collarTopY)<layout.shoulderSpan*.025);
+ const {data:alpha}=await sharp(layout.nativeForeground).extractChannel(3).raw().toBuffer({resolveWithObject:true});
+ const row=Math.round(layout.collarTopY+layout.shoulderSpan*.01)*768;
+ let left=Math.round(layout.centerX),right=left;
+ while(left>0&&alpha[row+left]<=96)left--;
+ while(right<767&&alpha[row+right]<=96)right++;
+ assert(left>0&&right<767);
+ assert(Math.abs(aligned.target.cx-(left+right)/2)<=1);
+ const g=femaleFaceCropGeometry(source);
+ const jaw=([172,397].map(id=>g.polygon[FEMALE_FACE_OUTLINE.indexOf(id)].x).reduce((a,b)=>a+b))/2;
+ const x=({left,width})=>left+((jaw-g.minX)*g.q+3)*width/g.width;
+ assert(Math.abs(x(aligned.target)-aligned.target.cx)<.01);
+ assert(Math.abs(x(original.target)-original.target.cx)>2);
+ const neck=labJawNeckBacking({target:aligned.target,evidence:source,collar:aligned.target.collar,colour:'#b08f7f',alignUpperCollar:true});
+ const y=Math.round(aligned.target.chin*2)+12;
+ const neckRow=await sharp(neck).extract({left:0,top:y,width:1536,height:1}).extractChannel(3).raw().toBuffer();
+ const neckLeft=neckRow.findIndex(alpha=>alpha>127),neckRight=neckRow.findLastIndex(alpha=>alpha>127);
+ assert(neckLeft>=0&&neckRight>neckLeft);
+ assert(Math.abs((neckLeft+neckRight+1)/2-aligned.target.cx*2)<1);
+ const torso=png=>sharp(png).extract({left:0,top:1600,width:1536,height:448}).raw().toBuffer();
+ assert.deepEqual(await torso(aligned.png),await torso(original.png));
 });
 
 test('experimental guide preserves garment coordinates and uniformly registers original face layer',async()=>{

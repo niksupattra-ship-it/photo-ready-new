@@ -28,8 +28,11 @@ async function preview(){
   const r=await fetch(endpoint+'/guide'+(query?'?'+query:''),{method:'POST',body:data,signal:AbortSignal.any([active.signal,AbortSignal.timeout(30000)])});
   if(!r.ok)throw Error('เตรียมไกด์ไม่สำเร็จ กรุณาเลือกรูปหน้าตรงและชุดใหม่');
   const blob=await r.blob();if(current!==sequence)return;guideBlob=blob;guideInputs=[person,outfit,hair];guideAcademicTemplate=r.headers.get('X-IDPROM-Academic-Uniform');url=URL.createObjectURL(blob);image.src=url;image.hidden=false;download.href=url;download.hidden=false;
+  const revision=r.headers.get('X-IDPROM-Guide-Revision');
   status.textContent=hair
-   ?r.headers.get('X-IDPROM-Guide-Revision')==='lab-pixel-calibration-v6'
+   ?revision==='lab-upper-collar-v7'
+    ?'จัดคอจากขอบปกด้านบน · วางผมตามตำแหน่งใบหน้า'
+    :revision==='lab-pixel-calibration-v6'
     ?(r.headers.get('X-IDPROM-Hair-Fit')==='pixel-calibrated-v6'?'ภาพไกด์ V6 · เทียบขอบ PNG กับภาพตัวอย่างจริง':'ภาพไกด์ V6 · จัดจากช่องเปิด PNG (ยังไม่ได้ยืนยันพิกัดภาพตัวอย่าง)')
     :r.headers.get('X-IDPROM-Hair-Fit')==='adaptive-long-v1'
     ?'ภาพที่ส่งให้ AI · วางผมยาวหลังกรอบหน้าและคอ'
