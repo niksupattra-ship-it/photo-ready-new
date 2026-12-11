@@ -514,6 +514,34 @@ test('source ear preparation preserves the original display orientation for EXIF
  assert.equal(await prepareFemaleGuideEarSource(person,async source=>source),person);
 });
 
+test('female ear mask keeps connected ear skin and removes original brown hair and detached strands',async()=>{
+ const {visibleEarLayer}=await import('../lab-visible-ear-layer.js');
+ const g=femaleFaceCropGeometry(evidence),target={left:280,top:280,width:g.width,height:g.height};
+ const sample=(pixels,x,y)=>{
+  const px=Math.round(target.left+3+(x-g.mid.x-g.minX)*g.q);
+  const py=Math.round(target.top+3+(y-g.mid.y-g.minY)*g.q);
+  return [...pixels.subarray((py*768+px)*4,(py*768+px)*4+4)];
+ };
+ for(const [skin,brown] of [['#bd8664','#593b2b'],['#784d36','#3b251b']]){
+  const pieces=[
+   {width:212,height:320,left:134,top:140,colour:skin},
+   {width:22,height:43,left:113,top:295,colour:skin},
+   {width:15,height:29,left:98,top:304,colour:brown},
+   {width:2,height:36,left:90,top:308,colour:skin}
+  ];
+  const layers=await Promise.all(pieces.map(async({width,height,left,top,colour})=>({input:await sharp({create:{width,height,channels:4,background:colour}}).png().toBuffer(),left,top})));
+  const matte=await sharp({create:{width:480,height:640,channels:4,background:'#00000000'}}).composite(layers).png().toBuffer();
+  const [prior,filtered]=await Promise.all([visibleEarLayer(matte,evidence,target,1),visibleEarLayer(matte,evidence,target,1,{skinOnly:true})]);
+  const pixels=await Promise.all([prior,filtered].map(layer=>sharp(layer.input).raw().toBuffer()));
+  assert.equal(sample(pixels[0],106,317)[3],255,'the old mask admitted brown source hair');
+  assert.equal(sample(pixels[1],106,317)[3],0);
+  assert.equal(sample(pixels[0],90,319)[3],255,'the old mask admitted a detached strand');
+  assert.equal(sample(pixels[1],90,319)[3],0);
+  assert.deepEqual(sample(pixels[1],122,317),sample(pixels[0],122,317));
+  assert.equal(sample(pixels[1],122,317)[3],255);
+ }
+});
+
  test('female native PNG path retains source pixels and is the shared production and trial fitter',async()=>{
  const {fitFemaleTrialNativeHair}=await import('../female-trial-native-hair.js');
  const {placeNativeCatalogueHairAtFit}=await import('../female-lab-fixed-guide.js');

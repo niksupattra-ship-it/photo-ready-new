@@ -636,7 +636,7 @@ export function labJawNeckBacking({target,evidence,collar,colour,renderScale=LAB
  const bottom=Math.min(H,Math.max(base,collar+span*.65));
  return Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${W*renderScale}" height="${H*renderScale}" viewBox="0 0 ${W} ${H}"><path d="M ${upperL} ${topL} L ${upperR} ${topR} Q ${upperR} ${j.y} ${cx+half} ${seat} L ${cx+span*.22} ${base} L ${cx+span*.27} ${bottom} L ${cx-span*.27} ${bottom} L ${cx-span*.22} ${base} L ${cx-half} ${seat} Q ${upperL} ${j.y} ${upperL} ${topL} Z" fill="${colour}"/></svg>`);
 }
-export async function createFixedFemaleLabBase(outfit,face,hair=null,evidence=null,renderScale=LAB_GUIDE_RENDER_SCALE,headScale=1,hairScale=1,hairLift=.082,guideHeadMultiplier=1,hairDownOffset=0,neckRise=0,neckColourFace=face,hairFitter=fitLabHairBehindFace,{fillNeck=true,earSource=null,templatePath,uploadName,matchOutfitHead=false,preserveSourceEars=false,layerHairAtEars=false,guideProportions,labAdaptiveRegistration=false,labSkinSource=null,alignUpperCollar=false}={}){
+export async function createFixedFemaleLabBase(outfit,face,hair=null,evidence=null,renderScale=LAB_GUIDE_RENDER_SCALE,headScale=1,hairScale=1,hairLift=.082,guideHeadMultiplier=1,hairDownOffset=0,neckRise=0,neckColourFace=face,hairFitter=fitLabHairBehindFace,{fillNeck=true,earSource=null,templatePath,uploadName,matchOutfitHead=false,preserveSourceEars=false,layerHairAtEars=false,guideProportions,labAdaptiveRegistration=false,labSkinSource=null,alignUpperCollar=false,excludeSourceHair=false}={}){
  if(![1,LAB_GUIDE_RENDER_SCALE].includes(renderScale))throw Error('Invalid guide render scale');
  const canonical=await reference();
  const adaptive=labAdaptiveRegistration||(renderScale===2&&headScale===1.045&&hairLift===.162);
@@ -729,7 +729,7 @@ export async function createFixedFemaleLabBase(outfit,face,hair=null,evidence=nu
  const faceLayer={input:faceImage,left:target.left*renderScale,top:target.top*renderScale};
  const preserveEars=layerHairAtEars||preserveSourceEars||!hair&&!khaki;
  const [ears,hairParts,forehead]=await Promise.all([
-  preserveEars&&earSource&&evidence?visibleEarLayer(earSource,evidence,target,renderScale):null,
+  preserveEars&&earSource&&evidence?visibleEarLayer(earSource,evidence,target,renderScale,{skinOnly:excludeSourceHair&&Boolean(hair)}):null,
   layerHairAtEars&&hairLayer?splitHairAtEarLevel(hairLayer,target,evidence,renderScale,labAdaptiveRegistration):{behind:null,front:hairLayer},
   labAdaptiveRegistration?labVisibleForeheadLayer(labSkinSource,evidence,target,renderScale):null
  ]);
