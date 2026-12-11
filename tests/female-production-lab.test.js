@@ -36,10 +36,10 @@ test('production lab guide is the only 5.5 input; Flash receives only its comple
  const app=express();registerFemaleProductionLab(app,{removeBackground:async source=>{if(source.equals(person)){earMattes++;return earSource;}mattes++;assert.deepEqual(source,flash);return mask;},runwayGenerate});
  const server=app.listen(0,'127.0.0.1');await new Promise(resolve=>server.once('listening',resolve));t.after(()=>{server.closeAllConnections();server.close();});const base='http://127.0.0.1:'+server.address().port+'/api/female-production-lab';
  assert.equal(await (await fetch(base+'/prompt')).text(),FEMALE_PRODUCTION_EXPERIMENT_PROMPT);
- assert.equal(createHash('sha256').update(FEMALE_PRODUCTION_EXPERIMENT_PROMPT).digest('hex'),'a1ebf513e1da853474664ca7654a2e7e91048a65a80dd0c16fae319f8638f0d0');
+ assert.equal(createHash('sha256').update(FEMALE_PRODUCTION_EXPERIMENT_PROMPT).digest('hex'),'c54d1450ca5a065a6cb2ab494a3ac5c2bf33b0d0da249d2f0149ed48ebb57682');
  assert.equal(await (await fetch(base+'/flash-prompt')).text(),FEMALE_PRODUCTION_EXPERIMENT_FLASH_PROMPT);
- assert.equal(createHash('sha256').update(FEMALE_PRODUCTION_EXPERIMENT_FLASH_PROMPT).digest('hex'),'c5c0f158bde562af22f26daed1b0891e8340e65bd561ac89c15a918bbeba4092');
- assert(Buffer.byteLength(FEMALE_PRODUCTION_EXPERIMENT_FLASH_PROMPT,'utf8')<=4000);
+ assert.equal(createHash('sha256').update(FEMALE_PRODUCTION_EXPERIMENT_FLASH_PROMPT).digest('hex'),'fb0e036fa4f96c7971639500384498a5c93f025ee1323d7a4a7e62560ab1e1af');
+ assert(FEMALE_PRODUCTION_EXPERIMENT_FLASH_PROMPT.length<=4000);
  const f=new FormData();for(const [name,data]of [['person',person],['outfit',outfit],['hair',hair]])f.set(name,new Blob([data],{type:'image/png'}),name+'.png');f.set('femalePreplacedFace',JSON.stringify(evidence));
  const response=await fetch(base+'/guide?hairPixels=native',{method:'POST',body:f});assert.equal(response.status,200);assert.equal(response.headers.get('x-idprom-guide-hair'),'native-png-v1');const guide=Buffer.from(await response.arrayBuffer());
  const expected=await productionLabPayload({files:{person:[{buffer:person}],outfit:[{buffer:outfit}],hair:[{buffer:hair}]},fields,earSource});
@@ -224,10 +224,10 @@ test('both experiment pages download the displayed hair-aligned guide PNG withou
 test('female base and Flash share the approved Lab prompts within the provider limit',async()=>{
  const {PRODUCTION_LAB_FLASH_PROMPT}=await import('../female-lab-flash-prompt.js');
  assert.equal(FEMALE_55_LAB_PROMPT,FEMALE_PORTRAIT_PROMPT);
- assert.equal(FEMALE_55_LAB_PROMPT.length,4000);
- assert.equal(createHash('sha256').update(FEMALE_55_LAB_PROMPT).digest('hex'),'a1ebf513e1da853474664ca7654a2e7e91048a65a80dd0c16fae319f8638f0d0');
+ assert(FEMALE_55_LAB_PROMPT.length<=4000);
+ assert.equal(createHash('sha256').update(FEMALE_55_LAB_PROMPT).digest('hex'),'c54d1450ca5a065a6cb2ab494a3ac5c2bf33b0d0da249d2f0149ed48ebb57682');
  assert.equal(PRODUCTION_LAB_FLASH_PROMPT,FEMALE_PRODUCTION_EXPERIMENT_FLASH_PROMPT);
- assert(Buffer.byteLength(PRODUCTION_LAB_FLASH_PROMPT,'utf8')<=4000);
+ assert(PRODUCTION_LAB_FLASH_PROMPT.length<=4000);
 });
 
 

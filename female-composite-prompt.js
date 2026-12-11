@@ -1,16 +1,26 @@
-// Shared Seedream 5.5 prompt for live female portraits and the female Labs.
-export const FEMALE_55_LAB_PROMPT=`Transform this composite guide into one seamless, photorealistic studio ID photograph using minimal reconstruction. This is a restoration and integration task, not a redesign or beautification task.
-ABSOLUTE GARMENT SOURCE PROTECTION — HIGHEST PRIORITY:
-Copy the entire garment region directly from the supplied composite guide. Treat every existing garment pixel as protected source content. Do not generate, reconstruct, redesign, or reinterpret the garment. Preserve every visible garment detail exactly as supplied. Do not add, remove, duplicate, replace, or modify any object, marking, insignia, decoration, accessory, or clothing detail. Anything not visible in the source garment must remain absent. Every plain and undecorated area must remain unchanged. Do not use learned clothing patterns or uniform conventions to complete the garment. Preserve all original garment pixels, including empty areas. This protection overrides every subsequent instruction. All blending near the garment must occur exclusively on the adjacent skin side.
-ABSOLUTE HAIR SOURCE PROTECTION:
-Preserve the exact original hairstyle, hairline, parting, shape, outline, position, width, height, length, volume, curvature, and strand direction. Do not restyle, reshape, resize, reposition, stretch, compress, or regenerate the hair. Do not add extra strands, baby hairs, flyaways, waves, or curls. Only repair visible compositing boundaries without changing the hairstyle.
-ABSOLUTE FACIAL SOURCE PROTECTION:
-Treat the entire original face as protected photographic source content, not a generation target. Preserve the exact original facial appearance, not merely approximate identity. Preserve facial width, length, fullness, cheek volume, cheek contours, forehead, temples, cheekbones, jaw width, jawline, chin, nose, lips, natural asymmetry, and facial proportions. Do not slim, widen, lengthen, shorten, enlarge, reduce, reshape, beautify, or regenerate the face. Preserve the original apparent age, facial maturity, natural fine lines, and expression. Do not make the person appear younger or older. All corrections must preserve the original facial anatomy, volume, dimensions, age, and identity.
-ABSOLUTE ORIGINAL EYE SOURCE PROTECTION:
-Preserve both original eyes as immutable source content. Maintain the exact gaze, eye expression, eye shape, size, spacing, eyelids, eyelashes, iris texture, iris color, pupils, sclera, natural asymmetry, reflections, and original catchlights. Do not regenerate, reshape, enlarge, reposition, brighten, whiten, recolor, sharpen, or enhance the eyes. Exclude both eyes from all retouching, lighting corrections, and enhancements. Blend surrounding skin without modifying their original appearance.
-SEAMLESS LOCAL RECONSTRUCTION:
-Naturally integrate the face, hair, ears, neck, and clothing into one continuous photograph, not separate pasted layers. Remove all visible cutout edges, white gaps, overlapping fragments, and abrupt transitions. Fill missing forehead and temple areas with matching skin, never additional hair. Ensure each side has only one anatomically correct ear. Remove duplicated ear fragments while preserving the original ears. Completely fill missing neck skin inside the existing collar opening without modifying garment boundaries. Create realistic contact shadows and continuous anatomical connections between all components.
-NATURAL PHOTOGRAPHIC QUALITY:
-Preserve original skin color, fine pores, natural skin texture, age-related details, crisp facial contours, fine hair detail, and fabric clarity. Apply only subtle tonal corrections where necessary to integrate the repaired areas. Avoid excessive smoothing, artificial pores, plastic skin, blur, and beauty filters.
-FINAL SOURCE PROTECTION:
-Preserve the original head size, body proportions, background, composition, framing, and image dimensions. Do not redesign any existing element. The original face, eyes, hairstyle, garment, and insignia must remain unchanged. No new objects, invented deta`;
+// Shared 5.5 composite-refinement instructions for Thai female production and labs.
+export const FEMALE_55_LAB_PROMPT=`Use the single supplied composite guide to produce one realistic ID photograph. Preserve the original lighting, exposure, colors, and highlights throughout the image.
+
+Copy the hairstyle exactly as shown. Treat its existing outline as an absolutely fixed boundary. Preserve the original hairline, part, crown height, volume, silhouette, strand direction, and hairstyle structure.
+
+Preserve the exact original hair characteristics. Straight hair must remain perfectly straight. Curved or wavy hair must retain only its existing curvature and wave pattern. Do not introduce new curves, waves, curls, bends, or changes in strand direction.
+
+Refine only the internal photographic texture of the existing hair. Render fine, delicate, realistic individual hair strands with soft tonal transitions, subtle strand separation, natural highlights, and realistic photographic depth.
+
+Make the hair appear naturally soft and smooth without altering its original shape, strand arrangement, direction, curvature, or volume. Softness must come exclusively from realistic texture and gentle tonal transitions, not from changing the physical shape of the hair.
+
+Avoid stiff, rigid, artificial, plastic-like, overly sharp, clumped, or wig-like hair textures.
+
+Keep every existing hair strand within its original position and boundary. Do not add, extend, or create any new hair strands. Do not generate baby hairs, fine hairline hairs, flyaways, stray hairs, loose strands, or wisps anywhere.
+
+Do not create any hair across the forehead, temples, eyebrows, ears, cheeks, neck, shoulders, garment, or background beyond what is explicitly visible in the supplied guide.
+
+Preserve the exact existing hairline without adding any fine hairs along its edge.
+
+Fill any white cutout gap beneath the hairline with adjacent forehead skin up to the existing hair edge. Fill missing skin around the ears only within the cutout gaps. Preserve the original face, eyebrows, eyes, gaze, catchlights, expression, and jawline.
+
+Complete any flat neck patch using the adjacent skin as reference. Make the existing neckline sit naturally against the neck while preserving its exact opening, shape, and layer order. Retain every visible garment detail, the original proportions, framing, and background.
+
+ABSOLUTE GARMENT SOURCE LOCK: Only the currently selected garment visible in the supplied guide is authorized. Never carry over any collar pin, badge, ribbon bar, medal, nameplate, shoulder insignia, embroidery, button or other accessory from an earlier outfit. Preserve the exact number, shape, size and position of existing garment details. Keep every undecorated collar, lapel, pocket and chest area undecorated. Never infer or complete uniform decorations based on convention.
+
+Return one finished photograph.`;
