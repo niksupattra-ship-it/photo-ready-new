@@ -3,7 +3,7 @@ import {seedreamReviewPayload,REVIEW_SEEDREAM_MODEL} from './seedream-review-tra
 import {FEMALE_LAB_PROCESS_VERSION} from './female-portrait-prompt.js';
 import {MALE_LAB_FLASH_PROMPT,MALE_LAB_PROMPT} from './male-lab-contract.js';
 import {PRODUCTION_LAB_FLASH_PROMPT} from './female-lab-flash-prompt.js';
-import {RUNWAY_FEMALE_FLASH_PROMPT,RUNWAY_MALE_FLASH_PROMPT} from './runway-portrait-prompts.js';
+import {RUNWAY_MALE_FLASH_PROMPT} from './runway-portrait-prompts.js';
 import {requestRunwayFemaleImage,runwayErrorDetail} from './runway-female-lab-transport.js';
 import {femaleBytesHash} from './female-request-proof.js';
 
@@ -30,7 +30,7 @@ export async function requestRunwayCompositePortrait(options,{generate=requestRu
  const refs=Array.isArray(payload.image)?payload.image:[payload.image];
  if(!stage)return requestRunwayPayload({key:options.key,payload,generate,fetchImpl,timeoutMs});
  if(refs.length!==1||!refs[0]?.startsWith('data:image/png;base64,')||(stage==='flash'&&payload.model!==REVIEW_SEEDREAM_MODEL))throw Object.assign(Error('Invalid Runway composite request'),{status:400});
- const prompt=stage==='base'?payload.prompt:femaleFlash?RUNWAY_FEMALE_FLASH_PROMPT:RUNWAY_MALE_FLASH_PROMPT;
+ const prompt=stage==='base'||femaleFlash?payload.prompt:RUNWAY_MALE_FLASH_PROMPT;
  // The original Buffer carries the provider URL identity for this job.
  const png=stage==='flash'&&Buffer.isBuffer(options.portrait)?options.portrait:Buffer.from(refs[0].split(',')[1],'base64');
  console.info('Runway composite request:',JSON.stringify({stage,gender:femaleBase||femaleFlash?'female':'male',promptSha256:femaleBytesHash(prompt),referenceCount:1}));

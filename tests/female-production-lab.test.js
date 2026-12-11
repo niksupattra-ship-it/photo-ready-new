@@ -184,13 +184,13 @@ test('both experiment pages download the displayed hair-aligned guide PNG withou
  }
 });
 
-test('female base uses the exact hair and garment protection prompt within the provider limit',async()=>{
+test('female base and Flash share the approved Lab prompts within the provider limit',async()=>{
  const {PRODUCTION_LAB_FLASH_PROMPT}=await import('../female-lab-flash-prompt.js');
  assert.equal(FEMALE_55_LAB_PROMPT,FEMALE_PORTRAIT_PROMPT);
  assert(Buffer.byteLength(FEMALE_55_LAB_PROMPT,'utf8')<=4000);
- assert.equal(createHash('sha256').update(FEMALE_55_LAB_PROMPT).digest('hex'),'c54d1450ca5a065a6cb2ab494a3ac5c2bf33b0d0da249d2f0149ed48ebb57682');
- assert.match(PRODUCTION_LAB_FLASH_PROMPT,/Do not regenerate the face\./);
- assert.match(PRODUCTION_LAB_FLASH_PROMPT,/Create bright, soft, luminous and evenly distributed illumination across the entire face, ears and visible neck/);
+ assert.equal(createHash('sha256').update(FEMALE_55_LAB_PROMPT).digest('hex'),'6affc863f2ee1a7aff8906fbcb78cd3f83f0b6f6e65b2477f6adfe7b5aa3d205');
+ assert.equal(PRODUCTION_LAB_FLASH_PROMPT,FEMALE_PRODUCTION_EXPERIMENT_FLASH_PROMPT);
+ assert(Buffer.byteLength(PRODUCTION_LAB_FLASH_PROMPT,'utf8')<=4000);
 });
 
 

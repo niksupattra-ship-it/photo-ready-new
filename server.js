@@ -785,8 +785,8 @@ async function runFemaleAlternateFinish(id){
   let result;
   const provider=portraitProviderForUsage(claimed.usage_id);
   if(!provider.key)throw Object.assign(Error('ยังไม่ได้ตั้งค่า '+provider.keyName),{status:503});
-  const audit=createMakeupRequestAudit(provider.requestPortrait,{requirePolicy:finish==='makeup'&&shouldUseNaturalMasterMakeup(fields,finish)});
-  const legacyAiMakeup=shouldUseNaturalMasterMakeup(fields,finish);
+  const legacyAiMakeup=!usesFemaleExactPrompt(fields)&&shouldUseNaturalMasterMakeup(fields,finish);
+  const audit=createMakeupRequestAudit(provider.requestPortrait,{requirePolicy:legacyAiMakeup});
   if(legacyAiMakeup){
    // Preserve the established makeup appearance: edit the ACTUAL completed
    // Natural output with the old dedicated AI makeup prompt. Do NOT regenerate
