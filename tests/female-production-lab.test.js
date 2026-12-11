@@ -37,7 +37,7 @@ test('production lab guide is the only 5.5 input; Flash receives only its comple
  const app=express();registerFemaleProductionLab(app,{removeBackground:async source=>{if(source.equals(person)){earMattes++;return earSource;}mattes++;assert.deepEqual(source,flash);return mask;},runwayGenerate});
  const server=app.listen(0,'127.0.0.1');await new Promise(resolve=>server.once('listening',resolve));t.after(()=>{server.closeAllConnections();server.close();});const base='http://127.0.0.1:'+server.address().port+'/api/female-production-lab';
  assert.equal(await (await fetch(base+'/prompt')).text(),FEMALE_PRODUCTION_EXPERIMENT_PROMPT);
- assert.equal(FEMALE_PRODUCTION_EXPERIMENT_PROMPT,FEMALE_55_LAB_PROMPT);
+ assert.equal(createHash('sha256').update(FEMALE_PRODUCTION_EXPERIMENT_PROMPT).digest('hex'),'6affc863f2ee1a7aff8906fbcb78cd3f83f0b6f6e65b2477f6adfe7b5aa3d205');
  assert.equal(await (await fetch(base+'/flash-prompt')).text(),PRODUCTION_LAB_FLASH_PROMPT);
  const f=new FormData();for(const [name,data]of [['person',person],['outfit',outfit],['hair',hair]])f.set(name,new Blob([data],{type:'image/png'}),name+'.png');f.set('femalePreplacedFace',JSON.stringify(evidence));
  const response=await fetch(base+'/guide?hairPixels=native',{method:'POST',body:f});assert.equal(response.status,200);assert.equal(response.headers.get('x-idprom-guide-hair'),'native-png-v1');const guide=Buffer.from(await response.arrayBuffer());
@@ -365,7 +365,7 @@ test('Runway female lab is owner-only and sends the guide then the completed bas
  assert.equal((await fetch(base,{method:'POST',headers,body:request})).status,202);
  let result;for(let n=0;n<150;n++){result=await fetch(base+'/'+id,{headers});if(result.status!==202)break;await new Promise(resolve=>setTimeout(resolve,20));}
  assert.equal(result.status,200);assert.equal(result.headers.get('x-lab-flash-status'),'success');assert.equal(calls.length,2);assert.equal(finished,1);
- assert.equal(calls[0].stage,'base');assert.equal(calls[0].prompt,FEMALE_55_LAB_PROMPT);assert.deepEqual(calls[0].png,guide);
+ assert.equal(calls[0].stage,'base');assert.equal(calls[0].prompt,FEMALE_PRODUCTION_EXPERIMENT_PROMPT);assert.deepEqual(calls[0].png,guide);
  assert.equal(calls[1].stage,'flash');assert.equal(calls[1].prompt,FEMALE_RUNWAY_LAB_ALIGNMENT_PROMPT);assert.deepEqual(calls[1].png,person);
  assert.equal((await fetch(base+'/'+id)).status,403);assert.deepEqual(Buffer.from(await result.arrayBuffer()),output);
  assert.equal(await (await fetch(base+'/flash-prompt',{headers})).text(),FEMALE_RUNWAY_LAB_ALIGNMENT_PROMPT);
