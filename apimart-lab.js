@@ -1,12 +1,14 @@
 import multer from 'multer';
 import sharp from 'sharp';
 import {randomUUID,timingSafeEqual} from 'node:crypto';
-import {SEEDREAM_55_COMPOSITE_PROMPT} from './seedream-composite-prompt.js';
+import {FEMALE_55_LAB_PROMPT} from './female-55-lab-prompt.js';
+import {PRODUCTION_LAB_FLASH_PROMPT} from './female-lab-flash-prompt.js';
+import {MALE_LAB_PROMPT,MALE_LAB_FLASH_PROMPT} from './male-lab-contract.js';
 import {completeCurrentFemaleResult} from './female-current-output.js';
 import {requestRunwayFemaleImage} from './runway-female-lab-transport.js';
 import {RUNWAY_FEMALE_FLASH_PROMPT,RUNWAY_MALE_FLASH_PROMPT} from './runway-portrait-prompts.js';
 const route='/api/apimart-lab';
-const prompts={female:{base:SEEDREAM_55_COMPOSITE_PROMPT,flash:RUNWAY_FEMALE_FLASH_PROMPT,size:'1344x1792'},male:{base:SEEDREAM_55_COMPOSITE_PROMPT,flash:RUNWAY_MALE_FLASH_PROMPT,size:'1344x1792'}};
+const prompts={female:{base:FEMALE_55_LAB_PROMPT,flash:RUNWAY_FEMALE_FLASH_PROMPT,size:'1344x1792'},male:{base:MALE_LAB_PROMPT,flash:RUNWAY_MALE_FLASH_PROMPT,size:'1344x1792'}};
 export function registerApimartLab(app,{removeBackground,generate=requestRunwayFemaleImage}={}){
  const jobs=new Map();let running=false;
  function gate(req,res,next){

@@ -1,6 +1,5 @@
-// Shared Seedream 5.5 prompt for the live composite pipeline and the Labs.
-export const SEEDREAM_55_COMPOSITE_PROMPT_REVISION='seedream-55-garment-source-lock-v1';
-export const SEEDREAM_55_COMPOSITE_PROMPT=`Transform this composite guide into a single, cohesive, photorealistic studio ID photograph.
+// Shared Seedream 5.5 prompt for live female portraits and the female Labs.
+export const FEMALE_55_LAB_PROMPT=`Transform this composite guide into a single, cohesive, photorealistic studio ID photograph.
 
 **ABSOLUTE GARMENT SOURCE PROTECTION — HIGHEST PRIORITY:**
 

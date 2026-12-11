@@ -1,8 +1,8 @@
 import sharp from 'sharp';
 import {FEMALE_PORTRAIT_MODEL,NATIVE_PORTRAIT_OUTPUT_SIZE} from './seedream-pro-payload.js';
 // Shared 5.5 request contract for current Thai female production and labs.
-export {SEEDREAM_55_COMPOSITE_PROMPT as FEMALE_55_LAB_PROMPT} from './seedream-composite-prompt.js';
-import {SEEDREAM_55_COMPOSITE_PROMPT as FEMALE_55_LAB_PROMPT} from './seedream-composite-prompt.js';
+export {FEMALE_55_LAB_PROMPT} from './female-composite-prompt.js';
+import {FEMALE_55_LAB_PROMPT} from './female-composite-prompt.js';
 
 // Send the complete composite as the sole provider reference.
 export function female55LabPayloadFrom(buildBaseline,baselinePrompt,outputSize=NATIVE_PORTRAIT_OUTPUT_SIZE){

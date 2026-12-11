@@ -67,7 +67,7 @@ test('English creation accepts only the current contract for the selected gender
  }
 });
 
-test('female and male Seedream 5.5 paths share the approved garment protection prompt',async()=>{
+test('the female routes share their approved garment protection prompt and male uses its original prompt',async()=>{
  const {FEMALE_55_LAB_PROMPT}=await import('../female-55-lab-prompt.js');
  const {productionLabPrompt}=await import('../female-production-lab.js');
  const {FEMALE_GUIDE_EDIT_LAB_PROMPT}=await import('../female-guide-edit-lab.js');
@@ -77,12 +77,9 @@ test('female and male Seedream 5.5 paths share the approved garment protection p
  assert.notEqual(FEMALE_CURRENT_PROMPT_CACHE_KEY,femalePromptCacheKey("ABSOLUTE HAIRSTYLE LOCK — HIGHEST PRIORITY\n\nCopy the selected hairstyle exactly as shown in the supplied composite guide. Treat the hairstyle as fixed source artwork, not as inspiration for generating a new hairstyle.\n\nPreserve the exact hairline, parting position, parting direction, crown height, side volume, silhouette, length, lower endpoints, strand direction, curvature, and overall hairstyle structure.\n\nPreserve all distinctive hairstyle details exactly as shown, including asymmetry, side contours, layered sections, swept sections, braided sections, tied sections, fringe, and the exact position of hair relative to the ears, neck, shoulders, and garment.\n\nNever simplify, standardize, normalize, redesign, reinterpret, or replace the selected hairstyle.\n\nNever turn different long hairstyles into the same generic hairstyle.\n\nMaintain the exact left and right contours independently. Do not introduce artificial symmetry.\n\nStraight hair must remain exactly straight. Curved or wavy hair must retain only its original curvature and wave pattern. Do not introduce new curves, waves, curls, bends, or changes in strand direction.\n\nKeep every existing hair strand within its original position and boundary. Do not add, extend, remove, or create any new hair strands.\n\nDo not generate baby hairs, hairline hairs, flyaways, stray hairs, loose strands, wisps, or any hair outside the exact visible hairstyle boundary.\n\nDo not create any hair across the forehead, temples, eyebrows, ears, cheeks, neck, shoulders, garment, or background beyond what is explicitly visible in the supplied guide.\n\nPreserve the exact existing hairline without adding any fine hairs along its edge."));
  assert(!FEMALE_PORTRAIT_PROMPT.includes('Image 2'));
  assert(FEMALE_PORTRAIT_PROMPT.includes('ABSOLUTE FACIAL IDENTITY AND EYE LOCK'));
- const {MALE_LAB_PROMPT,maleLabCacheRevision}=await import('../male-lab-contract.js');
- const {SEEDREAM_55_COMPOSITE_PROMPT,SEEDREAM_55_COMPOSITE_PROMPT_REVISION}=await import('../seedream-composite-prompt.js');
- assert.equal(FEMALE_PORTRAIT_PROMPT,SEEDREAM_55_COMPOSITE_PROMPT);
- assert.equal(MALE_LAB_PROMPT,SEEDREAM_55_COMPOSITE_PROMPT);
- assert(maleLabCacheRevision(true,'male').includes(SEEDREAM_55_COMPOSITE_PROMPT_REVISION));
- assert(!maleLabCacheRevision(true,'male',{forSubmission:true}).includes(SEEDREAM_55_COMPOSITE_PROMPT_REVISION));
+ const {MALE_LAB_PROMPT}=await import('../male-lab-contract.js');
+ assert.equal(FEMALE_PORTRAIT_PROMPT,(await import('../female-composite-prompt.js')).FEMALE_55_LAB_PROMPT);
+ assert.equal(hash(MALE_LAB_PROMPT),'cdecb16a72c6472a7e426647612b5d56003aff97b0d455bf0de3f4647e914696');
 });
 
 test('retired Flash and four-reference contracts cannot submit or recover guide-only jobs',async()=>{

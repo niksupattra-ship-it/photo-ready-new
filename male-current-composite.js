@@ -1,7 +1,7 @@
 import {createMaleFemaleStyleGuide} from './male-lab-female-style-guide.js';
 import {prepareFemaleGuideEarSource} from './female-current-composite.js';
 import {maleTrialCatalogue} from './male-trial-catalogue.js';
-import {female55LabPayloadFrom} from './female-55-lab-prompt.js';
+import {female55LabPayloadFrom,FEMALE_55_LAB_PROMPT} from './female-55-lab-prompt.js';
 import {MALE_LAB_PROMPT,MALE_LAB_FLASH_PROMPT,usesMaleLabProcess} from './male-lab-contract.js';
 import {finishFemaleLabWithFlash} from './female-lab-flash-finish.js';
 import {productionHair,THAI_FREE_MALE_HAIR_IDS} from './hairstyle-catalog.js';
@@ -12,10 +12,11 @@ const sha256=value=>createHash('sha256').update(value).digest('hex');
 import path from 'node:path';
 
 export const createCurrentMaleGuide=createMaleFemaleStyleGuide;
-const fromGuide=female55LabPayloadFrom(()=>{throw Error('Missing complete guide');},MALE_LAB_PROMPT,'1344x1792');
+const fromGuide=female55LabPayloadFrom(()=>{throw Error('Missing complete guide');},FEMALE_55_LAB_PROMPT,'1344x1792');
 export async function currentMaleCompositePayload(options){
  const guide=options.files?.guide?.[0]?.buffer;
- return fromGuide(guide?options:{files:{guide:[{buffer:await createCurrentMaleGuide(options)}]}});
+ const payload=await fromGuide(guide?options:{files:{guide:[{buffer:await createCurrentMaleGuide(options)}]}});
+ return {...payload,prompt:MALE_LAB_PROMPT};
 }
 export function resolveMaleCompositeHair(chosen,fields={}){
  const english=fields.interfaceLanguage==='en'&&fields.thaiOutfitAiVersion!=='th-full-outfit-ai-v1';
