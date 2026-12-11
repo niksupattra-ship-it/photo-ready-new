@@ -25,7 +25,7 @@ test('changed skin instructions cannot restore a completed older portrait or rec
 });
 
 test('portrait generation, submission recovery and accepted hair history all carry the actual prompt fingerprint',()=>{
- assert.notEqual(FEMALE_CURRENT_PROMPT_CACHE_KEY,'female-prompt-1d6861dc5260bce8','New generations must not reuse results from the previous prompt pair');
+ assert.notEqual(FEMALE_CURRENT_PROMPT_CACHE_KEY,'female-prompt-2c25337f361c4157','New generations must not reuse results from the previous prompt pair');
  assert(thaiFemaleGuideCacheRevision(true,'female').includes(FEMALE_CURRENT_PROMPT_CACHE_KEY));
  assert.deepEqual(thaiFemaleGuideCacheRevision(true,'male'),[]);
  assert.deepEqual(thaiFemaleGuideCacheRevision(false,'female'),[]);
