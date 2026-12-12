@@ -21,7 +21,7 @@ try{
   CREATE TABLE thai_work_ai_grants(payment_id text,wallet_id text,work_id text,expires_at timestamptz);
   CREATE TABLE thai_work_replacements(wallet_id text,work_id text,payment_id text);
   CREATE TABLE purchased_photo_files(wallet_id text,work_scope text,job_ids text[],expires_at timestamptz);
-  CREATE TABLE promptpay_work_intents(wallet_id text,work_scope text,job_id text,active boolean,watch_pending boolean DEFAULT false,channel text DEFAULT 'promptpay',intent_id text,state text,created_at timestamptz DEFAULT now(),id text);
+  CREATE TABLE promptpay_work_intents(wallet_id text,work_scope text,job_id text,active boolean,watch_pending boolean DEFAULT false,channel text DEFAULT 'promptpay',intent_id text,state text,created_at timestamptz DEFAULT now(),id text,payload jsonb);
   CREATE TABLE direct_slip_claims(order_id text);
   INSERT INTO wallets VALUES('wallet');
  `);
@@ -34,6 +34,7 @@ try{
  await photo('idle',25,{fields:{femaleMakeupReference:'image-copy',submissionId:'proof'}});
  await photo('viewed',26,{used:3});
  await photo('pending-payment',48);
+ await photo('pending-topup-photo',48);
  await photo('switched-direct-payment',48);
  await photo('stale-unpaid-direct-payment',8*24);
  await photo('old-claimed-direct-payment',8*24);
@@ -48,10 +49,12 @@ try{
  await query("INSERT INTO download_works VALUES('orphan','wallet',now()-interval '25 hours','source','image/png',NULL)");
  await db.exec(`
   INSERT INTO promptpay_work_intents(wallet_id,work_scope,job_id,active,watch_pending) VALUES ('wallet','pending-payment','pending-payment',false,true);
-  INSERT INTO promptpay_work_intents VALUES
+  INSERT INTO promptpay_work_intents(wallet_id,work_scope,job_id,active,watch_pending,channel,intent_id,state,created_at,id) VALUES
    ('wallet','switched-direct-payment','switched-direct-payment',false,false,'direct','es_switched','direct_switched',now()-interval '2 days','switched'),
    ('wallet','stale-unpaid-direct-payment','stale-unpaid-direct-payment',true,false,'direct','es_stale','requires_action',now()-interval '8 days','stale'),
    ('wallet','old-claimed-direct-payment','old-claimed-direct-payment',true,false,'direct','es_claimed','requires_action',now()-interval '8 days','claimed');
+  INSERT INTO promptpay_work_intents(wallet_id,work_scope,job_id,active,channel,state,id,payload)
+   VALUES ('wallet','account:thai-auto5','',true,'direct','requires_action','topup','{"topUpPhotoJobId":"pending-topup-photo"}');
   INSERT INTO direct_slip_claims VALUES ('claimed');
   INSERT INTO paid_image_unlocks VALUES
    ('paid-active','wallet',now()-interval '6 days',false,true),
@@ -73,6 +76,8 @@ try{
  assert.equal(idle.fields.femaleMakeupReference,undefined);
  assert.equal(await retention.purge(),0);
  await query("UPDATE promptpay_work_intents SET watch_pending=false WHERE job_id='pending-payment'");
+ assert.equal(await retention.purge(),2);
+ await query("UPDATE promptpay_work_intents SET active=false WHERE id='topup'");
  assert.equal(await retention.purge(),2);
  assert.equal((await query("SELECT count(*)::int AS count FROM paid_image_unlocks")).rows[0].count,2);
  console.log('PASS: idle, recent activity, pending payment, paid expiry, earlier work and ledger metadata');
