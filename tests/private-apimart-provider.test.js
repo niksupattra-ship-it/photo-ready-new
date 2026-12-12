@@ -231,6 +231,42 @@ test('Runway account and content rejections do not resubmit portraits',async()=>
  }
 });
 
+test('Runway terminal task failures report the failed step without submitting another task',async()=>{
+ const {requestRunwayFemaleImage,runwayErrorDetail}=await import('../runway-female-lab-transport.js');
+ const {portraitJobError}=await import('../src/portrait-job-error.js');
+ const {describePortraitFailure}=await import('../src/portrait-process-failure.js');
+ for(const [stage,status,failureCode,code,displayCode] of [
+  ['base','FAILED',null,'RUNWAY_TASK_FAILED','network'],
+  ['flash','FAILED','INTERNAL.BAD_OUTPUT.01','RUNWAY_TASK_FAILED','network'],
+  ['base','FAILED','SAFETY.INPUT.IMAGE','RUNWAY_CONTENT_REJECTED','provider_rejected'],
+  ['base','FAILED','INPUT_PREPROCESSING.SAFETY.TEXT','RUNWAY_CONTENT_REJECTED','provider_rejected'],
+  ['base','FAILED','THIRD_PARTY.UNAVAILABLE','RUNWAY_MODEL_UNAVAILABLE','provider_unavailable'],
+  ['base','FAILED','ASSET.INVALID','RUNWAY_ASSET_INVALID','guide_preparation'],
+  ['flash','CANCELED',null,'RUNWAY_TASK_CANCELLED','network'],
+ ]){
+  let submissions=0;
+  const fetchImpl=async input=>{
+   const path=new URL(input).pathname;
+   if(path==='/v1/text_to_image'){submissions++;return Response.json({id:'accepted-task'});}
+   assert.equal(path,'/v1/tasks/accepted-task');
+   return Response.json({status,failureCode,failure:'Private provider explanation'});
+  };
+  await assert.rejects(requestRunwayFemaleImage({key:'inert',prompt:'portrait',png:Buffer.from('inert'),stage,fetchImpl,pollMs:1}),error=>{
+   const detail=runwayErrorDetail(error);
+   assert.equal(detail,`${code} [${stage}]`);
+   const decoded=portraitJobError('ประมวลผลไม่สำเร็จ: '+detail);
+   assert.equal(decoded.code,code);
+   assert.equal(decoded.runwayStage,stage);
+   const display=describePortraitFailure(decoded);
+   assert.equal(display.code,displayCode);
+   if(displayCode==='network')assert(display.message.includes(stage==='base'?'Seedream 5.5':'Flash 5.0'));
+   return true;
+  });
+  assert.equal(submissions,1);
+ }
+ assert.equal(describePortraitFailure(portraitJobError('ประมวลผลไม่สำเร็จ: Runway task FAILED')).title,'AI สร้างรูปไม่สำเร็จ');
+});
+
 test('Runway reports only active portrait quota counts and stops retrying an explicit daily limit',async()=>{
  const {requestRunwayFemaleImage,runwayPortraitQuota,runwayErrorDetail}=await import('../runway-female-lab-transport.js');
  const {portraitJobError}=await import('../src/portrait-job-error.js');

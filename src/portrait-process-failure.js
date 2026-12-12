@@ -15,6 +15,18 @@ export function describePortraitFailure(error,english=false){
  if(error?.idpromRecoverableJob){
   return make('recover_result','AI finished — recover your photo','The photo was generated, but Studio could not finish displaying it. Choose Recover original result to reopen the SAME job without another AI generation or credit reservation.','AI สร้างรูปเสร็จแล้ว · รับผลเดิมได้','AI สร้างรูปสำเร็จ แต่ Studio เปิดผลไม่ครบ กด “รับผลเดิม” เพื่อเปิดงานเดิม โดยไม่สร้างซ้ำหรือจองเครดิตใหม่');
  }
+ const model=error?.runwayStage==='base'?'Seedream 5.5':error?.runwayStage==='flash'?'Flash 5.0':'';
+ if(code==='RUNWAY_TASK_FAILED'||code==='RUNWAY_TASK_CANCELLED'){
+  const en=`${model||'The image provider'} stopped before returning a photo. Your source photo is kept. Try the same photo again.`;
+  const th=`${model||'ผู้ให้บริการ AI'} หยุดประมวลผลก่อนส่งรูปกลับมา รูปต้นฉบับยังอยู่ กด “ลองอีกครั้ง” เพื่อใช้รูปเดิม`;
+  return make('network','Image generation did not finish',en,'AI สร้างรูปไม่สำเร็จ',th);
+ }
+ if(code==='RUNWAY_MODEL_UNAVAILABLE'){
+  return make('provider_unavailable','Photo model temporarily unavailable',`${model||'The AI model'} is temporarily unavailable. Your source photo is kept.`,`ระบบสร้างรูปหยุดชั่วคราว`,`${model||'ผู้ให้บริการ AI'} ยังประมวลผลไม่ได้ชั่วคราว รูปต้นฉบับยังอยู่`);
+ }
+ if(code==='RUNWAY_ASSET_INVALID'){
+  return make('guide_preparation','Image reference rejected','The image provider rejected the reference prepared for this job. Your source photo is kept.','ผู้ให้บริการไม่รับภาพอ้างอิง','ผู้ให้บริการ AI ปฏิเสธภาพอ้างอิงที่ระบบเตรียมให้ รูปต้นฉบับยังอยู่');
+ }
  if(code==='RUNWAY_QUOTA_EXHAUSTED'){
   return make('provider_unavailable','Photo generation quota reached','The image provider has reached its rolling 24-hour quota. Your source photo is kept.','โควต้าสร้างรูปชั่วคราวเต็ม','ผู้ให้บริการรับงานครบตามโควต้าย้อนหลัง 24 ชั่วโมง รูปต้นฉบับยังอยู่');
  }
