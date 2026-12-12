@@ -1,16 +1,21 @@
 import {measureFemaleReference,measureCatalogueHairReference} from './female-reference-evidence-client.js?v=hair-calibration';
 const form=document.getElementById('form'),panel=document.getElementById('guide-panel'),image=document.getElementById('guide-image'),status=document.getElementById('guide-status'),download=document.getElementById('guide-download');
+const originalHairChoice=form.elements.useOriginalHair;
 let sequence=0,controller,url,guideBlob=null,guideInputs=null,guideAcademicTemplate=null,previewPending=null;
-const selectedFiles=()=>['person','outfit','hair'].map(name=>form.elements[name].files[0]);
+function selectedGuideInputs(){
+ const useOriginalHair=originalHairChoice?.checked===true;
+ return [form.elements.person.files[0],form.elements.outfit.files[0],useOriginalHair?null:form.elements.hair.files[0],useOriginalHair];
+}
 export async function prepareEvidence(file){return (await measureFemaleReference(file)).evidence;}
 export async function prepareLabSubmission(data){data.set('femalePreplacedFace',JSON.stringify(await prepareEvidence(data.get('person'))));}
 async function preview(){
  guideBlob=null;guideInputs=null;guideAcademicTemplate=null;
  const current=++sequence;controller?.abort();controller=new AbortController();const active=controller;
  if(url)URL.revokeObjectURL(url);url=null;image.removeAttribute('src');image.hidden=true;download.removeAttribute('href');download.hidden=true;
- const person=form.elements.person.files[0],outfit=form.elements.outfit.files[0],hair=form.elements.hair.files[0];panel.hidden=!person&&!outfit;
+ const inputs=selectedGuideInputs();
+ const [person,outfit,hair,useOriginalHair]=inputs;panel.hidden=!person&&!outfit;
  if(!person||!outfit){status.textContent='เลือกรูปคนและชุดเพื่อดูไกด์';return;}
- status.textContent='กำลังจัดไกด์ใบหน้า–คอใหม่ตามชุด…';
+ status.textContent=useOriginalHair?'กำลังจัดไกด์จากทรงผมเดิม…':'กำลังจัดไกด์ใบหน้า–คอใหม่ตามชุด…';
  try{
   const root=document.documentElement.dataset;
   const endpoint=root.endpoint||'/api/female-production-lab';
@@ -20,16 +25,19 @@ async function preview(){
    if(endpoint!=='/api/male-production-lab')data.set('hairId',form.elements.hair.dataset.catalogueId||'upload-long');
   }
   const reference=endpoint==='/api/female-production-lab'&&hair?measureCatalogueHairReference(form.elements.hair.dataset.catalogueId):Promise.resolve(null);
-  const [,ref]=await Promise.all([prepareLabSubmission(data),reference]);if(current!==sequence)return;
+  const originalHairMask=useOriginalHair?import('./female-lab-original-hair.js?v=1').then(({measureOriginalLabHair})=>measureOriginalLabHair(person)):null;
+  const [,ref,mask]=await Promise.all([prepareLabSubmission(data),reference,originalHairMask]);if(current!==sequence)return;
   if(ref)data.set('labHairReference',JSON.stringify(ref));
+  if(mask)data.set('originalHairMask',mask,'original-hair-mask.png');
   const nativeHair=endpoint==='/api/female-production-lab'&&root.nativeHair==='on';
   const params=new URLSearchParams();if(nativeHair)params.set('hairPixels','native');
   const query=params.toString();
   const r=await fetch(endpoint+'/guide'+(query?'?'+query:''),{method:'POST',body:data,signal:AbortSignal.any([active.signal,AbortSignal.timeout(30000)])});
   if(!r.ok)throw Error('เตรียมไกด์ไม่สำเร็จ กรุณาเลือกรูปหน้าตรงและชุดใหม่');
-  const blob=await r.blob();if(current!==sequence)return;guideBlob=blob;guideInputs=[person,outfit,hair];guideAcademicTemplate=r.headers.get('X-IDPROM-Academic-Uniform');url=URL.createObjectURL(blob);image.src=url;image.hidden=false;download.href=url;download.hidden=false;
+  if(useOriginalHair&&r.headers.get('X-IDPROM-Hair-Fit')!=='source-original')throw Error('เซิร์ฟเวอร์ยังจัดไกด์ทรงผมเดิมไม่ได้ กรุณาลองใหม่');
+  const blob=await r.blob();if(current!==sequence)return;guideBlob=blob;guideInputs=inputs;guideAcademicTemplate=r.headers.get('X-IDPROM-Academic-Uniform');url=URL.createObjectURL(blob);image.src=url;image.hidden=false;download.href=url;download.hidden=false;
   const revision=r.headers.get('X-IDPROM-Guide-Revision');
-  status.textContent=hair
+  status.textContent=useOriginalHair?'ภาพที่ส่งให้ AI · ใช้ทรงผมเดิมจากรูปต้นฉบับ':hair
    ?revision==='lab-source-ear-skin-v8'||revision==='lab-upper-collar-v7'
     ?'จัดคอจากขอบปกด้านบน · วางผมตามตำแหน่งใบหน้า'
     :revision==='lab-pixel-calibration-v6'
@@ -41,9 +49,9 @@ async function preview(){
  }catch(e){if(current===sequence)status.textContent=e.message;}
 }
 export async function prepareCompositeSubmission(data){
- const inputs=selectedFiles();
+ const inputs=selectedGuideInputs(),[person,outfit,hair,useOriginalHair]=inputs;
  const male=document.documentElement.dataset.endpoint==='/api/male-production-lab';
- if(inputs.some(file=>!file))throw Error('เลือกรูปคน ชุด และทรงผมเพื่อประกอบไกด์ก่อน');
+ if(!person||!outfit||(!hair&&!useOriginalHair))throw Error('เลือกรูปคน ชุด และทรงผมเพื่อประกอบไกด์ก่อน');
  // Male lab must not send a guide cached before the latest server deploy.
  if(male||document.documentElement.dataset.endpoint==='/api/female-production-lab'){await preview();}
  if(!guideBlob||!guideInputs?.every((file,i)=>file===inputs[i])){
@@ -58,4 +66,15 @@ export async function prepareCompositeSubmission(data){
  result.set('requestId',data.get('requestId'));
  return result;
 }
-for(const name of ['person','outfit','hair'])form.elements[name].addEventListener('change',()=>{previewPending=preview();});
+const refresh=()=>{previewPending=preview();};
+for(const name of ['person','outfit'])form.elements[name].addEventListener('change',refresh);
+const hairInput=form.elements.hair;
+function syncOriginalHairChoice(){hairInput.required=!originalHairChoice.checked;}
+if(originalHairChoice){
+ syncOriginalHairChoice();
+ originalHairChoice.addEventListener('change',()=>{syncOriginalHairChoice();refresh();});
+}
+hairInput.addEventListener('change',()=>{
+ if(originalHairChoice&&hairInput.files.length){originalHairChoice.checked=false;syncOriginalHairChoice();}
+ refresh();
+});

@@ -24,16 +24,21 @@ export {FEMALE_PRODUCTION_EXPERIMENT_PROMPT,FEMALE_PRODUCTION_EXPERIMENT_FLASH_P
 export const productionLabPrompt=()=>FEMALE_PRODUCTION_EXPERIMENT_PROMPT;
 export const productionLabPayload=options=>currentFemaleCompositePayload(options,FEMALE_CALIBRATED_GUIDE_OPTIONS);
 export {completeCurrentFemaleResult as productionLabResult} from './female-current-output.js';
-export function registerFemaleGuidePreview(app,route,removeBackground,guideOptions){
- const upload=multer({storage:multer.memoryStorage(),limits:{fileSize:20*1024*1024,files:3,fields:guideOptions?.labAdaptiveRegistration?3:2,parts:guideOptions?.labAdaptiveRegistration?6:5,fieldSize:12000}}).fields([{name:'person',maxCount:1},{name:'outfit',maxCount:1},{name:'hair',maxCount:1}]);
- app.post(route+'/guide',(req,res)=>upload(req,res,async error=>{
+export function registerFemaleGuidePreview(app,guideRoute,removeBackground,guideOptions){
+ const acceptsOriginalHair=guideRoute===route;
+ const files=[{name:'person',maxCount:1},{name:'outfit',maxCount:1},{name:'hair',maxCount:1}];
+ if(acceptsOriginalHair)files.push({name:'originalHairMask',maxCount:1});
+ const upload=multer({storage:multer.memoryStorage(),limits:{fileSize:20*1024*1024,files:3,fields:guideOptions?.labAdaptiveRegistration?3:2,parts:guideOptions?.labAdaptiveRegistration?6:5,fieldSize:12000}}).fields(files);
+ app.post(guideRoute+'/guide',(req,res)=>upload(req,res,async error=>{
   res.set('Cache-Control','no-store');
   try{
    const person=req.files?.person?.[0]?.buffer;
    if(error||!req.files?.outfit?.[0]||!person)throw Error('Missing references');
+   const originalHairMask=req.files.originalHairMask?.[0]?.buffer;
+   if(originalHairMask?.length>1024*1024)throw Error('Original hair mask is too large');
    const earSource=await prepareFemaleGuideEarSource(person,removeBackground);
-   let method='original';
-   const guide=await createCurrentFemaleGuide({files:req.files,fields:req.body},undefined,undefined,undefined,undefined,undefined,{...guideOptions,earSource,onHairFit:fit=>{method=fit.method;}});
+   let method=originalHairMask?'source-original':'original';
+   const guide=await createCurrentFemaleGuide({files:req.files,fields:req.body},undefined,undefined,undefined,undefined,undefined,{...guideOptions,earSource,originalHairMask,onHairFit:fit=>{method=fit.method;}});
    sendAcademicTemplate(res,req.files);
    res.set({'X-IDPROM-Guide-Hair':'native-png-v1','X-IDPROM-Guide-Revision':guideOptions?.labAdaptiveRegistration?FEMALE_CALIBRATED_GUIDE_REVISION:FEMALE_GUIDE_LAYER_REVISION,'X-IDPROM-Hair-Fit':method}).type('png').send(guide);
   }catch{res.status(400).json({error:'เตรียมไกด์ไม่ได้ กรุณาใช้รูปหน้าตรงและเลือกชุดใหม่'});}

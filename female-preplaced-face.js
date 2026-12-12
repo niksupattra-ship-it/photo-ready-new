@@ -11,13 +11,30 @@ export async function prepareFemaleFace(input,evidence){
  return sharp(svg,{unlimited:true}).png().toBuffer();
 }
 
-export async function labVisibleForeheadLayer(source,evidence,target,ratio){
- if(!source||!evidence)return null;
- const g=femaleFaceCropGeometry(evidence),sx=target.width/g.width,sy=target.height/g.height;
+async function registeredSourceRaster(source,g,target,ratio,mask=null){
+ const sx=target.width/g.width,sy=target.height/g.height;
  const w=768*ratio,h=1024*ratio;
  const ox=target.left+(3-g.minX*g.q)*sx,oy=target.top+(3-g.minY*g.q)*sy;
  const png=await sharp(source,{limitInputPixels:33554432}).rotate().resize(g.sourceWidth,g.sourceHeight,{fit:'fill'}).ensureAlpha().png().toBuffer();
- const svg=Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${w}" height="${h}" viewBox="0 0 768 1024"><image x="${-g.mid.x}" y="${-g.mid.y}" width="${g.sourceWidth}" height="${g.sourceHeight}" transform="translate(${ox} ${oy}) scale(${g.q*sx} ${g.q*sy}) rotate(${-g.angle*180/Math.PI})" xlink:href="data:image/png;base64,${png.toString('base64')}"/></svg>`);
+ const image=bytes=>`<image x="${-g.mid.x}" y="${-g.mid.y}" width="${g.sourceWidth}" height="${g.sourceHeight}" preserveAspectRatio="none" transform="translate(${ox} ${oy}) scale(${g.q*sx} ${g.q*sy}) rotate(${-g.angle*180/Math.PI})" xlink:href="data:image/png;base64,${bytes.toString('base64')}"/>`;
+ const layers=mask?`<mask id="source-hair" maskUnits="userSpaceOnUse" x="0" y="0" width="768" height="1024">${image(mask)}</mask><g mask="url(#source-hair)">${image(png)}</g>`:image(png);
+ const svg=Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${w}" height="${h}" viewBox="0 0 768 1024">${layers}</svg>`);
+ return {svg,w,h,ox,oy,sx,sy};
+}
+
+export async function originalFemaleHairLayer(source,mask,evidence,target,ratio){
+ const input=sharp(mask,{limitInputPixels:1048576});
+ const metadata=await input.metadata();
+ if(metadata.format!=='png'||!metadata.hasAlpha)throw Error('Invalid original hair mask');
+ const g=femaleFaceCropGeometry(evidence);
+ const {svg}=await registeredSourceRaster(source,g,target,ratio,await input.png().toBuffer());
+ return {input:await sharp(svg,{unlimited:true}).png().toBuffer(),left:0,top:0};
+}
+
+export async function labVisibleForeheadLayer(source,evidence,target,ratio){
+ if(!source||!evidence)return null;
+ const g=femaleFaceCropGeometry(evidence);
+ const {svg,w,h,ox,oy,sx,sy}=await registeredSourceRaster(source,g,target,ratio);
  const {data}=await sharp(svg,{unlimited:true}).ensureAlpha().raw().toBuffer({resolveWithObject:true});
  const poly=g.polygon.map(p=>({x:(ox+p.x*g.q*sx)*ratio,y:(oy+p.y*g.q*sy)*ratio}));
  const out=Buffer.alloc(data.length);

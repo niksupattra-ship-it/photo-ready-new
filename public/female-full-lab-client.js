@@ -7,7 +7,26 @@ function labAuthHeaders(){if(labConfig.runwayOwner!=='on')return {};let token=''
 const modelLabel=labConfig.modelLabel||'Dola-Seedream-5.0-pro',sizeLabel=labConfig.sizeLabel||'2K';
 const storageKey=labConfig.storageKey||'seedream-pro-lab-active-v1';let activeId=null,busy=false,checking=false,referenceLoading=false;const urls=[];
 const labels={outfit:'ชุด',person:'คน',hair:'ผม'};
-function restoreSnapshot(snapshot){if(!snapshot)return;$('prompt').value=snapshot.prompt;$('order').value=snapshot.order;for(const name of Object.keys(labels)){if(snapshot.files?.[name]){const transfer=new DataTransfer();transfer.items.add(snapshot.files[name]);const input=form.elements[name];input.files=transfer.files;if(name==='hair')input.dataset.catalogueId=snapshot.hairId||'';input.dispatchEvent(new Event('change'));}}orderLabels();}
+function restoreSnapshot(snapshot){
+ if(!snapshot)return;
+ $('prompt').value=snapshot.prompt;
+ $('order').value=snapshot.order;
+ const originalHair=form.elements.useOriginalHair;
+ for(const name of Object.keys(labels)){
+  const file=snapshot.files?.[name];
+  if(!file&&!(originalHair&&name==='hair'))continue;
+  const transfer=new DataTransfer(),input=form.elements[name];
+  if(file?.size)transfer.items.add(file);
+  input.files=transfer.files;
+  if(name==='hair')input.dataset.catalogueId=snapshot.hairId||'';
+  input.dispatchEvent(new Event('change'));
+ }
+ if(originalHair){
+  originalHair.checked=snapshot.useOriginalHair===true;
+  originalHair.dispatchEvent(new Event('change'));
+ }
+ orderLabels();
+}
 const setBusy=value=>{busy=value;for(const control of form.elements)control.disabled=value;};
 const remember=id=>{try{id?sessionStorage.setItem(storageKey,id):sessionStorage.removeItem(storageKey)}catch{}};
 function orderLabels(){const order=(labConfig.referenceOrder||$('order').value).split('-');for(const name of order){const label=form.querySelector(`[data-kind="${name}"]`);label.style.order=order.indexOf(name);label.querySelector('.number').textContent=compositeOnly?labels[name]+'สำหรับไกด์':labConfig.facePreparation&&!labConfig.referenceOrder?'ต้นฉบับ · '+labels[name]:`Image ${order.indexOf(name)+1} · ${labels[name]}`;}}
@@ -107,7 +126,14 @@ async function poll(id,snapshot){
 check.onclick=()=>activeId&&poll(activeId,null);
 form.addEventListener('submit',async event=>{
  event.preventDefault();if(busy||referenceLoading)return;
- let data=new FormData(form);const id=crypto.randomUUID(),snapshot={prompt:data.get('prompt'),order:data.get('order'),hairId:form.elements.hair.dataset.catalogueId,files:Object.fromEntries(Object.keys(labels).map(name=>[name,data.get(name)]))};data.append('requestId',id);activeId=id;remember(id);setBusy(true);status.textContent='กำลังส่งภาพ…';
+ let data=new FormData(form);
+ const id=crypto.randomUUID();
+ const snapshot={
+  prompt:data.get('prompt'),order:data.get('order'),hairId:form.elements.hair.dataset.catalogueId,
+  useOriginalHair:form.elements.useOriginalHair?.checked,
+  files:Object.fromEntries(Object.keys(labels).map(name=>[name,data.get(name)]))
+ };
+ data.append('requestId',id);activeId=id;remember(id);setBusy(true);status.textContent='กำลังส่งภาพ…';
  try{
   if(compositeOnly){
    status.textContent='กำลังเตรียมภาพไกด์…';
