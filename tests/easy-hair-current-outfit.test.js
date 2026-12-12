@@ -2,10 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {currentGuideOutfit} from '../src/portrait-guide-outfit.js';
+import {SOURCE_ORIGINAL_HAIR_ID} from '../source-original-hair.js';
 import {isThaiOutfitPath} from '../thai-outfit-ai-policy.js';
 const source=await readFile(new URL('../src/studio-editor.jsx',import.meta.url),'utf8');
 const start=source.indexOf(' const paidReplacementOutfit='),end=source.indexOf(' const cancelThaiHair=',start);
-const create=env=>Function('env','with(env){'+source.slice(start,end)+';return confirmThaiHair}')(env);
+const create=env=>Function('env','SOURCE_ORIGINAL_HAIR_ID','with(env){'+source.slice(start,end)+';return confirmThaiHair}')(env,SOURCE_ORIGINAL_HAIR_ID);
 function fixture(mode='female',headPresent=true){
  const template='/assets/government-uniforms/'+(mode==='female'?'female-academic':'interior-01')+'.png';
  const head={kind:'head',portraitMode:mode,hairId:mode==='female'?'seedream-80':'seedream-86',femaleEyeStyle:mode==='female'?'makeup':'natural',generatedOutfitTemplate:template};
