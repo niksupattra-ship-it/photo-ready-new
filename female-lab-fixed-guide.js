@@ -3,7 +3,7 @@ import {visibleEarLayer} from './lab-visible-ear-layer.js';
 import {readFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import {createFemaleGarmentLayout,femaleLabChinPlacement,guardCollarRegistration} from './female-portrait-layout.js';
-import {prepareFemaleFace,labVisibleForeheadLayer} from './female-preplaced-face.js';
+import {prepareFemaleFace,labVisibleForeheadLayer,originalFemaleHairLayer} from './female-preplaced-face.js';
 import {hairPreviewTransform} from './female-lab-legacy-hair-fit.js';
 import {calibrateLabHairPreview} from './female-lab-hair-calibration.js';
 import {femaleFaceCropGeometry,FEMALE_FACE_OUTLINE,parseFemaleFaceEvidence} from './female-preplaced-face-contract.js';
@@ -636,7 +636,7 @@ export function labJawNeckBacking({target,evidence,collar,colour,renderScale=LAB
  const bottom=Math.min(H,Math.max(base,collar+span*.65));
  return Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${W*renderScale}" height="${H*renderScale}" viewBox="0 0 ${W} ${H}"><path d="M ${upperL} ${topL} L ${upperR} ${topR} Q ${upperR} ${j.y} ${cx+half} ${seat} L ${cx+span*.22} ${base} L ${cx+span*.27} ${bottom} L ${cx-span*.27} ${bottom} L ${cx-span*.22} ${base} L ${cx-half} ${seat} Q ${upperL} ${j.y} ${upperL} ${topL} Z" fill="${colour}"/></svg>`);
 }
-export async function createFixedFemaleLabBase(outfit,face,hair=null,evidence=null,renderScale=LAB_GUIDE_RENDER_SCALE,headScale=1,hairScale=1,hairLift=.082,guideHeadMultiplier=1,hairDownOffset=0,neckRise=0,neckColourFace=face,hairFitter=fitLabHairBehindFace,{fillNeck=true,earSource=null,templatePath,uploadName,matchOutfitHead=false,preserveSourceEars=false,layerHairAtEars=false,guideProportions,labAdaptiveRegistration=false,labSkinSource=null,alignUpperCollar=false,excludeSourceHair=false}={}){
+export async function createFixedFemaleLabBase(outfit,face,hair=null,evidence=null,renderScale=LAB_GUIDE_RENDER_SCALE,headScale=1,hairScale=1,hairLift=.082,guideHeadMultiplier=1,hairDownOffset=0,neckRise=0,neckColourFace=face,hairFitter=fitLabHairBehindFace,{fillNeck=true,earSource=null,templatePath,uploadName,matchOutfitHead=false,preserveSourceEars=false,layerHairAtEars=false,guideProportions,labAdaptiveRegistration=false,labSkinSource=null,alignUpperCollar=false,excludeSourceHair=false,originalHairMask=null}={}){
  if(![1,LAB_GUIDE_RENDER_SCALE].includes(renderScale))throw Error('Invalid guide render scale');
  const canonical=await reference();
  const adaptive=labAdaptiveRegistration||(renderScale===2&&headScale===1.045&&hairLift===.162);
@@ -728,10 +728,11 @@ export async function createFixedFemaleLabBase(outfit,face,hair=null,evidence=nu
  const faceImage=renderScale===1?target.placed:await sharp(face).resize({width:target.width*renderScale,height:target.height*renderScale,fit:labAdaptiveRegistration?'inside':'fill'}).png().toBuffer();
  const faceLayer={input:faceImage,left:target.left*renderScale,top:target.top*renderScale};
  const preserveEars=layerHairAtEars||preserveSourceEars||!hair&&!khaki;
- const [ears,hairParts,forehead]=await Promise.all([
+ const [ears,hairParts,forehead,originalHair]=await Promise.all([
   preserveEars&&earSource&&evidence?visibleEarLayer(earSource,evidence,target,renderScale,{skinOnly:excludeSourceHair&&Boolean(hair)}):null,
   layerHairAtEars&&hairLayer?splitHairAtEarLevel(hairLayer,target,evidence,renderScale,labAdaptiveRegistration):{behind:null,front:hairLayer},
-  labAdaptiveRegistration?labVisibleForeheadLayer(labSkinSource,evidence,target,renderScale):null
+  labAdaptiveRegistration?labVisibleForeheadLayer(labSkinSource,evidence,target,renderScale):null,
+  originalHairMask?originalFemaleHairLayer(labSkinSource,originalHairMask,evidence,target,renderScale):null
  ]);
  // Keep the fitted hair at exactly the same coordinates. The neck and
  // face occlude its lower lengths, and visible source ears cover both parts.
@@ -743,6 +744,7 @@ export async function createFixedFemaleLabBase(outfit,face,hair=null,evidence=nu
   faceLayer,
   hairParts.front,
   layerHairAtEars?ears:null,
+  originalHair,
   garmentLayer
  ].filter(Boolean);
  return sharp({create:{width:W*renderScale,height:H*renderScale,channels:4,background:'#ffffff'}}).composite(layers).png().toBuffer();

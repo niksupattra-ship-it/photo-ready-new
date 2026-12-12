@@ -27,6 +27,38 @@ const asset=path=>readFile(new URL('../public/assets/'+path,import.meta.url));
 const hair=await asset('seedream-hairstyles/references/5.png');
 const fields={femalePreplacedFace:JSON.stringify(evidence)};
 
+test('production lab can keep source hair without copying the source clothes',async t=>{
+ const outfit=await asset('government-uniforms/female-operational.png');
+ const hairPath='<path d="M100 225V133Q100 75 184 75H298Q380 75 380 133V305H338V204H146V225Z"/>';
+ const png=markup=>sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="480" height="640">${markup}</svg>`)).png().toBuffer();
+ const source=await png(`<rect x="135" y="130" width="210" height="355" fill="#b08f7f"/><rect x="100" y="485" width="280" height="155" fill="#ff00c1"/><g fill="#160f5a">${hairPath}</g>`);
+ const mask=await png(`<g fill="white">${hairPath}</g>`);
+ const app=express();registerFemaleProductionLab(app,{removeBackground:async input=>input});
+ const server=app.listen(0,'127.0.0.1');await new Promise(resolve=>server.once('listening',resolve));
+ t.after(()=>{server.closeAllConnections();server.close();});
+ const url='http://127.0.0.1:'+server.address().port+'/api/female-production-lab/guide';
+ async function request(parts){
+  const body=new FormData();
+  for(const [name,data] of [['person',source],['outfit',outfit],...parts])body.set(name,new Blob([data],{type:'image/png'}),name+'.png');
+  body.set('femalePreplacedFace',fields.femalePreplacedFace);
+  return fetch(url,{method:'POST',body});
+ }
+ const original=await request([['originalHairMask',mask]]);
+ assert.equal(original.status,200);
+ assert.equal(original.headers.get('X-IDPROM-Hair-Fit'),'source-original');
+ const preview=await request([]);
+ assert.equal(preview.status,200);
+ const [kept,plain]=await Promise.all([original,preview].map(async response=>sharp(Buffer.from(await response.arrayBuffer())).removeAlpha().raw().toBuffer()));
+ let restored=0;
+ for(let i=0;i<kept.length;i+=3){
+  assert(!(kept[i]===255&&kept[i+1]===0&&kept[i+2]===193),'source clothing must stay out of the guide');
+  if(kept[i]===22&&kept[i+1]===15&&kept[i+2]===90&&(plain[i]!==22||plain[i+1]!==15||plain[i+2]!==90))restored++;
+ }
+ assert(restored>1000,'preserve source hair pixels outside the face crop and over the original forehead');
+ const mixed=await request([['hair',hair],['originalHairMask',mask]]);
+ assert.equal(mixed.status,400);
+});
+
 test('production lab guide is the only 5.5 input; Flash receives only its completed PNG',async t=>{
  const outfit=await asset('government-uniforms/female-operational.png'),flash=await sharp({create:{width:480,height:640,channels:3,background:'#c17a65'}}).png().toBuffer();
  const mask=await sharp({create:{width:460,height:610,channels:4,background:'#fff'}}).extend({left:10,right:10,top:15,bottom:15,background:'#00000000'}).png().toBuffer();
@@ -213,7 +245,7 @@ test('both experiment pages download the displayed hair-aligned guide PNG withou
  const source=await readFile(new URL('../public/female-production-lab-guide.js',import.meta.url),'utf8');
  assert.match(source,/download\.href=url/);
  assert.match(source,/download\.hidden=false/);
- assert.match(source,/\['person','outfit','hair'\]/);
+ assert.match(source,/const \[person,outfit,hair,useOriginalHair\]=inputs/);
  assert.match(source,/data\.set\('hair'/);
  for(const page of ['female-production-lab.html','female-guide-edit-lab.html']){
   const html=await readFile(new URL('../public/'+page,import.meta.url),'utf8');
