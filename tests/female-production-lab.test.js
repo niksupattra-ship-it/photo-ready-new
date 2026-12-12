@@ -318,6 +318,48 @@ test('male lab sends only 5.5 result to male Flash with separate prompt and matt
  assert.equal((await fetch(base,{method:'POST',body:f})).status,202);assert.equal(requests.length,2);
 });
 
+for(const owner of [true,false]){
+ test(`male lab protects the style 37 crown in both requests (${owner?'owner':'BYOK'})`,async t=>{
+  const {registerMaleProductionLab,MALE_LAB_FLASH_PROMPT}=await import('../female-production-lab.js');
+  if(owner){
+   const oldKey=process.env.RUNWAYML_API_SECRET;
+   process.env.RUNWAYML_API_SECRET='inert-runway-key';
+   t.after(()=>{if(oldKey===undefined)delete process.env.RUNWAYML_API_SECRET;else process.env.RUNWAYML_API_SECRET=oldKey;});
+  }
+  const guide=await sharp({create:{width:1536,height:2048,channels:3,background:'#fff'}}).png().toBuffer();
+  const mask=await sharp({create:{width:460,height:610,channels:4,background:'#fff'}}).extend({left:10,right:10,top:15,bottom:15,background:'#00000000'}).png().toBuffer();
+  const {requests,runwayGenerate}=runwayImageFixture([person,person]);
+  const app=express();
+  registerMaleProductionLab(app,{runwayMaleOwner:owner?()=>true:null,removeBackground:async()=>mask,runwayGenerate});
+  const server=app.listen(0,'127.0.0.1');
+  await new Promise(resolve=>server.once('listening',resolve));
+  t.after(()=>{server.closeAllConnections();server.close();});
+  const base='http://127.0.0.1:'+server.address().port+'/api/male-production-lab';
+  const getPrompt=async path=>{const res=await fetch(base+path);assert.equal(res.status,200);return res.text();};
+  const basePrompt=await getPrompt('/prompt?hairId=seedream-37'),flashPrompt=await getPrompt('/flash-prompt?hairId=seedream-37');
+  assert.match(basePrompt,/entire top is evenly clippered matte stubble/);
+  assert.match(basePrompt,/forehead or temple skin only/);
+  assert.match(flashPrompt,/If the 5\.5 image has a raised, parted or swept top, clip only the scalp hair/);
+  assert.doesNotMatch(flashPrompt,/naturally flowing strands/);
+  assert(basePrompt.length<=4000&&flashPrompt.length<=4000);
+  assert.equal(await getPrompt('/prompt?hairId=seedream-33'),await getPrompt('/prompt'));
+  assert.equal(await getPrompt('/flash-prompt?hairId=seedream-33'),MALE_LAB_FLASH_PROMPT);
+  const form=new FormData(),id=randomUUID();
+  form.set('key','inert-byok-key');form.set('requestId',id);form.set('hairId','seedream-37');
+  form.set('guide',new Blob([guide],{type:'image/png'}),'guide.png');
+  assert.equal((await fetch(base,{method:'POST',body:form})).status,202);
+  let result;
+  for(let n=0;n<150;n++){result=await fetch(base+'/'+id);if(result.status!==202)break;await new Promise(resolve=>setTimeout(resolve,20));}
+  assert.equal(result.status,200);
+  assert.equal(result.headers.get('x-lab-flash-status'),'success');
+  assert.deepEqual(requests.map(request=>[request.model,request.promptText]),[['seedream5.5',basePrompt],['seedream5_flash',flashPrompt]]);
+  assert.deepEqual(requests[0].referenceImages,[{uri:'data:image/png;base64,'+guide.toString('base64')}]);
+  assert.deepEqual(requests[1].referenceImages,[{uri:'https://fixture.cloudfront.net/fixture-1.png'}]);
+  assert.equal((await fetch(base,{method:'POST',body:form})).status,202);
+  assert.equal(requests.length,2);
+ });
+}
+
 
 test('current male guides retain the approved registration for all nineteen source references',async()=>{
  const {createCurrentMaleGuide}=await import('../male-current-composite.js');
