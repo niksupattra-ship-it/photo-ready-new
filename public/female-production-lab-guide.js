@@ -1,4 +1,4 @@
-import {measureFemaleReference,measureCatalogueHairReference} from './female-reference-evidence-client.js?v=hair-calibration';
+import {measureFemaleReference,measureCatalogueHairReference,measureMaleCatalogueHairReference} from './female-reference-evidence-client.js?v=hair-calibration';
 const form=document.getElementById('form'),panel=document.getElementById('guide-panel'),image=document.getElementById('guide-image'),status=document.getElementById('guide-status'),download=document.getElementById('guide-download');
 const originalHairChoice=form.elements.useOriginalHair;
 let sequence=0,controller,url,guideBlob=null,guideInputs=null,guideAcademicTemplate=null,previewPending=null;
@@ -19,13 +19,14 @@ async function preview(){
  try{
   const root=document.documentElement.dataset;
   const endpoint=root.endpoint||'/api/female-production-lab';
+  const male=endpoint==='/api/male-production-lab';
   const data=new FormData();data.set('person',person);data.set('outfit',outfit);
   if(hair){
    data.set('hair',hair);
-   if(endpoint!=='/api/male-production-lab')data.set('hairId',form.elements.hair.dataset.catalogueId||'upload-long');
+   if(!male)data.set('hairId',form.elements.hair.dataset.catalogueId||'upload-long');
   }
-  const reference=endpoint==='/api/female-production-lab'&&hair?measureCatalogueHairReference(form.elements.hair.dataset.catalogueId):Promise.resolve(null);
-  const originalHairMask=useOriginalHair?import('./female-lab-original-hair.js?v=1').then(({measureOriginalLabHair})=>measureOriginalLabHair(person)):null;
+  const reference=hair&&(male||endpoint==='/api/female-production-lab')?(male?measureMaleCatalogueHairReference:measureCatalogueHairReference)(form.elements.hair.dataset.catalogueId):null;
+  const originalHairMask=useOriginalHair?import('./female-lab-original-hair.js?v=2').then(({measureOriginalLabHair})=>measureOriginalLabHair(person)):null;
   const [,ref,mask]=await Promise.all([prepareLabSubmission(data),reference,originalHairMask]);if(current!==sequence)return;
   if(ref)data.set('labHairReference',JSON.stringify(ref));
   if(mask)data.set('originalHairMask',mask,'original-hair-mask.png');
@@ -38,7 +39,8 @@ async function preview(){
   const blob=await r.blob();if(current!==sequence)return;guideBlob=blob;guideInputs=inputs;guideAcademicTemplate=r.headers.get('X-IDPROM-Academic-Uniform');url=URL.createObjectURL(blob);image.src=url;image.hidden=false;download.href=url;download.hidden=false;
   const revision=r.headers.get('X-IDPROM-Guide-Revision');
   status.textContent=useOriginalHair?'ภาพที่ส่งให้ AI · ใช้ทรงผมเดิมจากรูปต้นฉบับ':hair
-   ?revision==='lab-source-ear-skin-v8'||revision==='lab-upper-collar-v7'
+   ?male?'ไกด์ชาย · ใช้วิธีจัดวางแบบหญิง · '+(r.headers.get('X-IDPROM-Hair-Fit')==='male-preview-calibrated'?'เทียบพิกเซล PNG กับภาพตัวอย่างชาย':'ใช้จุดยึด PNG ชาย')
+    :revision==='lab-source-ear-skin-v8'||revision==='lab-upper-collar-v7'
     ?'จัดคอจากขอบปกด้านบน · วางผมตามตำแหน่งใบหน้า'
     :revision==='lab-pixel-calibration-v6'
     ?(r.headers.get('X-IDPROM-Hair-Fit')==='pixel-calibrated-v6'?'ภาพไกด์ V6 · เทียบขอบ PNG กับภาพตัวอย่างจริง':'ภาพไกด์ V6 · จัดจากช่องเปิด PNG (ยังไม่ได้ยืนยันพิกัดภาพตัวอย่าง)')

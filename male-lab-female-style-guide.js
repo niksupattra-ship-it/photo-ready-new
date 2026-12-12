@@ -52,9 +52,10 @@ export async function fitMaleFemaleStyleHair(hair,target,evidence,renderScale=2,
  return {...layer,fitReport:{...layer.fitReport,method:'male-anchor-fallback'}};
 }
 // Shared male composite for the Lab preview and new production results.
-export async function createMaleFemaleStyleGuide({files,fields,earSource,onHairFit}){
+export async function createMaleFemaleStyleGuide({files,fields,earSource,originalHairMask,onHairFit}){
  const person=files?.person?.[0]?.buffer,outfit=files?.outfit?.[0]?.buffer,hair=files?.hair?.[0]?.buffer;
  if(!person?.length||!outfit?.length)throw Error('Missing references');
+ if(originalHairMask&&(!earSource?.length||hair?.length))throw Error('เตรียมขอบทรงผมเดิมไม่สำเร็จ กรุณาลองใหม่');
  const evidence=fields?.femalePreplacedFace,face=await prepareFemaleFace(person,evidence);
  const fitter=async(h,t,e,r)=>{
   const layer=await fitMaleFemaleStyleHair(h,t,e,r,fields?.labHairReference);
@@ -64,7 +65,7 @@ export async function createMaleFemaleStyleGuide({files,fields,earSource,onHairF
  // Exact female V6 compositing layout: original face, chin/collar placement,
  // jaw backing, source forehead, eye-level hair layers, original ears, outfit.
  return createFixedFemaleLabBase(outfit,face,hair||null,evidence,2,1,1,0,1,0,0,face,fitter,{
-  labAdaptiveRegistration:true,labSkinSource:earSource||person,earSource,
+  labAdaptiveRegistration:true,labSkinSource:earSource||person,earSource,originalHairMask,
   layerHairAtEars:true,preserveSourceEars:true,templatePath:fields?.neckOutfitReferencePath,
   uploadName:files?.outfit?.[0]?.originalname
  });

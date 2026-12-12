@@ -7,6 +7,8 @@ import {FIRST_GENERATION_FEMALE_HAIR} from './hairstyle-catalog.js';
 import {loadCatalogueHairGuide} from './catalogue-hair-guide.js';
 import {isThaiOutfitPath} from './thai-outfit-ai-policy.js';
 import {FEMALE_CALIBRATED_GUIDE_OPTIONS} from './female-guide-settings.js';
+import {SOURCE_ORIGINAL_HAIR_ID} from './source-original-hair.js';
+import {readSourceOriginalHairMask} from './source-original-hair-mask.js';
 
 
 
@@ -14,10 +16,11 @@ export async function generateExactFemalePortrait({input,fields,root,key,chosen,
  if(!usesFemaleExactPrompt(fields)||!isThaiOutfitPath(fields.neckOutfitReferencePath)||chosen&&chosen.gender!=='female')throw Error('ข้อมูลคำสั่งหรือรูปอ้างอิงผู้หญิงไม่ถูกต้อง กรุณารีเฟรชหน้าเว็บ');
  // A selected catalogue style must never fall back to a donor portrait or a
  // previous generated portrait. The default also uses a separate hair-only PNG.
- const hairId=chosen?.id||FIRST_GENERATION_FEMALE_HAIR;
+ const originalHairMask=fields.hairId===SOURCE_ORIGINAL_HAIR_ID?readSourceOriginalHairMask(fields.sourceHairMask):null;
+ const hairId=originalHairMask?SOURCE_ORIGINAL_HAIR_ID:chosen?.id||FIRST_GENERATION_FEMALE_HAIR;
+ if(fields.keepCurrentHair==='1'||fields.preserveHairJobId)throw Error('กรุณาเลือกทรงผมจากรายการก่อนสร้างภาพ');
  const hairReference=async()=>{
   const id=hairId;
-  if(fields.keepCurrentHair==='1'||fields.preserveHairJobId)throw Error('กรุณาเลือกทรงผมจากรายการก่อนสร้างภาพ');
   if(chosen?.referenceDirectory==='hair'){
    if(!/^hair-\d{2}\.png$/.test(chosen.file||'')||chosen.file!==id+'.png')throw Error('Invalid hair PNG');
    return readFile(path.join(root,'public/assets/hair',chosen.file));
@@ -29,10 +32,10 @@ export async function generateExactFemalePortrait({input,fields,root,key,chosen,
   return readFile(path.join(root,'public/assets/seedream-hairstyles/references',file));
  };
  // Compose exactly the same fixed guide as the current production lab.
- const [portrait,hair,outfit]=await Promise.all([input.buffer,hairReference(),readFile(path.join(root,'public',fields.neckOutfitReferencePath.slice(1)))]);
+ const [portrait,hair,outfit]=await Promise.all([input.buffer,originalHairMask?null:hairReference(),readFile(path.join(root,'public',fields.neckOutfitReferencePath.slice(1)))]);
  await onStage('preparing');
  const earSource=removeBackground?await prepareFemaleGuideEarSource(portrait,removeBackground).catch(()=>null):null;
- const prompt=FEMALE_PORTRAIT_PROMPT,preparedFemalePayload=await currentFemaleCompositePayload({prompt,fields:{...fields,hairId},earSource,files:{person:[{buffer:portrait}],outfit:[{buffer:outfit}],hair:[{buffer:hair}]}},FEMALE_CALIBRATED_GUIDE_OPTIONS);
+ const prompt=FEMALE_PORTRAIT_PROMPT,preparedFemalePayload=await currentFemaleCompositePayload({prompt,fields:{...fields,hairId},earSource,originalHairMask,files:{person:[{buffer:portrait}],outfit:[{buffer:outfit}],hair:[{buffer:hair}]}},FEMALE_CALIBRATED_GUIDE_OPTIONS);
  await onStage('generation');
  const base=await requestPortrait({key,prompt,preparedFemalePayload,femalePreplacedVersion:FEMALE_LAB_PROCESS_VERSION,singleAttempt:true});
  await onStage('flash');

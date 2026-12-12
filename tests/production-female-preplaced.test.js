@@ -19,10 +19,13 @@ import {THAI_REAL_FACE_VERSION} from '../thai-real-face-policy.js';
 import {THAI_PORTRAIT_POLISH_VERSION} from '../thai-portrait-polish.js';
 import {THAI_COLLAR_CONTEXT_VERSION} from '../thai-collar-context.js';
 import {THAI_FEMALE_HEAD_SIZE_VERSION} from '../thai-female-head-size.js';
-import {ENGLISH_FEMALE_BALANCED_PROPORTION_VERSION} from '../english-template-body-policy.js';
+import {ENGLISH_FEMALE_BALANCED_PROPORTION_VERSION,englishTemplateBodyFinishForGender} from '../english-template-body-policy.js';
 import {ENGLISH_OUTFIT_FIDELITY_VERSION} from '../english-outfit-fidelity-version.js';
 import {ORIGINAL_PORTRAIT_AI_VERSION} from '../original-portrait-ai.js';
 import {FEMALE_SINGLE_FINISH_VERSION} from '../female-single-finish-policy.js';
+import {SOURCE_ORIGINAL_HAIR_ID} from '../source-original-hair.js';
+import {MALE_LAB_PROCESS_VERSION} from '../male-lab-contract.js';
+import {currentMaleCompositePayload} from '../male-current-composite.js';
 const root=new URL('..',import.meta.url).pathname;
 const base={faceIdentityBox:JSON.stringify([.2,.1,.8,.7]),thaiAdaptiveFaceGeometry:JSON.stringify({version:1,faceAspect:1.48,jawRatio:.75,eyeRatio:.53}),portraitMode:'female',femaleEyeStyle:'makeup',thaiWholeHeadGuideVersion:VERSION,thaiOutfitAiVersion:THAI_OUTFIT_AI_VERSION,thaiOutfitAppearanceVersion:THAI_OUTFIT_APPEARANCE_VERSION,thaiBodyGeometryVersion:THAI_BODY_GEOMETRY_VERSION,thaiCollarlessVersion:THAI_COLLARLESS_VERSION,thaiRealFaceVersion:THAI_REAL_FACE_VERSION,thaiPortraitPolishVersion:THAI_PORTRAIT_POLISH_VERSION,thaiCollarContextVersion:THAI_COLLAR_CONTEXT_VERSION,thaiFemaleHeadSizeVersion:THAI_FEMALE_HEAD_SIZE_VERSION,englishStudioFinishVersion:ENGLISH_FEMALE_BALANCED_PROPORTION_VERSION,englishOutfitFidelityVersion:ENGLISH_OUTFIT_FIDELITY_VERSION,portraitComposition:'en-outfit-body-v1',studioSkinVersion:ORIGINAL_PORTRAIT_AI_VERSION,femaleFinishSingleVersion:FEMALE_SINGLE_FINISH_VERSION,singlePassPortraitVersion:'single-pass-portrait-v1',hairReferenceVersion:'picker-hair-v1'};
 
@@ -37,6 +40,29 @@ const evidence=captureFemaleFaceEvidence(landmarks,480,640);
 const png=await sharp({create:{width:480,height:640,channels:4,background:{r:176,g:143,b:127,alpha:.8}}}).png().toBuffer();
 const input={buffer:png,mimetype:'image/png'};
 const fields={...base,femalePreplacedFace:JSON.stringify(evidence),hairId:'seedream-14',neckOutfitReferencePath:'/assets/government-uniforms/female-operational.png'};
+
+test('explicit original hair uses the source mask in both production guides while legacy original stays a default',async()=>{
+ const mask=await sharp({create:{width:480,height:640,channels:4,background:'transparent'}})
+  .composite([{input:Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="480" height="640"><ellipse cx="240" cy="190" rx="150" ry="125" fill="white"/></svg>')}]).png().toBuffer();
+ const {hairReferenceVersion,...female}=fields;
+ const male={portraitMode:'male',femaleEyeStyle:'natural',thaiOutfitAiVersion:THAI_OUTFIT_AI_VERSION,portraitComposition:'en-outfit-body-v1',
+  englishStudioFinishVersion:englishTemplateBodyFinishForGender('male'),
+  maleLabProcessVersion:MALE_LAB_PROCESS_VERSION,femalePreplacedFace:fields.femalePreplacedFace,neckOutfitReferencePath:'/assets/government-uniforms/interior-02.png'};
+ for(const [request,payload] of [[female,productionLabPayload],[male,currentMaleCompositePayload]]){
+  const selected={...request,hairId:SOURCE_ORIGINAL_HAIR_ID,sourceHairMask:mask.toString('base64')};
+  const outfit=await readFile(root+'public'+request.neckOutfitReferencePath);
+  const expected=await payload({originalHairMask:mask,earSource:png,files:{person:[input],outfit:[{buffer:outfit}]},fields:selected});
+  assert.throws(()=>validateProductionPortrait(input,{...selected,sourceHairMask:undefined}),/ทรงผมเดิม/);
+  assert.doesNotThrow(()=>validateProductionPortrait(input,{...request,hairId:'original'}));
+  let calls=0;
+  await processProductionPortrait({input,fields:selected,root,key:'inert',removeBackground:async()=>png,requestPortrait:async args=>{
+   if(++calls===1)assert.deepEqual((args.preparedFemalePayload||args.preparedMalePayload).image,expected.image);
+   else assert.deepEqual(args.portrait,png);
+   return {png};
+  }});
+  assert.equal(calls,2);
+ }
+});
 
 test('current composite uses valid measured landmarks even when the legacy body ratios are absent or out of range',()=>{
  const noLegacyRatios={...fields};

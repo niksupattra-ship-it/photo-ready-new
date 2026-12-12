@@ -30,17 +30,18 @@ export async function prepareFemaleGuideEarSource(person,removeBackground){
 export async function createCurrentFemaleGuide({files,fields},guideHeadMultiplier=FEMALE_GUIDE_HEAD_MULTIPLIER,hairDownOffset=0,hairScaleMultiplier=1,neckRise=FEMALE_GUIDE_NECK_RISE,hairFitter,guideOptions){
  const person=files?.person?.[0]?.buffer,outfit=files?.outfit?.[0]?.buffer,hair=files?.hair?.[0]?.buffer;
  if(!person?.length||!outfit?.length)throw Error('Missing composite references');
+ if(guideOptions?.originalHairMask&&(!guideOptions.earSource?.length||hair?.length))throw Error('เตรียมขอบทรงผมเดิมไม่สำเร็จ กรุณาลองใหม่');
  const face=files?.face?.[0]?.buffer||await prepareFemaleFace(person,fields?.femalePreplacedFace);
  const labV2=guideOptions?.labAdaptiveRegistration===true;
  const fitter=labV2?((...args)=>fitLabRegisteredHairV2(...args,guideOptions.onHairFit,fields?.labHairReference,fields?.hairId)):hairFitter??(guideOptions?.matchOutfitHead?fitLabHairBehindFace:femaleGuideHairFitter(fields?.hairId,guideOptions?.onHairFit));
- return createFixedFemaleLabBase(outfit,face,hair||null,fields?.femalePreplacedFace,2,labV2?1:1.045,hairScaleMultiplier,labV2?0:.162,labV2?1:guideHeadMultiplier,labV2?0:hairDownOffset,labV2?0:neckRise,face,fitter,{...guideOptions,labSkinSource:labV2?(guideOptions?.earSource||person):undefined,layerHairAtEars:!guideOptions?.matchOutfitHead,templatePath:fields?.neckOutfitReferencePath,uploadName:files?.outfit?.[0]?.originalname});
+ return createFixedFemaleLabBase(outfit,face,hair||null,fields?.femalePreplacedFace,2,labV2?1:1.045,hairScaleMultiplier,labV2?0:.162,labV2?1:guideHeadMultiplier,labV2?0:hairDownOffset,labV2?0:neckRise,face,fitter,{...guideOptions,labSkinSource:guideOptions?.earSource||(labV2?person:undefined),layerHairAtEars:!guideOptions?.matchOutfitHead,templatePath:fields?.neckOutfitReferencePath,uploadName:files?.outfit?.[0]?.originalname});
 }
 const fromGuide=female55LabPayloadFrom(()=>{throw Error('Missing complete guide');},FEMALE_55_LAB_PROMPT);
 export async function currentFemaleCompositePayload(options,guideOptions){
  const prompt=typeof options.prompt==='string'?options.prompt.replace(/\r\n/g,'\n'):options.prompt;
  if(prompt!==undefined&&prompt!==FEMALE_55_LAB_PROMPT)throw Error('Prompt does not match current 5.5 experiment');
  if(options.files?.guide?.length)return fromGuide(options);
- if(!options.files?.hair?.[0]?.buffer?.length)throw Error('Missing selected hair');
- const guide=await createCurrentFemaleGuide(options,undefined,undefined,undefined,undefined,undefined,{...guideOptions,earSource:options.earSource});
+ if(!options.files?.hair?.[0]?.buffer?.length&&!options.originalHairMask?.length)throw Error('Missing selected hair');
+ const guide=await createCurrentFemaleGuide(options,undefined,undefined,undefined,undefined,undefined,{...guideOptions,earSource:options.earSource,originalHairMask:options.originalHairMask});
  return fromGuide({files:{guide:[{buffer:guide}]},prompt:FEMALE_55_LAB_PROMPT});
 }

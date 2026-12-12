@@ -80,6 +80,7 @@ import {decodedStudioImage} from './studio-image-cache.js';
 import {fitHairMasterFrame} from './hair-master-frame.js';
 import {createStudioPortraitHairHistory} from './studio-portrait-hair-history.js';
 import {PRODUCTION_HAIR_CATALOG,FIRST_GENERATION_FEMALE_HAIR,THAI_FREE_FEMALE_HAIR_IDS,THAI_FREE_MALE_HAIR_IDS,isTrialHairAllowed,HAIR_DESIGN_VERSION,selectedHairDesign} from '../hairstyle-catalog.js';
+import {SOURCE_ORIGINAL_HAIR_ID,SOURCE_HAIR_MASK_MAX_BYTES} from '../source-original-hair.js';
 import {ENGLISH_FEMALE_HAIR_CATALOG} from '../english-female-hair-catalog.js';
 import {ENGLISH_MALE_HAIR_CATALOG} from '../english-male-hair-catalog.js';
 import {orderEnglishStudioHair,englishStudioDiamondActive} from './english-studio-hair-policy.js';
@@ -3397,6 +3398,7 @@ async function aiFinishPortraitUncached(originalFile,hairId,options={},neckline=
  if(operation)operation.submissionId=submissionId;
  const selected=PRODUCTION_HAIR_CATALOG.find(h=>h.id===hairId);
  const portraitMode=options.portraitMode||originalFile.idpromPortraitMode||selected?.gender||'female',originalAi=portraitMode==='female';
+ const sourceOriginalHair=hairId===SOURCE_ORIGINAL_HAIR_ID;
  const maleLab=portraitMode==='male'&&(thaiWholeOutfit||englishPreviewEnabled()&&Boolean(options.templatePath||options.jobContext?.uniformTemplate)&&!options.manualOutfitFallback)&&!options.keepCurrentHair;
  const usesGuideFaceAnalysis=thaiWholeOutfit||maleLab;
  // Full composite guides measure the original with their own face analyzer.
@@ -3443,17 +3445,21 @@ async function aiFinishPortraitUncached(originalFile,hairId,options={},neckline=
  if(maleLab)fd.append('maleLabProcessVersion',MALE_LAB_PROCESS_VERSION);
  if(usesGuideFaceAnalysis){
   if(selected&&!selected.hidden)fd.append('hairReferenceVersion',HAIR_REFERENCE_VERSION);
-  const hairReference=maleLab?measureMaleCatalogueHairReference(selected?.id||THAI_FREE_MALE_HAIR_IDS[0])
+  const hairReference=sourceOriginalHair?null:maleLab?measureMaleCatalogueHairReference(selected?.id||THAI_FREE_MALE_HAIR_IDS[0])
    :thaiWholeOutfit&&portraitMode==='female'?measureCatalogueHairReference(selected?.id||FIRST_GENERATION_FEMALE_HAIR):null;
-  const [measured,reference]=await Promise.all([
+  const sourceMask=sourceOriginalHair?import(/* @vite-ignore */ '/female-lab-original-hair.js?v=2')
+   .then(({encodeOriginalHairMask})=>encodeOriginalHairMask(aiInput,SOURCE_HAIR_MASK_MAX_BYTES))
+   .catch(error=>{throw analyticsTagError(error,{error_stage:'prepare_guide'})}):null;
+  const [measured,reference,mask]=await Promise.all([
    replacementFaceIdentityBox(aiInput,{returnEvidence:true,includeFemalePreparation:portraitMode==='female'||maleLab})
     .catch(error=>{throw analyticsTagError(error,{error_stage:error.stage||'prepare_guide'})}),
-   hairReference
+   hairReference,sourceMask
   ]);
   fd.append('faceIdentityBox',JSON.stringify(measured.box));
   if(thaiWholeOutfit&&measured.geometry)fd.append('thaiAdaptiveFaceGeometry',JSON.stringify(measured.geometry));
   if(measured.femalePreplacedFace)fd.append('femalePreplacedFace',JSON.stringify(measured.femalePreplacedFace));
   if(reference)fd.append('labHairReference',JSON.stringify(reference));
+  if(mask)fd.append('sourceHairMask',mask);
   assertProcessActive(operation);
  }
  else if(selected){if(!selected.hidden)fd.append('hairReferenceVersion',HAIR_REFERENCE_VERSION);fd.append('faceIdentityBox',JSON.stringify(await replacementFaceIdentityBox(aiInput)));assertProcessActive(operation)}

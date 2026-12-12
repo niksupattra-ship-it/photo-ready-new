@@ -30,6 +30,16 @@
 .idprom-government-insignia--quick .idprom-government-option-images img{display:block;width:56px;height:55px;max-width:100%;max-height:55px;object-fit:contain;flex:none}
 .idprom-government-insignia--quick .idprom-government-insignia-options button{min-height:94px;gap:4px}
 
+.idprom-government-insignia--studio{padding:9px;border-radius:12px;box-shadow:none}
+.idprom-government-insignia--studio .idprom-government-insignia-tabs{grid-template-columns:repeat(3,minmax(0,1fr));margin-bottom:8px}
+.idprom-government-insignia--studio .idprom-government-insignia-tabs button{min-height:36px;padding:5px 2px;line-height:1.2}
+.idprom-government-insignia--studio .idprom-government-insignia-options{gap:5px}
+.idprom-government-insignia--studio .idprom-government-insignia-options button{min-height:72px;gap:4px;padding:5px 2px}
+.idprom-government-insignia--studio .idprom-government-option-images{height:40px}
+.idprom-government-insignia--studio .idprom-government-option-images img{height:40px;max-height:40px}
+.idprom-government-insignia--studio .idprom-government-empty{font-size:29px}
+.idprom-government-insignia--studio .idprom-khaki-nameplate{padding:2px}
+
 .idprom-government-real-details{padding:14px;display:grid;gap:10px}
 .idprom-government-real-details button{padding:12px;border:1px solid #b99aef;border-radius:10px;background:#f2ebff;color:#593080;font:inherit;cursor:pointer}
 .idprom-government-real-details button:disabled{opacity:.55;cursor:wait}

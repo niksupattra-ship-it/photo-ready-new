@@ -72,9 +72,9 @@ test('production shares the current male guide bytes and provider payload',async
  assert(guideWithEars.equals(Buffer.from(payloadWithEars.image[0].split(',')[1],'base64')));
 });
 test('production and lab share the male catalogue preview measurement',async()=>{
- const main=await readFile(new URL('../src/main.jsx',import.meta.url),'utf8'),lab=await readFile(new URL('../public/male-experimental-lab-guide.js',import.meta.url),'utf8');
+ const main=await readFile(new URL('../src/main.jsx',import.meta.url),'utf8'),lab=await readFile(new URL('../public/female-production-lab-guide.js',import.meta.url),'utf8');
  assert.ok(main.includes('maleLab?measureMaleCatalogueHairReference(selected?.id||THAI_FREE_MALE_HAIR_IDS[0])'));
- assert.ok(lab.includes('measureMaleCatalogueHairReference(form.elements.hair.dataset.catalogueId)'));
+ assert.ok(lab.includes('(male?measureMaleCatalogueHairReference:measureCatalogueHairReference)(form.elements.hair.dataset.catalogueId)'));
  assert.ok(main.includes("fd.append('labHairReference',JSON.stringify(reference))"));
  assert.ok(lab.includes("data.set('labHairReference',JSON.stringify(ref))"));
 });

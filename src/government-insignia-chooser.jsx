@@ -32,7 +32,7 @@ export function KhakiNameplateForm({value,onApply,busy=false}){
 
 // This panel uses the existing Studio asset library and its undo/export path.
 // It never creates an AI job or chooses a civil-service rank for the customer.
-export function GovernmentInsigniaChooser({collarPins=[],chestPins=[],ribbons=[],selected={},busy=false,onChoose,onClose,quickResult=false,placementReview=false,onRealDetails=null,realDetailsActive=false,realDetailShouldersOnly=false,nameplate=null,police=false,initialTab=null}){
+export function GovernmentInsigniaChooser({collarPins=[],chestPins=[],ribbons=[],selected={},busy=false,onChoose,onClose,quickResult=false,compactStudio=false,placementReview=false,onRealDetails=null,realDetailsActive=false,realDetailShouldersOnly=false,nameplate=null,police=false,initialTab=null}){
  const [activeTab,setTab]=useState(initialTab||(police?'rank':'collar'));
  const collarTabs=police?[['rank','ยศ'],['policeRight','ปกคอขวา'],['policeLeft','ปกคอซ้าย']]:[['collar','ปกคอ']];
  const tabs=[...collarTabs,['chest','เข็มติดอก'],['ribbon','แพรแถบ'],...(onRealDetails?[['details',realDetailShouldersOnly?'เครื่องหมายบ่า':'กระดุม/บ่า']]:[]),...(nameplate?[['nameplate','ป้ายชื่อ']]:[])];
@@ -42,8 +42,8 @@ export function GovernmentInsigniaChooser({collarPins=[],chestPins=[],ribbons=[]
  // and paired left/right images for actual placement and full Studio.
  const previewImage=option=>option.previewLeft||option.left||option.src||option.preview;
  const quickPreview=option=>thumbnailMap[previewImage(option)]||previewImage(option);
- return <section className={'idprom-government-insignia'+(quickResult?' idprom-government-insignia--quick':'')} aria-label="เลือกเครื่องหมายชุดข้าราชการ">
-  {!quickResult&&<header className="idprom-government-insignia-head">
+ return <section className={'idprom-government-insignia'+(quickResult?' idprom-government-insignia--quick':'')+(compactStudio?' idprom-government-insignia--studio':'')} aria-label={police?'เครื่องหมายและป้ายชื่อตำรวจ':'เลือกเครื่องหมายชุดข้าราชการ'}>
+  {!quickResult&&!compactStudio&&<header className="idprom-government-insignia-head">
    <div><h3>เครื่องหมายข้าราชการ</h3><p>แตะเครื่องหมายที่ต้องการ ระบบจะจัดวางบนรูปที่สร้างแล้ว</p></div>
    {onClose&&<button type="button" onClick={onClose} aria-label="ปิดเครื่องหมาย">×</button>}
   </header>}
@@ -70,7 +70,7 @@ export function GovernmentInsigniaChooser({collarPins=[],chestPins=[],ribbons=[]
     </button>)}
    </div>
    {!options.length&&<p className="idprom-government-insignia-note">ไม่มีเครื่องหมายในหมวดนี้</p>}
-   {!quickResult&&<p className="idprom-government-insignia-help">เลือกแล้วแสดงบนภาพทันที ไม่เรียก AI ใหม่ · ตรวจชนิดเครื่องหมายและสิทธิ์ที่ได้รับจริงก่อนดาวน์โหลด</p>}
+   {!quickResult&&!compactStudio&&<p className="idprom-government-insignia-help">เลือกแล้วแสดงบนภาพทันที ไม่เรียก AI ใหม่ · ตรวจชนิดเครื่องหมายและสิทธิ์ที่ได้รับจริงก่อนดาวน์โหลด</p>}
   </>}
   {onClose&&<button className="idprom-government-insignia-done" type="button" onClick={onClose}>เสร็จแล้ว · กลับไปดูรูป</button>}
  </section>;
