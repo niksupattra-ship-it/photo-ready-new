@@ -3920,6 +3920,7 @@ const INTERIOR_UNIFORMS=[
  {id:'interior-02',name:'ปฏิบัติการ',level:'academic',img:'/assets/government-uniforms/interior-02.png',preview:'/assets/government-uniforms/male-academic-example.png'},
  {id:'interior-03',name:'ชำนาญการ / อาวุโส',level:'senior',img:'/assets/government-uniforms/interior-03.png',preview:'/assets/government-uniforms/male-senior-example.png'},
  {id:'male-government-employee',name:'พนักงานราชการ',level:'government-employee',img:'/assets/government-uniforms/male-government-employee.png',preview:'/assets/government-uniforms/male-government-employee-example.jpg'},
+ {id:'male-police-khaki',name:'ตำรวจ',level:'police',img:'/assets/government-uniforms/male-police-khaki.png',preview:'/assets/uniform-quick-previews/government-uniforms--male-police-khaki.webp'},
 ];
 const FEMALE_GOVERNMENT_UNIFORMS=[
  {id:'female-operational',name:'ปฏิบัติงาน',level:'operational',img:'/assets/government-uniforms/female-operational.png',preview:'/assets/government-uniforms/female-operational-example.jpg'},
@@ -6930,7 +6931,7 @@ const selectionScope=liveLegacyWarningScope(),sequence=++photoPickSequenceRef.cu
    {id:'gown',tag:'ชุดครุย',title:'ชุดครุย',cards:GOWN_UNIFORMS}
   ];
   const visibleRows=homeFilter==='all'?rows:rows.filter(r=>r.id===homeFilter);
-  const governmentLevels=[['operational','ปฏิบัติงาน'],['academic','ปฏิบัติการ'],['senior','ชำนาญการ / อาวุโส'],['government-employee','พนักงานราชการ']];
+  const governmentLevels=INTERIOR_UNIFORMS.map(({level,name})=>[level,name]);
   const maleJobUniforms=JOB_UNIFORMS.filter(item=>item.gender==='male'&&!item.editorOnly);
   const femaleJobUniforms=JOB_UNIFORMS.filter(item=>item.gender==='female'&&!item.editorOnly);
   const photoSizeSample=JOB_UNIFORMS.find(item=>item.id==='female-white-shirt');

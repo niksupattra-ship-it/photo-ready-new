@@ -701,6 +701,16 @@
       "sha256": "0b813ff4fdcd5cb45dde566c6fa4511cfc41d7e0b5c803537922e94c3dbd249a"
     },
     {
+      "id": "male-police-khaki",
+      "name": "ตำรวจ",
+      "gender": "male",
+      "group": "government",
+      "groupName": "ข้าราชการ",
+      "preview": "/assets/uniform-quick-previews/government-uniforms--male-police-khaki.webp",
+      "reference": "/assets/government-uniforms/male-police-khaki.png",
+      "sha256": "7605a2838687a28e28f78471d865e307060033df970995021580d9bf8138b46f"
+    },
+    {
       "id": "kmitl-female",
       "name": "ครุย สจล. หญิง",
       "gender": "female",

@@ -1,6 +1,7 @@
 import React,{useEffect,useState} from 'react';
 import {cleanNameplateText,KHAKI_NAMEPLATE_TEXT_LIMIT} from './khaki-nameplate.js';
 import thumbnailMap from './studio-thumbnail-map.json';
+import {POLICE_RANKS,POLICE_COLLAR_RIGHT,POLICE_COLLAR_LEFT} from './police-insignia.js';
 import './government-insignia-chooser.css';
 
 export function KhakiNameplateForm({value,onApply,busy=false}){
@@ -31,10 +32,12 @@ export function KhakiNameplateForm({value,onApply,busy=false}){
 
 // This panel uses the existing Studio asset library and its undo/export path.
 // It never creates an AI job or chooses a civil-service rank for the customer.
-export function GovernmentInsigniaChooser({collarPins=[],chestPins=[],ribbons=[],selected={},busy=false,onChoose,onClose,quickResult=false,placementReview=false,onRealDetails=null,realDetailsActive=false,realDetailShouldersOnly=false,nameplate=null}){
- const [tab,setTab]=useState('collar');
- const tabs=[['collar','ปกคอ'],['chest','เข็มติดอก'],['ribbon','แพรแถบ'],...(onRealDetails?[['details',realDetailShouldersOnly?'เครื่องหมายบ่า':'กระดุม/บ่า']]:[]),...(nameplate?[['nameplate','ป้ายชื่อ']]:[])];
- const options=tab==='collar'?collarPins:tab==='chest'?chestPins:tab==='ribbon'?ribbons:[];
+export function GovernmentInsigniaChooser({collarPins=[],chestPins=[],ribbons=[],selected={},busy=false,onChoose,onClose,quickResult=false,placementReview=false,onRealDetails=null,realDetailsActive=false,realDetailShouldersOnly=false,nameplate=null,police=false,initialTab=null}){
+ const [activeTab,setTab]=useState(initialTab||(police?'rank':'collar'));
+ const collarTabs=police?[['rank','ยศ'],['policeRight','ปกคอขวา'],['policeLeft','ปกคอซ้าย']]:[['collar','ปกคอ']];
+ const tabs=[...collarTabs,['chest','เข็มติดอก'],['ribbon','แพรแถบ'],...(onRealDetails?[['details',realDetailShouldersOnly?'เครื่องหมายบ่า':'กระดุม/บ่า']]:[]),...(nameplate?[['nameplate','ป้ายชื่อ']]:[])];
+ const tab=tabs.some(([id])=>id===activeTab)?activeTab:tabs[0][0];
+ const options={collar:collarPins,chest:chestPins,ribbon:ribbons,rank:POLICE_RANKS,policeRight:POLICE_COLLAR_RIGHT,policeLeft:POLICE_COLLAR_LEFT}[tab]||[];
  // Use prebuilt small WebP menu images. Preserve the original PNG files
  // and paired left/right images for actual placement and full Studio.
  const previewImage=option=>option.previewLeft||option.left||option.src||option.preview;

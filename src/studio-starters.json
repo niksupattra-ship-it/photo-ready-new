@@ -770,6 +770,16 @@
       "preview": "/assets/uniform-quick-previews/government-uniforms--male-government-employee.webp",
       "sha256": "49a06e229caba9ebc1398a6c2aefef0741135a30908a6f9a057ef69d8cd82918"
     },
+    "/assets/government-uniforms/male-police-khaki.png": {
+      "width": 1504,
+      "height": 1285,
+      "left": 0,
+      "top": 144,
+      "opaqueWidth": 1504,
+      "socketY": 340,
+      "preview": "/assets/uniform-quick-previews/government-uniforms--male-police-khaki.webp",
+      "sha256": "7605a2838687a28e28f78471d865e307060033df970995021580d9bf8138b46f"
+    },
     "/assets/government-uniforms/female-operational.png": {
       "width": 2048,
       "height": 1731,

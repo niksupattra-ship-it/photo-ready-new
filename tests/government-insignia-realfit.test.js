@@ -5,10 +5,29 @@ import {fileURLToPath} from 'node:url';
 import {dirname,resolve} from 'node:path';
 import {
  easyGovernmentReferencePreset,easyGovernmentPhotoFallback,easyGovernmentInsigniaFit,
- governmentInsigniaPreset,governmentPngTemplatePlacement,balanceEasyGovernmentBadgeSizes,GOVERNMENT_TEMPLATE_ANCHORS,governmentReferenceLandmarkFit,measureGovernmentShoulderGeometry
+ governmentInsigniaPreset,governmentPngTemplatePlacement,balanceEasyGovernmentBadgeSizes,GOVERNMENT_TEMPLATE_ANCHORS,governmentReferenceLandmarkFit,measureGovernmentShoulderGeometry,easyGovernmentNativeReferenceFit
 } from '../src/government-insignia-fit.js';
+import {changePoliceCollar,POLICE_COLLAR_LEFT,POLICE_COLLAR_RIGHT,POLICE_KHAKI_TEMPLATE,policeKhakiPhotoFit} from '../src/police-insignia.js';
 
 const root=resolve(dirname(fileURLToPath(import.meta.url)),'..');
+test('police khaki keeps independent collar sides and projects the supplied insignia geometry',()=>{
+ const region=changePoliceCollar(null,'policeRight',POLICE_COLLAR_RIGHT[0]);
+ assert(region.left.endsWith('/region-3.png'));
+ assert.equal(region.right,null);
+ const pair=changePoliceCollar(region,'policeLeft',POLICE_COLLAR_LEFT[1]);
+ assert.equal(pair.left,region.left);
+ assert(pair.right.endsWith('/province-korat.png'));
+ assert.equal(changePoliceCollar(pair,'policeRight',null).right,pair.right);
+ const frame={x:0,y:0,w:752,h:642.5};
+ const {preset}=easyGovernmentNativeReferenceFit({templatePath:POLICE_KHAKI_TEMPLATE,visible:true,sourceFrame:frame},'male');
+ assert.equal(Math.round(preset.rank.top*frame.h),490);
+ assert.equal(Math.round(preset.rank.width*frame.w),104);
+ assert.equal(Math.round(preset.collar.rightY*frame.h),205);
+ const photo=policeKhakiPhotoFit(900,1200,{x:136,y:810,w:127.5});
+ assert.deepEqual(photo.frame,{x:.5,y:406.5,w:752,h:642.5});
+ assert.equal(Math.round(photo.preset.chest.width*photo.frame.w),136);
+});
+
 function syntheticJacket(left=135,right=465,shift=0){
  const width=600,height=800,data=new Uint8ClampedArray(width*height*4);
  for(let y=0;y<height;y++)for(let x=0;x<width;x++){
