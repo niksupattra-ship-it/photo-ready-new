@@ -7,7 +7,8 @@ import {prepareMaleReferenceHair} from './male-reference-hair.js';
 
 export {HAIR_REFERENCE_VERSION} from './catalogue-hair-policy.js';
 export async function loadCatalogueHairGuide(id,root){
- if(!/^seedream-(?:\d{2}|10[0-3])$/.test(id))throw Error('Invalid catalogue hair reference');
+ const male=maleTrialHairForId(id);
+ if(!male&&!/^seedream-(?:\d{2}|10[0-3])$/.test(id))throw Error('Invalid catalogue hair reference');
  try{
   const selected=productionHair(id);
   if(selected?.nativeFemaleGuide){
@@ -15,7 +16,6 @@ export async function loadCatalogueHairGuide(id,root){
    if(createHash('sha256').update(bytes).digest('hex')!==selected.referenceSha256)throw Error('Native female hairstyle changed: '+id);
    return bytes;
   }
-  const male=maleTrialHairForId(id);
   if(male){
    const source=await readFile(path.join(root,'public',male.item.reference.slice(1)));
    if(maleTrialHairReference(source)!==male)throw Error('Male hairstyle reference changed: '+id);
