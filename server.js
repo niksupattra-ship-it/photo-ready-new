@@ -47,6 +47,7 @@ import {selectedHairstyleRule} from './hairstyle-rules.js';
 import {validateProject} from './saved-work-store.js';
 import {registerSavedWorkApi} from './saved-work-api.js';
 import {createPurchasedPhotoStore} from './purchased-photo-store.js';
+import {pinThaiTopUpPhoto} from './thai-top-up-photo.js';
 import {registerPurchasedPhotoApi} from './purchased-photo-api.js';
 import {registerSourceDownloadApi} from './source-download-api.js';
 import {startSavedWorkRetentionCleanup} from './saved-work-retention-worker.js';
@@ -235,7 +236,11 @@ function logPromptpayStatus(intent,source){
  paymentStatusLog.set(reference,{signature,at:now});
  console.info('IDPROM PromptPay status',JSON.stringify({reference,source,state,amountReceived,live:intent.livemode===true,chargeAttached:Boolean(intent.latest_charge),failureCode,cancellationReason}));
 }
-paymentApi=registerPromptpayApi(app,{validateWorkAiPurchase:thaiWorkAiPurchaseAllowed,hasWorkAiPurchase:async(wallet,work)=>(await thaiWorkAiAccess(wallet,work)).owned,stripePost,stripeGet,ensureWallet,getAiJobPhotoAvailability,creditPaid,recordDownloadRefund,pendingDownloadRefunds,observeStatus:logPromptpayStatus,cardOnly:true,directConfig:{enabled:process.env.EASYSLIP_ENABLED==='1',apiKey:process.env.EASYSLIP_API_KEY||'',promptpayId:process.env.PROMPTPAY_ID||''},cardPublishableKey:process.env.STRIPE_PUBLISHABLE_KEY||'',appUrl:APP_URL,scopeForJob:(wid,id)=>downloadPolicy.scopeForJob(wid,id),walletRights:getWallet,isUnlocked:(wid,id)=>downloadPolicy.allowed(wid,id),isPremium:(wid,id)=>downloadPolicy.premiumHair(wid,id)});
+const prepareTopUpPhoto=async(walletId,sourceWalletId)=>{
+ await Promise.all([prepareAiJobStorage(),downloadPolicy.ready()]);
+ return db=>pinThaiTopUpPhoto(db,walletId,sourceWalletId,downloadPolicy.claim);
+};
+paymentApi=registerPromptpayApi(app,{validateWorkAiPurchase:thaiWorkAiPurchaseAllowed,hasWorkAiPurchase:async(wallet,work)=>(await thaiWorkAiAccess(wallet,work)).owned,stripePost,stripeGet,ensureWallet,getAiJobPhotoAvailability,creditPaid,recordDownloadRefund,pendingDownloadRefunds,observeStatus:logPromptpayStatus,cardOnly:true,directConfig:{enabled:process.env.EASYSLIP_ENABLED==='1',apiKey:process.env.EASYSLIP_API_KEY||'',promptpayId:process.env.PROMPTPAY_ID||''},cardPublishableKey:process.env.STRIPE_PUBLISHABLE_KEY||'',appUrl:APP_URL,scopeForJob:(wid,id)=>downloadPolicy.scopeForJob(wid,id),walletRights:getWallet,isUnlocked:(wid,id)=>downloadPolicy.allowed(wid,id),isPremium:(wid,id)=>downloadPolicy.premiumHair(wid,id),prepareTopUpPhoto});
 const reconcilePayments=()=>{void paymentApi.retryReconciliations().catch(error=>console.warn('IDPROM payment reconciliation:',error.code||'storage_unavailable'))};
 setTimeout(reconcilePayments,2000).unref();
 setInterval(reconcilePayments,15000).unref();
@@ -957,7 +962,7 @@ async function savedWorkRights(wid,project,workId='',policy=downloadPolicy){
 registerSavedWorkApi(app,{savedWorkRights,downloadPolicy,policyForRequest:accountPolicy});
 const purchasedPhotoPool=new pg.Pool({max:2,connectionTimeoutMillis:5000,statement_timeout:15000,connectionString:process.env.DATABASE_URL,ssl:process.env.PGSSLMODE==='disable'||/localhost|127\.0\.0\.1/.test(process.env.DATABASE_URL||'')?false:{rejectUnauthorized:false}});
 purchasedPhotoPool.on('error',()=>console.warn('Purchased photo storage unavailable'));
-const purchasedPhotoStore=createPurchasedPhotoStore(purchasedPhotoPool);
+const purchasedPhotoStore=createPurchasedPhotoStore(purchasedPhotoPool,{prepareTopUpRecovery:()=>Promise.all([prepareAiJobStorage(),promptpayIntentStore.ready()])});
 registerPurchasedPhotoApi(app,{store:purchasedPhotoStore,policy:downloadPolicy,getJobContext:getAiJobEditContext,automaticOutput:thaiAutoFiveOutput,replacementGrant:thaiWorkReplacementGrant});
 const purgePurchasedPhotos=()=>purchasedPhotoStore.purge().catch(()=>console.warn('Purchased photo cleanup will retry'));
 setTimeout(purgePurchasedPhotos,10000).unref();

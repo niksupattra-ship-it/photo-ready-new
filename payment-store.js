@@ -2,6 +2,8 @@ import {createThaiWorkAiCredits,grantThaiAccountCredits,grantThaiPhotoOffer,THAI
 import crypto from 'crypto';
 import pg from 'pg';
 import {packageFor,remaining,thaiWorkEditQuantity} from './package-rules.js';
+import {prepareAiJobStorage} from './job-store.js';
+import {saveThaiTopUpPhoto} from './thai-top-up-photo.js';
 const {Pool}=pg;
 if(!process.env.DATABASE_URL) throw new Error('DATABASE_URL is required for payment storage');
 const pool=new Pool({connectionTimeoutMillis:5000,connectionString:process.env.DATABASE_URL,ssl:process.env.DATABASE_URL.includes('localhost')?false:{rejectUnauthorized:false}});
@@ -167,6 +169,8 @@ export async function getWallet(id){if(!id)return null;await ready();const {rows
 export async function ensureWallet(id){await ready();await pool.query('INSERT INTO wallets(id,credits,generation_remaining,hair_remaining) VALUES($1,0,0,0) ON CONFLICT(id) DO NOTHING',[id]);return getWallet(id)}
 export async function creditPaid(walletId,sessionId,packageId='149',jobId='',{includeImageEntitlements=true}={}){
  await ready();const p=packageFor(packageId),workEdits=thaiWorkEditQuantity(packageId);if(workEdits)await thaiWorkAi.ready();if(p.requiresImage&&!jobId)throw Error('image_required');if(p.accountEdits&&jobId)throw Error('unexpected_photo');
+ const directTopUp=p.accountEdits&&/^es_[a-f0-9]{36}$/.test(sessionId);
+ if(directTopUp)await prepareAiJobStorage();
  let result;const c=await pool.connect();try{
   await c.query('BEGIN');
   await c.query('INSERT INTO wallets(id,credits,generation_remaining,hair_remaining) VALUES($1,0,0,0) ON CONFLICT(id) DO NOTHING',[walletId]);
@@ -204,12 +208,13 @@ export async function creditPaid(walletId,sessionId,packageId='149',jobId='',{in
     "INSERT INTO paid_image_unlocks(wallet_id,job_id,full_edit,created_at,photo_only) SELECT $1,j.id,$3,j.created_at,$4 FROM ai_jobs j WHERE j.id=$2 AND j.wallet_id=$1 AND j.status='completed' ON CONFLICT(wallet_id,job_id) DO UPDATE SET full_edit=paid_image_unlocks.full_edit OR EXCLUDED.full_edit,photo_only=false":
     'INSERT INTO paid_image_unlocks(wallet_id,job_id,full_edit,photo_only) VALUES($1,$2,$3,$4) ON CONFLICT(wallet_id,job_id) DO UPDATE SET full_edit=paid_image_unlocks.full_edit OR EXCLUDED.full_edit,photo_only=paid_image_unlocks.photo_only AND EXCLUDED.photo_only,created_at=CASE WHEN paid_image_unlocks.photo_only AND NOT paid_image_unlocks.full_edit AND NOT EXCLUDED.photo_only THEN EXCLUDED.created_at ELSE paid_image_unlocks.created_at END',[walletId,jobId,Boolean(p.fullEdit),Boolean(p.photoOnly)]);
   }
+  const savedPhotoJobId=directTopUp?await saveThaiTopUpPhoto(c,walletId,sessionId):null;
   const receipt=await c.query('SELECT overlap,refund_status,refund_id FROM download_payment_receipts WHERE session_id=$1 AND wallet_id=$2',[sessionId,walletId]);
   const w=await c.query('SELECT generation_remaining,hair_remaining,thai_auto_remaining,usd_premium_remaining,usd_premium_expires_at,usd_premium_cycle FROM wallets WHERE id=$1',[walletId]);await c.query('COMMIT');
-  result={duplicate:!ins.rowCount,...(receipt.rows[0]?{overlap:receipt.rows[0].overlap,refundStatus:receipt.rows[0].refund_status,refundId:receipt.rows[0].refund_id}:{}),...shape(walletId,w.rows[0])};
+  result={duplicate:!ins.rowCount,...(savedPhotoJobId?{savedPhotoJobId}:{}),...(receipt.rows[0]?{overlap:receipt.rows[0].overlap,refundStatus:receipt.rows[0].refund_status,refundId:receipt.rows[0].refund_id}:{}),...shape(walletId,w.rows[0])};
  }catch(e){await c.query('ROLLBACK');throw e}finally{c.release()}
- // An account top-up only changes the wallet. Direct PromptPay can return its
- // confirmed balance without waiting for historical photo-rights reconciliation.
+ // A direct top-up returns its balance and saved portrait without waiting for
+ // reconciliation of unrelated historical image rights.
  if(p.accountEdits&&!includeImageEntitlements)return {...result,hasThaiAutoCredits:true};
  return {...result,...await imageEntitlements(walletId)};
 }

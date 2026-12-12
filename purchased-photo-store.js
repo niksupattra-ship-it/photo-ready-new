@@ -1,7 +1,8 @@
 import crypto from 'node:crypto';
 import {THAI_PHOTO_ONLY_PACKAGE} from './package-rules.js';
+import {saveThaiTopUpPhoto} from './thai-top-up-photo.js';
 export const PURCHASED_PHOTO_DAYS=7;
-export function createPurchasedPhotoStore(pool){
+export function createPurchasedPhotoStore(pool,{prepareTopUpRecovery=null}={}){
  let pending;
  const ready=()=>pending||(pending=(async()=>{
   await pool.query(`CREATE TABLE IF NOT EXISTS purchased_photo_files (
@@ -21,6 +22,16 @@ export function createPurchasedPhotoStore(pool){
    WHERE p.wallet_id=$1 AND p.created_at+interval '7 days'>clock_timestamp()
     AND j.status='completed' AND NOT COALESCE(j.fields ? 'photoExpired',false) AND octet_length(j.result)>0`;
  return {ready,
+  async recoverTopUpPhotos(walletId){
+   if(!prepareTopUpRecovery)return;
+   await prepareTopUpRecovery();
+   const c=await pool.connect();try{
+    await c.query('BEGIN');
+    await c.query('SELECT id FROM wallets WHERE id=$1 FOR UPDATE',[walletId]);
+    await saveThaiTopUpPhoto(c,walletId);
+    await c.query('COMMIT');
+   }catch(error){await c.query('ROLLBACK');throw error}finally{c.release()}
+  },
   async put({walletId,scope,jobIds,lineage=jobIds,packageId,image,preview,width,height,expiresAt=null},db=pool){
    await ready();const hash=crypto.createHash('sha256').update(image).digest('hex');
    // Freeze the expiry to the first paid right, including later edits of a work.

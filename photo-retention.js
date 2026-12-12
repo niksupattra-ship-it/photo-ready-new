@@ -7,7 +7,7 @@ const batchSize=24;
 // Active payment attempts pin the whole work until the payment worker closes them.
 const candidates=`WITH
  payable_photos AS (
-  SELECT i.wallet_id,i.job_id,i.work_scope FROM promptpay_work_intents i
+  SELECT i.wallet_id,COALESCE(i.payload->>'topUpPhotoJobId',i.job_id) AS job_id,i.work_scope FROM promptpay_work_intents i
   WHERE (i.channel<>'direct' AND (i.active OR i.watch_pending))
     OR (i.channel='direct' AND (i.active OR (i.state='direct_switched' AND i.intent_id IS NOT NULL))
      AND (i.created_at>now()-interval '7 days' OR EXISTS (SELECT 1 FROM direct_slip_claims s WHERE s.order_id=i.id)))

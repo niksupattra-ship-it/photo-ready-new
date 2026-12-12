@@ -4,9 +4,11 @@ import pg from 'pg';
 import {once} from 'node:events';
 import express from 'express';
 import {registerPromptpayApi} from '../promptpay-api.js';
-import {THAI_PHOTO_ONLY_PACKAGE} from '../package-rules.js';
+import {THAI_ACCOUNT_AUTO5_PACKAGE,THAI_PHOTO_ONLY_PACKAGE} from '../package-rules.js';
 import {createEasySlip,directPromptpayId,validateDirectSlip} from '../direct-payment.js';
 import {createPromptpayIntentStore} from '../promptpay-intent-store.js';
+import {createPurchasedPhotoStore} from '../purchased-photo-store.js';
+import {pinThaiTopUpPhoto,saveThaiTopUpPhoto} from '../thai-top-up-photo.js';
 const now=Date.now(),phone='0800000000';
 const order={amount:159,createdAt:new Date(now-60000).toISOString(),now,promptpayId:phone};
 function receipt(){return {success:true,data:{isDuplicate:false,amountInOrder:159,amountInSlip:159,isAmountMatched:true,matchedAccount:{bank:{code:'004'},bankNumber:'0000123456'},rawSlip:{date:new Date(now-1000).toISOString(),countryCode:'TH',transRef:'TEST-REF-001',amount:{amount:159,local:{amount:159,currency:'THB'}},sender:{bank:{id:'014'}},receiver:{bank:{id:'004'},account:{bank:{account:'xxxx123456'},proxy:{type:'MSISDN',account:'080xxx0000'}}}}}}}
@@ -50,6 +52,74 @@ test('durable claim cannot be reused by a second wallet; retry of same order is 
  assert.equal((await store.claimDirect(winner,e)).order_id,winner.id);await assert.rejects(store.claimDirect(loser,e),/direct_slip_already_used/);
  assert.equal((await store.pendingDirectClaims()).filter(x=>x.id===winner.id).length,1);
  assert.ok(!(await store.pendingSettlements()).some(x=>x.channel==='direct'));
+ }finally{await pool.end()}
+});
+
+test('verified 159 top-up keeps the last completed portrait and five credits across revisits',{skip:!process.env.DIRECT_TEST_DATABASE_URL},async()=>{
+ process.env.DATABASE_URL=process.env.DIRECT_TEST_DATABASE_URL;
+ process.env.PGSSLMODE='disable';
+ const [{ensureWallet,creditPaid},{prepareAiJobStorage},{registerUser}]=await Promise.all([
+  import('../payment-store.js'),import('../job-store.js'),import('../auth-store.js')
+ ]);
+ const pool=new pg.Pool({connectionString:process.env.DIRECT_TEST_DATABASE_URL});
+ try{
+  const store=createPromptpayIntentStore(pool),photos=createPurchasedPhotoStore(pool);
+  const wallet='wal_'+'1'.repeat(48),guest='wal_'+'2'.repeat(48),other='wal_'+'3'.repeat(48),legacy='wal_'+'4'.repeat(48);
+  for(const id of [wallet,guest,other,legacy])await ensureWallet(id);
+  await Promise.all([prepareAiJobStorage(),store.ready(),photos.ready()]);
+  assert.equal((await registerUser('other-topup@example.invalid','fixture-password',other)).ok,true);
+  const add=async(id,owner,status,seconds,fields={})=>{
+   await pool.query(`INSERT INTO ai_jobs(id,wallet_id,usage_id,status,fields,image,result,completed_at,updated_at)
+    VALUES($1,$2,'trial_fixture',$3,$4,'\\x'::bytea,$5,now()+$6::int*interval '1 second',now())`,[id,owner,status,fields,Buffer.from(id),seconds]);
+  };
+  await add('topup-earlier',wallet,'completed',-90);
+  await add('topup-latest',guest,'completed',-60);
+  await add('topup-other-account',other,'completed',-30);
+  await add('topup-source-file',wallet,'completed',-15,{source_only:true});
+  await add('topup-unfinished',wallet,'processing',-5);
+  const claim=async(source,target,job,db)=>{
+   await db.query('UPDATE ai_jobs SET wallet_id=$1 WHERE id=$2 AND wallet_id=$3',[target,job,source]);
+  };
+  assert.equal(await pinThaiTopUpPhoto(pool,wallet,other,claim),'topup-earlier');
+  const reserve=async(wid,select)=>{
+   const row=await store.reserve({walletId:wid,scope:'account:thai-auto5',packageId:THAI_ACCOUNT_AUTO5_PACKAGE,jobId:'',email:'fixture@example.invalid',attempt:'photo_topup_attempt_1234',channel:'direct',pinTopUpPhoto:select});
+   return store.bind(row.id,{id:'es_'+row.id.slice(4),status:'requires_action'});
+  };
+  const order=await reserve(wallet,c=>pinThaiTopUpPhoto(c,wallet,guest,claim));
+  assert.equal(order.job_id,'');assert.equal(order.payload.topUpPhotoJobId,'topup-latest');
+  assert.deepEqual(await photos.unarchivedResults(wallet),[]);
+  await add('topup-newer',wallet,'completed',1);
+  const refreshed=await reserve(wallet,c=>pinThaiTopUpPhoto(c,wallet,guest,claim));
+  assert.equal(refreshed.payload.topUpPhotoJobId,'topup-latest');
+  await store.claimDirect(order,{referenceHash:'c'.repeat(64),date:new Date().toISOString()});
+  const pay=()=>creditPaid(wallet,order.intent_id,THAI_ACCOUNT_AUTO5_PACKAGE,'',{includeImageEntitlements:false});
+  const first=await pay(),again=await pay();
+  assert.equal(first.thaiAutoRemaining,5);assert.equal(first.savedPhotoJobId,'topup-latest');
+  assert.equal(again.thaiAutoRemaining,5);assert.equal(again.duplicate,true);assert.equal(again.savedPhotoJobId,first.savedPhotoJobId);
+  const items=await photos.unarchivedResults(wallet);
+  assert.deepEqual(items.map(item=>item.job_id),['topup-latest']);
+  assert.equal(items[0].expires_at-items[0].purchased_at,7*24*60*60*1000);
+  assert.equal((await photos.ownedPaidResult(wallet,'topup-latest')).result.toString(),'topup-latest');
+  assert.equal(await photos.ownedPaidResult(other,'topup-latest'),null);
+
+  await add('topup-legacy-image',legacy,'completed',-10);
+  const old=await reserve(legacy,null);
+  await store.claimDirect(old,{referenceHash:'b'.repeat(64),date:new Date().toISOString()});
+  await pool.query('INSERT INTO payments(session_id,wallet_id,package_id) VALUES($1,$2,$3)',[old.intent_id,legacy,THAI_ACCOUNT_AUTO5_PACKAGE]);
+  await add('topup-after-old-order',legacy,'completed',2);
+  assert.equal(await saveThaiTopUpPhoto(pool,legacy),'topup-legacy-image');
+  assert.deepEqual((await photos.unarchivedResults(legacy)).map(item=>item.job_id),['topup-legacy-image']);
+
+  const empty='wal_'+'5'.repeat(48);
+  await ensureWallet(empty);
+  const emptyOrder=await reserve(empty,c=>pinThaiTopUpPhoto(c,empty,null,claim));
+  assert.equal(emptyOrder.payload.topUpPhotoJobId,null);
+  await add('topup-after-empty-order',empty,'completed',1);
+  await store.claimDirect(emptyOrder,{referenceHash:'a'.repeat(64),date:new Date().toISOString()});
+  const emptyPayment=await creditPaid(empty,emptyOrder.intent_id,THAI_ACCOUNT_AUTO5_PACKAGE,'',{includeImageEntitlements:false});
+  assert.equal(emptyPayment.thaiAutoRemaining,5);
+  assert.equal(emptyPayment.savedPhotoJobId,undefined);
+  assert.deepEqual(await photos.unarchivedResults(empty),[]);
  }finally{await pool.end()}
 });
 

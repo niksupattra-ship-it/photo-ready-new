@@ -61,7 +61,7 @@ function details(intent){
   ...(hostedQr?{hostedQr}:{}),expiresAt:waiting?null:qr?.expires_at||null,paymentProcessing:waiting,paymentNeedsReview:review,
   jobId:intent.metadata?.job_id||'',packageId:publicPackageId(intent.metadata?.package_id),packageKey:intent.metadata?.package_id};
 }
-export function registerPromptpayApi(app,{validateWorkAiPurchase=async()=>true,hasWorkAiPurchase=async()=>false,stripePost,stripeGet,ensureWallet,getAiJobPhotoAvailability,creditPaid,isUnlocked=async()=>false,isPremium=async()=>false,scopeForJob=async(w,id)=>'job:'+id,walletRights=async()=>({}),intentStore=promptpayIntentStore,recordDownloadRefund,pendingDownloadRefunds=async()=>[],observeStatus=()=>{},appUrl='',cardOnly=false,cardPublishableKey='',directConfig=null}={}){
+export function registerPromptpayApi(app,{validateWorkAiPurchase=async()=>true,hasWorkAiPurchase=async()=>false,stripePost,stripeGet,ensureWallet,getAiJobPhotoAvailability,creditPaid,isUnlocked=async()=>false,isPremium=async()=>false,scopeForJob=async(w,id)=>'job:'+id,walletRights=async()=>({}),intentStore=promptpayIntentStore,recordDownloadRefund,pendingDownloadRefunds=async()=>[],observeStatus=()=>{},appUrl='',cardOnly=false,cardPublishableKey='',directConfig=null,prepareTopUpPhoto=null}={}){
  const direct=directConfig?registerDirectPayment(app,{store:intentStore,provider:createEasySlip(directConfig),packageFor,creditPaid,recordDownloadRefund,enabled:directConfig.enabled===true}):null;
  let reconciliationFlight=null;
  const missingPhoto=async(wallet,jobId,offer)=>{
@@ -259,7 +259,8 @@ export function registerPromptpayApi(app,{validateWorkAiPurchase=async()=>true,h
   // client's requested paymentMethod. Never create or open a Stripe session.
   if(!direct||!direct.configured()||!await direct.ready())return res.status(503).json({error:'direct_provider_unavailable',message:'ระบบพร้อมเพย์ยังไม่พร้อม กรุณาลองใหม่ หากโอนแล้วไม่ต้องโอนซ้ำ'});
   const switchDirectId=req.body?.confirmUnpaid===true&&/^es_[a-f0-9]{36}$/.test(req.body?.switchDirectId||'')?req.body.switchDirectId:'';
-  const row=await intentStore.reserve({walletId:user.wallet_id,scope,packageId:offer.id,jobId,email:user.email,attempt,channel:'direct',directOnly:true,switchDirectId});
+  const pinTopUpPhoto=offer.accountEdits&&prepareTopUpPhoto?await prepareTopUpPhoto(user.wallet_id,req.body?.sourceWalletId):null;
+  const row=await intentStore.reserve({walletId:user.wallet_id,scope,packageId:offer.id,jobId,email:user.email,attempt,channel:'direct',directOnly:true,switchDirectId,pinTopUpPhoto});
   if(row.channel!=='direct')return res.status(409).json({error:'payment_expired',message:'กรุณาเริ่มรายการพร้อมเพย์ใหม่ หากชำระรายการเดิมแล้วไม่ต้องโอนซ้ำ'});
   if((offer.photoOnly||req.body?.exactPhoto===true||offer.accountEdits)&&row.job_id!==jobId)return res.status(409).json({error:'checkout_photo_mismatch',message:'มีรายการพร้อมเพย์ค้างสำหรับรูปอื่น กรุณาตรวจสอบรายการเดิม'});
   if(row.package_id!==offer.id&&row.job_id===jobId&&row.active&&row.intent_id)return res.status(409).json({error:'direct_package_switch_required',previousOrder:await direct.describe(row),message:'หากยังไม่ได้โอน สามารถเปลี่ยนแพ็กเกจได้ หากโอนแล้วให้แนบสลิปเดิม'});
