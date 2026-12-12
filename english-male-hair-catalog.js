@@ -72,6 +72,15 @@ const historicalMaleStyles=styles.map(([name,kind,description],i)=>({
  name,kind,description,file:String(66+i)+'.png',
  src:'/assets/seedream-hairstyles/previews/'+String(66+i)+'.webp'
 }));
+export const COMPACT_MALE_HAIR_CATALOG=[
+ [200,'close-cropped hair with a short low top and a nearly straight front edge'],
+ [201,'short side-parted hair brushed to one side with its original open forehead and short sides'],
+ [202,'short textured hair with its original close forward fringe and short sides'],
+].map(([number,description])=>({
+ id:`seedream-${number}`,gender:'male',name:`ทรงผม ${number}`,kind:'short',description,
+ file:`${number}.png`,src:`/assets/male-hairstyles/previews/${number}.webp`,sharedMale:true,
+}));
+export const compactMaleHairForId=id=>COMPACT_MALE_HAIR_CATALOG.find(item=>item.id===id);
 // Shared current Thai/English male collection, exact uploaded hair PNGs.
 export const ENGLISH_MALE_HAIR_CATALOG=[
   {
@@ -263,7 +272,8 @@ export const ENGLISH_MALE_HAIR_CATALOG=[
     "file": "87.png",
     "src": "/assets/male-hairstyles/previews/87.webp",
     "sharedMale": true
-  }
+  },
+  ...COMPACT_MALE_HAIR_CATALOG,
 ];
 export const RETIRED_ENGLISH_MALE_HAIR_CATALOG=historicalMaleStyles.filter(item=>!ENGLISH_MALE_HAIR_CATALOG.some(active=>active.id===item.id));
 export function englishMaleHairInstruction(selected){

@@ -10034,6 +10034,27 @@
       "guideSha256": "fcad8499a1e1a2852cafa2914ee83d95f4d47856eb5b18a564d3518688310724",
       "width": 464,
       "height": 548
+    },
+    "seedream-200": {
+      "preview": "/assets/male-hairstyles/previews/200.webp",
+      "previewSha256": "3905ddba401f84a0a780b0ee0cadeb42e62a3cbdadeaef1591e0d0d9f0dbf061",
+      "guideSha256": "e6c25f7af5864d5a24204114facb8ceea55c5538596d74f2def9c325eeab87e1",
+      "width": 464,
+      "height": 548
+    },
+    "seedream-201": {
+      "preview": "/assets/male-hairstyles/previews/201.webp",
+      "previewSha256": "0efc90a241c309f4b6c6d901a4283438a9defa0688291f73b608fde79e4e9a9b",
+      "guideSha256": "3552d831422114c422b0839eceb98b3f651276c1e9d09943aed2774df1cd2c1e",
+      "width": 464,
+      "height": 548
+    },
+    "seedream-202": {
+      "preview": "/assets/male-hairstyles/previews/202.webp",
+      "previewSha256": "c2f950bf7cde86debe93c059e6d0e88c9c70d871721b94480f21a195d2174a7a",
+      "guideSha256": "4721cb1fd2c1e369ceed6974b5170a39acd5ba9ac94da2bb95e0e4963c5af732",
+      "width": 464,
+      "height": 548
     }
   }
 }

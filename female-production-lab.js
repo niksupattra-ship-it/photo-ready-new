@@ -6,7 +6,8 @@ import {createCurrentFemaleGuide,currentFemaleCompositePayload,prepareFemaleGuid
 import multer from 'multer';
 import {fileURLToPath} from 'node:url';
 import {registerFemaleLabTransport} from './female-full-lab-transport.js';
-import {MALE_LAB_PROMPT,MALE_LAB_FLASH_PROMPT,MALE_FEMALE_STYLE_GUIDE_REVISION} from './male-lab-contract.js';
+import {MALE_LAB_FLASH_PROMPT,MALE_FEMALE_STYLE_GUIDE_REVISION} from './male-lab-contract.js';
+import {maleTrialBasePrompt,maleTrialFlashPrompt} from './male-composite-hair-prompts.js';
 import {createCurrentMaleGuide,currentMaleCompositePayload} from './male-current-composite.js';
 import {maleTrialCatalogue} from './male-trial-catalogue.js';
 import {academicUniformTemplateForUpload,academicUniformTemplateForLab} from './academic-uniform-details.js';
@@ -51,33 +52,13 @@ export function registerFemaleProductionLab(app,{removeBackground, ...options}={
  registerFemaleLabTransport(app,{...options,route,fieldLimit:5,extraFiles:['guide'],flashFinish:true,flashPrompt:FEMALE_PRODUCTION_EXPERIMENT_FLASH_PROMPT,payloadFor:productionLabPayload,processResult:(png,context)=>completeCurrentFemaleResult(png,removeBackground,academicUniformTemplateForLab(context))});
 }
 
-const maleTrialBuzzCutId='seedream-37';
-function maleTrialPrompt(id){
- if(id!==maleTrialBuzzCutId)return MALE_LAB_PROMPT;
- return MALE_LAB_PROMPT.replace(/\*\*NATURAL PHOTOREALISTIC HAIRSTYLE\*\*[^]*?(?=\*\*ABSOLUTE NO EXTRA HAIR\*\*)/,
-  `**CLOSE-CLIPPED BUZZ CUT — PROTECT THE GUIDE CROWN**
-
-Preserve the guide's compact crown silhouette, exact height and broad hairline with rounded corners. The entire top is evenly clippered matte stubble a few millimetres long, as short as the sides and following the scalp. No lift, part, sweep or fringe. Fill white gaps under the hairline with forehead or temple skin only.
-
-`);
-}
-function maleTrialFlashPrompt(id){
- if(id!==maleTrialBuzzCutId)return;
- return MALE_LAB_FLASH_PROMPT.replace('Perform photographic retouching and natural facial grooming only.',
-  'Perform photographic retouching, natural facial grooming and localized buzz-cut correction only.')
-  .replace(/SOFT NATURAL PHOTOREALISTIC HAIR[^]*?(?=CLEAR NATURALLY DEFINED EYEBROWS)/,'')
-  .replace('HIGH-KEY SOFT FRONTAL STUDIO FLASH — HIGHEST PRIORITY',`CLOSE-CLIPPED BUZZ CUT — REQUIRED BEFORE LIGHTING
-Keep an existing buzz cut. If the 5.5 image has a raised, parted or swept top, clip only the scalp hair to matte stubble a few millimetres long. Follow the scalp. Replace excess above the outline with matching background. Keep hairline, ears and forehead fixed.
-HIGH-KEY SOFT FRONTAL STUDIO FLASH — HIGHEST PRIORITY FOR SKIN`)
-  .replace('soft realistic hair and clearly defined eyebrows','an evenly clipped low buzz cut and clearly defined eyebrows');
-}
 const maleRoute='/api/male-production-lab';
 export function registerMaleProductionLab(app,{removeBackground,...options}={}){
  app.get(maleRoute+'/catalogue',async(_req,res)=>{
   try{res.set('Cache-Control','no-store').json(await maleTrialCatalogue());}
   catch{res.status(500).json({error:'โหลดตัวเลือกไม่สำเร็จ'});}
  });
- app.get(maleRoute+'/prompt',(_req,res)=>res.set('Cache-Control','no-store').type('text').send(maleTrialPrompt(_req.query?.hairId)));
+ app.get(maleRoute+'/prompt',(req,res)=>res.set('Cache-Control','no-store').type('text').send(maleTrialBasePrompt(req.query.hairId)));
  const upload=multer({storage:multer.memoryStorage(),limits:{fileSize:20*1024*1024,files:3,fields:3,parts:6,fieldSize:12000}}).fields([{name:'person',maxCount:1},{name:'outfit',maxCount:1},{name:'hair',maxCount:1},{name:'originalHairMask',maxCount:1}]);
  app.post(maleRoute+'/guide',(req,res)=>upload(req,res,async error=>{
   res.set('Cache-Control','no-store');
@@ -96,5 +77,5 @@ export function registerMaleProductionLab(app,{removeBackground,...options}={}){
   }
   catch{res.status(400).json({error:'เตรียมไกด์ไม่ได้ กรุณาใช้รูปหน้าตรงและเลือกชุดใหม่'});}
  }));
- registerFemaleLabTransport(app,{...options,route:maleRoute,fieldLimit:5,extraFiles:['guide'],flashFinish:true,flashPrompt:MALE_LAB_FLASH_PROMPT,flashPromptFor:maleTrialFlashPrompt,payloadFor:async options=>{if(!options.files?.guide?.[0]?.buffer)throw Error('Missing complete guide');const payload=await currentMaleCompositePayload(options);return {...payload,prompt:maleTrialPrompt(options.fields?.hairId)};},processResult:(png,context)=>completeCurrentFemaleResult(png,removeBackground,academicUniformTemplateForLab(context))});
+ registerFemaleLabTransport(app,{...options,route:maleRoute,fieldLimit:5,extraFiles:['guide'],flashFinish:true,flashPrompt:MALE_LAB_FLASH_PROMPT,flashPromptFor:maleTrialFlashPrompt,payloadFor:async options=>{if(!options.files?.guide?.[0]?.buffer)throw Error('Missing complete guide');const payload=await currentMaleCompositePayload(options);return {...payload,prompt:maleTrialBasePrompt(options.fields?.hairId)};},processResult:(png,context)=>completeCurrentFemaleResult(png,removeBackground,academicUniformTemplateForLab(context))});
 }

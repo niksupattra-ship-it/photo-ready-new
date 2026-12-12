@@ -318,8 +318,8 @@ test('male lab sends only 5.5 result to male Flash with separate prompt and matt
  assert.equal((await fetch(base,{method:'POST',body:f})).status,202);assert.equal(requests.length,2);
 });
 
-for(const owner of [true,false]){
- test(`male lab protects the style 37 crown in both requests (${owner?'owner':'BYOK'})`,async t=>{
+for(const [style,owner] of [[37,true],[37,false],[201,true],[202,false]]){
+ test(`male lab protects the style ${style} crown in both requests (${owner?'owner':'BYOK'})`,async t=>{
   const {registerMaleProductionLab,MALE_LAB_FLASH_PROMPT}=await import('../female-production-lab.js');
   if(owner){
    const oldKey=process.env.RUNWAYML_API_SECRET;
@@ -336,16 +336,24 @@ for(const owner of [true,false]){
   t.after(()=>{server.closeAllConnections();server.close();});
   const base='http://127.0.0.1:'+server.address().port+'/api/male-production-lab';
   const getPrompt=async path=>{const res=await fetch(base+path);assert.equal(res.status,200);return res.text();};
-  const basePrompt=await getPrompt('/prompt?hairId=seedream-37'),flashPrompt=await getPrompt('/flash-prompt?hairId=seedream-37');
-  assert.match(basePrompt,/entire top is evenly clippered matte stubble/);
+  const hairId='seedream-'+style;
+  const basePrompt=await getPrompt('/prompt?hairId='+hairId),flashPrompt=await getPrompt('/flash-prompt?hairId='+hairId);
+  if(style===37){
+   assert.equal(createHash('sha256').update(basePrompt).digest('hex'),'805b68f6644831d8a90c4b17b568c9cbdd8bedfccd70aa8d8d47c60cfcee9c61');
+   assert.equal(createHash('sha256').update(flashPrompt).digest('hex'),'f47545cffdc4110ce0877afda9d1ff8e631f2ec5bb51ed6d9fa55082b0b222d5');
+  }else{
+   const selectedDetail=style===201?/side-parted hair brushed to one side/:/short textured hair with its original close forward fringe/;
+   assert.match(basePrompt,selectedDetail);
+   assert.match(flashPrompt,selectedDetail);
+   assert.match(flashPrompt,/Reduce only excess lift at the crown/);
+  }
   assert.match(basePrompt,/forehead or temple skin only/);
-  assert.match(flashPrompt,/If the 5\.5 image has a raised, parted or swept top, clip only the scalp hair/);
   assert.doesNotMatch(flashPrompt,/naturally flowing strands/);
   assert(basePrompt.length<=4000&&flashPrompt.length<=4000);
   assert.equal(await getPrompt('/prompt?hairId=seedream-33'),await getPrompt('/prompt'));
   assert.equal(await getPrompt('/flash-prompt?hairId=seedream-33'),MALE_LAB_FLASH_PROMPT);
   const form=new FormData(),id=randomUUID();
-  form.set('key','inert-byok-key');form.set('requestId',id);form.set('hairId','seedream-37');
+  form.set('key','inert-byok-key');form.set('requestId',id);form.set('hairId',hairId);
   form.set('guide',new Blob([guide],{type:'image/png'}),'guide.png');
   assert.equal((await fetch(base,{method:'POST',body:form})).status,202);
   let result;
@@ -361,10 +369,10 @@ for(const owner of [true,false]){
 }
 
 
-test('current male guides retain the approved registration for all nineteen source references',async()=>{
+test('current male guides retain the approved registration for all source references',async()=>{
  const {createCurrentMaleGuide}=await import('../male-current-composite.js');
  const outfit=await asset('government-uniforms/interior-02.png');
- for(const id of [28,29,30,31,32,33,34,36,37,67,68,69,70,82,83,84,85,86,87]){
+ for(const id of [28,29,30,31,32,33,34,36,37,67,68,69,70,82,83,84,85,86,87,200,201,202]){
   const hair=await asset('male-hairstyles/references/'+id+'.png');
   const options={files:{person:[{buffer:person}],outfit:[{buffer:outfit}],hair:[{buffer:hair}]},fields};
   let fit;

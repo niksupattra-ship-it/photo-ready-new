@@ -220,12 +220,41 @@ test('current male live outfit matches the lab guide, both model requests and fi
 test('male composite accepts every current uploaded hairstyle and rejects retired or mismatched references',async()=>{
  const {resolveMaleCompositeHair}=await import('../male-current-composite.js');
  const {productionHair}=await import('../hairstyle-catalog.js');
- for(const i of [28,29,30,31,32,33,34,36,37,67,68,69,70,82,83,84,85,86,87]){const selected=productionHair('seedream-'+i);assert.equal(resolveMaleCompositeHair(selected).file,i+'.png');}
+ for(const i of [28,29,30,31,32,33,34,36,37,67,68,69,70,82,83,84,85,86,87,200,201,202]){const selected=productionHair('seedream-'+i);assert.equal(resolveMaleCompositeHair(selected).file,i+'.png');}
  assert.equal(resolveMaleCompositeHair(null).id,'seedream-33');
  assert.equal(resolveMaleCompositeHair(null,{interfaceLanguage:'en'}).id,'seedream-33');
  assert.equal(resolveMaleCompositeHair(null,{interfaceLanguage:'en',thaiOutfitAiVersion:'th-full-outfit-ai-v1'}).id,'seedream-33');
  for(const id of [66,71,72,73,74,75,76,77,78])assert.throws(()=>resolveMaleCompositeHair(productionHair('seedream-'+id)));
  assert.throws(()=>resolveMaleCompositeHair({...productionHair('seedream-33'),file:'99.png'}));
+});
+
+test('new male hairstyles keep their individual cuts and use both compact-crown prompts in production',async()=>{
+ const {COMPACT_MALE_HAIR_CATALOG}=await import('../english-male-hair-catalog.js');
+ const {maleTrialBasePrompt,maleTrialFlashPrompt}=await import('../male-composite-hair-prompts.js');
+ const outfitPath='/assets/job-uniforms/male-job-navy-three-piece-burgundy-tie.png';
+ const outfit=await readFile(root+'public'+outfitPath);
+ const mask=await sharp({create:{width:360,height:570,channels:4,background:'#fff'}}).extend({left:60,right:60,top:50,bottom:20,background:'#00000000'}).png().toBuffer();
+ const baseFields={portraitMode:'male',femaleEyeStyle:'natural',thaiOutfitAiVersion:THAI_OUTFIT_AI_VERSION,
+  portraitComposition:'en-outfit-body-v1',englishStudioFinishVersion:englishTemplateBodyFinishForGender('male'),
+  neckOutfitReferencePath:outfitPath,maleLabProcessVersion:MALE_LAB_PROCESS_VERSION,hairReferenceVersion:'picker-hair-v1',femalePreplacedFace:JSON.stringify(evidence)};
+ for(const [index,hair] of COMPACT_MALE_HAIR_CATALOG.entries()){
+  const requestFields={...baseFields,hairId:hair.id,...(index?{creditKind:'hairstyle'}:{})};
+  assert.equal(validateProductionPortrait(input,requestFields).id,hair.id);
+  assert.throws(()=>validateProductionPortrait(input,{...requestFields,maleLabProcessVersion:undefined}),/กรุณาเลือกชุด/);
+  const {requests,runwayGenerate}=runwayImageFixture([png,png]);
+  const requestPortrait=args=>requestRunwayCompositePortrait(args,{generate:runwayGenerate});
+  const stages=[];
+  await processProductionPortrait({input,fields:requestFields,root,key:'inert',removeBackground:async()=>mask,requestPortrait,onStage:async stage=>{stages.push(stage);}});
+  const hairPng=await readFile(root+'public/assets/male-hairstyles/references/'+hair.file);
+  const guide=await currentMaleCompositePayload({files:{person:[input],outfit:[{buffer:outfit}],hair:[{buffer:hairPng}]},fields:requestFields,earSource:mask});
+  assert.deepEqual(stages,['preparing','generation','flash','matting','edges']);
+  assert.deepEqual(requests.map(({model,promptText})=>[model,promptText]),[
+   ['seedream5.5',maleTrialBasePrompt(hair.id)],['seedream5_flash',maleTrialFlashPrompt(hair.id)]
+  ]);
+  for(const {promptText} of requests){assert(promptText.includes(hair.description));assert(promptText.length<=4000);}
+  assert.deepEqual(requests[0].referenceImages,[{uri:guide.image[0]}]);
+  assert.deepEqual(requests[1].referenceImages,[{uri:'https://fixture.cloudfront.net/fixture-1.png'}]);
+ }
 });
 
 test('new female live output is the same framed transparent foreground as the lab',async()=>{
