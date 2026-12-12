@@ -75,6 +75,9 @@ if(originalHairChoice){
  originalHairChoice.addEventListener('change',()=>{syncOriginalHairChoice();refresh();});
 }
 hairInput.addEventListener('change',()=>{
- if(originalHairChoice&&hairInput.files.length){originalHairChoice.checked=false;syncOriginalHairChoice();}
+ if(originalHairChoice){
+  if(hairInput.files.length)originalHairChoice.checked=false;
+  syncOriginalHairChoice();
+ }
  refresh();
 });

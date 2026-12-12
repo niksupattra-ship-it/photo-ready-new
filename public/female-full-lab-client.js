@@ -7,24 +7,33 @@ function labAuthHeaders(){if(labConfig.runwayOwner!=='on')return {};let token=''
 const modelLabel=labConfig.modelLabel||'Dola-Seedream-5.0-pro',sizeLabel=labConfig.sizeLabel||'2K';
 const storageKey=labConfig.storageKey||'seedream-pro-lab-active-v1';let activeId=null,busy=false,checking=false,referenceLoading=false;const urls=[];
 const labels={outfit:'ชุด',person:'คน',hair:'ผม'};
+const originalHairChoice=form.elements.useOriginalHair;
+const originalHairLabel='ทรงเดิม';
+function selectOriginalHair(){
+ originalHairChoice.checked=true;
+ const input=form.elements.hair;
+ input.value='';
+ delete input.dataset.catalogueId;
+ input.dataset.catalogueName=originalHairLabel;
+ input.dispatchEvent(new Event('change'));
+}
 function restoreSnapshot(snapshot){
  if(!snapshot)return;
  $('prompt').value=snapshot.prompt;
  $('order').value=snapshot.order;
- const originalHair=form.elements.useOriginalHair;
+ const restoreOriginalHair=originalHairChoice&&snapshot.useOriginalHair===true;
+ if(originalHairChoice)originalHairChoice.checked=false;
  for(const name of Object.keys(labels)){
+  if(name==='hair'&&restoreOriginalHair)continue;
   const file=snapshot.files?.[name];
-  if(!file&&!(originalHair&&name==='hair'))continue;
+  if(!file&&!(originalHairChoice&&name==='hair'))continue;
   const transfer=new DataTransfer(),input=form.elements[name];
   if(file?.size)transfer.items.add(file);
   input.files=transfer.files;
   if(name==='hair')input.dataset.catalogueId=snapshot.hairId||'';
   input.dispatchEvent(new Event('change'));
  }
- if(originalHair){
-  originalHair.checked=snapshot.useOriginalHair===true;
-  originalHair.dispatchEvent(new Event('change'));
- }
+ if(restoreOriginalHair)selectOriginalHair();
  orderLabels();
 }
 const setBusy=value=>{busy=value;for(const control of form.elements)control.disabled=value;};
@@ -47,7 +56,20 @@ async function loadLabCatalogue(){
 function renderCatalogue(catalogue){
  const gender=$('catalogue-gender').value,category=$('catalogue-category').value,search=$('catalogue-search').value.trim().toLocaleLowerCase();
  const items=(pickerKind==='outfit'?catalogue.outfits:catalogue.hairs).filter(item=>(gender==='all'||item.gender==='all'||item.gender===gender)&&(pickerKind==='hair'||category==='all'||item.group===category)&&`${item.name} ${item.groupName} ${item.id}`.toLocaleLowerCase().includes(search));
- grid.replaceChildren();pickerStatus.textContent=items.length?`${items.length} ตัวเลือก`:'ไม่พบตัวเลือก';
+ grid.replaceChildren();
+ const showOriginal=pickerKind==='hair'&&originalHairChoice&&originalHairLabel.includes(search);
+ if(showOriginal){
+  const button=document.createElement('button');
+  button.type='button';
+  button.className='catalogue-item';
+  button.style.justifyContent='center';
+  button.textContent=originalHairLabel;
+  button.disabled=referenceLoading;
+  button.onclick=()=>{selectOriginalHair();picker.close();};
+  grid.append(button);
+ }
+ const count=items.length+Number(Boolean(showOriginal));
+ pickerStatus.textContent=count?`${count} ตัวเลือก`:'ไม่พบตัวเลือก';
  for(const item of items){const button=document.createElement('button');button.type='button';button.className='catalogue-item';button.dataset.catalogueId=item.id;button.disabled=referenceLoading;const image=document.createElement('img');image.src=item.preview;image.alt=item.name;image.loading='lazy';const name=document.createElement('span');name.textContent=item.name+(item.premium===true?' · 💎':item.premium===false?' · ฟรี':'');button.append(image,name);button.onclick=()=>selectCatalogueItem(item);grid.append(button);}
 }
 async function selectCatalogueItem(item){
