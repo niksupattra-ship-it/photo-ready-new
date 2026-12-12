@@ -9,10 +9,10 @@ import {createCurrentMaleGuide,currentMaleCompositePayload} from '../male-curren
 import {maleTrialCatalogue,maleTrialHairReference} from '../male-trial-catalogue.js';
 import {prepareMaleReferenceHair} from '../male-reference-hair.js';
 
-test('male production and trial share the nineteen approved styles from the original reference PNGs and leaves the shared catalogue unchanged',async()=>{
+test('male production and trial share the approved styles from the original reference PNGs',async()=>{
  const shared=await readFile(new URL('../public/seedream-pro-lab-catalogue.json',import.meta.url));
  const catalogue=await maleTrialCatalogue();
- assert.deepEqual(catalogue.hairs.map(item=>item.id),[28,29,30,31,32,33,34,36,37,67,68,69,70,82,83,84,85,86,87].map(id=>'seedream-'+id));
+ assert.deepEqual(catalogue.hairs.map(item=>item.id),[28,29,30,31,32,33,34,36,37,67,68,69,70,82,83,84,85,86,87,200,201,202].map(id=>'seedream-'+id));
  assert.deepEqual(catalogue.outfits,JSON.parse(shared).outfits);
  for(const item of catalogue.hairs){
   assert.equal(item.reference,'/assets/male-hairstyles/references/'+item.id.slice(9)+'.png');

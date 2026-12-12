@@ -23,7 +23,10 @@ const references={
  84:{sha256:'e4725a66bfd7cb2c5c193e965f4f270c8a9d61382d8f836e8ecd6e090ea96ae4',points:[[554,319],[270,540],[847,540]]},
  85:{sha256:'af89df4bd5d83f2ffc9c21fe398892e7f4aaaba404201096f7833b63d6b93e74',points:[[550,273],[327,452],[791,452]]},
  86:{sha256:'8cd320680c20a5124ecd0f29121ff86be70822f3f61ccb12b5d97a051124c6fe',points:[[530,295],[296,483],[765,483]]},
- 87:{sha256:'f2c29fcde7df1477c6f317d8e68a5ef1e7d698a1a35edae344898f1b78b2b834',points:[[232,177],[93,290],[367,290]]}
+ 87:{sha256:'f2c29fcde7df1477c6f317d8e68a5ef1e7d698a1a35edae344898f1b78b2b834',points:[[232,177],[93,290],[367,290]]},
+ 200:{sha256:'aa0f859f7d4243bdd5a2991537ad0c529daabbf3fb1e7488e35eac6b17357d47',points:[[232,229],[82,382],[382,383]]},
+ 201:{sha256:'c9d6d988ec05e3d08eb48ea8bee8318d8bf05b57b82527b9cdf661939f40f79d',points:[[232,177],[88,382],[382,382]]},
+ 202:{sha256:'e3fa081ee0ace83439e84992ac25f06f67b7da30cfb310d85401c5e54f1a533d',points:[[232,242],[83,379],[374,379]]},
 };
 export const MALE_TRIAL_HAIR_IDS=Object.keys(references).map(Number);
 const root=new URL('./public/',import.meta.url);

@@ -1,9 +1,9 @@
 import sharp from 'sharp';
 import {seedreamReviewPayload,REVIEW_SEEDREAM_MODEL} from './seedream-review-transport.js';
 import {FEMALE_LAB_PROCESS_VERSION} from './female-portrait-prompt.js';
-import {MALE_LAB_FLASH_PROMPT,MALE_LAB_PROMPT} from './male-lab-contract.js';
+import {MALE_LAB_FLASH_PROMPT} from './male-lab-contract.js';
+import {compactMaleFlashPrompt} from './male-composite-hair-prompts.js';
 import {PRODUCTION_LAB_FLASH_PROMPT} from './female-lab-flash-prompt.js';
-import {RUNWAY_MALE_FLASH_PROMPT} from './runway-portrait-prompts.js';
 import {requestRunwayFemaleImage,runwayErrorDetail} from './runway-female-lab-transport.js';
 import {femaleBytesHash} from './female-request-proof.js';
 
@@ -23,14 +23,14 @@ export async function requestRunwayCompositePortrait(options,{generate=requestRu
  if(!options.key)throw Object.assign(Error('ยังไม่ได้ตั้งค่า RUNWAYML_API_SECRET'),{status:503});
  const payload=seedreamReviewPayload(options);
  const femaleBase=options.femalePreplacedVersion===FEMALE_LAB_PROCESS_VERSION&&Boolean(options.preparedFemalePayload);
- const maleBase=Boolean(options.preparedMalePayload)&&options.prompt===MALE_LAB_PROMPT;
+ const maleBase=Boolean(options.preparedMalePayload);
  const femaleFlash=options.femaleFinishingVersion===FEMALE_LAB_PROCESS_VERSION&&options.prompt===PRODUCTION_LAB_FLASH_PROMPT;
- const maleFlash=options.prompt===MALE_LAB_FLASH_PROMPT&&!options.femaleFinishingVersion;
+ const maleFlash=!options.femaleFinishingVersion&&options.prompt&&(options.prompt===MALE_LAB_FLASH_PROMPT||options.prompt===compactMaleFlashPrompt(options.maleHairId));
  const stage=femaleBase||maleBase?'base':femaleFlash||maleFlash?'flash':null;
  const refs=Array.isArray(payload.image)?payload.image:[payload.image];
  if(!stage)return requestRunwayPayload({key:options.key,payload,generate,fetchImpl,timeoutMs});
  if(refs.length!==1||!refs[0]?.startsWith('data:image/png;base64,')||(stage==='flash'&&payload.model!==REVIEW_SEEDREAM_MODEL))throw Object.assign(Error('Invalid Runway composite request'),{status:400});
- const prompt=stage==='base'||femaleFlash?payload.prompt:RUNWAY_MALE_FLASH_PROMPT;
+ const prompt=payload.prompt;
  // The original Buffer carries the provider URL identity for this job.
  const png=stage==='flash'&&Buffer.isBuffer(options.portrait)?options.portrait:Buffer.from(refs[0].split(',')[1],'base64');
  console.info('Runway composite request:',JSON.stringify({stage,gender:femaleBase||femaleFlash?'female':'male',promptSha256:femaleBytesHash(prompt),referenceCount:1}));
