@@ -10,7 +10,7 @@ import {FEMALE_LAB_PROCESS_VERSION} from './female-portrait-prompt.js';
 import {proLabPayload} from './seedream-pro-lab.js';
 
 // Separate BYOK experiment: never touches production prompts, wallet or matting.
-export function registerFemaleLabTransport(app,{fetchImpl=fetch,timeoutMs=240000,ttlMs=600000,route='/api/seedream-pro-lab',payloadFor=proLabPayload,extraFiles=[],fieldLimit=4,flashFinish=false,flashPrompt,processResult=async png=>png,runwayFemaleOwner=null,runwayMaleOwner=null,runwayGenerate=requestRunwayFemaleImage}={}){
+export function registerFemaleLabTransport(app,{fetchImpl=fetch,timeoutMs=240000,ttlMs=600000,route='/api/seedream-pro-lab',payloadFor=proLabPayload,extraFiles=[],fieldLimit=4,flashFinish=false,flashPrompt,flashPromptFor,processResult=async png=>png,runwayFemaleOwner=null,runwayMaleOwner=null,runwayGenerate=requestRunwayFemaleImage}={}){
  const jobs=new Map();
  const runwayOwner=route==='/api/female-production-lab'?runwayFemaleOwner:route==='/api/male-production-lab'?runwayMaleOwner:null;
  const runway=typeof runwayOwner==='function';
@@ -23,7 +23,7 @@ export function registerFemaleLabTransport(app,{fetchImpl=fetch,timeoutMs=240000
  const compositeOnly=['/api/female-production-lab','/api/female-guide-edit-lab','/api/male-production-lab'].includes(route);
  const flashEnabled=flashFinish===true&&compositeOnly;
  if(flashEnabled){
-  app.get(route+'/flash-prompt',(_req,res)=>res.set('Cache-Control','no-store').type('text').send(flashPrompt));
+  app.get(route+'/flash-prompt',(req,res)=>res.set('Cache-Control','no-store').type('text').send(flashPromptFor?.(req.query.hairId)??flashPrompt));
   app.get(route+'/:id/base',(req,res)=>{res.set('Cache-Control','no-store');const job=jobs.get(req.params.id);if(!job?.basePng)return res.status(404).json({error:'ยังไม่มีภาพ V6 หรืองานหมดอายุ'});res.type('png').send(job.basePng);});
  }
  const upload=multer({storage:multer.memoryStorage(),limits:{fileSize:20*1024*1024,files:3+extraFiles.length,fields:fieldLimit,parts:3+fieldLimit+extraFiles.length,fieldSize:64*1024}}).fields([{name:'outfit',maxCount:1},{name:'person',maxCount:1},{name:'hair',maxCount:1},...extraFiles.map(name=>({name,maxCount:1}))]);
@@ -45,7 +45,8 @@ export function registerFemaleLabTransport(app,{fetchImpl=fetch,timeoutMs=240000
    const originalPayload=await payloadFor({prompt:req.body?.prompt,order:req.body?.order,files:req.files,fields:req.body});
    const experimental=['/api/female-production-lab','/api/female-guide-edit-lab'].includes(route);
    const payload=experimental?{...originalPayload,model:'dola-seedream-5-5-261028'}:originalPayload;
-   const body=JSON.stringify(payload),fingerprint=createHash('sha256').update(key).update(body).update(JSON.stringify(req.body?.academicUniformTemplate??null)).digest('hex');
+   const selectedFlashPrompt=flashEnabled?flashPromptFor?.(req.body?.hairId):undefined;
+   const body=JSON.stringify(payload),fingerprint=createHash('sha256').update(key).update(body).update(JSON.stringify([req.body?.academicUniformTemplate??null,selectedFlashPrompt??null])).digest('hex');
    const proof=['/api/female-production-lab','/api/female-guide-edit-lab'].includes(route)?femaleRequestProof(payload,{allowSingleGuide:experimental}):null;
    const prior=jobs.get(id);
    if(prior){if(prior.fingerprint!==fingerprint)return res.status(409).json({error:'ข้อมูลไม่ตรงกับงานเดิม กรุณาเริ่มงานใหม่'});return res.status(202).json({id});}
@@ -54,13 +55,13 @@ export function registerFemaleLabTransport(app,{fetchImpl=fetch,timeoutMs=240000
    if(proof)logFemaleRequestProof('lab',proof,{requestId:id});
    res.status(202).json({id});
    void(async()=>{try{
-    if(runway){
+    if(runway||selectedFlashPrompt){
      job.phase='base';
      const guide=Buffer.from(payload.image[0].split(',')[1],'base64');
      const base=await runwayGenerate({key,prompt:payload.prompt,png:guide,stage:'base',fetchImpl,timeoutMs});
      job.basePng=base;
      job.phase='flash';
-     const {png:edited}=await requestLabFlash({key,prompt:flashPrompt,portrait:base});
+     const {png:edited}=await requestLabFlash({key,prompt:selectedFlashPrompt??flashPrompt,portrait:base});
      job.phase='postprocess';
      job.png=await processResult(edited,{files:req.files,fields:req.body,payload});
      job.flashStatus='success';

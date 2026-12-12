@@ -3,11 +3,13 @@ export {prepareEvidence,prepareLabSubmission} from './female-production-lab-guid
 
 const hair=document.querySelector('input[name="hair"]');
 const prompt=document.getElementById('prompt');
+const flashPromptLink=document.getElementById('flash-prompt-link');
 const is37=(id,file)=>id ? id==='seedream-37' : /^37\.png$/i.test(file?.name||'');
 let revision=0;
 async function refreshPrompt(){
  const current=++revision;
  const suffix=is37(hair.dataset.catalogueId,hair.files[0])?'?hairId=seedream-37':'';
+ flashPromptLink.href='/api/male-production-lab/flash-prompt'+suffix;
  try{
   const response=await fetch('/api/male-production-lab/prompt'+suffix,{cache:'no-store'});
   if(!response.ok)throw Error();
