@@ -222,7 +222,7 @@ export function paintScene(ctx,layers,assets,activeId=null,damage=null){
  if(damage){ctx.beginPath();ctx.rect(damage.x,damage.y,damage.w,damage.h);ctx.clip()}
  ctx.clearRect(0,0,ctx.canvas.width,ctx.canvas.height);ctx.drawImage(cache.under,0,0);ctx.drawImage(cache.active,0,0);ctx.drawImage(cache.over,0,0);ctx.restore();
 }
-export function StudioEditor({purchaseSourcePickerRef,onLoadCleanOutput,onDownloadProblem,onRecoverPaidOutput,onDownloadSignIn,onCheckoutPreview,onReceiveImage,onPurchased,initialLayers,initialEasy=false,initialGender=null,accountScope='',downloadUnlockSignal=null,initialDownloadChoice=null,initialDownloadOpen=false,onSelectSuit,onMeasureSuitFace,onMeasurePortraitHead,onPrepareEnglishOutfitClip,onBalanceHead,onLogout,onNewSource,templates:catalogTemplates=[],collarPins:standardCollarPins=[],chestPins=[],ribbons=[],backgrounds=[],maleHair=[],femaleHair=[],paidHairAccess=false,premiumHairCreditAvailable=false,trialHairRemaining=0,onChangeHair,onLocalPortraitFinish,onRestorePortraitFinish,onHairAiAccess,onPrepareHairOverlay,canReuseHair=()=>false,onMakeup,placement,onProcessPhoto,onPrepareSourceDownload,onBeforeProcess,onReadProcessBalance,onCheckEnglishOutfitAi,onCheckThaiOutfitAi,processing=false,processProgress={},onCancelProcess,onFinishProcess,isProcessCancelled=()=>false,processRemaining=0,paidRemaining,trialRemaining,trialUnlocked=false,hasCredits=trialUnlocked,allOptionsAvailable=false,paidOutputIds=[],paidWarningOutputIds=[],editableOutputIds=[],fullCatalog=false,freeTemplatePaths=[],purchaseSnapshotRef,initialSourcePhoto=null,editingPurchasedImage=false,savedWorkUnlocked=false,onSaveWork,onPurchasedEdit,forceFullStudioRevision=0,openingPurchasedWork=false,onCaptureTrialPhoto,trialPhotoSwitchLocked=false,onModeChange,onPurchasedEditorReady,memberMenu=null,accountSaveNotice,onOpenProject,onOpenSavedWorks,onVerifyOutput,onUseDownloadCredit,onOpenRights,onRequestUnlock,onThaiEditBalance,thaiAccountRemaining,onClose}){
+export function StudioEditor({purchaseSourcePickerRef,onLoadCleanOutput,onDownloadProblem,onRecoverPaidOutput,onDownloadSignIn,onCheckoutPreview,onReceiveImage,onPurchased,initialLayers,initialEasy=false,initialGender=null,accountScope='',downloadUnlockSignal=null,initialDownloadChoice=null,initialDownloadOpen=false,onSelectSuit,onMeasureSuitFace,onMeasurePortraitHead,onPrepareEnglishOutfitClip,onBalanceHead,onLogout,onNewSource,templates:catalogTemplates=[],collarPins:standardCollarPins=[],chestPins=[],ribbons=[],backgrounds=[],maleHair=[],femaleHair=[],paidHairAccess=false,premiumHairCreditAvailable=false,trialHairRemaining=0,onChangeHair,onLocalPortraitFinish,onRestorePortraitFinish,onHairAiAccess,onPrepareHairOverlay,canReuseHair=()=>false,onMakeup,placement,onProcessPhoto,onPrepareSourceDownload,onBeforeProcess,onReadProcessBalance,onCheckEnglishOutfitAi,onCheckThaiOutfitAi,processing=false,processProgress={},onCancelProcess,onFinishProcess,isProcessCancelled=()=>false,processRemaining=0,paidRemaining,trialRemaining,trialUnlocked=false,hasCredits=trialUnlocked,allOptionsAvailable=false,paidOutputIds=[],paidWarningOutputIds=[],editableOutputIds=[],fullCatalog=false,freeTemplatePaths=[],purchaseSnapshotRef,initialSourcePhoto=null,editingPurchasedImage=false,savedWorkUnlocked=false,onSaveWork,onPurchasedEdit,forceFullStudioRevision=0,openingPurchasedWork=false,onCaptureTrialPhoto,trialPhotoSwitchLocked=false,onModeChange,onPurchasedEditorReady,onPurchasedEditorError,memberMenu=null,accountSaveNotice,onOpenProject,onOpenSavedWorks,onVerifyOutput,onUseDownloadCredit,onOpenRights,onRequestUnlock,onThaiEditBalance,thaiAccountRemaining,onClose}){
  const englishFlow=englishPreviewEnabled();
  const templates=useMemo(()=>englishFlow?catalogTemplates:orderThaiFemaleSuits(catalogTemplates),[englishFlow,catalogTemplates]);
  const [easyMode,setEasyMode]=useState(initialEasy&&!englishFlow);
@@ -1002,11 +1002,13 @@ export function StudioEditor({purchaseSourcePickerRef,onLoadCleanOutput,onDownlo
   }
   if(!mounted.current||token!==loading.current||!canCommit())return false;assets.current=map;state.current=next;setLayers(next);setSelected(next.find(l=>l.id===selectedRef.current)?.id||(touch?null:lastItem(next)?.id)||null);setReady(true);setStatus('');return true;
  }catch(e){if(mounted.current&&token===loading.current&&canCommit()){lastHydrateErrorRef.current=e;setReady(assets.current.size>0);setStatus(e.message)}return false}finally{if(token===loading.current)hydratingRef.current=false}}
- useEffect(()=>{mounted.current=true;hydrate(state.current);return()=>{mounted.current=false;++loading.current}},[]);
- // The purchased-photo preview remains visible until real editable layers are
- // fully hydrated. Notifying on the successful ready state prevents a blank
- // transition while the original layers are still decoding.
- useEffect(()=>{if(ready)onPurchasedEditorReady?.()},[ready,onPurchasedEditorReady]);
+ useEffect(()=>{
+  mounted.current=true;
+  void hydrate(state.current).then(loaded=>{
+   if(!loaded&&mounted.current&&lastHydrateErrorRef.current)onPurchasedEditorError?.(lastHydrateErrorRef.current);
+  });
+  return()=>{mounted.current=false;++loading.current};
+ },[]);
  const paintEditorScene=(ctx,scene=state.current,activeId=null,damage=null)=>{
   const preview=suitRequestRef.current?.preview;
   if(!preview){paintScene(ctx,scene,assets.current,activeId,damage);return}
@@ -1016,7 +1018,15 @@ export function StudioEditor({purchaseSourcePickerRef,onLoadCleanOutput,onDownlo
   // makes the face soften and sharpen again whenever the full PNG arrives.
   paintScene(ctx,next,map);
  };
- useEffect(()=>{if(!ready)return;const ctx=canvasRef.current.getContext('2d');if(comparing&&before.current)paintOriginal(ctx,before.current);else paintEditorScene(ctx,layers)},[layers,ready,revision,comparing,compareReady,previewSize?.width,previewSize?.height]);
+ useEffect(()=>{
+  if(!ready)return;
+  try{
+   const ctx=canvasRef.current.getContext('2d');
+   if(comparing&&before.current)paintOriginal(ctx,before.current);else paintEditorScene(ctx,layers);
+   // Keep the purchased preview until the hydrated layers have been painted.
+   onPurchasedEditorReady?.();
+  }catch(error){if(onPurchasedEditorError)onPurchasedEditorError(error);else throw error}
+ },[layers,ready,revision,comparing,compareReady,previewSize?.width,previewSize?.height,onPurchasedEditorReady,onPurchasedEditorError]);
  const getBounds=(a,src)=>{if(!a)return null;const sideImage=a.parts&&(src===a.parts.left||src===a.parts.right);
   if(sideImage)return collarBaseBounds(a,a.sourceFrame)[src===a.parts.left?'left':'right'];
   if(a.parts&&(src||a.original)===a.original&&!a.warped){const base=collarBaseBounds(a,a.sourceFrame);return unionPinBounds(['left','right'].map(side=>collarPinBounds(base[side],a.pinLayer||{},side)))}
