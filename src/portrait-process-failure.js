@@ -27,6 +27,9 @@ export function describePortraitFailure(error,english=false){
  if(code==='RUNWAY_ASSET_INVALID'){
   return make('guide_preparation','Image reference rejected','The image provider rejected the reference prepared for this job. Your source photo is kept.','ผู้ให้บริการไม่รับภาพอ้างอิง','ผู้ให้บริการ AI ปฏิเสธภาพอ้างอิงที่ระบบเตรียมให้ รูปต้นฉบับยังอยู่');
  }
+ if(code==='RUNWAY_INPUT_VALIDATION'){
+  return make('provider_rejected','Image generation input rejected',`${model||'The image provider'} rejected the input for this job. Your source photo is kept.`,`${model||'ผู้ให้บริการ AI'} ไม่รับข้อมูลสำหรับสร้างรูป`,`ผู้ให้บริการหยุดงานตอนตรวจข้อมูลที่ส่งไป รูปต้นฉบับยังอยู่`);
+ }
  if(code==='RUNWAY_QUOTA_EXHAUSTED'){
   return make('provider_unavailable','Photo generation quota reached','The image provider has reached its rolling 24-hour quota. Your source photo is kept.','โควต้าสร้างรูปชั่วคราวเต็ม','ผู้ให้บริการรับงานครบตามโควต้าย้อนหลัง 24 ชั่วโมง รูปต้นฉบับยังอยู่');
  }

@@ -91,7 +91,13 @@ test('verified 159 top-up keeps the last completed portrait and five credits acr
   await add('topup-newer',wallet,'completed',1);
   const refreshed=await reserve(wallet,c=>pinThaiTopUpPhoto(c,wallet,guest,claim));
   assert.equal(refreshed.payload.topUpPhotoJobId,'topup-latest');
-  await store.claimDirect(order,{referenceHash:'c'.repeat(64),date:new Date().toISOString()});
+  const verified=receipt();
+  delete verified.data.rawSlip.countryCode;
+  delete verified.data.rawSlip.receiver.bank;
+  verified.data.rawSlip.amount.local={amount:0};
+  verified.data.matchedAccount={bank:{code:'PROMPTPAY'},bankNumber:phone};
+  const evidence=validateDirectSlip(verified,{amount:159,createdAt:order.created_at,registeredAccount:{bankCode:'PROMPTPAY',bankNumber:phone},promptpayId:phone});
+  await store.claimDirect(order,evidence);
   const pay=()=>creditPaid(wallet,order.intent_id,THAI_ACCOUNT_AUTO5_PACKAGE,'',{includeImageEntitlements:false});
   const first=await pay(),again=await pay();
   assert.equal(first.thaiAutoRemaining,5);assert.equal(first.savedPhotoJobId,'topup-latest');
@@ -190,6 +196,37 @@ test('domestic non-conversion metadata can be zero only with independently confi
   const x=receipt();x.data.rawSlip.amount.local={amount:0,currency};assert.match(validateDirectSlip(x,order).referenceHash,/^[a-f0-9]{64}$/);
   delete x.data.isAmountMatched;assert.throws(()=>validateDirectSlip(x,order),/direct_slip_currency_mismatch/);
  }
+});
+test('zero conversion with absent country and currency uses the matched registered PromptPay alias',()=>{
+ const x=receipt(),pinned={...order,registeredAccount:{bankCode:'PROMPTPAY',bankNumber:phone}};
+ delete x.data.rawSlip.countryCode;
+ delete x.data.rawSlip.receiver.bank;
+ x.data.rawSlip.amount.local={amount:0};
+ x.data.matchedAccount={bank:{code:'PROMPTPAY'},bankNumber:phone};
+ assert.equal(validateDirectSlip(x,pinned).referenceHash,validateDirectSlip(receipt(),order).referenceHash);
+ for(const change of [
+  v=>{delete v.data.isAmountMatched;},
+  v=>{v.data.rawSlip.amount.local.currency='USD';},
+  v=>{v.data.rawSlip.countryCode='US';},
+  v=>{v.data.rawSlip.receiver.account.proxy.account='080xxx9999';},
+  v=>{delete v.data.matchedAccount;},
+ ]){const bad=structuredClone(x);change(bad);assert.throws(()=>validateDirectSlip(bad,pinned));}
+ assert.throws(()=>validateDirectSlip(x,order));
+});
+test('restart can check a zero conversion receipt against the branch bank with the same original reference',async()=>{
+ const x=receipt(),calls=[];
+ delete x.data.rawSlip.countryCode;
+ x.data.rawSlip.amount.local={amount:0,currency:'000'};
+ x.data.isDuplicate=true;
+ const provider=createEasySlip({apiKey:'fixture',promptpayId:phone,fetchImpl:async url=>{
+  calls.push(new URL(url).pathname);
+  if(url.includes('/bank-accounts'))return {ok:true,json:async()=>({success:true,data:{total:1,items:[{bankCode:'004',bankNumber:'0000123456'}]}})};
+  return {ok:true,json:async()=>x};
+ }});
+ const evidence=await provider.verify({buffer:Buffer.from('test'),mimetype:'image/png'},{intent_id:'es_test',created_at:order.createdAt},159);
+ assert.equal(evidence.referenceHash,validateDirectSlip(receipt(),order).referenceHash);
+ assert.equal(evidence.providerDuplicate,true);
+ assert.deepEqual(calls,['/v2/verify/bank','/v2/bank-accounts']);
 });
 test('explicit foreign country, foreign currency or inconsistent positive local amount is rejected',()=>{
  for(const [country,currency,amount] of [['US','THB',159],['TH','USD',159],['TH','840',0],['TH','THB',158],['TH','000',159]]){
