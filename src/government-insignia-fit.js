@@ -1,4 +1,5 @@
 import {isKhakiUniform,khakiChestCenter,khakiRibbonCenter,KHAKI_COLLAR_PLACEMENT,KHAKI_COLLAR_SIZE_SCALE,KHAKI_CHEST_SIZE_SCALE} from './khaki-insignia.js';
+import {isPoliceKhaki,POLICE_KHAKI_TEMPLATE,POLICE_KHAKI_ANCHORS} from './police-insignia.js';
 import {clearLapelPins} from './lapel-pin-clearance.js';
 import {measureMalePockets} from './male-uniform-seams.js';
 import {measureMaleStandingCollar,measureMaleChestLine} from './male-standing-collar.js';
@@ -93,7 +94,7 @@ export function easyGovernmentCollarType(templatePath='',gender='female'){
  // Match the actual shirt / standing collar / lapel garment selected in the catalogue.
  const path=String(templatePath||'').toLowerCase();
  if(/(?:formal-tie-suit|navy-suit|open-collar-suit)/.test(path))return 'lapel';
- if(isKhakiUniform(path)||/(?:white-shirt)/.test(path))return 'shirt';
+ if(isKhakiUniform(path)||isPoliceKhaki(path)||/(?:white-shirt)/.test(path))return 'shirt';
  return gender==='female'?'lapel':'stand';
 }
 export function easyGovernmentReferencePreset(frame,gender='female',templatePath=''){
@@ -324,6 +325,7 @@ export function easyGovernmentInsigniaFit(image,gender='female',templatePath='')
 // including the collar and torso offsets present in the asset itself.
 // Normalized widths are of visible, alpha-cropped accessory art.
 export const GOVERNMENT_TEMPLATE_ANCHORS=Object.freeze({
+ [POLICE_KHAKI_TEMPLATE]:POLICE_KHAKI_ANCHORS,
  '/assets/government-uniforms/female-operational.png':{
   collar:{left:.299,right:.697,y:.293,width:.047},
   chest:{x:.197,y:.546,width:.112},ribbon:{x:.809,top:.518,width:.290}},
@@ -355,7 +357,7 @@ export function governmentPngTemplatePlacement(suit,gender='female'){
  if(!anchors||!suit?.visible||suit?.warpSource||suit?.suitPreviewOnly)return null;
  const frame=suit.collarFrame||suit.sourceFrame;
  if(!frame||![frame.x,frame.y,frame.w,frame.h].every(Number.isFinite)||frame.w<=0||frame.h<=0)return null;
- const preset={collar:{...anchors.collar},chest:{...anchors.chest},ribbon:{...anchors.ribbon}};
+ const preset=Object.fromEntries(Object.entries(anchors).map(([kind,placement])=>[kind,{...placement}]));
  // Preserve the artwork proportions and prevent outer-edge overrun.
  preset.ribbon.x=clamp(preset.ribbon.x,.52+preset.ribbon.width/2,.99-preset.ribbon.width/2);
  preset.chest.x=clamp(preset.chest.x,.01+preset.chest.width/2,.48-preset.chest.width/2);
@@ -658,13 +660,15 @@ export const EASY_FEMALE_REFERENCE_INSIGNIA=Object.freeze({
 });
 export function easyGovernmentNativeReferenceFit(suit,gender='female',W=900,H=1200){
  const path=String(suit?.templatePath||'').split('?')[0];
- const khaki=isKhakiUniform(path);
- if(gender!=='female'||(!khaki&&!/^\/assets\/government-uniforms\/female-(operational|senior|academic|government-employee)\.png$/.test(path))||
+ const khaki=isKhakiUniform(path),police=isPoliceKhaki(path);
+ const femaleReference=gender==='female'&&(khaki||/^\/assets\/government-uniforms\/female-(operational|senior|academic|government-employee)\.png$/.test(path));
+ if((!police&&!femaleReference)||
   !suit?.visible||suit.warpSource||(!khaki&&suit.suitPreviewOnly)||suit.rotation||suit.neckWidth||suit.neckHeight||
   (suit.squeezeX??1)!==1||(suit.squeezeY??1)!==1)return null;
  const source=suit.collarFrame||suit.sourceFrame,scale=suit.scale??1;
  if(!source||![source.x,source.y,source.w,source.h,scale,suit.x??0,suit.y??0].every(Number.isFinite)||source.w<=0||source.h<=0||scale<=0)return null;
  const frame={x:W/2+(suit.x||0)+(source.x-W/2)*scale,y:H/2+(suit.y||0)+(source.y-H/2)*scale,w:source.w*scale,h:source.h*scale};
+ if(police)return {frame,preset:POLICE_KHAKI_ANCHORS,needsReview:false,confidence:'native-reference-registered',calibratedTemplate:path,collarType:'shirt'};
  const preset=Object.fromEntries(Object.entries(EASY_FEMALE_REFERENCE_INSIGNIA).map(([k,v])=>[k,{...v}]));
  if(khaki){
   preset.collar={...KHAKI_COLLAR_PLACEMENT};

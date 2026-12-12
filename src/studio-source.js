@@ -5,6 +5,7 @@ import {collarRenderCenterY} from './male-collar-pin-size.js';
 import {chestPinRenderScale} from './chest-pin-size.js';
 import {boundedPhotoCanvas} from './photo-input.js';
 import thumbnailMap from './studio-thumbnail-map.json' with {type:'json'};
+const singleBadgeKinds=['chest','ribbon','rank'];
 export function nativeSource(im){const c=boundedPhotoCanvas(im);try{const source=c.toDataURL('image/png');if(!source.startsWith('data:image/'))throw Error('เตรียมภาพไม่สำเร็จ กรุณาลองเลือกภาพใหม่');return source}finally{c.width=1;c.height=1}}
 async function cropSource(src){const im=await load(src),c=make(im.naturalWidth,im.naturalHeight),x=c.getContext('2d',{willReadFrequently:true});x.drawImage(im,0,0);const d=x.getImageData(0,0,c.width,c.height).data;let l=c.width,t=c.height,r=-1,b=-1;for(let y=0;y<c.height;y++)for(let px=0;px<c.width;px++)if(d[(y*c.width+px)*4+3]>8){l=Math.min(l,px);r=Math.max(r,px);t=Math.min(t,y);b=Math.max(b,y)}if(r<l)throw Error('ภาพเครื่องหมายไม่มีส่วนที่แสดง');const out=make(r-l+1,b-t+1);out.getContext('2d').drawImage(c,l,t,out.width,out.height,0,0,out.width,out.height);return out}
 // Cropping immutable source pixels is independent of placement and edit masks.
@@ -23,8 +24,8 @@ async function cropped(src){
 }
 async function buildNativeAsset(kind,option,frame,preset,maxDensity=2,originalOption=option){
  if(kind==='suit'||kind==='background'){const im=await load(kind==='suit'?option.template:option.src);const source=make(im.naturalWidth||im.width,im.naturalHeight||im.height);source.getContext('2d').drawImage(im,0,0);return {source,sourceFrame:kind==='suit'?frame:{x:0,y:0,w:900,h:1200},collarParts:null}}
- if(['chest','collar','ribbon'].includes(kind)&&!Number.isFinite(preset[kind]?.height)&&Number.isFinite(option.sizeScale)&&option.sizeScale>0)preset={...preset,[kind]:{...preset[kind],width:preset[kind].width*option.sizeScale}};
- if(kind==='chest'||kind==='ribbon'){
+ if((kind==='collar'||singleBadgeKinds.includes(kind))&&!Number.isFinite(preset[kind]?.height)&&Number.isFinite(option.sizeScale)&&option.sizeScale>0)preset={...preset,[kind]:{...preset[kind],width:preset[kind].width*option.sizeScale}};
+ if(singleBadgeKinds.includes(kind)){
   const c=await cropped(option.src),v=preset[kind];
   let w=frame.w*v.width,h=w*c.height/c.width;
   if(Number.isFinite(v.height)){h=frame.w*v.height;w=h*c.width/c.height}
@@ -32,28 +33,36 @@ async function buildNativeAsset(kind,option,frame,preset,maxDensity=2,originalOp
   const centered=kind==='chest'||Number.isFinite(v.centerY),y=kind==='chest'?v.y:(v.centerY??v.top);
   return {source:c,sourceFrame:{x:frame.x+frame.w*v.x-w/2,y:frame.y+frame.h*y-(centered?h/2:0),w,h},collarParts:null};
  }
- const left=await cropped(option.left),right=await cropped(option.right),v=preset.collar;
- let w=frame.w*v.width,y=frame.y+frame.h*v.y;
- const ratio=Math.max(left.height/left.width,right.height/right.width);
+ const pins=await Promise.all([option.left,option.right].map(src=>src?cropped(src):null)),v=preset.collar;
+ let commonWidth=frame.w*v.width;
+ const ratio=Math.max(...pins.filter(Boolean).map(pin=>pin.height/pin.width));
  const bands=v.bands||((Number.isFinite(v.bandTop)&&Number.isFinite(v.bandBottom))?{left:{top:v.bandTop,bottom:v.bandBottom},right:{top:v.bandTop,bottom:v.bandBottom}}:null);
  // Equal-sized pins use the shallower band, while each center follows its
  // own collar seam. A shared intersection wrongly pushed the left pin down.
  if(bands){
   const available=Math.min(...Object.values(bands).map(band=>band.bottom-band.top))*frame.h;
-  if(available>0)w=Math.min(w,available*(v.bandFill??.82)/ratio);
+  if(available>0)commonWidth=Math.min(commonWidth,available*(v.bandFill??.82)/ratio);
  }
- if(Number.isFinite(v.renderScale)&&v.renderScale>0)w*=v.renderScale;
- const frames=[left,right].map((c,i)=>{
+ if(Number.isFinite(v.renderScale)&&v.renderScale>0)commonWidth*=v.renderScale;
+ const frames=pins.map((c,i)=>{
+  if(!c)return null;
+  const w=i&&Number.isFinite(v.rightWidth)?frame.w*v.rightWidth:commonWidth;
   const band=bands?.[i?'right':'left'],h=w*c.height/c.width;
-  let cy=y;
+  let cy=frame.y+frame.h*(i?(v.rightY??v.y):v.y);
   if(band){const top=frame.y+frame.h*band.top,bottom=frame.y+frame.h*band.bottom;cy=(top+bottom)/2}
   cy=collarRenderCenterY(cy,frame.y,v);
   return {x:frame.x+frame.w*(i?v.right:v.left)-w/2,y:cy-h/2,w,h};
  });
  // Preserve native insignia detail and room for the existing independent +/-300px controls.
  const f={x:-128,y:-128,w:0,h:0};f.w=1156;f.h=1456;
- const density=Math.min(maxDensity,Math.max(left.width/w,right.width/w)),bw=Math.ceil(f.w*density),bh=Math.ceil(f.h*density);if(bw>16384||bh>8192)throw Error('ภาพเข็มมีขนาดใหญ่เกินขีดจำกัดเลเยอร์');
- const parts=[left,right].map((c,i)=>{const out=make(bw,bh),q=frames[i];out.getContext('2d').drawImage(c,(q.x-f.x)*bw/f.w,(q.y-f.y)*bh/f.h,q.w*bw/f.w,q.h*bh/f.h);return out});const combined=make(bw,bh);for(const c of parts)combined.getContext('2d').drawImage(c,0,0);
+ const density=Math.min(maxDensity,Math.max(...pins.map((pin,i)=>pin?pin.width/frames[i].w:0)));
+ const bw=Math.ceil(f.w*density),bh=Math.ceil(f.h*density);if(bw>16384||bh>8192)throw Error('ภาพเข็มมีขนาดใหญ่เกินขีดจำกัดเลเยอร์');
+ const parts=pins.map((pin,i)=>{
+  const out=make(bw,bh),q=frames[i];
+  if(pin)out.getContext('2d').drawImage(pin,(q.x-f.x)*bw/f.w,(q.y-f.y)*bh/f.h,q.w*bw/f.w,q.h*bh/f.h);
+  return out;
+ });
+ const combined=make(bw,bh);for(const part of parts)combined.getContext('2d').drawImage(part,0,0);
  return {source:combined,sourceFrame:f,collarParts:{left:parts[0],right:parts[1]}};
 }
 
@@ -74,13 +83,13 @@ export async function nativeAsset(kind,option,frame,preset){
 // Lightweight display sources only. Full-resolution nativeAsset remains the
 // sole source committed to editor state, history and exported files.
 function thumbnailOption(kind,option){
- const fields=kind==='collar'?['left','right']:['chest','ribbon'].includes(kind)?['src']:[];
+ const fields=kind==='collar'?['left','right'].filter(side=>option?.[side]):singleBadgeKinds.includes(kind)?['src']:[];
  if(!fields.length||fields.some(key=>!thumbnailMap[option?.[key]]))return null;
  return {...option,...Object.fromEntries(fields.map(key=>[key,thumbnailMap[option[key]]]))};
 }
 export function warmAssetPreview(kind,option){
  const small=thumbnailOption(kind,option);if(!small)return Promise.resolve(null);
- return Promise.all((kind==='collar'?[small.left,small.right]:[small.src]).map(load));
+ return Promise.all((kind==='collar'?[small.left,small.right]:[small.src]).filter(Boolean).map(load));
 }
 export function nativeAssetPreview(kind,option,frame,preset){
  const small=thumbnailOption(kind,option);if(!small)return Promise.resolve(null);
