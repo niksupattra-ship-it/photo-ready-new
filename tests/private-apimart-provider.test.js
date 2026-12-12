@@ -241,6 +241,7 @@ test('Runway terminal task failures report the failed step without submitting an
   ['base','FAILED','SAFETY.INPUT.IMAGE','RUNWAY_CONTENT_REJECTED','provider_rejected'],
   ['base','FAILED','INPUT_PREPROCESSING.SAFETY.TEXT','RUNWAY_CONTENT_REJECTED','provider_rejected'],
   ['base','FAILED','THIRD_PARTY.UNAVAILABLE','RUNWAY_MODEL_UNAVAILABLE','provider_unavailable'],
+  ['base','FAILED','THIRD_PARTY.INPUT_VALIDATION','RUNWAY_INPUT_VALIDATION','provider_rejected'],
   ['base','FAILED','ASSET.INVALID','RUNWAY_ASSET_INVALID','guide_preparation'],
   ['flash','CANCELED',null,'RUNWAY_TASK_CANCELLED','network'],
  ]){
@@ -265,6 +266,38 @@ test('Runway terminal task failures report the failed step without submitting an
   assert.equal(submissions,1);
  }
  assert.equal(describePortraitFailure(portraitJobError('ประมวลผลไม่สำเร็จ: Runway task FAILED')).title,'AI สร้างรูปไม่สำเร็จ');
+});
+
+test('only an explicit terminal input-image fetch failure changes transport once with identical bytes',async()=>{
+ const {requestRunwayFemaleImage,runwayErrorDetail}=await import('../runway-female-lab-transport.js');
+ const sharp=(await import('sharp')).default;
+ const png=await sharp({create:{width:160,height:200,channels:3,background:'#788399'}}).png().toBuffer();
+ const output='https://fixture.cloudfront.net/portrait.png';
+ for(const repeatedFailure of [false,true]){
+  let submissions=0,uploads=0;
+  const fetchImpl=async (input,options)=>{
+   const path=new URL(input).pathname;
+   if(path==='/v1/text_to_image'){
+    const payload=JSON.parse(options.body);
+    assert.equal(payload.promptText,'unchanged guide');
+    assert.match(payload.referenceImages[0].uri,submissions? /^runway:\/\/original$/ : /^data:image\/png;base64,/);
+    return Response.json({id:'accepted-'+(++submissions)});
+   }
+   if(path==='/v1/uploads')return Response.json({uploadUrl:'https://upload.example.com/signed',fields:{key:'inert'},runwayUri:'runway://original'});
+   if(path==='/signed'){
+    assert.deepEqual(Buffer.from(await options.body.get('file').arrayBuffer()),png);
+    uploads++;return new Response(null,{status:204});
+   }
+   if(path==='/v1/tasks/accepted-1'||(repeatedFailure&&path==='/v1/tasks/accepted-2'))return Response.json({status:'FAILED',failureCode:'THIRD_PARTY.INPUT_VALIDATION',failure:'Unable to download the input image from the URL'});
+   if(path==='/v1/tasks/accepted-2')return Response.json({status:'SUCCEEDED',output:[output]});
+   assert.equal(String(input),output);return new Response(png);
+  };
+  const request=requestRunwayFemaleImage({key:'inert',prompt:'unchanged guide',png,stage:'base',fetchImpl,pollMs:1});
+  if(repeatedFailure)await assert.rejects(request,error=>runwayErrorDetail(error)==='RUNWAY_REFERENCE_REJECTED [base]');
+  else assert.deepEqual(await request,png);
+  assert.equal(submissions,2);
+  assert.equal(uploads,1);
+ }
 });
 
 test('Runway reports only active portrait quota counts and stops retrying an explicit daily limit',async()=>{

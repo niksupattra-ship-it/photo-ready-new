@@ -46,12 +46,12 @@ export function validateDirectSlip(body,{amount,createdAt,now=Date.now(),promptp
  const noConversion=!present(local)||local===0;
  const noCurrency=!currency||currency==='000'||currency==='0';
  const primaryConfirmed=d.isAmountMatched===true&&equalAmount(d.amountInOrder)&&equalAmount(d.amountInSlip);
- const domesticNoConversion=domestic&&primaryConfirmed&&noConversion&&(baht||noCurrency);
- if(country&&!domestic||!baht&&!noCurrency||(!baht&&noCurrency&&!noConversion)||present(local)&&!equalAmount(local)&&!domesticNoConversion){
+ const rejectCurrency=()=>{
   const error=failure('direct_slip_currency_mismatch');
   error.currencyDiagnostic={country:domestic?'TH':country?'other':'absent',currency:baht?'THB':noCurrency?'absent':'other',local:noConversion?'absent_or_zero':equalAmount(local)?'matches':'different',primaryConfirmed};
   throw error;
- }
+ };
+ if(country&&!domestic||!baht&&!noCurrency||(!baht&&!noConversion)||present(local)&&local!==0&&!equalAmount(local))rejectCurrency();
  const proxy=receiver?.account?.proxy,bank=receiver?.account?.bank,account=bank?.account;
  const pp=directPromptpayId(promptpayId),ppNumber=pp.msisdn||pp.natId;
  const normalizeNumber=v=>String(v??'').replace(/[ -]/g,'').toLowerCase();
@@ -88,6 +88,11 @@ export function validateDirectSlip(body,{amount,createdAt,now=Date.now(),promptp
   if(registeredAccount&&(registered!==pinnedNumber||String(m.bank.code)!==pinnedBank))rejectReceiver('direct_slip_receiver_mismatch');
   if(!registered||!sameBank||!(matchesMasked(account,registered)||registered===ppNumber&&compatibleProxy||independentlyVerified))rejectReceiver('direct_slip_receiver_mismatch');
  }
+ // Banks can return 0 for the unused conversion record. When the country
+ // and currency fields are both absent, require a matched Thai destination.
+ const matchedRegisteredBank=m&&String(m.bank?.code||'')===pinnedBank&&exact(m.bankNumber,pinnedNumber)&&matchesMasked(account,pinnedNumber);
+ const verifiedThaiDestination=confirmedPromptPay||pinned&&/^\d{3}$/.test(pinnedBank)&&(independentlyVerified||matchedRegisteredBank);
+ if(local===0&&(!primaryConfirmed||!(domestic||baht||verifiedThaiDestination)))rejectCurrency();
  const date=Date.parse(raw.date),start=new Date(createdAt).getTime();
  if(!Number.isFinite(start)||!Number.isFinite(date)||date<start-30000||date>now+30000||date>start+ORDER_TTL){
   const error=failure('direct_slip_time_mismatch');
@@ -145,9 +150,11 @@ export function createEasySlip({apiKey,promptpayId,fetchImpl=fetch}={}){
    // to know the receiver. Read the branch's registered account when needed.
    const id=directPromptpayId(promptpayId),number=id.msisdn||id.natId;
    const matchedProxy=normalizedProxy(out?.data?.matchedAccount?.bankNumber,Boolean(id.msisdn))===number;
+   const raw=out?.data?.rawSlip;
+   const needsThaiDestination=!String(raw?.countryCode??'').trim()&&raw?.amount?.local?.amount===0;
    // Do not let the cached bank-account registration from before a
    // dashboard change reject a newly matched PromptPay registration.
-   if(!account&&!out?.data?.matchedAccount||matchedProxy&&(!account||normalizedProxy(account.bankNumber,Boolean(id.msisdn))!==number||String(account.bankCode||'')!==String(out.data.matchedAccount.bank?.code||''))){
+   if(!account&&(needsThaiDestination||!out?.data?.matchedAccount)||matchedProxy&&(!account||normalizedProxy(account.bankNumber,Boolean(id.msisdn))!==number||String(account.bankCode||'')!==String(out.data.matchedAccount.bank?.code||''))){
     try{
      const list=await request('/v2/bank-accounts?limit=100');
      if(list?.success===true){

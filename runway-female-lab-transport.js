@@ -57,13 +57,24 @@ export function runwayErrorDetail(error){
 }
 function runwayTaskFailure(state,{taskId,stage,model}){
  const failureCode=typeof state.failureCode==='string'&&/^(?:SAFETY|INTERNAL|INPUT_PREPROCESSING|ASSET|THIRD_PARTY)(?:\.[A-Z0-9_]{1,24}){0,4}$/.test(state.failureCode)?state.failureCode:null;
+ const detail=typeof state.failure==='string'?state.failure:'';
  let code='RUNWAY_TASK_FAILED';
  if(state.status!=='FAILED')code='RUNWAY_TASK_CANCELLED';
  else if(/^(?:INPUT_PREPROCESSING\.)?SAFETY\./.test(failureCode??''))code='RUNWAY_CONTENT_REJECTED';
  else if(failureCode==='THIRD_PARTY.UNAVAILABLE')code='RUNWAY_MODEL_UNAVAILABLE';
  else if(failureCode?.startsWith('ASSET.INVALID'))code='RUNWAY_ASSET_INVALID';
+ else if(failureCode==='THIRD_PARTY.INPUT_VALIDATION'){
+  if(/(?:content moderation|safety policy|sensitive content|input image sensitive)/i.test(detail))code='RUNWAY_CONTENT_REJECTED';
+  else if(/(?:failed|could not|unable) to (?:download|fetch|retrieve) (?:the )?(?:reference|input) image (?:from (?:the )?url|url)/i.test(detail))code='RUNWAY_REFERENCE_REJECTED';
+  else code='RUNWAY_INPUT_VALIDATION';
+ }
  console.warn('Runway task ended:',JSON.stringify({taskId,stage,model,status:state.status,failureCode,code}));
  return Object.assign(Error('Runway task '+state.status),{runwayTaskFailure:true,code,stage});
+}
+function acceptedTaskId(task){
+ const id=task?.id;
+ if(typeof id!=='string'||! /^[a-zA-Z0-9_-]{1,150}$/.test(id))throw Error('Runway missing task ID');
+ return id;
 }
 function retryDelay(response,attempt){
  const value=response.headers.get('retry-after')?.trim();
@@ -163,6 +174,15 @@ export async function requestRunwayFemaleImage({key,prompt,png,images,stage,mode
  for(const input of inputs){const reference=await referenceUri(input,stage,json,fetchImpl,signal);references.push({uri:reference.uri});console.info('Runway image reference:',JSON.stringify({stage,method:reference.method,bytes:input.length}));}
  const payload={model,ratio,promptText:prompt,referenceImages:references,outputCount:1,outputFormat:'png'};
  const submit=()=>json(endpoint+'/text_to_image',{method:'POST',body:JSON.stringify(payload)},true);
+ const canChangeReferenceTransport=()=>payload.referenceImages.some(({uri})=>!uri.startsWith('runway://'));
+ const submitOriginalUploads=async()=>{
+  payload.referenceImages=[];
+  for(const input of inputs){
+   const {uri}=await referenceUri(input,stage,json,fetchImpl,signal,true);
+   payload.referenceImages.push({uri});
+  }
+  return submit();
+ };
  let task;
  try{task=await submit();}catch(error){
   if(error.code==='RUNWAY_REQUEST_REJECTED'){
@@ -180,21 +200,21 @@ export async function requestRunwayFemaleImage({key,prompt,png,images,stage,mode
   if(error.code)console.warn('Runway submission rejected:',JSON.stringify({stage,model,code:error.code}));
   // An explicitly rejected reference has no task. Resend the same bytes via
   // an ephemeral provider upload; do not repeat ambiguous or billed requests.
-  if(error.code!=='RUNWAY_REFERENCE_REJECTED'||!references.some(({uri})=>!uri.startsWith('runway://')))throw error;
-  payload.referenceImages=[];
-  for(const input of inputs){
-   const {uri}=await referenceUri(input,stage,json,fetchImpl,signal,true);
-   payload.referenceImages.push({uri});
-  }
-  task=await submit();
+  if(error.code!=='RUNWAY_REFERENCE_REJECTED'||!canChangeReferenceTransport())throw error;
+  task=await submitOriginalUploads();
  }
- const taskId=task?.id;
- if(typeof taskId!=='string'||! /^[a-zA-Z0-9_-]{1,150}$/.test(taskId))throw Error('Runway missing task ID');
+ let taskId=acceptedTaskId(task);
  while(!signal.aborted){
   await delay(pollMs,undefined,{signal});
   const state=await json(endpoint+'/tasks/'+encodeURIComponent(taskId),{method:'GET'},true);
   if(typeof state?.status!=='string')throw Error('Runway invalid API response');
-  if(['FAILED','CANCELED','CANCELLED'].includes(state.status))throw runwayTaskFailure(state,{taskId,stage,model});
+  if(['FAILED','CANCELED','CANCELLED'].includes(state.status)){
+   const error=runwayTaskFailure(state,{taskId,stage,model});
+   // Only a known terminal reference retrieval failure can use a different transport.
+   if(error.code!=='RUNWAY_REFERENCE_REJECTED'||!canChangeReferenceTransport())throw error;
+   taskId=acceptedTaskId(await submitOriginalUploads());
+   continue;
+  }
   if(state.status!=='SUCCEEDED')continue;
   const url=providerUrl(state.output?.[0]);
   const response=await fetchImpl(url,{signal,redirect:'error'});
