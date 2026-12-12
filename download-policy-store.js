@@ -245,13 +245,18 @@ export function createDownloadPolicy(pool,{prepareSavedWorks=async()=>{},prepare
   },
   async inputForWork(wallet,work){await ready();const r=await pool.query('UPDATE download_works SET photo_used_at=clock_timestamp() WHERE id=$1 AND wallet_id=$2 AND canonical_image IS NOT NULL RETURNING canonical_image,canonical_type',[work,wallet]);const row=r.rows[0];if(!row?.canonical_image?.length)throw Object.assign(Error('ยังอ่านต้นฉบับของงานเดิมไม่ได้ กรุณาเพิ่มรูปต้นฉบับแล้วลองอีกครั้ง'),{status:409});return {buffer:Buffer.from(row.canonical_image),mimetype:row.canonical_type||'image/png'}},
   async attach(wallet,work,job){await ready();const r=await pool.query('INSERT INTO download_work_jobs(job_id,work_id,wallet_id) SELECT $1,w.id,w.wallet_id FROM download_works w JOIN ai_jobs j ON j.id=$1 AND j.wallet_id=w.wallet_id WHERE w.id=$2 AND w.wallet_id=$3 RETURNING job_id',[job,work,wallet]);if(!r.rowCount)throw Object.assign(Error('ไม่พบงานของบัญชีนี้'),{status:404})},
-  async claim(source,target,job){
-   await ready();const ids=await jobIds(source,job),c=await pool.connect();try{
-    await c.query('BEGIN');
+  async claim(source,target,job,transaction=null){
+   await ready();
+   const move=async c=>{
+    const ids=await jobIds(source,job,c);
     // Match claimTrialImage for every eligible sibling, including legacy previews.
     await c.query("UPDATE ai_jobs SET wallet_id=$3 WHERE wallet_id=$1 AND id=ANY($2::text[]) AND (usage_id LIKE 'free_%' OR usage_id LIKE 'trial_%')",[source,ids,target]);
     await c.query('UPDATE download_works SET wallet_id=$3 WHERE wallet_id=$1 AND id IN (SELECT work_id FROM download_work_jobs WHERE job_id=$2)',[source,job,target]);
-    await c.query('UPDATE download_work_jobs SET wallet_id=$3 WHERE wallet_id=$1 AND job_id=ANY($2::text[])',[source,ids,target]);await c.query('COMMIT');
+    await c.query('UPDATE download_work_jobs SET wallet_id=$3 WHERE wallet_id=$1 AND job_id=ANY($2::text[])',[source,ids,target]);
+   };
+   if(transaction)return move(transaction);
+   const c=await pool.connect();try{
+    await c.query('BEGIN');await move(c);await c.query('COMMIT');
    }catch(e){await c.query('ROLLBACK');throw e}finally{c.release()}
   },
   async redeem(wallet,job){

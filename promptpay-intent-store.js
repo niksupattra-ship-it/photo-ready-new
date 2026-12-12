@@ -38,7 +38,7 @@ export function createPromptpayIntentStore(pool,{prepare=async()=>{}}={}){
   }catch(error){await c.query('ROLLBACK');throw error}finally{c.release()}
  };
  return {ready,
-  async reserve({walletId,scope,packageId,jobId,email,attempt,channel='promptpay',payload=null,switchDirectId='',directOnly=false}){
+  async reserve({walletId,scope,packageId,jobId,email,attempt,channel='promptpay',payload=null,switchDirectId='',directOnly=false,pinTopUpPhoto=null}){
    return transaction(walletId,scope,async c=>{
     // A stale client can retry an old basic checkout after the price cutover.
     // Keep its exact historical reservation/key even when its public alias now
@@ -79,6 +79,7 @@ export function createPromptpayIntentStore(pool,{prepare=async()=>{}}={}){
       AND NOT (fields ? 'photoExpired') AND octet_length(result)>0`,[jobId,walletId]);
      if(!photo.rows.length)throw Object.assign(Error('photo_expired'),{status:410});
     }
+    if(pinTopUpPhoto)payload={...payload,topUpPhotoJobId:await pinTopUpPhoto(c)};
     const key=crypto.createHash('sha256').update(channel==='checkout'?JSON.stringify(['idprom_checkout_v1',walletId,packageId,jobId,attempt]):'idprom_promptpay_v1'+walletId+packageId+attempt).digest('hex');
     const inserted=await c.query(`INSERT INTO promptpay_work_intents(id,wallet_id,work_scope,package_id,job_id,email,attempt_key,idempotency_key,channel,payload)
      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING *`,['pqr_'+crypto.randomBytes(18).toString('hex'),walletId,scope,packageId,jobId,email,attempt,key,channel,payload]);

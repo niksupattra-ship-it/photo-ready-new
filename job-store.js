@@ -7,7 +7,7 @@ const pool=new Pool({connectionTimeoutMillis:10000,statement_timeout:20000,conne
 let readyPromise;
 async function ready(){
  if(!readyPromise)readyPromise=(async()=>{
-  const {rows:[schema]}=await pool.query("SELECT count(*)=2 AS current FROM pg_attribute WHERE attrelid=to_regclass('ai_jobs') AND attname IN ('result_makeup','photo_used_at') AND NOT attisdropped");
+  const {rows:[schema]}=await pool.query("SELECT count(*)=3 AS current FROM pg_attribute WHERE attrelid=to_regclass('ai_jobs') AND attname IN ('result_makeup','photo_used_at','completed_at') AND NOT attisdropped");
   if(schema?.current)return;
   await pool.query(`CREATE TABLE IF NOT EXISTS ai_jobs (
    id text PRIMARY KEY, wallet_id text NOT NULL, usage_id text NOT NULL,
@@ -17,7 +17,7 @@ async function ready(){
    mask bytea, mask_name text, mask_type text,
    result bytea, error text, created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now()
   )`);
-  await pool.query('ALTER TABLE ai_jobs ADD COLUMN IF NOT EXISTS result_makeup bytea, ADD COLUMN IF NOT EXISTS photo_used_at timestamptz');
+  await pool.query('ALTER TABLE ai_jobs ADD COLUMN IF NOT EXISTS result_makeup bytea, ADD COLUMN IF NOT EXISTS photo_used_at timestamptz, ADD COLUMN IF NOT EXISTS completed_at timestamptz');
  })().catch(e=>{readyPromise=null;throw e});
  return readyPromise;
 }
@@ -85,7 +85,7 @@ export async function createSourceDownloadJob({walletId,key,image}){
 
 export async function claimAiJob(id){await ready();const {rows}=await pool.query(`UPDATE ai_jobs SET status='processing',updated_at=now() WHERE id=$1 AND status='queued' RETURNING *`,[id]);return rows[0]||null}
 export async function touchAiJob(id,stage=null){await ready();await pool.query(`UPDATE ai_jobs SET updated_at=now(),fields=CASE WHEN $2::text IS NULL THEN fields ELSE fields||jsonb_build_object('processing_stage',$2::text) END WHERE id=$1 AND status='processing'`,[id,stage])}
-export async function completeAiJob(id,result,makeup=null,makeupPolicyVersion=null){await ready();await pool.query(`UPDATE ai_jobs SET status='completed',result=$2,result_makeup=$3,error=NULL,image='\\x'::bytea,mask=NULL,fields=(CASE WHEN fields->>'femaleFinishSingleVersion'='female-single-finish-v1' THEN fields-'femaleMakeupReference'-'studioSkinEvidence' ELSE fields-'femaleMakeupReference'-'studioSkinEvidence'-'englishHairFit' END)||CASE WHEN $4::text IS NULL THEN '{}'::jsonb ELSE jsonb_build_object('makeupPolicyVersion',$4::text) END,updated_at=now() WHERE id=$1 AND status='processing'`,[id,result,makeup,makeupPolicyVersion??null])}
+export async function completeAiJob(id,result,makeup=null,makeupPolicyVersion=null){await ready();await pool.query(`UPDATE ai_jobs SET status='completed',completed_at=now(),result=$2,result_makeup=$3,error=NULL,image='\\x'::bytea,mask=NULL,fields=(CASE WHEN fields->>'femaleFinishSingleVersion'='female-single-finish-v1' THEN fields-'femaleMakeupReference'-'studioSkinEvidence' ELSE fields-'femaleMakeupReference'-'studioSkinEvidence'-'englishHairFit' END)||CASE WHEN $4::text IS NULL THEN '{}'::jsonb ELSE jsonb_build_object('makeupPolicyVersion',$4::text) END,updated_at=now() WHERE id=$1 AND status='processing'`,[id,result,makeup,makeupPolicyVersion??null])}
 export async function failAiJob(id,error){await ready();await pool.query(`UPDATE ai_jobs SET status='failed',error=$2,image='\\x'::bytea,mask=NULL,fields=fields-'femaleMakeupReference'-'studioSkinEvidence'-'englishHairFit',updated_at=now() WHERE id=$1 AND status IN ('queued','processing')`,[id,sanitizeAiError(error)])}
 
 export async function queueFemaleAlternateFinish(id,walletId,finish,expectedHair,expectedOutfit,reserveTrial=null,reserveAccount=null,workExhausted=false){

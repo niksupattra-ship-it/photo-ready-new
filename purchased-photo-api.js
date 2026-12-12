@@ -113,6 +113,7 @@ export function registerPurchasedPhotoApi(app,{store,policy,getJobContext=async(
  }));
  app.get('/api/purchased-photos',member,handle(async(req,res)=>{
   const wallet=req.accountUser.wallet_id;
+  await store.recoverTopUpPhotos?.(wallet);
   const [photos,results]=await Promise.all([store.list(wallet),store.unarchivedResults?.(wallet)??[]]);
   const items=photos.map(row=>({...shape(row),editableWorkId:null,editorStored:row.editor_project_stored===true}));
   const archivedJobs=new Set(items.flatMap(item=>item.jobIds));
