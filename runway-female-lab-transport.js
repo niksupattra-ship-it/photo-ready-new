@@ -50,9 +50,20 @@ function runwayRejection(body){
 
 export function runwayErrorDetail(error){
  if(['TimeoutError','AbortError'].includes(error?.name))return 'Runway timeout';
+ if(error?.runwayTaskFailure)return `${error.code} [${error.stage}]`;
  const message=error?.message||'';
  if(['RUNWAY_CREDIT_UNAVAILABLE','RUNWAY_CONTENT_REJECTED','RUNWAY_REQUEST_REJECTED','RUNWAY_REFERENCE_REJECTED','RUNWAY_QUOTA_EXHAUSTED'].includes(error?.code))return error.code;
  return /^(Runway HTTP \d+|Runway image HTTP \d+|Runway task (FAILED|CANCELED|CANCELLED)|Runway missing task ID|Runway invalid API response|Runway invalid output URL|Runway image too large|Runway reference outside upload size limit|Runway upload HTTP \d+|Runway invalid upload response|Runway upload failed|Runway timeout)$/.test(message)?message:'Runway generation failed';
+}
+function runwayTaskFailure(state,{taskId,stage,model}){
+ const failureCode=typeof state.failureCode==='string'&&/^(?:SAFETY|INTERNAL|INPUT_PREPROCESSING|ASSET|THIRD_PARTY)(?:\.[A-Z0-9_]{1,24}){0,4}$/.test(state.failureCode)?state.failureCode:null;
+ let code='RUNWAY_TASK_FAILED';
+ if(state.status!=='FAILED')code='RUNWAY_TASK_CANCELLED';
+ else if(/^(?:INPUT_PREPROCESSING\.)?SAFETY\./.test(failureCode??''))code='RUNWAY_CONTENT_REJECTED';
+ else if(failureCode==='THIRD_PARTY.UNAVAILABLE')code='RUNWAY_MODEL_UNAVAILABLE';
+ else if(failureCode?.startsWith('ASSET.INVALID'))code='RUNWAY_ASSET_INVALID';
+ console.warn('Runway task ended:',JSON.stringify({taskId,stage,model,status:state.status,failureCode,code}));
+ return Object.assign(Error('Runway task '+state.status),{runwayTaskFailure:true,code,stage});
 }
 function retryDelay(response,attempt){
  const value=response.headers.get('retry-after')?.trim();
@@ -183,7 +194,7 @@ export async function requestRunwayFemaleImage({key,prompt,png,images,stage,mode
   await delay(pollMs,undefined,{signal});
   const state=await json(endpoint+'/tasks/'+encodeURIComponent(taskId),{method:'GET'},true);
   if(typeof state?.status!=='string')throw Error('Runway invalid API response');
-  if(['FAILED','CANCELED','CANCELLED'].includes(state.status))throw Error('Runway task '+state.status);
+  if(['FAILED','CANCELED','CANCELLED'].includes(state.status))throw runwayTaskFailure(state,{taskId,stage,model});
   if(state.status!=='SUCCEEDED')continue;
   const url=providerUrl(state.output?.[0]);
   const response=await fetchImpl(url,{signal,redirect:'error'});
