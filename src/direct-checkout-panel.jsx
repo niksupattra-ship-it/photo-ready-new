@@ -54,7 +54,7 @@ export default function DirectCheckoutPanel({payment,headers,onComplete,onChange
     {busy&&<p className="idprom-card-message" role="status">{verified?'ยืนยันยอดแล้ว กำลังอัปเดตบัญชี…':'กำลังตรวจสอบสลิปกับ EasySlip…'}</p>}
     {message&&<p className="idprom-card-message" role="status">{message}</p>}
     {!verified&&<button type="button" className="checkout-flow-back" disabled={busy} onClick={()=>void submit({checkOnly:true})}>ตรวจสอบยอดที่เคยส่ง</button>}
-    <p className="direct-panel-notice">หากโอนแล้วไม่ต้องโอนซ้ำ เก็บสลิปไว้จนกว่าจะได้รับรูปหรือเครดิต</p>
+    <p className="direct-panel-notice">โอนแล้วไม่ต้องโอนซ้ำ หากไม่ได้รับเครดิต ให้แนบสลิปเดิมอีกครั้ง</p>
    </div>
   </div>
   <footer className="direct-panel-footer">
