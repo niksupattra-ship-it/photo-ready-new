@@ -52,13 +52,18 @@ export function registerFemaleProductionLab(app,{removeBackground, ...options}={
 }
 
 // Separate male BYOK lab: one composite, followed by male-specific Flash retouch.
+function maleTrialPrompt(id){
+ if(id!=='seedream-37')return MALE_LAB_PROMPT;
+ return MALE_LAB_PROMPT.replace(/Faithfully reproduce the supplied hairstyle[^]*?extend its length\./,
+  'Match the guide exactly: very short black buzz cut, dense fine stubble close to the scalp, low rounded crown and tightly clipped sides fading softly toward the temples. Keep the broad nearly straight hairline with gently rounded corners and short tapered sideburns. Preserve the exact outline, height, density and strand direction. Natural matte texture. No fringe, part, spikes, extra length, volume or gloss.');
+}
 const maleRoute='/api/male-production-lab';
 export function registerMaleProductionLab(app,{removeBackground,...options}={}){
  app.get(maleRoute+'/catalogue',async(_req,res)=>{
   try{res.set('Cache-Control','no-store').json(await maleTrialCatalogue());}
   catch{res.status(500).json({error:'โหลดตัวเลือกไม่สำเร็จ'});}
  });
- app.get(maleRoute+'/prompt',(_req,res)=>res.set('Cache-Control','no-store').type('text').send(MALE_LAB_PROMPT));
+ app.get(maleRoute+'/prompt',(_req,res)=>res.set('Cache-Control','no-store').type('text').send(maleTrialPrompt(_req.query?.hairId)));
  const upload=multer({storage:multer.memoryStorage(),limits:{fileSize:20*1024*1024,files:3,fields:3,parts:6,fieldSize:12000}}).fields([{name:'person',maxCount:1},{name:'outfit',maxCount:1},{name:'hair',maxCount:1},{name:'originalHairMask',maxCount:1}]);
  app.post(maleRoute+'/guide',(req,res)=>upload(req,res,async error=>{
   res.set('Cache-Control','no-store');
@@ -77,5 +82,5 @@ export function registerMaleProductionLab(app,{removeBackground,...options}={}){
   }
   catch{res.status(400).json({error:'เตรียมไกด์ไม่ได้ กรุณาใช้รูปหน้าตรงและเลือกชุดใหม่'});}
  }));
- registerFemaleLabTransport(app,{...options,route:maleRoute,fieldLimit:5,extraFiles:['guide'],flashFinish:true,flashPrompt:MALE_LAB_FLASH_PROMPT,payloadFor:async options=>{if(!options.files?.guide?.[0]?.buffer)throw Error('Missing complete guide');return currentMaleCompositePayload(options);},processResult:(png,context)=>completeCurrentFemaleResult(png,removeBackground,academicUniformTemplateForLab(context))});
+ registerFemaleLabTransport(app,{...options,route:maleRoute,fieldLimit:5,extraFiles:['guide'],flashFinish:true,flashPrompt:MALE_LAB_FLASH_PROMPT,payloadFor:async options=>{if(!options.files?.guide?.[0]?.buffer)throw Error('Missing complete guide');const payload=await currentMaleCompositePayload(options);return {...payload,prompt:maleTrialPrompt(options.fields?.hairId)};},processResult:(png,context)=>completeCurrentFemaleResult(png,removeBackground,academicUniformTemplateForLab(context))});
 }
