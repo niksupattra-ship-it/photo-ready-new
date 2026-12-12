@@ -82,12 +82,16 @@ test('a confirmed direct account top-up updates credits in place before any phot
   acceptWalletRights:data=>events.push(['balance',data.thaiAutoRemaining]),
   setThaiEditBalance:value=>events.push(['reset',value]),
   setCreditTopUpNotice:value=>events.push(['notice',value]),
-  restorePaidCheckoutWork:()=>assert.fail('Keep the current photo'),savePaidCheckout:()=>assert.fail('This receipt only adds credits'),
+  restorePaidCheckoutWork:()=>assert.fail('Keep the current photo'),savePaidCheckout:()=>assert.fail('The server already saved the top-up photo'),
   analyticsPurchase:()=>{},appStorage:{removeItem:()=>{},getItem:()=>null},setBuyOpen:value=>events.push(['checkout',value]),
   setPayMsg:()=>{},history:{replaceState:()=>{}},location:{pathname:'/'},englishPreviewEnabled:()=>false};
  const recover=Function('env','with(env){'+source.slice(noticeStart,noticeEnd)+source.slice(start,end)+';return recoverCheckoutReturn}')(env);
  const confirmed={walletId:'owner',ok:true,status:'succeeded',directCheckout:true,paymentIntentId:id,sessionId:id,packageKey:THAI_ACCOUNT_AUTO5_PACKAGE,thaiAutoRemaining:5};
- assert.equal(await recover(id,{walletId:'owner',confirmed}),true);
- assert.deepEqual(events,[['balance',5],['reset',null],['notice',{scope:'token:owner',remaining:5}],['checkout',false]]);
- assert.equal(env.currentOutputJobRef.current,'open-studio-photo');
+ for(const savedPhoto of [false,true]){
+  events.length=0;
+  const receipt={...confirmed,...(savedPhoto?{savedPhotoJobId:'job_'+'a'.repeat(36)}:{})};
+  assert.equal(await recover(id,{walletId:'owner',confirmed:receipt}),true);
+  assert.deepEqual(events,[['balance',5],['reset',null],['notice',{scope:'token:owner',remaining:5,savedPhoto}],['checkout',false]]);
+  assert.equal(env.currentOutputJobRef.current,'open-studio-photo');
+ }
 });
