@@ -61,7 +61,7 @@ function editFromPurchaseHistory({screen, currentJob, unlocked, expired=false}){
   walletHeaders:()=>({Authorization:'owner-token','X-Wallet-Id':'owner'}),
   closeReceivePhoto(){},setPurchasedPhotosOpen:open=>{historyOpen=open},
   openPurchasedFullStudio:()=>{usedMountedEditor=true},
-  setScreen:next=>screens.push(next),
+  setScreen:next=>screens.push(next),setStudioBusy(){},
   purchasedOpeningRequestRef:{current:0},purchasedOpeningPreviewRef:{current:null},
   freePurchasedOpeningPreview(){},
   setPurchasedOpening:update=>{opening=typeof update==='function'?update(opening):update;phases.push(opening.phase)},
@@ -70,7 +70,14 @@ function editFromPurchaseHistory({screen, currentJob, unlocked, expired=false}){
    assert.equal(selected.id,archiveId);
    return {work,restored:{layers:work.project.layers}};
   },
-  openAccountWork:async (record,options)=>opened.push({record,options}),
+  openAccountWork:async (record,options)=>{
+   assert.deepEqual(screens,[],'Opening the preview must not start the empty Studio scene');
+   opened.push({record,options});
+   const {ticket,...target}=options.openingPurchase;
+   targetRef.current=target;
+   env.setPurchasedOpening(current=>current.ticket===ticket?{...current,phase:'hydrating'}:current);
+   env.setScreen('studio');
+  },
   Blob,URL
  };
  const onEdit=Function('env',`with(env){return (${main.slice(start+'onEdit={'.length,end+1)})}`)(env);
@@ -105,4 +112,30 @@ test('Edit Photo always opens the purchased snapshot even when Studio holds newe
   assert.equal(restored.opened[0].options.purchasedPhoto,true);
   assert.equal(restored.opened[0].record.project.layers[0].source,'archived-edit');
  }
+});
+
+test('a purchased opening blocks the empty Studio scene, even if its starter load was already in flight',async()=>{
+ const guard=main.indexOf("if(purchasedOpening||(screen!=='studio'&&!landingPhotoPendingRef.current)||studioData)return;");
+ const start=main.lastIndexOf(' useEffect(()=>{',guard),end=main.indexOf(' const restorePurchaseDraft=',guard);
+ assert.ok(guard>start&&end>guard);
+ let resolveStarter,loadCount=0;
+ const writes=[],starter=new Promise(resolve=>{resolveStarter=resolve});
+ const portrait=[{kind:'head',source:'paid-photo'}];
+ const env={useEffect:callback=>callback(),purchasedOpening:{ticket:2},screen:'studio',studioData:null,restoredSourcePhoto:null,
+  landingPhotoPendingRef:{current:false},studioOriginRef:{current:{starter:true,easy:false}},purchasedOpeningRequestRef:{current:2},
+  UNIFORM_GROUPS:[],allOptionsAvailable:true,activeUniformTemplate:'suit',setStudioBusy(){},setStudioEntryFailed(){},setMsg(){},
+  defaultPortraitBackground:()=>({src:'background'}),studioStarterPlan:()=>({background:'background'}),loadStudioEditor:async()=>{},
+  prepareStudioStarter:()=>{++loadCount;return starter},setStudioData:layers=>writes.push(layers),analyticsUniformSelection(){},setScreen(){}};
+ const run=Function('env',`with(env){${main.slice(start,end)}}`);
+ run(env);
+ assert.equal(loadCount,0,'The purchased-photo preview must not initialize starter layers');
+ env.purchasedOpening=null;
+ run(env);
+ assert.equal(loadCount,1,'A regular Studio entry can still initialize starter layers');
+ ++env.purchasedOpeningRequestRef.current;
+ env.setStudioData(portrait);
+ // An old request resolving before React's effect cleanup cannot replace the paid work.
+ resolveStarter({layers:[{kind:'background'},{kind:'suit'}]});
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.deepEqual(writes,[portrait]);
 });
