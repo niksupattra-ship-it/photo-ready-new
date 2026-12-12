@@ -8,6 +8,8 @@ import {productionHair,THAI_FREE_MALE_HAIR_IDS} from './hairstyle-catalog.js';
 import {ENGLISH_STUDIO_FREE_HAIR_IDS} from './src/english-studio-hair-policy.js';
 import {readFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
+import {SOURCE_ORIGINAL_HAIR_ID} from './source-original-hair.js';
+import {readSourceOriginalHairMask} from './source-original-hair-mask.js';
 const sha256=value=>createHash('sha256').update(value).digest('hex');
 import path from 'node:path';
 
@@ -38,12 +40,13 @@ export async function runMaleCompositeGeneration({preparedMalePayload,key,reques
 export async function generateExactMalePortrait({input,fields,root,key,chosen,requestPortrait,onStage,removeBackground}){
  if(!usesMaleLabProcess(fields)||chosen&&chosen.gender!=='male')throw Error('Invalid male composite request');
  // Default is the first free catalogue style, never an unselected donor portrait.
- const selected=resolveMaleCompositeHair(chosen,fields);
+ const originalHairMask=fields.hairId===SOURCE_ORIGINAL_HAIR_ID?readSourceOriginalHairMask(fields.sourceHairMask):null;
+ const selected=originalHairMask?null:resolveMaleCompositeHair(chosen,fields);
  await onStage('preparing');
- const reference=(await maleTrialCatalogue()).hairs.find(h=>h.id===selected.id)?.reference;
- if(!reference)throw Error('Missing current male hairstyle reference');
- const [outfit,hair]=await Promise.all([readFile(path.join(root,'public',fields.neckOutfitReferencePath.slice(1))),readFile(path.join(root,'public',reference.slice(1)))]);
+ const reference=selected?(await maleTrialCatalogue()).hairs.find(h=>h.id===selected.id)?.reference:null;
+ if(selected&&!reference)throw Error('Missing current male hairstyle reference');
+ const [outfit,hair]=await Promise.all([readFile(path.join(root,'public',fields.neckOutfitReferencePath.slice(1))),reference?readFile(path.join(root,'public',reference.slice(1))):null]);
  const earSource=removeBackground?await prepareFemaleGuideEarSource(input.buffer,removeBackground).catch(()=>null):null;
- const preparedMalePayload=await currentMaleCompositePayload({earSource,files:{person:[input],outfit:[{buffer:outfit}],hair:[{buffer:hair}]},fields});
+ const preparedMalePayload=await currentMaleCompositePayload({earSource,originalHairMask,files:{person:[input],outfit:[{buffer:outfit}],hair:[{buffer:hair}]},fields});
  return runMaleCompositeGeneration({preparedMalePayload,key,requestPortrait,onStage});
 }

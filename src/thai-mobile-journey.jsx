@@ -191,11 +191,16 @@ export function ThaiMobileJourney({
  const optionImg=t=>outfitChoicePreview(t,t?.preview||t?.src||t?.template);
  const selectedHairOptions=hairs.filter(h=>!h.disabled||h.locked);
  const displayHairOptions=selectedHairOptions.slice(0,moreHair?selectedHairOptions.length:6);
+ const hairOptionImage=h=><>
+  {h.src&&<EasyPreviewImage source={h.src} preview={hairPickerPreview(h.src)} loading="lazy" style={h.sharedMale?{objectFit:'contain',objectPosition:'center',transform:'none'}:undefined}/>}
+  {h.sourceOriginal&&<small className="source-original-hair-label">{h.name}</small>}
+ </>;
+
  const displayOutfitOptions=outfits.slice(0,moreSuits?outfits.length:4);
  const resultHairChoices=(
   <div className="thai-mobile-result-hair-choices">
    <div className="thai-mobile-tile-row thai-mobile-result-hair-strip" role="group" aria-label="ลองเปลี่ยนทรงผม">
-    {selectedHairOptions.map(h=><button key={h.id} type="button" className={(selectedHair||draftHair)===h.id?'selected':''} aria-label={h.name||'ทรงผม'} aria-pressed={(selectedHair||draftHair)===h.id} onClick={()=>{chooseHair(h);if(!compactResult&&!h.cached)setSection('hair')}}><EasyPreviewImage source={h.src} preview={hairPickerPreview(h.src)} loading="lazy" style={h.sharedMale?{objectFit:'contain',objectPosition:'center',transform:'none'}:undefined}/>{(selectedHair||draftHair)===h.id&&<b className="thai-mobile-tile-check" aria-hidden="true">✓</b>}</button>)}
+    {selectedHairOptions.map(h=><button key={h.id} type="button" className={(selectedHair||draftHair)===h.id?'selected':''} aria-label={h.name||'ทรงผม'} aria-pressed={(selectedHair||draftHair)===h.id} onClick={()=>{chooseHair(h);if(!compactResult&&!h.cached)setSection('hair')}}>{hairOptionImage(h)}{(selectedHair||draftHair)===h.id&&<b className="thai-mobile-tile-check" aria-hidden="true">✓</b>}</button>)}
    </div>
    {compactResult&&changedHair&&<button type="button" className="mobile-hair-create" disabled={!ready||busy||!choicesReady} onClick={()=>{setNotice('');actionAwaitingRef.current='hair';onConfirmHair?.()}}>สร้างรูปทรงนี้</button>}
   </div>
@@ -265,7 +270,7 @@ export function ThaiMobileJourney({
         </div>
         <div className="thai-mobile-tile-row thai-mobile-hair-row thai-mobile-choice-tiles">
          {displayHairOptions.map(h=><button type="button" key={h.id} className={draftHair===h.id?'selected':''} aria-pressed={draftHair===h.id} aria-label={h.name||'ทรงผม'} disabled={busy||!hairUnlocked} onClick={()=>chooseHair(h)}>
-          <EasyPreviewImage source={h.src} preview={hairPickerPreview(h.src)} style={h.sharedMale?{objectFit:'contain',objectPosition:'center',transform:'none'}:undefined}/>
+          {hairOptionImage(h)}
           {h.locked&&<small className="thai-mobile-choice-diamond">◆</small>}
           {draftHair===h.id&&<b className="thai-mobile-tile-check" aria-hidden="true">✓</b>}
          </button>)}
@@ -361,7 +366,7 @@ export function ThaiMobileJourney({
      <h2>ลองทรงผมอื่นได้ โดยไม่ต้องเพิ่มรูปใหม่</h2>
      <div className="thai-mobile-tile-row thai-mobile-hair-row">
       {selectedHairOptions.map(h=><button type="button" key={h.id} className={draftHair===h.id?'selected':''} disabled={busy} aria-label={h.name||'ทรงผม'} onClick={()=>chooseHair(h)}>
-       <EasyPreviewImage source={h.src} preview={hairPickerPreview(h.src)} style={h.sharedMale?{objectFit:'contain',objectPosition:'center',transform:'none'}:undefined}/>{draftHair===h.id&&<b className="thai-mobile-tile-check">✓</b>}
+       {hairOptionImage(h)}{draftHair===h.id&&<b className="thai-mobile-tile-check">✓</b>}
       </button>)}
      </div>
      <button type="button" className="thai-mobile-primary" disabled={!ready||busy||!changedHair||!choicesReady} onClick={()=>{setNotice('');actionAwaitingRef.current='hair';onConfirmHair?.()}}>สร้างรูปทรงนี้</button>

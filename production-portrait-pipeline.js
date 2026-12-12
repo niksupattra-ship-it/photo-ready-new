@@ -4,6 +4,8 @@ import {prepareCurrentFemaleForeground,frameProductionLabFinal} from './female-c
 import {hasFemaleExactPromptMarker,isFemaleCompositeProcessVersion,usesFemaleExactPrompt} from './female-portrait-prompt.js';
 import {parseFemaleFaceEvidence} from './female-preplaced-face-contract.js';
 import {generateExactFemalePortrait} from './female-exact-reference-request.js';
+import {SOURCE_ORIGINAL_HAIR_ID} from './source-original-hair.js';
+import {readSourceOriginalHairMask} from './source-original-hair-mask.js';
 import {usesMaleLabProcess} from './male-lab-contract.js';
 import {generateExactMalePortrait} from './male-current-composite.js';
 import {usesThaiCameraPhotography,applyThaiCameraPhotography} from './thai-camera-photography.js';
@@ -138,12 +140,17 @@ export function validateProductionPortrait(input,fields={}){
  if(fields.mode||fields.hairRootTarget||fields.maleHairReplacement)throw Error('กรุณารีเฟรชหน้าเว็บเพื่อใช้ขั้นตอนประมวลผลล่าสุด');
  if(fields.hairReferenceVersion&&fields.hairReferenceVersion!==HAIR_REFERENCE_VERSION)throw Error('ข้อมูลทรงผมไม่ตรงกับชุดล่าสุด กรุณารีเฟรชหน้าเว็บ');
  const id=fields.hairId||'original',selected=productionHair(id);
- if(usesMaleLabProcess(fields)&&id!=='original'&&(!selected?.sharedMale||selected.hidden))throw Error('กรุณาเลือกทรงผมชายจากรายการล่าสุด');
+ const originalHair=id===SOURCE_ORIGINAL_HAIR_ID;
+ if(originalHair){
+  if(!usesFemaleExactPrompt(fields)&&!usesMaleLabProcess(fields))throw Error('กรุณาเลือกชุดก่อนสร้างรูปด้วยทรงเดิม');
+  readSourceOriginalHairMask(fields.sourceHairMask);
+ }else if(fields.sourceHairMask!==undefined)throw Error('เลือกทรงเดิมก่อนใช้ขอบผมต้นฉบับ');
+ if(usesMaleLabProcess(fields)&&id!=='original'&&!originalHair&&(!selected?.sharedMale||selected.hidden))throw Error('กรุณาเลือกทรงผมชายจากรายการล่าสุด');
  if(usesThaiBodyGeometry(fields)&&(selected?.gender||fields.portraitMode)==='female'&&!isSinglePassPortrait(fields))throw Error('กรุณารีเฟรชหน้าเว็บเพื่อสร้างภาพครั้งเดียว');
  if(selected?.interfaceLanguage==='en'&&(!isEnglishBodyPortrait(fields)||!usesEnglishStudioFinish(fields)||fields.hairReferenceVersion!==HAIR_REFERENCE_VERSION))throw Error('Please refresh the English Studio and choose a hairstyle again.');
  if(fields.femaleFinishPair&&(!isAiMakeupPairVersion(fields.femaleFinishPair)||(selected?.gender||fields.portraitMode)!=='female'||fields.femaleEyeStyle!=='natural'||!isOriginalPortraitAiRequest(fields)))throw Error('ตัวเลือกภาพแต่งหน้าคู่ไม่ถูกต้อง กรุณารีเฟรชหน้าเว็บ');
  if(fields.hairReferenceVersion&&!id.startsWith('seedream-')&&!selected?.promptOnly)throw Error('ภาพอ้างอิงนี้ใช้ได้เฉพาะทรงผมในแค็ตตาล็อก');
- if(id!=='original'&&!selected)throw Error('ทรงผมเดิมถูกนำออกแล้ว กรุณาเลือกทรงจากชุดล่าสุด');
+ if(id!=='original'&&!originalHair&&!selected)throw Error('ทรงผมเดิมถูกนำออกแล้ว กรุณาเลือกทรงจากชุดล่าสุด');
  if(!selected&&!['female','male'].includes(fields.portraitMode))throw Error('กรุณาเลือกหญิงหรือชายก่อนประมวลผล');
  if(['korean-rosy-v1','soft-rosy-v1'].includes(fields.femaleEyeStyle)&&fields.outfitReferencePath)checkedOutfitReferencePath(fields.outfitReferencePath);
  if(fields.portraitComposition){

@@ -1,5 +1,6 @@
 import {isKhakiUniform,KHAKI_COLLAR_PLACEMENT} from './khaki-insignia.js';
 import {easyGovernmentPhotoFallback,fitKhakiPhotoInsignia} from './government-insignia-fit.js';
+import {isPoliceKhaki,policeKhakiPhotoFit} from './police-insignia.js';
 import {decodedStudioImage} from './studio-image-cache.js';
 
 export const KHAKI_NAMEPLATE_TEXT_LIMIT=100;
@@ -7,9 +8,10 @@ export const cleanNameplateText=value=>typeof value==='string'
  ?value.replace(/\s+/g,' ').trim().slice(0,KHAKI_NAMEPLATE_TEXT_LIMIT):'';
 
 export const nameplateTemplate=layer=>String(layer?.templatePath||layer?.generatedOutfitTemplate||'').split('?')[0];
+export const supportsKhakiNameplate=template=>isKhakiUniform(template)||isPoliceKhaki(template);
 export function nameplateForLayer(layer){
  const value=layer?.khakiNameplate,template=nameplateTemplate(layer);
- return isKhakiUniform(template)&&value?.template===template&&typeof value.name==='string'&&value.name?value:null;
+ return supportsKhakiNameplate(template)&&value?.template===template&&typeof value.name==='string'&&value.name?value:null;
 }
 
 function khakiFabric(data,k){
@@ -85,18 +87,23 @@ export function measureKhakiNameplate(source,nativeSuit){
  return box&&{x:box.x/sample.width,y:box.y/sample.height,w:box.w/sample.width,h:box.h/sample.height};
 }
 
-// Project the original plate through the same collar registration as the
-// khaki insignia. Only fill a plate-sized area that is still exposed fabric.
-export function missingKhakiNameplateBox(pixels,template,stock){
- const {data,width,height}=pixels;
- if(!isKhakiUniform(template)||findKhakiNameplate(pixels))return null;
- const fit=fitKhakiPhotoInsignia(pixels,easyGovernmentPhotoFallback(width,height,'female',template),width);
- const {left,right,y}=fit.preset.collar;
+function nameplateFrame(pixels,template,stock){
+ const {width,height}=pixels;
+ if(isPoliceKhaki(template))return policeKhakiPhotoFit(width,height,null).frame;
+ const {preset:{collar:{left,right,y}}}=fitKhakiPhotoInsignia(pixels,easyGovernmentPhotoFallback(width,height,'female',template),width);
  const native=KHAKI_COLLAR_PLACEMENT;
  const scale=(right-left)*width/((native.right-native.left)*stock.width);
+ return {x:left*width-native.left*stock.width*scale,y:y*height-native.y*stock.height*scale,w:stock.width*scale,h:stock.height*scale};
+}
+
+// Restore the stock plate only when its position is still exposed khaki fabric.
+export function missingKhakiNameplateBox(pixels,template,stock){
+ const {data,width,height}=pixels;
+ if(!supportsKhakiNameplate(template)||findKhakiNameplate(pixels))return null;
+ const frame=nameplateFrame(pixels,template,stock),scale=frame.w/stock.width;
  const box={
-  x:left*width+(stock.x-native.left*stock.width)*scale,
-  y:y*height+(stock.y-native.y*stock.height)*scale,
+  x:frame.x+stock.x*scale,
+  y:frame.y+stock.y*scale,
   w:stock.w*scale,h:stock.h*scale
  };
  if(!Number.isFinite(scale)||scale<=0||box.x<1||box.y<1||box.x+box.w>=width*.50||box.y+box.h>=height-1)return null;
@@ -137,7 +144,7 @@ function stockKhakiNameplate(template){
 }
 
 export async function prepareKhakiNameplatePatch(layer,source){
- if(layer.kind!=='head'||!isKhakiUniform(layer.generatedOutfitTemplate))return null;
+ if(layer.kind!=='head'||!supportsKhakiNameplate(layer.generatedOutfitTemplate))return null;
  const sample=sampleKhakiNameplate(source);
  if(!sample||findKhakiNameplate(sample))return null;
  const template=nameplateTemplate(layer);
@@ -157,7 +164,7 @@ export function drawKhakiNameplate(ctx,box,value){
  ctx.save();
  ctx.textAlign='left';
  ctx.textBaseline='alphabetic';
- ctx.fillStyle='#fff1ca';
+ ctx.fillStyle=isPoliceKhaki(value.template)?'#fff':'#fff1ca';
  const measure=(text,weight,maxHeight)=>{
   const font=weight+' 100px Arial, "Noto Sans Thai", sans-serif';
   ctx.font=font;

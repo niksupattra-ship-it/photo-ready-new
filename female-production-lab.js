@@ -25,9 +25,7 @@ export const productionLabPrompt=()=>FEMALE_PRODUCTION_EXPERIMENT_PROMPT;
 export const productionLabPayload=options=>currentFemaleCompositePayload(options,FEMALE_CALIBRATED_GUIDE_OPTIONS);
 export {completeCurrentFemaleResult as productionLabResult} from './female-current-output.js';
 export function registerFemaleGuidePreview(app,guideRoute,removeBackground,guideOptions){
- const acceptsOriginalHair=guideRoute===route;
- const files=[{name:'person',maxCount:1},{name:'outfit',maxCount:1},{name:'hair',maxCount:1}];
- if(acceptsOriginalHair)files.push({name:'originalHairMask',maxCount:1});
+ const files=[{name:'person',maxCount:1},{name:'outfit',maxCount:1},{name:'hair',maxCount:1},{name:'originalHairMask',maxCount:1}];
  const upload=multer({storage:multer.memoryStorage(),limits:{fileSize:20*1024*1024,files:3,fields:guideOptions?.labAdaptiveRegistration?3:2,parts:guideOptions?.labAdaptiveRegistration?6:5,fieldSize:12000}}).fields(files);
  app.post(guideRoute+'/guide',(req,res)=>upload(req,res,async error=>{
   res.set('Cache-Control','no-store');
@@ -61,17 +59,19 @@ export function registerMaleProductionLab(app,{removeBackground,...options}={}){
   catch{res.status(500).json({error:'โหลดตัวเลือกไม่สำเร็จ'});}
  });
  app.get(maleRoute+'/prompt',(_req,res)=>res.set('Cache-Control','no-store').type('text').send(MALE_LAB_PROMPT));
- const upload=multer({storage:multer.memoryStorage(),limits:{fileSize:20*1024*1024,files:3,fields:3,parts:6,fieldSize:12000}}).fields([{name:'person',maxCount:1},{name:'outfit',maxCount:1},{name:'hair',maxCount:1}]);
+ const upload=multer({storage:multer.memoryStorage(),limits:{fileSize:20*1024*1024,files:3,fields:3,parts:6,fieldSize:12000}}).fields([{name:'person',maxCount:1},{name:'outfit',maxCount:1},{name:'hair',maxCount:1},{name:'originalHairMask',maxCount:1}]);
  app.post(maleRoute+'/guide',(req,res)=>upload(req,res,async error=>{
   res.set('Cache-Control','no-store');
   try{
    const person=req.files?.person?.[0]?.buffer;
    if(error||!person?.length)throw Error('Missing references');
+   const originalHairMask=req.files.originalHairMask?.[0]?.buffer;
+   if(originalHairMask?.length>1024*1024)throw Error('Original hair mask is too large');
    let report;
    const earSource=await prepareFemaleGuideEarSource(person,removeBackground).catch(()=>null);
-   const guide=await createCurrentMaleGuide({files:req.files,fields:req.body,earSource,onHairFit:r=>{report=r;}});
+   const guide=await createCurrentMaleGuide({files:req.files,fields:req.body,earSource,originalHairMask,onHairFit:r=>{report=r;}});
    sendAcademicTemplate(res,req.files);
-   res.set({'X-IDPROM-Guide-Revision':MALE_FEMALE_STYLE_GUIDE_REVISION,'X-IDPROM-Hair-Scale':'uniform','X-IDPROM-Hair-Fit':report?.method||'no-hair'});
+   res.set({'X-IDPROM-Guide-Revision':MALE_FEMALE_STYLE_GUIDE_REVISION,'X-IDPROM-Hair-Scale':'uniform','X-IDPROM-Hair-Fit':originalHairMask?'source-original':report?.method||'no-hair'});
    if(report?.q)res.set({'X-IDPROM-Hair-Scale-X':String(report.q),'X-IDPROM-Hair-Scale-Y':String(report.q)});
    return res.type('png').send(guide);
   }

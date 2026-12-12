@@ -1,4 +1,5 @@
 import {englishProfessionalDefaultHair} from './english-auto-hair.js';
+import {SOURCE_ORIGINAL_HAIR_ID} from './source-original-hair.js';
 import {ENGLISH_FEMALE_HAIR_CATALOG,englishFemaleHairInstruction} from './english-female-hair-catalog.js';
 import {ENGLISH_MALE_HAIR_CATALOG,RETIRED_ENGLISH_MALE_HAIR_CATALOG,englishMaleHairInstruction} from './english-male-hair-catalog.js';
 // Current hairstyle choices; reference PNGs are never replaced by face previews.
@@ -37,7 +38,7 @@ export const FREE_PNG_HAIR_CATALOG=[21,25,26].map(number=>({id:'hair-'+number,ge
 export function productionHair(id){return PRODUCTION_HAIR_CATALOG.find(item=>item.id===id)||FREE_PNG_HAIR_CATALOG.find(item=>item.id===id)||null}
 
 // Trial eligibility is catalog-wide; the shared daily reservation controls the count.
-export function isTrialHairAllowed(id){return !id||id==='original'||Boolean(productionHair(id))}
+export function isTrialHairAllowed(id){return !id||id==='original'||id===SOURCE_ORIGINAL_HAIR_ID||Boolean(productionHair(id))}
 
 
 
@@ -131,7 +132,7 @@ export function selectedHairPlacement(selected){
 
 // Restore the existing full AI catalogue; local free hairstyles stay client-side.
 export const DOWNLOAD_HAIR_IDS=new Set([...PRODUCTION_HAIR_CATALOG,...FREE_PNG_HAIR_CATALOG].map(h=>h.id));
-export function downloadHairAllowed(id){return !id||id==='original'||DOWNLOAD_HAIR_IDS.has(id)}
+export function downloadHairAllowed(id){return !id||id==='original'||id===SOURCE_ORIGINAL_HAIR_ID||DOWNLOAD_HAIR_IDS.has(id)}
 
 
 
