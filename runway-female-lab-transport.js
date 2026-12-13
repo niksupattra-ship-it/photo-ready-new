@@ -7,6 +7,7 @@ const endpoint='https://api.dev.runwayml.com/v1';
 const maxDataUri=5_000_000,maxUrlBytes=16_000_000,maxUploadBytes=200_000_000;
 const originalUrls=new WeakMap();
 const validatedPngs=new WeakSet();
+const transientReadStatuses=new Set([500,502,503,504]);
 export function isValidatedRunwayPng(png){return validatedPngs.has(png);}
 function runwayHeaders(key){
  return {Authorization:'Bearer '+key,'X-Runway-Version':'2024-11-06','Content-Type':'application/json'};
@@ -38,13 +39,19 @@ export async function runwayPortraitQuota(key,fetchImpl=fetch){
   return [[model,{used,limit}]];
  }));
 }
+function moderationRejection(text){
+ return /SensitiveContentDetected|\b(?:content moderation|moderation policy|safety policy|sensitive content|input image sensitive|safety check|prohibited content)\b/i.test(text);
+}
+function referenceRejection(text){
+ return /(?:invalid|unable|failed|could not|cannot).{0,55}(?:data uri|base64|reference image url)|(?:data uri|base64|reference image url).{0,55}(?:invalid|not supported|too (?:long|large))|(?:failed|could not|unable|cannot) to (?:download|fetch|retrieve|load) (?:the )?(?:(?:reference|input) image|image (?:from|at) (?:the )?(?:given )?url)/i.test(text);
+}
 function runwayRejection(body){
  const text=[body?.error,body?.message,body?.detail,body?.error?.message,body?.code,body?.error?.code].filter(v=>typeof v==='string').join(' ');
  if(/insufficient.?credits|not (?:have )?enough credits|doesn.?t have enough credits|out of credits|credit balance.*(?:low|insufficient|zero)|billing.?limit/i.test(text))return 'RUNWAY_CREDIT_UNAVAILABLE';
- if(/InputImageSensitiveContentDetected|OutputImageSensitiveContentDetected|content moderation|safety policy/i.test(text))return 'RUNWAY_CONTENT_REJECTED';
+ if(moderationRejection(text))return 'RUNWAY_CONTENT_REJECTED';
  const fieldIssues=Array.isArray(body?.issues)?body.issues:[];
  if(!body?.id&&!body?.taskId&&(fieldIssues.some(issue=>Array.isArray(issue?.path)&&issue.path[0]==='referenceImages'&&issue.path.includes('uri'))||
-  /(?:invalid|unable|failed|could not).{0,60}(?:data uri|base64|reference image url)|(?:data uri|base64|reference image url).{0,60}(?:invalid|not supported|too (?:long|large))/i.test(text))){
+  referenceRejection(text))){
   return 'RUNWAY_REFERENCE_REJECTED';
  }
  return 'RUNWAY_REQUEST_REJECTED';
@@ -60,18 +67,22 @@ export function runwayErrorDetail(error){
 function runwayTaskFailure(state,{taskId,stage,model}){
  const failureCode=typeof state.failureCode==='string'&&/^(?:SAFETY|INTERNAL|INPUT_PREPROCESSING|ASSET|THIRD_PARTY)(?:\.[A-Z0-9_]{1,24}){0,4}$/.test(state.failureCode)?state.failureCode:null;
  const detail=typeof state.failure==='string'?state.failure:'';
- let code='RUNWAY_TASK_FAILED';
+ let code='RUNWAY_TASK_FAILED',inputIssue=null;
  if(state.status!=='FAILED')code='RUNWAY_TASK_CANCELLED';
  else if(/^(?:INPUT_PREPROCESSING\.)?SAFETY\./.test(failureCode??''))code='RUNWAY_CONTENT_REJECTED';
  else if(failureCode==='THIRD_PARTY.UNAVAILABLE')code='RUNWAY_MODEL_UNAVAILABLE';
  else if(failureCode?.startsWith('ASSET.INVALID'))code='RUNWAY_ASSET_INVALID';
  else if(failureCode==='THIRD_PARTY.INPUT_VALIDATION'){
-  if(/(?:content moderation|safety policy|sensitive content|input image sensitive)/i.test(detail))code='RUNWAY_CONTENT_REJECTED';
-  else if(/(?:failed|could not|unable) to (?:download|fetch|retrieve) (?:the )?(?:reference|input) image (?:from (?:the )?url|url)/i.test(detail))code='RUNWAY_REFERENCE_REJECTED';
-  else code='RUNWAY_INPUT_VALIDATION';
+  if(moderationRejection(detail)){code='RUNWAY_CONTENT_REJECTED';inputIssue='moderation';}
+  else if(referenceRejection(detail)){code='RUNWAY_REFERENCE_REJECTED';inputIssue='reference';}
+  else{
+   code='RUNWAY_INPUT_VALIDATION';
+   const generic=/^(?:(?:error|400)\s*:\s*)?(?:invalid\s*(?:input|parameters?)|bad request|input validation (?:failed|error)|(?:the )?(?:provided )?input(?: data)? (?:is invalid|failed validation)|(?:the )?(?:third.party model|provider|model) rejected (?:the )?input(?: data)?)?[.!]?$/i;
+   inputIssue=generic.test(detail.trim())?'unspecified':'other';
+  }
  }
- console.warn('Runway task ended:',JSON.stringify({taskId,stage,model,status:state.status,failureCode,code}));
- return Object.assign(Error('Runway task '+state.status),{runwayTaskFailure:true,code,stage});
+ console.warn('Runway task ended:',JSON.stringify({taskId,stage,model,status:state.status,failureCode,code,inputIssue}));
+ return Object.assign(Error('Runway task '+state.status),{runwayTaskFailure:true,code,stage,inputIssue});
 }
 function acceptedTaskId(task){
  const id=task?.id;
@@ -132,6 +143,36 @@ async function referenceUri(png,stage,json,fetchImpl,signal,forceUpload=false){
  }
  throw Error('Runway upload failed');
 }
+
+async function downloadRunwayResult(url,fetchImpl,signal){
+ const max=32*1024*1024;
+ for(let attempt=0;;attempt++){
+  const readSignal=AbortSignal.any([signal,AbortSignal.timeout(30000)]);
+  try{
+   const response=await fetchImpl(url,{signal:readSignal,redirect:'error'});
+   if(!response.ok){
+    await response.body?.cancel().catch(()=>{});
+    throw Object.assign(Error('Runway image HTTP '+response.status),{
+     status:response.status,
+     retryAfter:response.headers.has('Retry-After')?retryDelay(response,attempt):null
+    });
+   }
+   const chunks=[];let size=0;
+   if(Number(response.headers.get('content-length'))>max){
+    await response.body?.cancel().catch(()=>{});
+    throw Error('Runway image too large');
+   }
+   for await(const chunk of response.body){size+=chunk.length;if(size>max)throw Error('Runway image too large');chunks.push(Buffer.from(chunk));}
+   return Buffer.concat(chunks);
+  }catch(error){
+   if(signal.aborted||attempt>=2||(!readSignal.aborted&&error?.name!=='TypeError'&&!transientReadStatuses.has(error?.status)))throw error;
+   const wait=error?.retryAfter??500*2**attempt;
+   if(wait>30000)throw error;
+   await delay(wait,undefined,{signal});
+  }
+ }
+}
+
 export async function requestRunwayFemaleImage({key,prompt,png,images,stage,model:requestedModel,ratio:requestedRatio,fetchImpl=fetch,timeoutMs=240000,pollMs=5000,taskReadTimeoutMs=15000}){
  const inputs=images??[png];
  if(!key||!Array.isArray(inputs)||inputs.length<1||inputs.length>10||inputs.some(image=>!Buffer.isBuffer(image)||!image.length)||typeof prompt!=='string'||!prompt.trim()||prompt.length>4000||!['base','flash'].includes(stage))throw Error('Invalid Runway request');
@@ -146,7 +187,7 @@ export async function requestRunwayFemaleImage({key,prompt,png,images,stage,mode
     try{return await response.json();}
     catch(error){if(requestSignal.aborted||error?.name==='TypeError')throw error;throw Error('Runway invalid API response');}
    }
-   const error=Object.assign(Error('Runway HTTP '+response.status),{status:502});
+   const error=Object.assign(Error('Runway HTTP '+response.status),{status:502,runwayHttpStatus:response.status});
    if(url===endpoint+'/text_to_image'&&response.status===402)error.code='RUNWAY_CREDIT_UNAVAILABLE';
    if(url===endpoint+'/text_to_image'&&response.status===400){
     const body=await response.json().catch(()=>null);
@@ -164,11 +205,12 @@ export async function requestRunwayFemaleImage({key,prompt,png,images,stage,mode
    // A 429 rejects creation. A failed status read can safely use the same ID.
    // Never resubmit after a timeout, a 5xx on creation, or an invalid 2xx.
    const canRetry=retry&&(response.status===429||
-    options.method==='GET'&&[500,502,503,504].includes(response.status));
-   if(!canRetry||attempt>=2)throw error;
+    options.method==='GET'&&transientReadStatuses.has(response.status));
+   if(!canRetry)throw error;
    const wait=retryDelay(response,attempt);
-   if(wait>30000)throw error;
    await response.body?.cancel().catch(()=>{});
+   if(wait>30000){error.runwayLongRetryAfter=true;throw error;}
+   if(attempt>=2)throw error;
    await delay(wait,undefined,{signal:requestSignal});
   }
  }
@@ -215,7 +257,8 @@ export async function requestRunwayFemaleImage({key,prompt,png,images,stage,mode
    let state;
    try{state=await json(endpoint+'/tasks/'+encodeURIComponent(taskId),{method:'GET'},true,requestSignal);}
    catch(error){
-    if(signal.aborted||(!requestSignal.aborted&&error?.name!=='TypeError'))throw error;
+    if(signal.aborted||error?.runwayLongRetryAfter||
+     (!requestSignal.aborted&&error?.name!=='TypeError'&&!transientReadStatuses.has(error?.runwayHttpStatus)))throw error;
     // Keep polling the accepted task even if one status read stalls or drops.
     statusReadRetries++;
     continue;
@@ -224,19 +267,19 @@ export async function requestRunwayFemaleImage({key,prompt,png,images,stage,mode
    lastStatus=['PENDING','THROTTLED','RUNNING','SUCCEEDED','FAILED','CANCELED','CANCELLED'].includes(state.status)?state.status:'unknown';
    if(['FAILED','CANCELED','CANCELLED'].includes(state.status)){
     const error=runwayTaskFailure(state,{taskId,stage,model});
-    // Only a known terminal reference retrieval failure can use a different transport.
-    if(error.code!=='RUNWAY_REFERENCE_REJECTED'||!canChangeReferenceTransport())throw error;
+    // A generic validation failure gives no way to tell whether the upstream
+    // model received an inline guide. Try the identical guide as an upload.
+    const inlineGuideRejected=error.inputIssue==='unspecified'&&stage==='base'&&model==='seedream5.5'&&
+     inputs.length===1&&payload.referenceImages[0]?.uri.startsWith('data:image/png;base64,');
+    if((error.code!=='RUNWAY_REFERENCE_REJECTED'&&!inlineGuideRejected)||!canChangeReferenceTransport())throw error;
+    console.info('Runway retrying reference upload:',JSON.stringify({stage,model,inputIssue:error.inputIssue}));
     taskId=acceptedTaskId(await submitOriginalUploads());
     continue;
    }
    if(state.status!=='SUCCEEDED')continue;
    const url=providerUrl(state.output?.[0]);
-   const response=await fetchImpl(url,{signal,redirect:'error'});
-   if(!response.ok)throw Error('Runway image HTTP '+response.status);
-   const max=32*1024*1024,chunks=[];let size=0;
-   if(Number(response.headers.get('content-length'))>max)throw Error('Runway image too large');
-   for await(const chunk of response.body){size+=chunk.length;if(size>max)throw Error('Runway image too large');chunks.push(Buffer.from(chunk));}
-   const original=Buffer.concat(chunks),image=sharp(original,{limitInputPixels:16777216}),meta=await image.metadata();
+   const original=await downloadRunwayResult(url,fetchImpl,signal);
+   const image=sharp(original,{limitInputPixels:16777216}),meta=await image.metadata();
    // Preserve the actual PNG bytes as well as dimensions; only normalize an
    // unexpected non-PNG response for existing PNG-only consumers.
    const result=meta.format==='png'?original:await image.png().toBuffer();

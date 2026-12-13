@@ -86,13 +86,13 @@ test('Runway reuses exact native 5.5 URL and returns original PNG bytes without 
  assert.equal(payloads[1].referenceImages[0].uri,url);
  assert.equal(payloads[0].ratio,'1344:1792');assert.equal(payloads[1].ratio,'1728:2304');
 });
-test('Runway resumes the same task after a stalled or disconnected status read',async()=>{
+test('Runway recovers status and result downloads using the same accepted task',async()=>{
  const sharp=(await import('sharp')).default;
  const {setTimeout:wait}=await import('node:timers/promises');
  const {requestRunwayFemaleImage}=await import('../runway-female-lab-transport.js');
  const png=await sharp({create:{width:12,height:16,channels:3,background:'#abcdef'}}).png().toBuffer();
  const url='https://example.cloudfront.net/resumed-result.png';
- let submissions=0,reads=0;
+ let submissions=0,reads=0,downloads=0;
  const fetchImpl=async(input,options)=>{
   if(input.endsWith('/text_to_image')){
    submissions++;
@@ -102,15 +102,23 @@ test('Runway resumes the same task after a stalled or disconnected status read',
    reads++;
    if(reads===1)await wait(2000,undefined,{signal:options.signal});
    if(reads===2)throw new TypeError('fetch failed');
+   if(reads<=5)return new Response(null,{status:503,headers:{'Retry-After':'0'}});
    return Response.json({status:'SUCCEEDED',output:[url]});
   }
-  if(input===url)return new Response(png);
+  if(input===url){
+   assert.equal(options.headers,undefined);
+   downloads++;
+   if(downloads===1)return new Response(null,{status:503});
+   if(downloads===2)throw new TypeError('download disconnected');
+   return new Response(png);
+  }
   assert.fail('Unexpected Runway request');
  };
- const result=await requestRunwayFemaleImage({key:'inert',prompt:'base',png,stage:'base',fetchImpl,timeoutMs:1000,pollMs:1,taskReadTimeoutMs:20});
+ const result=await requestRunwayFemaleImage({key:'inert',prompt:'base',png,stage:'base',fetchImpl,timeoutMs:5000,pollMs:1,taskReadTimeoutMs:100});
  assert.deepEqual(result,png);
  assert.equal(submissions,1);
- assert.equal(reads,3);
+ assert.equal(reads,6);
+ assert.equal(downloads,3);
 });
 test('Runway uploads original oversized PNG without JPEG conversion and without repeating generation',async()=>{
  const sharp=(await import('sharp')).default;
@@ -263,13 +271,16 @@ test('Runway terminal task failures report the failed step without submitting an
  const {requestRunwayFemaleImage,runwayErrorDetail}=await import('../runway-female-lab-transport.js');
  const {portraitJobError}=await import('../src/portrait-job-error.js');
  const {describePortraitFailure}=await import('../src/portrait-process-failure.js');
- for(const [stage,status,failureCode,code,displayCode] of [
+ for(const [stage,status,failureCode,code,displayCode,failure='Private provider explanation'] of [
   ['base','FAILED',null,'RUNWAY_TASK_FAILED','network'],
   ['flash','FAILED','INTERNAL.BAD_OUTPUT.01','RUNWAY_TASK_FAILED','network'],
   ['base','FAILED','SAFETY.INPUT.IMAGE','RUNWAY_CONTENT_REJECTED','provider_rejected'],
   ['base','FAILED','INPUT_PREPROCESSING.SAFETY.TEXT','RUNWAY_CONTENT_REJECTED','provider_rejected'],
   ['base','FAILED','THIRD_PARTY.UNAVAILABLE','RUNWAY_MODEL_UNAVAILABLE','provider_unavailable'],
   ['base','FAILED','THIRD_PARTY.INPUT_VALIDATION','RUNWAY_INPUT_VALIDATION','provider_rejected'],
+  ['base','FAILED','THIRD_PARTY.INPUT_VALIDATION','RUNWAY_INPUT_VALIDATION','provider_rejected','Input validation failed: prompt is too long'],
+  ['base','FAILED','THIRD_PARTY.INPUT_VALIDATION','RUNWAY_CONTENT_REJECTED','provider_rejected','InputImageSensitiveContentDetected'],
+  ['flash','FAILED','THIRD_PARTY.INPUT_VALIDATION','RUNWAY_INPUT_VALIDATION','provider_rejected','Invalid input'],
   ['base','FAILED','ASSET.INVALID','RUNWAY_ASSET_INVALID','guide_preparation'],
   ['flash','CANCELED',null,'RUNWAY_TASK_CANCELLED','network'],
  ]){
@@ -278,7 +289,7 @@ test('Runway terminal task failures report the failed step without submitting an
    const path=new URL(input).pathname;
    if(path==='/v1/text_to_image'){submissions++;return Response.json({id:'accepted-task'});}
    assert.equal(path,'/v1/tasks/accepted-task');
-   return Response.json({status,failureCode,failure:'Private provider explanation'});
+   return Response.json({status,failureCode,failure});
   };
   await assert.rejects(requestRunwayFemaleImage({key:'inert',prompt:'portrait',png:Buffer.from('inert'),stage,fetchImpl,pollMs:1}),error=>{
    const detail=runwayErrorDetail(error);
@@ -296,18 +307,23 @@ test('Runway terminal task failures report the failed step without submitting an
  assert.equal(describePortraitFailure(portraitJobError('ประมวลผลไม่สำเร็จ: Runway task FAILED')).title,'AI สร้างรูปไม่สำเร็จ');
 });
 
-test('only an explicit terminal input-image fetch failure changes transport once with identical bytes',async()=>{
+test('an inline guide can switch to an identical upload once after a reference or unspecific validation failure',async()=>{
  const {requestRunwayFemaleImage,runwayErrorDetail}=await import('../runway-female-lab-transport.js');
  const sharp=(await import('sharp')).default;
  const png=await sharp({create:{width:160,height:200,channels:3,background:'#788399'}}).png().toBuffer();
  const output='https://fixture.cloudfront.net/portrait.png';
- for(const repeatedFailure of [false,true]){
+ for(const [failure,code] of [
+  ['Unable to download the input image from the URL','RUNWAY_REFERENCE_REJECTED'],
+  ['Input validation failed','RUNWAY_INPUT_VALIDATION']
+ ])for(const repeatedFailure of [false,true]){
   let submissions=0,uploads=0;
   const fetchImpl=async (input,options)=>{
    const path=new URL(input).pathname;
    if(path==='/v1/text_to_image'){
     const payload=JSON.parse(options.body);
     assert.equal(payload.promptText,'unchanged guide');
+    assert.equal(payload.model,'seedream5.5');
+    assert.equal(payload.ratio,'1344:1792');
     assert.match(payload.referenceImages[0].uri,submissions? /^runway:\/\/original$/ : /^data:image\/png;base64,/);
     return Response.json({id:'accepted-'+(++submissions)});
    }
@@ -316,12 +332,12 @@ test('only an explicit terminal input-image fetch failure changes transport once
     assert.deepEqual(Buffer.from(await options.body.get('file').arrayBuffer()),png);
     uploads++;return new Response(null,{status:204});
    }
-   if(path==='/v1/tasks/accepted-1'||(repeatedFailure&&path==='/v1/tasks/accepted-2'))return Response.json({status:'FAILED',failureCode:'THIRD_PARTY.INPUT_VALIDATION',failure:'Unable to download the input image from the URL'});
+   if(path==='/v1/tasks/accepted-1'||(repeatedFailure&&path==='/v1/tasks/accepted-2'))return Response.json({status:'FAILED',failureCode:'THIRD_PARTY.INPUT_VALIDATION',failure});
    if(path==='/v1/tasks/accepted-2')return Response.json({status:'SUCCEEDED',output:[output]});
    assert.equal(String(input),output);return new Response(png);
   };
   const request=requestRunwayFemaleImage({key:'inert',prompt:'unchanged guide',png,stage:'base',fetchImpl,pollMs:1});
-  if(repeatedFailure)await assert.rejects(request,error=>runwayErrorDetail(error)==='RUNWAY_REFERENCE_REJECTED [base]');
+  if(repeatedFailure)await assert.rejects(request,error=>runwayErrorDetail(error)===`${code} [base]`);
   else assert.deepEqual(await request,png);
   assert.equal(submissions,2);
   assert.equal(uploads,1);
