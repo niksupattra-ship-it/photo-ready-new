@@ -17,7 +17,7 @@ import {createFemaleLabBase} from '../female-portrait-layout.js';
 import {FEMALE_PORTRAIT_PROMPT} from '../female-portrait-prompt.js';
 import {FEMALE_LAB_PROCESS_VERSION} from '../female-portrait-prompt.js';
 import {requestRunwayCompositePortrait} from '../runway-composite-provider.js';
-import {runwayImageFixture} from './helpers/runway-image-fixture.js';
+import {assertOpaqueGuideReference,runwayImageFixture} from './helpers/runway-image-fixture.js';
 const landmarks=[];
 for(const [i,id]of FEMALE_FACE_OUTLINE.entries()){const a=2*Math.PI*i/FEMALE_FACE_OUTLINE.length;landmarks[id]={x:.5+.22*Math.sin(a),y:.475-.275*Math.cos(a)};}
 for(const [id,x,y]of [[33,.35,.4],[263,.65,.4],[1,.5,.55],[152,.5,.75],[234,.28,.5],[454,.72,.5]])landmarks[id]={x,y};
@@ -319,7 +319,7 @@ test('male lab sends only 5.5 result to male Flash with separate prompt and matt
 });
 
 for(const [style,owner] of [[37,true],[37,false],[201,true],[202,false]]){
- test(`male lab protects the style ${style} crown in both requests (${owner?'owner':'BYOK'})`,async t=>{
+ test(`male lab uses the guide and expected prompts for style ${style} (${owner?'owner':'BYOK'})`,async t=>{
   const {registerMaleProductionLab,MALE_LAB_FLASH_PROMPT}=await import('../female-production-lab.js');
   if(owner){
    const oldKey=process.env.RUNWAYML_API_SECRET;
@@ -341,14 +341,12 @@ for(const [style,owner] of [[37,true],[37,false],[201,true],[202,false]]){
   if(style===37){
    assert.equal(createHash('sha256').update(basePrompt).digest('hex'),'805b68f6644831d8a90c4b17b568c9cbdd8bedfccd70aa8d8d47c60cfcee9c61');
    assert.equal(createHash('sha256').update(flashPrompt).digest('hex'),'f47545cffdc4110ce0877afda9d1ff8e631f2ec5bb51ed6d9fa55082b0b222d5');
+   assert.match(basePrompt,/forehead or temple skin only/);
+   assert.doesNotMatch(flashPrompt,/naturally flowing strands/);
   }else{
-   const selectedDetail=style===201?/side-parted hair brushed to one side/:/short textured hair with its original close forward fringe/;
-   assert.match(basePrompt,selectedDetail);
-   assert.match(flashPrompt,selectedDetail);
-   assert.match(flashPrompt,/Reduce only excess lift at the crown/);
+   assert.equal(basePrompt,await getPrompt('/prompt'));
+   assert.equal(flashPrompt,MALE_LAB_FLASH_PROMPT);
   }
-  assert.match(basePrompt,/forehead or temple skin only/);
-  assert.doesNotMatch(flashPrompt,/naturally flowing strands/);
   assert(basePrompt.length<=4000&&flashPrompt.length<=4000);
   assert.equal(await getPrompt('/prompt?hairId=seedream-33'),await getPrompt('/prompt'));
   assert.equal(await getPrompt('/flash-prompt?hairId=seedream-33'),MALE_LAB_FLASH_PROMPT);
@@ -361,7 +359,8 @@ for(const [style,owner] of [[37,true],[37,false],[201,true],[202,false]]){
   assert.equal(result.status,200);
   assert.equal(result.headers.get('x-lab-flash-status'),'success');
   assert.deepEqual(requests.map(request=>[request.model,request.promptText]),[['seedream5.5',basePrompt],['seedream5_flash',flashPrompt]]);
-  assert.deepEqual(requests[0].referenceImages,[{uri:'data:image/png;base64,'+guide.toString('base64')}]);
+  if(style===37)assert.deepEqual(requests[0].referenceImages,[{uri:'data:image/png;base64,'+guide.toString('base64')}]);
+  else await assertOpaqueGuideReference(requests[0].referenceImages,guide);
   assert.deepEqual(requests[1].referenceImages,[{uri:'https://fixture.cloudfront.net/fixture-1.png'}]);
   assert.equal((await fetch(base,{method:'POST',body:form})).status,202);
   assert.equal(requests.length,2);

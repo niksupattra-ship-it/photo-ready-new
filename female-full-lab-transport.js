@@ -8,6 +8,7 @@ import {requestRunwayCompositePortrait,requestRunwayPayload} from './runway-comp
 import {runMaleCompositeGeneration} from './male-current-composite.js';
 import {FEMALE_LAB_PROCESS_VERSION} from './female-portrait-prompt.js';
 import {proLabPayload} from './seedream-pro-lab.js';
+import {usesOpaquePortraitGuide} from './portrait-guide-reference.js';
 
 // Separate BYOK experiment: never touches production prompts, wallet or matting.
 export function registerFemaleLabTransport(app,{fetchImpl=fetch,timeoutMs=240000,ttlMs=600000,route='/api/seedream-pro-lab',payloadFor=proLabPayload,extraFiles=[],fieldLimit=4,flashFinish=false,flashPrompt,flashPromptFor,processResult=async png=>png,runwayFemaleOwner=null,runwayMaleOwner=null,runwayGenerate=requestRunwayFemaleImage}={}){
@@ -46,7 +47,8 @@ export function registerFemaleLabTransport(app,{fetchImpl=fetch,timeoutMs=240000
    const experimental=['/api/female-production-lab','/api/female-guide-edit-lab'].includes(route);
    const payload=experimental?{...originalPayload,model:'dola-seedream-5-5-261028'}:originalPayload;
    const selectedFlashPrompt=flashEnabled?flashPromptFor?.(req.body?.hairId):undefined;
-   const body=JSON.stringify(payload),fingerprint=createHash('sha256').update(key).update(body).update(JSON.stringify([req.body?.academicUniformTemplate??null,selectedFlashPrompt??null])).digest('hex');
+   const compositeGuide=compositeOnly&&usesOpaquePortraitGuide(req.body?.outfitTemplate,req.body?.hairId);
+   const body=JSON.stringify(payload),fingerprint=createHash('sha256').update(key).update(body).update(JSON.stringify([req.body?.academicUniformTemplate??null,selectedFlashPrompt??null,compositeGuide])).digest('hex');
    const proof=['/api/female-production-lab','/api/female-guide-edit-lab'].includes(route)?femaleRequestProof(payload,{allowSingleGuide:experimental}):null;
    const prior=jobs.get(id);
    if(prior){if(prior.fingerprint!==fingerprint)return res.status(409).json({error:'ข้อมูลไม่ตรงกับงานเดิม กรุณาเริ่มงานใหม่'});return res.status(202).json({id});}
@@ -58,7 +60,7 @@ export function registerFemaleLabTransport(app,{fetchImpl=fetch,timeoutMs=240000
     if(runway||selectedFlashPrompt){
      job.phase='base';
      const guide=Buffer.from(payload.image[0].split(',')[1],'base64');
-     const base=await runwayGenerate({key,prompt:payload.prompt,png:guide,stage:'base',fetchImpl,timeoutMs});
+     const base=await runwayGenerate({key,prompt:payload.prompt,png:guide,stage:'base',...(compositeGuide?{compositeGuide}:{}),fetchImpl,timeoutMs});
      job.basePng=base;
      job.phase='flash';
      const {png:edited}=await requestLabFlash({key,prompt:selectedFlashPrompt??flashPrompt,portrait:base});
@@ -69,7 +71,7 @@ export function registerFemaleLabTransport(app,{fetchImpl=fetch,timeoutMs=240000
      return;
     }
     if(route==='/api/male-production-lab'){
-     const result=await runMaleCompositeGeneration({preparedMalePayload:payload,key,requestPortrait,onStage:async stage=>{job.phase=stage},onBase:async png=>{job.basePng=png}});
+     const result=await runMaleCompositeGeneration({preparedMalePayload:payload,key,requestPortrait,compositeGuide,onStage:async stage=>{job.phase=stage},onBase:async png=>{job.basePng=png}});
      job.phase='postprocess';
      job.png=await processResult(result.png,{files:req.files,fields:req.body,payload});
      job.flashStatus='success';
@@ -83,7 +85,7 @@ export function registerFemaleLabTransport(app,{fetchImpl=fetch,timeoutMs=240000
      logFemaleRequestProof('lab',proof,{phase:'result',requestId:id,png,delivered:job.png});
      return;
     }
-    const {png}=await requestRunwayPayload({key,payload,fetchImpl,timeoutMs,generate:runwayGenerate});
+    const {png}=await requestRunwayPayload({key,payload,fetchImpl,timeoutMs,compositeGuide,generate:runwayGenerate});
     const directFlash=flashEnabled&&['/api/female-production-lab','/api/male-production-lab'].includes(route);
     const basePng=directFlash?png:await processResult(png,{files:req.files,fields:req.body,payload});
     if(proof)logFemaleRequestProof('lab',proof,{phase:'result',requestId:id,png,delivered:basePng});

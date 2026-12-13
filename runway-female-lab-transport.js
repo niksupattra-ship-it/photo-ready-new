@@ -110,11 +110,12 @@ async function usableOriginalUrl(png,fetchImpl,signal){
   return response.ok&&length===png.length&&response.headers.get('content-type')?.split(';')[0].trim()==='image/png'?url:null;
  }catch{return null}
 }
-async function uploadOriginal(png,json,fetchImpl,signal){
- if(png.length<512||png.length>maxUploadBytes)throw Error('Runway reference outside upload size limit');
+async function uploadReference(bytes,mimeType,json,fetchImpl,signal){
+ if(bytes.length<512||bytes.length>maxUploadBytes)throw Error('Runway reference outside upload size limit');
+ const filename=mimeType==='image/jpeg'?'portrait.jpg':'portrait.png';
  // The upload URL and its signed form fields are obtained from the
  // authenticated Runway endpoint. Never forward the API bearer to storage.
- const upload=await json(endpoint+'/uploads',{method:'POST',body:JSON.stringify({filename:'portrait.png',type:'ephemeral'})});
+ const upload=await json(endpoint+'/uploads',{method:'POST',body:JSON.stringify({filename,type:'ephemeral'})});
  let url;try{url=new URL(upload.uploadUrl)}catch{throw Error('Runway invalid upload response')}
  if(url.protocol!=='https:'||url.username||url.password||url.port||typeof upload.runwayUri!=='string'||!upload.runwayUri.startsWith('runway://')||!upload.fields||typeof upload.fields!=='object'||Array.isArray(upload.fields))throw Error('Runway invalid upload response');
  const form=new FormData();
@@ -122,23 +123,23 @@ async function uploadOriginal(png,json,fetchImpl,signal){
   if(typeof value!=='string'||name==='file')throw Error('Runway invalid upload response');
   form.append(name,value);
  }
- form.append('file',new Blob([png],{type:'image/png'}),'portrait.png');
+ form.append('file',new Blob([bytes],{type:mimeType}),filename);
  const response=await fetchImpl(url.href,{method:'POST',body:form,signal,redirect:'error'});
  if(!response.ok)throw Error('Runway upload HTTP '+response.status);
  return upload.runwayUri;
 }
-async function referenceUri(png,stage,json,fetchImpl,signal,forceUpload=false){
+async function referenceUri(bytes,stage,json,fetchImpl,signal,{forceUpload=false,mimeType='image/png'}={}){
  if(!forceUpload&&stage==='flash'){
-  const url=await usableOriginalUrl(png,fetchImpl,signal);
+  const url=await usableOriginalUrl(bytes,fetchImpl,signal);
   if(url)return {uri:url,method:'original-url'};
  }
- const fitsDataUri=22+4*Math.ceil(png.length/3)<=maxDataUri;
- // For a small original PNG a data URI is also byte-for-byte lossless.
- if(!forceUpload&&fitsDataUri)return {uri:'data:image/png;base64,'+png.toString('base64'),method:'original-data-uri'};
+ const prefix='data:'+mimeType+';base64,';
+ const fitsDataUri=prefix.length+4*Math.ceil(bytes.length/3)<=maxDataUri;
+ if(!forceUpload&&fitsDataUri)return {uri:prefix+bytes.toString('base64'),method:'original-data-uri'};
  // A fresh ephemeral upload on failure, not a repeat of the signed upload.
  // No generation has started yet, so this cannot create a duplicate AI task.
  for(let attempt=0;attempt<2;attempt++){
-  try{return {uri:await uploadOriginal(png,json,fetchImpl,signal),method:'original-upload'};}
+  try{return {uri:await uploadReference(bytes,mimeType,json,fetchImpl,signal),method:'original-upload'};}
   catch(error){if(signal.aborted||attempt===1)throw error;await delay(500,undefined,{signal});}
  }
  throw Error('Runway upload failed');
@@ -173,13 +174,18 @@ async function downloadRunwayResult(url,fetchImpl,signal){
  }
 }
 
-export async function requestRunwayFemaleImage({key,prompt,png,images,stage,model:requestedModel,ratio:requestedRatio,fetchImpl=fetch,timeoutMs=240000,pollMs=5000,taskReadTimeoutMs=15000}){
- const inputs=images??[png];
- if(!key||!Array.isArray(inputs)||inputs.length<1||inputs.length>10||inputs.some(image=>!Buffer.isBuffer(image)||!image.length)||typeof prompt!=='string'||!prompt.trim()||prompt.length>4000||!['base','flash'].includes(stage))throw Error('Invalid Runway request');
+export async function requestRunwayFemaleImage({key,prompt,png,images,stage,compositeGuide=false,model:requestedModel,ratio:requestedRatio,fetchImpl=fetch,timeoutMs=240000,pollMs=5000,taskReadTimeoutMs=15000}){
+ const sources=images??[png];
+ if(!key||!Array.isArray(sources)||sources.length<1||sources.length>10||sources.some(image=>!Buffer.isBuffer(image)||!image.length)||typeof prompt!=='string'||!prompt.trim()||prompt.length>4000||!['base','flash'].includes(stage))throw Error('Invalid Runway request');
  const model=requestedModel||(stage==='base'?'seedream5.5':'seedream5_flash'),ratio=requestedRatio||(stage==='base'?'1344:1792':'1728:2304');
  if(!portraitModels.includes(model))throw Error('Unsupported Runway model');
  const headers=runwayHeaders(key);
  const signal=AbortSignal.timeout(timeoutMs);
+ const seedreamGuide=compositeGuide&&stage==='base'&&model==='seedream5.5'&&sources.length===1;
+ // The composed guide has a white canvas. Supply a plain, opaque sRGB PNG
+ // with the same geometry and colors, leaving the guide shown in the UI intact.
+ const inputs=seedreamGuide?[await sharp(sources[0],{limitInputPixels:16777216})
+  .flatten({background:'#ffffff'}).toColourspace('srgb').png().toBuffer()]:sources;
  async function json(url,options,retry=false,requestSignal=signal){
   for(let attempt=0;;attempt++){
    const response=await fetchImpl(url,{...options,headers,signal:requestSignal,redirect:'error'});
@@ -215,14 +221,16 @@ export async function requestRunwayFemaleImage({key,prompt,png,images,stage,mode
   }
  }
  const references=[];
- for(const input of inputs){const reference=await referenceUri(input,stage,json,fetchImpl,signal);references.push({uri:reference.uri});console.info('Runway image reference:',JSON.stringify({stage,method:reference.method,bytes:input.length}));}
+ for(const input of inputs){const reference=await referenceUri(input,stage,json,fetchImpl,signal);references.push({uri:reference.uri});console.info('Runway image reference:',JSON.stringify({stage,method:reference.method,bytes:input.length,...(seedreamGuide?{format:'rgb-png',sourceBytes:sources[0].length}:{})}));}
  const payload={model,ratio,promptText:prompt,referenceImages:references,outputCount:1,outputFormat:'png'};
  const submit=()=>json(endpoint+'/text_to_image',{method:'POST',body:JSON.stringify(payload)},true);
- const canChangeReferenceTransport=()=>payload.referenceImages.some(({uri})=>!uri.startsWith('runway://'));
- const submitOriginalUploads=async()=>{
+ let usedReferenceRecovery=false;
+ const canChangeReferenceTransport=()=>!usedReferenceRecovery&&payload.referenceImages.some(({uri})=>!uri.startsWith('runway://'));
+ const submitUploads=async(bytes=inputs,mimeType='image/png')=>{
+  usedReferenceRecovery=true;
   payload.referenceImages=[];
-  for(const input of inputs){
-   const {uri}=await referenceUri(input,stage,json,fetchImpl,signal,true);
+  for(const input of bytes){
+   const {uri}=await referenceUri(input,stage,json,fetchImpl,signal,{forceUpload:true,mimeType});
    payload.referenceImages.push({uri});
   }
   return submit();
@@ -245,7 +253,7 @@ export async function requestRunwayFemaleImage({key,prompt,png,images,stage,mode
   // An explicitly rejected reference has no task. Resend the same bytes via
   // an ephemeral provider upload; do not repeat ambiguous or billed requests.
   if(error.code!=='RUNWAY_REFERENCE_REJECTED'||!canChangeReferenceTransport())throw error;
-  task=await submitOriginalUploads();
+  task=await submitUploads();
  }
  let taskId=acceptedTaskId(task);
  const acceptedAt=Date.now();
@@ -267,13 +275,19 @@ export async function requestRunwayFemaleImage({key,prompt,png,images,stage,mode
    lastStatus=['PENDING','THROTTLED','RUNNING','SUCCEEDED','FAILED','CANCELED','CANCELLED'].includes(state.status)?state.status:'unknown';
    if(['FAILED','CANCELED','CANCELLED'].includes(state.status)){
     const error=runwayTaskFailure(state,{taskId,stage,model});
-    // A generic validation failure gives no way to tell whether the upstream
-    // model received an inline guide. Try the identical guide as an upload.
-    const inlineGuideRejected=error.inputIssue==='unspecified'&&stage==='base'&&model==='seedream5.5'&&
-     inputs.length===1&&payload.referenceImages[0]?.uri.startsWith('data:image/png;base64,');
+    const unspecified=error.inputIssue==='unspecified'&&stage==='base'&&model==='seedream5.5'&&inputs.length===1;
+    if(seedreamGuide&&unspecified&&!usedReferenceRecovery){
+     // A second delivery of the same PNG can receive the same validation
+     // error. Offer a standard JPEG with the same dimensions and composition.
+     const jpeg=await sharp(inputs[0]).jpeg({quality:95,chromaSubsampling:'4:4:4'}).toBuffer();
+     console.info('Runway retrying guide as JPEG:',JSON.stringify({stage,model,bytes:jpeg.length}));
+     taskId=acceptedTaskId(await submitUploads([jpeg],'image/jpeg'));
+     continue;
+    }
+    const inlineGuideRejected=unspecified&&payload.referenceImages[0]?.uri.startsWith('data:image/png;base64,');
     if((error.code!=='RUNWAY_REFERENCE_REJECTED'&&!inlineGuideRejected)||!canChangeReferenceTransport())throw error;
     console.info('Runway retrying reference upload:',JSON.stringify({stage,model,inputIssue:error.inputIssue}));
-    taskId=acceptedTaskId(await submitOriginalUploads());
+    taskId=acceptedTaskId(await submitUploads());
     continue;
    }
    if(state.status!=='SUCCEEDED')continue;

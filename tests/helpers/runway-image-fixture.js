@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import sharp from 'sharp';
 import {requestRunwayFemaleImage} from '../../runway-female-lab-transport.js';
 
 export function runwayImageFixture(images){
@@ -33,4 +34,17 @@ export function runwayImageFixture(images){
  };
  const runwayGenerate=options=>requestRunwayFemaleImage({...options,fetchImpl,pollMs:1});
  return {requests,runwayGenerate};
+}
+
+export async function assertOpaqueGuideReference(references,guide){
+ assert.equal(references.length,1);
+ const uri=references[0].uri;
+ assert.match(uri,/^data:image\/png;base64,/);
+ const sent=sharp(Buffer.from(uri.split(',')[1],'base64'));
+ const {width,height,channels,hasAlpha,depth}=await sent.metadata();
+ const size=await sharp(guide).metadata();
+ assert.deepEqual([width,height,channels,hasAlpha,depth],[size.width,size.height,3,false,'uchar']);
+ const expected=await sharp(guide).flatten({background:'#ffffff'}).toColourspace('srgb').raw().toBuffer();
+ const actual=await sent.raw().toBuffer();
+ assert.ok(actual.equals(expected),'The submitted guide preserves the displayed guide colors');
 }
