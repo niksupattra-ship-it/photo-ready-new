@@ -8,7 +8,6 @@ import {SOURCE_ORIGINAL_HAIR_ID} from './source-original-hair.js';
 import {readSourceOriginalHairMask} from './source-original-hair-mask.js';
 import {usesMaleLabProcess} from './male-lab-contract.js';
 import {generateExactMalePortrait} from './male-current-composite.js';
-import {compactMaleHairForId} from './english-male-hair-catalog.js';
 import {usesThaiCameraPhotography,applyThaiCameraPhotography} from './thai-camera-photography.js';
 import {usesFemaleFrontalContract,applyFemaleFrontalContract} from './thai-female-frontal-contract.js';
 import {usesNestedWholeHead,usesCropIndependentWholeHead,usesThaiWholeHeadGuide,thaiWholeHeadInstruction} from './thai-whole-head-guide.js';
@@ -141,7 +140,6 @@ export function validateProductionPortrait(input,fields={}){
  if(fields.mode||fields.hairRootTarget||fields.maleHairReplacement)throw Error('กรุณารีเฟรชหน้าเว็บเพื่อใช้ขั้นตอนประมวลผลล่าสุด');
  if(fields.hairReferenceVersion&&fields.hairReferenceVersion!==HAIR_REFERENCE_VERSION)throw Error('ข้อมูลทรงผมไม่ตรงกับชุดล่าสุด กรุณารีเฟรชหน้าเว็บ');
  const id=fields.hairId||'original',selected=productionHair(id);
- if(compactMaleHairForId(id)&&!usesMaleLabProcess(fields))throw Error('กรุณาเลือกชุดก่อนสร้างภาพด้วยทรงผมนี้');
  const originalHair=id===SOURCE_ORIGINAL_HAIR_ID;
  if(originalHair){
   if(!usesFemaleExactPrompt(fields)&&!usesMaleLabProcess(fields))throw Error('กรุณาเลือกชุดก่อนสร้างรูปด้วยทรงเดิม');

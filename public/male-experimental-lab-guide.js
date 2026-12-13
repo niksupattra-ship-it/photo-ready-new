@@ -1,5 +1,5 @@
-import {prepareCompositeSubmission as prepare} from './female-production-lab-guide.js?v=35';
-export {prepareEvidence,prepareLabSubmission} from './female-production-lab-guide.js?v=35';
+import {prepareCompositeSubmission as prepare} from './female-production-lab-guide.js?v=36';
+export {prepareEvidence,prepareLabSubmission} from './female-production-lab-guide.js?v=36';
 
 const hair=document.querySelector('input[name="hair"]');
 const originalHair=document.querySelector('input[name="useOriginalHair"]');

@@ -344,6 +344,49 @@ test('an inline guide can switch to an identical upload once after a reference o
  }
 });
 
+test('a rejected opaque guide uses one compatible JPEG with the same framing and prompt',async()=>{
+ const sharp=(await import('sharp')).default;
+ const {requestRunwayFemaleImage}=await import('../runway-female-lab-transport.js');
+ const {assertOpaqueGuideReference}=await import('./helpers/runway-image-fixture.js');
+ const guide=await sharp({create:{width:160,height:220,channels:4,background:'#a99783'}}).png().toBuffer();
+ const output='https://fixture.cloudfront.net/portrait.png';
+ for(const rejectedAgain of [false,true]){
+  const submits=[];
+  let uploaded;
+  const fetchImpl=async (input,options)=>{
+   const path=new URL(input).pathname;
+   if(path==='/v1/text_to_image'){
+    submits.push(JSON.parse(options.body));
+    return Response.json({id:'task-'+submits.length});
+   }
+   if(path==='/v1/uploads'){
+    assert.deepEqual(JSON.parse(options.body),{filename:'portrait.jpg',type:'ephemeral'});
+    return Response.json({uploadUrl:'https://upload.example.com/signed',fields:{key:'inert'},runwayUri:'runway://guide-jpeg'});
+   }
+   if(path==='/signed'){
+    assert.equal(options.headers,undefined);
+    const file=options.body.get('file');
+    assert.equal(file.type,'image/jpeg');
+    assert.equal(file.name,'portrait.jpg');
+    uploaded=Buffer.from(await file.arrayBuffer());
+    return new Response(null,{status:204});
+   }
+   if(path==='/v1/tasks/task-1'||(rejectedAgain&&path==='/v1/tasks/task-2'))return Response.json({status:'FAILED',failureCode:'THIRD_PARTY.INPUT_VALIDATION',failure:'Input validation failed'});
+   if(path==='/v1/tasks/task-2')return Response.json({status:'SUCCEEDED',output:[output]});
+   assert.equal(String(input),output);
+   return new Response(guide);
+  };
+  const request=requestRunwayFemaleImage({key:'inert',prompt:'Use the supplied portrait guide',png:guide,stage:'base',compositeGuide:true,fetchImpl,pollMs:1});
+  if(rejectedAgain)await assert.rejects(request,/Runway task FAILED/);
+  else assert.deepEqual(await request,guide);
+  assert.equal(submits.length,2);
+  await assertOpaqueGuideReference(submits[0].referenceImages,guide);
+  assert.deepEqual(submits[1],{...submits[0],referenceImages:[{uri:'runway://guide-jpeg'}]});
+  const {format,width,height,hasAlpha}=await sharp(uploaded).metadata();
+  assert.deepEqual([format,width,height,hasAlpha],['jpeg',160,220,false]);
+ }
+});
+
 test('Runway reports only active portrait quota counts and stops retrying an explicit daily limit',async()=>{
  const {requestRunwayFemaleImage,runwayPortraitQuota,runwayErrorDetail}=await import('../runway-female-lab-transport.js');
  const {portraitJobError}=await import('../src/portrait-job-error.js');

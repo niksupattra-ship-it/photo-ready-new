@@ -10,7 +10,7 @@ import {processProductionPortrait,validateProductionPortrait} from '../productio
 import {createMakeupRequestAudit} from '../makeup-generation-audit.js';
 import {seedreamReviewPayload} from '../seedream-review-transport.js';
 import {requestRunwayCompositePortrait} from '../runway-composite-provider.js';
-import {runwayImageFixture} from './helpers/runway-image-fixture.js';
+import {assertOpaqueGuideReference,runwayImageFixture} from './helpers/runway-image-fixture.js';
 import {proLabPayload} from '../seedream-pro-lab.js';
 import {THAI_OUTFIT_AI_VERSION,THAI_OUTFIT_APPEARANCE_VERSION} from '../thai-outfit-ai-policy.js';
 import {THAI_BODY_GEOMETRY_VERSION} from '../thai-body-geometry-policy.js';
@@ -24,7 +24,7 @@ import {ENGLISH_OUTFIT_FIDELITY_VERSION} from '../english-outfit-fidelity-versio
 import {ORIGINAL_PORTRAIT_AI_VERSION} from '../original-portrait-ai.js';
 import {FEMALE_SINGLE_FINISH_VERSION} from '../female-single-finish-policy.js';
 import {SOURCE_ORIGINAL_HAIR_ID} from '../source-original-hair.js';
-import {MALE_LAB_PROCESS_VERSION} from '../male-lab-contract.js';
+import {MALE_LAB_PROCESS_VERSION,MALE_LAB_PROMPT,MALE_LAB_FLASH_PROMPT} from '../male-lab-contract.js';
 import {currentMaleCompositePayload} from '../male-current-composite.js';
 const root=new URL('..',import.meta.url).pathname;
 const base={faceIdentityBox:JSON.stringify([.2,.1,.8,.7]),thaiAdaptiveFaceGeometry:JSON.stringify({version:1,faceAspect:1.48,jawRatio:.75,eyeRatio:.53}),portraitMode:'female',femaleEyeStyle:'makeup',thaiWholeHeadGuideVersion:VERSION,thaiOutfitAiVersion:THAI_OUTFIT_AI_VERSION,thaiOutfitAppearanceVersion:THAI_OUTFIT_APPEARANCE_VERSION,thaiBodyGeometryVersion:THAI_BODY_GEOMETRY_VERSION,thaiCollarlessVersion:THAI_COLLARLESS_VERSION,thaiRealFaceVersion:THAI_REAL_FACE_VERSION,thaiPortraitPolishVersion:THAI_PORTRAIT_POLISH_VERSION,thaiCollarContextVersion:THAI_COLLAR_CONTEXT_VERSION,thaiFemaleHeadSizeVersion:THAI_FEMALE_HEAD_SIZE_VERSION,englishStudioFinishVersion:ENGLISH_FEMALE_BALANCED_PROPORTION_VERSION,englishOutfitFidelityVersion:ENGLISH_OUTFIT_FIDELITY_VERSION,portraitComposition:'en-outfit-body-v1',studioSkinVersion:ORIGINAL_PORTRAIT_AI_VERSION,femaleFinishSingleVersion:FEMALE_SINGLE_FINISH_VERSION,singlePassPortraitVersion:'single-pass-portrait-v1',hairReferenceVersion:'picker-hair-v1'};
@@ -228,9 +228,8 @@ test('male composite accepts every current uploaded hairstyle and rejects retire
  assert.throws(()=>resolveMaleCompositeHair({...productionHair('seedream-33'),file:'99.png'}));
 });
 
-test('new male hairstyles keep their individual cuts and use both compact-crown prompts in production',async()=>{
+test('new male hairstyles keep their references and use the regular production prompts',async()=>{
  const {COMPACT_MALE_HAIR_CATALOG}=await import('../english-male-hair-catalog.js');
- const {maleTrialBasePrompt,maleTrialFlashPrompt}=await import('../male-composite-hair-prompts.js');
  const outfitPath='/assets/job-uniforms/male-job-navy-three-piece-burgundy-tie.png';
  const outfit=await readFile(root+'public'+outfitPath);
  const mask=await sharp({create:{width:360,height:570,channels:4,background:'#fff'}}).extend({left:60,right:60,top:50,bottom:20,background:'#00000000'}).png().toBuffer();
@@ -240,7 +239,7 @@ test('new male hairstyles keep their individual cuts and use both compact-crown 
  for(const [index,hair] of COMPACT_MALE_HAIR_CATALOG.entries()){
   const requestFields={...baseFields,hairId:hair.id,...(index?{creditKind:'hairstyle'}:{})};
   assert.equal(validateProductionPortrait(input,requestFields).id,hair.id);
-  assert.throws(()=>validateProductionPortrait(input,{...requestFields,maleLabProcessVersion:undefined}),/กรุณาเลือกชุด/);
+  assert.equal(validateProductionPortrait(input,{...requestFields,maleLabProcessVersion:undefined}).id,hair.id);
   const {requests,runwayGenerate}=runwayImageFixture([png,png]);
   const requestPortrait=args=>requestRunwayCompositePortrait(args,{generate:runwayGenerate});
   const stages=[];
@@ -249,10 +248,36 @@ test('new male hairstyles keep their individual cuts and use both compact-crown 
   const guide=await currentMaleCompositePayload({files:{person:[input],outfit:[{buffer:outfit}],hair:[{buffer:hairPng}]},fields:requestFields,earSource:mask});
   assert.deepEqual(stages,['preparing','generation','flash','matting','edges']);
   assert.deepEqual(requests.map(({model,promptText})=>[model,promptText]),[
-   ['seedream5.5',maleTrialBasePrompt(hair.id)],['seedream5_flash',maleTrialFlashPrompt(hair.id)]
+   ['seedream5.5',MALE_LAB_PROMPT],['seedream5_flash',MALE_LAB_FLASH_PROMPT]
   ]);
-  for(const {promptText} of requests){assert(promptText.includes(hair.description));assert(promptText.length<=4000);}
-  assert.deepEqual(requests[0].referenceImages,[{uri:guide.image[0]}]);
+  for(const {promptText} of requests)assert(promptText.length<=4000);
+  await assertOpaqueGuideReference(requests[0].referenceImages,Buffer.from(guide.image[0].split(',')[1],'base64'));
+  assert.deepEqual(requests[1].referenceImages,[{uri:'https://fixture.cloudfront.net/fixture-1.png'}]);
+ }
+});
+
+test('the replacement khaki outfits send a plain RGB guide with the standard portrait requests',async()=>{
+ const outfitRoot='/assets/government-uniforms/';
+ const femaleKhaki=['operational','academic','senior','employee'].map(level=>({...fields,neckOutfitReferencePath:outfitRoot+'female-khaki-'+level+'.png'}));
+ const police={portraitMode:'male',femaleEyeStyle:'natural',thaiOutfitAiVersion:THAI_OUTFIT_AI_VERSION,
+  portraitComposition:'en-outfit-body-v1',englishStudioFinishVersion:englishTemplateBodyFinishForGender('male'),
+  neckOutfitReferencePath:outfitRoot+'male-police-khaki.png',maleLabProcessVersion:MALE_LAB_PROCESS_VERSION,
+  hairId:'seedream-33',hairReferenceVersion:'picker-hair-v1',femalePreplacedFace:JSON.stringify(evidence)};
+ for(const selected of [...femaleKhaki,police]){
+  const {requests,runwayGenerate}=runwayImageFixture([png,png]);
+  let guide;
+  const requestPortrait=args=>{
+   const base=args.preparedFemalePayload??args.preparedMalePayload;
+   if(base)guide=Buffer.from(base.image[0].split(',')[1],'base64');
+   return requestRunwayCompositePortrait(args,{generate:runwayGenerate});
+  };
+  await processProductionPortrait({input,fields:selected,root,key:'inert',removeBackground:async()=>png,requestPortrait});
+  const male=selected.portraitMode==='male';
+  assert.deepEqual(requests.map(({model,promptText})=>[model,promptText]),[
+   ['seedream5.5',male?MALE_LAB_PROMPT:FEMALE_PORTRAIT_PROMPT],
+   ['seedream5_flash',male?MALE_LAB_FLASH_PROMPT:PRODUCTION_LAB_FLASH_PROMPT]
+  ]);
+  await assertOpaqueGuideReference(requests[0].referenceImages,guide);
   assert.deepEqual(requests[1].referenceImages,[{uri:'https://fixture.cloudfront.net/fixture-1.png'}]);
  }
 });

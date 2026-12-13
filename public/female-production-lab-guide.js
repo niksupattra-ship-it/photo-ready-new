@@ -64,6 +64,7 @@ export async function prepareCompositeSubmission(data){
  const result=new FormData();
  result.set('guide',guideBlob,'idprom-guide.png');
  if(guideAcademicTemplate)result.set('academicUniformTemplate',guideAcademicTemplate);
+ if(/^(male-police-khaki|female-khaki-[a-z-]+)\.png$/.test(outfit.name))result.set('outfitTemplate','/assets/government-uniforms/'+outfit.name);
  result.set('key',data.get('key'));
  result.set('requestId',data.get('requestId'));
  return result;
