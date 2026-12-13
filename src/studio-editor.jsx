@@ -1652,7 +1652,7 @@ export function StudioEditor({purchaseSourcePickerRef,onLoadCleanOutput,onDownlo
   // rather than claiming that a fixed coordinate is detected from the image.
   if(!fit)fit=police?policeKhakiPhotoFit(W,H,null):easyGovernmentPhotoFallback(W,H,gender,selectedTemplate);
   if(fit?.referenceGeometryVersion!=='reference-shoulder-v1')fit=balanceEasyGovernmentBadgeSizes(fit);
-  if(khaki&&!fit.calibratedTemplate)fit=fitKhakiPhotoInsignia(khakiPixels,fit,W);
+  if(khaki&&!fit.calibratedTemplate)fit=fitKhakiPhotoInsignia(khakiPixels,fit,W,selectedTemplate);
   easyGovernmentInsigniaFitRef.current={signature,fit};
   return fit;
  };

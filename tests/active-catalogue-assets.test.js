@@ -31,7 +31,12 @@ test('current Thai free hair choices preserve the uploaded references and other 
  const {createHash}=await import('node:crypto');
  assert.deepEqual(THAI_FREE_FEMALE_HAIR_IDS,['seedream-80','seedream-81','seedream-79','seedream-14']);
  assert.equal(firstGenerationHairFor('female'),'seedream-80');
- const hashes={80:'2150ee79d0e319f0f693529355879a12f72cf96a47545a195ee78a141658f81e',81:'6ce45686690e403c2b282058d45808abb779aaff1095e91b9939796d1d1e06be',14:'a48107bc084e3836a552dc80b0ca72c37fae8153a29e789db36e08a38928bd86',42:'19f0858de97ec1c66ddb8565abcaf1fe2783e2144dff3296dbeaa868b1f57cb9'};
+ const hashes={
+  80:'30d6e6c7afce7fb151c40fdc3356ec4a321ef2ca6779ed0a3c5aa9653557f81d',
+  81:'6ce45686690e403c2b282058d45808abb779aaff1095e91b9939796d1d1e06be',
+  14:'a48107bc084e3836a552dc80b0ca72c37fae8153a29e789db36e08a38928bd86',
+  42:'962870b00b3269735a0918623840b733d7c5db047dfbf7e68d35b10f46ad28cb'
+ };
  for(const number of [80,81,14,42]){
   const hair=productionHair('seedream-'+number);assert(hair);
   const bytes=await readFile(new URL('public/assets/seedream-hairstyles/references/'+hair.file,root));

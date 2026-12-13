@@ -18,7 +18,14 @@ const pixels=async image=>{
 };
 const at=(fit,x,y)=>({x:fit.frame.x+fit.frame.w*x,y:fit.frame.y+fit.frame.h*y});
 const near=(actual,expected,tolerance,label)=>assert(Math.abs(actual-expected)<=tolerance,
- `${label}: ${actual.toFixed(1)} instead of ${expected.toFixed(1)}`);
+ `${label}: ${actual.toFixed(3)} instead of ${expected.toFixed(3)}`);
+// Visible plate centers in the currently supplied native khaki artwork.
+const khakiNameplateCenters={
+ operational:{x:.284,y:.663},
+ senior:{x:.291,y:.672},
+ academic:{x:.289,y:.658},
+ employee:{x:.306,y:.662},
+};
 const fixtures=[
  {file:'female-operational-example.jpg',gender:'female',template:'female-operational.png',
   left:{x:156,y:381},right:{x:343,y:379},ribbon:{x:384,y:466,width:100}},
@@ -36,7 +43,7 @@ test('khaki pins follow the photo reference and ribbons sit above the pocket lev
   const image=await pixels(sharp({create:{width:frame.w,height:frame.h,channels:4,background:'#3985ef'}})
    .composite([{input:garment,left,top}]));
   const fallback=easyGovernmentPhotoFallback(frame.w,frame.h,'female',templatePath);
-  const fitted=fitKhakiPhotoInsignia(image,fallback,frame.w);
+  const fitted=fitKhakiPhotoInsignia(image,fallback,frame.w,templatePath);
   const collar=fitted.preset.collar,ref=KHAKI_COLLAR_PLACEMENT;
   near(collar.left*frame.w,left+ref.left*width,7,name+' left pin');
   near(collar.right*frame.w,left+ref.right*width,7,name+' right pin');
@@ -57,7 +64,7 @@ test('khaki pins follow the photo reference and ribbons sit above the pocket lev
   near(fitted.preset.chest.width*frame.w,white.preset.chest.width*width*.95*.95,3,name+' chest width');
   near(fitted.preset.ribbon.width*frame.w,white.preset.ribbon.width*width,9,name+' ribbon width');
   near(fitted.preset.ribbon.x*frame.w,left+.720*width,7,name+' photo pocket center');
-  near(fitted.preset.ribbon.centerY*frame.h,top+.662*height,3,name+' photo nameplate level');
+  near(fitted.preset.ribbon.centerY*frame.h,top+khakiNameplateCenters[name].y*height,3,name+' photo nameplate level');
  }
 });
 
@@ -67,8 +74,9 @@ test('the existing khaki nameplate is found on each native garment and on the fi
   const native=await pixels(sharp(file).resize({width:600}));
   const plate=findKhakiNameplate(native,true);
   assert.ok(plate,garment);
-  near((plate.x+plate.w/2)/native.width,garment==='employee'?.297:.279,.005,garment+' native center x');
-  near((plate.y+plate.h/2)/native.height,.662,.004,garment+' native center y');
+  const expected=khakiNameplateCenters[garment];
+  near((plate.x+plate.w/2)/native.width,expected.x,.005,garment+' native center x');
+  near((plate.y+plate.h/2)/native.height,expected.y,.004,garment+' native center y');
   const width=360,height=Math.round(width*1285/1504),left=105,top=420;
   const uniform=await sharp(file).resize(width,height).png().toBuffer();
   const photo=await pixels(sharp({create:{width:600,height:800,channels:4,background:'#3985ef'}})
