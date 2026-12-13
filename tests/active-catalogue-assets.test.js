@@ -48,19 +48,21 @@ test('current Thai free hair choices preserve the uploaded references and other 
  const lab=await buildProLabCatalogue();const visible=lab.hairs.filter(h=>h.gender==='female').map(h=>h.id);const freeVisible=THAI_FREE_FEMALE_HAIR_IDS.filter(id=>!['seedream-81','seedream-14'].includes(id));assert.deepEqual(visible.slice(0,freeVisible.length),freeVisible);assert(!visible.includes('seedream-81'));assert(!visible.includes('seedream-14'));
 });
 
-test('Thai male free replacement is first in live/lab menus while the English collection remains available',async()=>{
+test('featured male hairs lead Thai and English menus without changing access',async()=>{
  const {THAI_FREE_MALE_HAIR_IDS,firstGenerationHairFor}=await import('../hairstyle-catalog.js');
  const {ENGLISH_MALE_HAIR_CATALOG}=await import('../english-male-hair-catalog.js');
  const {orderEnglishStudioHair}=await import('../src/english-studio-hair-policy.js');
  const {basicThaiHairRequestAllowed}=await import('../thai-basic-ai-policy.js');
  assert.deepEqual(THAI_FREE_MALE_HAIR_IDS,['seedream-33','seedream-34']);assert.equal(firstGenerationHairFor('male',true),'seedream-33');
  const lab=await buildProLabCatalogue(),male=lab.hairs.filter(h=>h.gender==='male');
- const ids=[33,34,28,29,30,31,32,36,37,67,68,69,70,82,83,84,85,86,87,200,201,202].map(n=>'seedream-'+n);
+ const ids=[200,201,202,86,33,34,28,29,30,31,32,36,37,67,68,69,70,82,83,84,85,87].map(n=>'seedream-'+n);
  assert.deepEqual(male.map(h=>h.id),ids);
- assert.deepEqual(male.map(h=>h.premium),[false,false,...Array(20).fill(true)]);
+ assert.deepEqual(male.map(h=>h.premium),[true,true,true,true,false,false,...Array(16).fill(true)]);
  assert.deepEqual(orderEnglishStudioHair(ENGLISH_MALE_HAIR_CATALOG,'male').filter(h=>!h.hidden).map(h=>h.id),ids);
  for(const id of ['seedream-33','seedream-34'])assert(basicThaiHairRequestAllowed({hairId:id,neckOutfitReferencePath:'/same.png'},'hairstyle',['/same.png']));
- assert.equal(basicThaiHairRequestAllowed({hairId:'seedream-82',neckOutfitReferencePath:'/same.png'},'hairstyle',['/same.png']),false);
+ for(const id of [...ids.slice(0,4),'seedream-82']){
+  assert.equal(basicThaiHairRequestAllowed({hairId:id,neckOutfitReferencePath:'/same.png'},'hairstyle',['/same.png']),false);
+ }
 });
 
 test('Thai women picker places the selected two existing hairstyles third and fourth without changing access',async()=>{

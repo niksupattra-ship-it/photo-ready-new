@@ -81,6 +81,14 @@ export const COMPACT_MALE_HAIR_CATALOG=[
  file:`${number}.png`,src:`/assets/male-hairstyles/previews/${number}.webp`,sharedMale:true,
 }));
 export const compactMaleHairForId=id=>COMPACT_MALE_HAIR_CATALOG.find(item=>item.id===id);
+const FEATURED_MALE_HAIR_IDS=['seedream-200','seedream-201','seedream-202','seedream-86'];
+
+export function orderMaleHairPicker(options,leadingIds=[]){
+ const priority=[...new Set([...FEATURED_MALE_HAIR_IDS,...leadingIds])];
+ const rank=new Map(priority.map((id,index)=>[id,index]));
+ return [...options].sort((a,b)=>(rank.get(a.id)??priority.length)-(rank.get(b.id)??priority.length));
+}
+
 // Shared current Thai/English male collection, exact uploaded hair PNGs.
 export const ENGLISH_MALE_HAIR_CATALOG=[
   {

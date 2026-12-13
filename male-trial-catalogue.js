@@ -1,6 +1,6 @@
 import {readFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
-import {ENGLISH_MALE_HAIR_CATALOG} from './english-male-hair-catalog.js';
+import {ENGLISH_MALE_HAIR_CATALOG,orderMaleHairPicker} from './english-male-hair-catalog.js';
 
 // Forehead and both temple anchors in pixels of each uploaded PNG.
 // Pin the calibration to the exact reference so a replacement cannot reuse it.
@@ -49,7 +49,7 @@ export async function maleTrialCatalogue(){
   if(digest(bytes)!==item.sha256)throw Error('Male trial hairstyle checksum mismatch: '+item.id);
  })).catch(error=>{verified=null;throw error});
  const [shared]=await Promise.all([readFile(new URL('seedream-pro-lab-catalogue.json',root),'utf8'),verified]);
- return {outfits:JSON.parse(shared).outfits,hairs:entries.map(entry=>entry.item)};
+ return {outfits:JSON.parse(shared).outfits,hairs:orderMaleHairPicker(entries.map(entry=>entry.item))};
 }
 export const maleTrialHairForId=id=>entries.find(entry=>entry.item.id===id)||null;
 export function maleTrialHairReference(bytes){
