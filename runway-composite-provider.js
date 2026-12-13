@@ -21,18 +21,20 @@ export async function requestRunwayPayload({key,payload,fetchImpl,timeoutMs,gene
 
 export async function requestRunwayCompositePortrait(options,{generate=requestRunwayFemaleImage,fetchImpl,timeoutMs}={}){
  if(!options.key)throw Object.assign(Error('ยังไม่ได้ตั้งค่า RUNWAYML_API_SECRET'),{status:503});
- const payload=seedreamReviewPayload(options);
  const femaleBase=options.femalePreplacedVersion===FEMALE_LAB_PROCESS_VERSION&&Boolean(options.preparedFemalePayload);
  const maleBase=Boolean(options.preparedMalePayload);
  const femaleFlash=options.femaleFinishingVersion===FEMALE_LAB_PROCESS_VERSION&&options.prompt===PRODUCTION_LAB_FLASH_PROMPT;
  const maleFlash=!options.femaleFinishingVersion&&options.prompt&&(options.prompt===MALE_LAB_FLASH_PROMPT||options.prompt===compactMaleFlashPrompt(options.maleHairId));
  const stage=femaleBase||maleBase?'base':femaleFlash||maleFlash?'flash':null;
- const refs=Array.isArray(payload.image)?payload.image:[payload.image];
+ const payload=seedreamReviewPayload(options,{keepPortraitBuffer:stage==='flash'});
  if(!stage)return requestRunwayPayload({key:options.key,payload,generate,fetchImpl,timeoutMs});
- if(refs.length!==1||!refs[0]?.startsWith('data:image/png;base64,')||(stage==='flash'&&payload.model!==REVIEW_SEEDREAM_MODEL))throw Object.assign(Error('Invalid Runway composite request'),{status:400});
+ const refs=Array.isArray(payload.image)?payload.image:[payload.image];
+ const reference=refs[0],nativeFlash=stage==='flash'&&Buffer.isBuffer(reference);
+ const pngUri=typeof reference==='string'&&reference.startsWith('data:image/png;base64,');
+ if(refs.length!==1||!(nativeFlash||pngUri)||(stage==='flash'&&payload.model!==REVIEW_SEEDREAM_MODEL))throw Object.assign(Error('Invalid Runway composite request'),{status:400});
  const prompt=payload.prompt;
  // The original Buffer carries the provider URL identity for this job.
- const png=stage==='flash'&&Buffer.isBuffer(options.portrait)?options.portrait:Buffer.from(refs[0].split(',')[1],'base64');
+ const png=nativeFlash?reference:Buffer.from(reference.slice('data:image/png;base64,'.length),'base64');
  console.info('Runway composite request:',JSON.stringify({stage,gender:femaleBase||femaleFlash?'female':'male',promptSha256:femaleBytesHash(prompt),referenceCount:1}));
  try{return {png:await generate({key:options.key,prompt,png,stage,...(fetchImpl?{fetchImpl}:{}),...(timeoutMs?{timeoutMs}:{})}),requestId:''};}
  catch(error){throw Object.assign(Error(runwayErrorDetail(error)),{status:502});}

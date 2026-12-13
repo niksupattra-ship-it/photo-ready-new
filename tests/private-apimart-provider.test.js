@@ -54,7 +54,7 @@ test('shared Runway adapter sends precisely one reference per stage, using the l
   const calls=[],generate=async args=>{calls.push(args);return args.stage==='base'?base:finished};
   const first=await requestRunwayCompositePortrait({key:'inert',prompt,...(gender==='female'?{preparedFemalePayload:payload,femalePreplacedVersion:FEMALE_LAB_PROCESS_VERSION}:{preparedMalePayload:payload})},{generate});
   const next=await requestRunwayCompositePortrait({key:'inert',portrait:first.png,prompt:gender==='female'?PRODUCTION_LAB_FLASH_PROMPT:MALE_LAB_FLASH_PROMPT,outputSize:NATIVE_PORTRAIT_OUTPUT_SIZE,singleAttempt:true,...(gender==='female'?{femaleFinishingVersion:FEMALE_LAB_PROCESS_VERSION}:{})},{generate});
-  assert.deepEqual(calls.map(x=>x.stage),['base','flash']);assert.deepEqual(calls[0].png,guide);assert.deepEqual(calls[1].png,base);assert.equal(calls[0].prompt,prompt);
+  assert.deepEqual(calls.map(x=>x.stage),['base','flash']);assert.deepEqual(calls[0].png,guide);assert.equal(calls[1].png,base);assert.equal(calls[0].prompt,prompt);
   assert.equal(calls[1].prompt,gender==='female'?RUNWAY_FEMALE_FLASH_PROMPT:RUNWAY_MALE_FLASH_PROMPT);assert(calls[1].prompt.length<=4000);assert.deepEqual(next.png,finished);
  }
  const calls=[];
@@ -65,7 +65,7 @@ test('shared Runway adapter sends precisely one reference per stage, using the l
 
 test('Runway reuses exact native 5.5 URL and returns original PNG bytes without recompression',async()=>{
  const sharp=(await import('sharp')).default;
- const {requestRunwayFemaleImage}=await import('../runway-female-lab-transport.js');
+ const {isValidatedRunwayPng,requestRunwayFemaleImage}=await import('../runway-female-lab-transport.js');
  const png=await sharp({create:{width:64,height:80,channels:3,background:'#abcdef'}}).png().toBuffer();
  const url='https://example.cloudfront.net/base.png',flashUrl='https://example.cloudfront.net/flash.png';
  const payloads=[];
@@ -80,9 +80,37 @@ test('Runway reuses exact native 5.5 URL and returns original PNG bytes without 
  const base=await requestRunwayFemaleImage({key:'inert',prompt:'base',png,stage:'base',fetchImpl,pollMs:1});
  const result=await requestRunwayFemaleImage({key:'inert',prompt:'flash',png:base,stage:'flash',fetchImpl,pollMs:1});
  assert.deepEqual(base,png);assert.deepEqual(result,png);
+ assert.equal(isValidatedRunwayPng(result),true);
+ assert.equal(isValidatedRunwayPng(Buffer.from(result)),false);
  assert.equal(payloads[0].referenceImages[0].uri,'data:image/png;base64,'+png.toString('base64'));
  assert.equal(payloads[1].referenceImages[0].uri,url);
  assert.equal(payloads[0].ratio,'1344:1792');assert.equal(payloads[1].ratio,'1728:2304');
+});
+test('Runway resumes the same task after a stalled or disconnected status read',async()=>{
+ const sharp=(await import('sharp')).default;
+ const {setTimeout:wait}=await import('node:timers/promises');
+ const {requestRunwayFemaleImage}=await import('../runway-female-lab-transport.js');
+ const png=await sharp({create:{width:12,height:16,channels:3,background:'#abcdef'}}).png().toBuffer();
+ const url='https://example.cloudfront.net/resumed-result.png';
+ let submissions=0,reads=0;
+ const fetchImpl=async(input,options)=>{
+  if(input.endsWith('/text_to_image')){
+   submissions++;
+   return Response.json({id:'same-task'});
+  }
+  if(input.endsWith('/tasks/same-task')){
+   reads++;
+   if(reads===1)await wait(2000,undefined,{signal:options.signal});
+   if(reads===2)throw new TypeError('fetch failed');
+   return Response.json({status:'SUCCEEDED',output:[url]});
+  }
+  if(input===url)return new Response(png);
+  assert.fail('Unexpected Runway request');
+ };
+ const result=await requestRunwayFemaleImage({key:'inert',prompt:'base',png,stage:'base',fetchImpl,timeoutMs:1000,pollMs:1,taskReadTimeoutMs:20});
+ assert.deepEqual(result,png);
+ assert.equal(submissions,1);
+ assert.equal(reads,3);
 });
 test('Runway uploads original oversized PNG without JPEG conversion and without repeating generation',async()=>{
  const sharp=(await import('sharp')).default;
