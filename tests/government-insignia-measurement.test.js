@@ -72,15 +72,23 @@ test('khaki pins follow the photo reference and ribbons sit above the pocket lev
  }
 });
 
-test('khaki pin previews show both uploaded versions of each collar pair',async()=>{
+test('khaki pin pickers use the original previews and place the uploaded collar artwork',async()=>{
  const path='/assets/government-uniforms/female-khaki-operational.png';
  const pins=collarPinsForUniform(path,[]);
  const map=JSON.parse(await readFile(new URL('../src/studio-thumbnail-map.json',import.meta.url),'utf8'));
- assert.deepEqual(pins.map(pin=>pin.name),['มหาดไทย','ศธ.']);
- for(const pin of pins)for(const [side,preview] of [['left','previewLeft'],['right','previewRight']]){
-  const native=pin[side],thumbnail=pin[preview];
-  assert.equal(thumbnail,map[native]);
-  assert.equal((await sharp(new URL('../public'+native,import.meta.url).pathname).metadata()).hasAlpha,true);
+ const expected=[
+  {name:'มหาดไทย',artwork:'khaki-interior',preview:'garuda'},
+  {name:'ศธ.',artwork:'khaki-education',preview:'education'}
+ ];
+ const directory='/assets/government-insignia/';
+ assert.deepEqual(pins.map(pin=>pin.name),expected.map(pin=>pin.name));
+ for(const [index,pin] of pins.entries())for(const [side,preview] of [['left','previewLeft'],['right','previewRight']]){
+  const artwork=pin[side],originalPreview=pin[preview];
+  assert.equal(artwork,directory+expected[index].artwork+'-'+side+'.png');
+  assert.equal(originalPreview,directory+expected[index].preview+'-'+side+'.png');
+  assert.equal((await sharp(new URL('../public'+artwork,import.meta.url).pathname).metadata()).hasAlpha,true);
+  const thumbnail=map[originalPreview];
+  assert.ok(thumbnail,originalPreview);
   assert.equal((await sharp(new URL('../public'+thumbnail,import.meta.url).pathname).metadata()).format,'webp');
  }
 });
