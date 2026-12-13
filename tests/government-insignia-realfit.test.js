@@ -24,9 +24,22 @@ test('police khaki keeps independent collar sides and projects the supplied insi
  const {preset}=easyGovernmentNativeReferenceFit({templatePath:POLICE_KHAKI_TEMPLATE,visible:true,sourceFrame:frame},'male');
  assert.equal(Math.round(preset.rank.top*frame.h),947);
  assert.equal(Math.round(preset.rank.width*frame.w),208);
- assert.equal(Math.round(preset.collar.rightY*frame.h),455);
+ assert.deepEqual(
+  [preset.collar.left*frame.w,preset.collar.y*frame.h,preset.collar.width*frame.w].map(Math.round),
+  [568,510,80]
+ );
+ assert.deepEqual(
+  [preset.collar.right*frame.w,preset.collar.rightY*frame.h,preset.collar.rightWidth*frame.w].map(Math.round),
+  [934,505,66]
+ );
+ assert.deepEqual(
+  [preset.ribbon.x*frame.w,preset.ribbon.centerY*frame.h,preset.ribbon.width*frame.w].map(Math.round),
+  [1056,773,268]
+ );
  const photo=policeKhakiPhotoFit(900,1200,{x:175.5,y:810,w:121});
  assert.deepEqual(photo.frame,{x:.5,y:425.5,w:752,h:642.5});
+ assert.deepEqual(photo.preset.collar,preset.collar);
+ assert.deepEqual(photo.preset.ribbon,preset.ribbon);
  assert.equal(Math.round(photo.preset.chest.width*photo.frame.w),136);
 });
 
@@ -52,7 +65,9 @@ test('the current police shirt registers its tilted plate on the editing canvas 
  assert(Math.abs(frame.x)<=2);
  assert(Math.abs(frame.y-431)<=2);
  assert(Math.abs(frame.w-900)<=3);
- assert(Math.abs(frame.y+preset.ribbon.centerY*frame.h-(plate.y+plate.h/2))<=2);
+ const ribbonCenter=frame.y+preset.ribbon.centerY*frame.h;
+ const plateCenter=plate.y+plate.h/2;
+ assert(Math.abs(plateCenter-ribbonCenter-16*frame.h/1285)<=2);
 });
 
 function syntheticJacket(left=135,right=465,shift=0){
