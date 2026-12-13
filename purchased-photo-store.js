@@ -85,7 +85,11 @@ export function createPurchasedPhotoStore(pool,{prepareTopUpRecovery=null}={}){
    if(written.rows[0])return written.rows[0];
    return (await pool.query(`SELECT id,updated_at,false AS stored FROM purchased_photo_files WHERE ${live}`,[walletId,id])).rows[0]||null;
   },
-  async byToken(token){await ready();return (await pool.query(`SELECT ${metadata},wallet_id,image,preview,(expires_at<=clock_timestamp()) AS expired FROM purchased_photo_files WHERE token=$1`,[token])).rows[0]||null},
+  async byToken(token,{includeImage=false}={}){
+   await ready();
+   const imageColumn=includeImage?'image':'(image IS NOT NULL) AS has_image';
+   return (await pool.query(`SELECT ${metadata},wallet_id,${imageColumn},(expires_at<=clock_timestamp()) AS expired FROM purchased_photo_files WHERE token=$1`,[token])).rows[0]||null;
+  },
   async purge(){await ready();return (await pool.query('UPDATE purchased_photo_files SET image=NULL,preview=NULL,editor_project=NULL WHERE expires_at<=clock_timestamp() AND (image IS NOT NULL OR preview IS NOT NULL OR editor_project IS NOT NULL)')).rowCount},
  };
 }

@@ -66,7 +66,7 @@ export function registerPurchasedPhotoApi(app,{store,policy,getJobContext=async(
   return response;
  };
  const authorized=async row=>row&&await policy.allowedJobs(row.wallet_id,row.job_ids);
- const check=async(row,res,english=false)=>{if(!row){res.status(404).send(english?'The photo was not found.':'ไม่พบรูป');return false}if(row.expired||!row.image){res.status(410).send(english?'The 7-day retention period for this photo has ended.':'รูปนี้หมดระยะจัดเก็บ 7 วันแล้ว');return false}if(!await authorized(row)){res.status(403).send(english?'Access to this photo could not be confirmed.':'ยังยืนยันสิทธิ์ของรูปนี้ไม่ได้');return false}return true};
+ const check=async(row,res,english=false)=>{if(!row){res.status(404).send(english?'The photo was not found.':'ไม่พบรูป');return false}if(row.expired||!(row.has_image??row.image)){res.status(410).send(english?'The 7-day retention period for this photo has ended.':'รูปนี้หมดระยะจัดเก็บ 7 วันแล้ว');return false}if(!await authorized(row)){res.status(403).send(english?'Access to this photo could not be confirmed.':'ยังยืนยันสิทธิ์ของรูปนี้ไม่ได้');return false}return true};
  const handle=run=>async(req,res)=>{headers(res);try{await run(req,res)}catch(e){if(!res.headersSent)res.status(e.status||503).json({error:e.code||'purchased_photo_unavailable',message:e.status?e.message:'ยังเปิดรูปที่ซื้อไม่ได้ กรุณาลองอีกครั้ง ไม่ต้องชำระซ้ำ'})}};
  app.post('/api/purchased-photos',member,(req,res,next)=>upload(req,res,error=>error?res.status(413).json({message:'ไฟล์ใหญ่เกินขนาดเก็บลิงก์รับรูป ยังดาวน์โหลดไฟล์ในหน้านี้ได้'}):next()),handle(async(req,res)=>{
   let ids;try{ids=JSON.parse(req.body?.jobIds||'null')}catch{}
@@ -206,7 +206,7 @@ export function registerPurchasedPhotoApi(app,{store,policy,getJobContext=async(
  }));
  app.get('/receive/:token/image',handle(async(req,res)=>{
   if(!/^[a-f0-9]{64}$/.test(req.params.token))return res.sendStatus(404);
-  const row=await store.byToken(req.params.token);if(!await check(row,res,req.query.lang==='en'))return;
+  const row=await store.byToken(req.params.token,{includeImage:true});if(!await check(row,res,req.query.lang==='en'))return;
   res.type('png').set('Content-Disposition',`${req.query.download==='1'?'attachment':'inline'}; filename="IDPROM-${row.id}.png"`).send(row.image);
  }));
  app.get('/receive/:token',handle(async(req,res)=>{

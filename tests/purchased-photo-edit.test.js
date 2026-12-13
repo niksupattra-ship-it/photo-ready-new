@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {once} from 'node:events';
 import express from 'express';
 import {registerPurchasedPhotoApi} from '../purchased-photo-api.js';
+import {createPurchasedPhotoStore} from '../purchased-photo-store.js';
 
 // The HTTP contract uses inert storage/policy callbacks. No database, real
 // customer, payment, upload registration or AI provider is contacted.
@@ -35,7 +36,22 @@ const policy={
  async redeem(){throw Error('Must not redeem another credit on reopen')},
  async registerSource(){throw Error('An archived PNG must never be registered as the original')}
 };
+const receiveRows=new Map(['photo-owned','photo-expired','photo-purged','photo-revoked']
+ .map((id,index)=>[String(index+1).repeat(64),rows.get(id)]));
+const receiveQueries=[];
+const receiveStore=createPurchasedPhotoStore({
+ async query(sql,params){
+  if(!sql.startsWith('SELECT'))return {rows:[]};
+  assert.match(sql,/WHERE token=\$1$/);
+  receiveQueries.push(sql);
+  const file=receiveRows.get(params[0]);
+  if(!file)return {rows:[]};
+  const {image,...metadata}=file;
+  return {rows:[sql.includes(' AS has_image')?{...metadata,has_image:image!==null}:file]};
+ }
+});
 const store={
+ byToken:receiveStore.byToken,
  async owned(wallet,id){reads.push({wallet,id});const row=rows.get(id);return row?.wallet_id===wallet?row:null},
  async list(){return []},async purge(){return 0}
 };
@@ -51,6 +67,34 @@ const server=app.listen(0,'127.0.0.1');await once(server,'listening');
 const origin='http://127.0.0.1:'+server.address().port;
 after(async()=>{server.closeAllConnections();await new Promise(resolve=>server.close(resolve))});
 const request=(id,{token='a',query='',headers={}}={})=>fetch(origin+'/api/purchased-photos/'+id+'/edit'+query,{headers:{...(token?{Authorization:'Bearer '+token}:{}),...headers}});
+
+test('the first receipt page reads access metadata and its image request returns the archived bytes',async()=>{
+ const url=origin+'/receive/'+'1'.repeat(64);
+ const index=receiveQueries.length;
+ const page=await fetch(url+'?lang=en');
+ assert.equal(page.status,200);
+ assert((await page.text()).includes('/receive/'+'1'.repeat(64)+'/image'));
+ assert.match(receiveQueries[index],/wallet_id,\(image IS NOT NULL\) AS has_image,\(expires_at/);
+ assert.doesNotMatch(receiveQueries[index],/\bpreview\b/);
+ const image=await fetch(url+'/image?download=1');
+ assert.equal(image.status,200);
+ assert.equal(image.headers.get('cache-control'),'private, no-store');
+ assert.match(image.headers.get('content-disposition'),/^attachment;/);
+ assert.deepEqual(Buffer.from(await image.arrayBuffer()),base.image);
+ assert.match(receiveQueries[index+1],/wallet_id,image,\(expires_at/);
+ assert.doesNotMatch(receiveQueries[index+1],/\bpreview\b/);
+});
+
+test('receipt pages and image downloads both enforce missing, expired, purged and revoked access',async()=>{
+ for(const [digit,status] of [['2',410],['3',410],['4',403],['5',404]]){
+  for(const suffix of ['','/image']){
+   const response=await fetch(origin+'/receive/'+digit.repeat(64)+suffix);
+   assert.equal(response.status,status);
+   assert.equal(response.headers.get('cache-control'),'private, no-store');
+   assert(!Buffer.from(await response.arrayBuffer()).equals(base.image));
+  }
+ }
+});
 
 test('reopening a paid work returns its authoritative scope and original; it never rebinds the rendered PNG',async()=>{
  const r=await request('photo-owned',{query:'?workId=forged&jobId=foreign&packageId=89'});assert.equal(r.status,200);
