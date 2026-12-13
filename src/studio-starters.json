@@ -824,11 +824,11 @@
       "width": 1504,
       "height": 1285,
       "left": 0,
-      "top": 272,
+      "top": 273,
       "opaqueWidth": 1504,
-      "socketY": 685,
+      "socketY": 581,
       "preview": "/assets/uniform-quick-previews/government-uniforms--female-khaki-operational.webp",
-      "sha256": "493f6086d5c38298f07340958b0e9dcedbf788ca2b8e7ddc3eda3d210eae6fd3"
+      "sha256": "b122455068774103a1bd17e79d036c655d13d242ebdf40904ccab60b3385e424"
     },
     "/assets/government-uniforms/female-khaki-academic.png": {
       "width": 1504,
@@ -836,19 +836,19 @@
       "left": 0,
       "top": 271,
       "opaqueWidth": 1504,
-      "socketY": 684,
+      "socketY": 579,
       "preview": "/assets/uniform-quick-previews/government-uniforms--female-khaki-academic.webp",
-      "sha256": "254be983a5d3499884e154aa17a60ac917bb5e610ec2b81fa9e91b1f1216d2df"
+      "sha256": "ec8bc81657cda5d1b84020a775931eaacd23d50066f3c71d058ad7881b94991d"
     },
     "/assets/government-uniforms/female-khaki-senior.png": {
       "width": 1504,
       "height": 1285,
       "left": 0,
-      "top": 271,
+      "top": 270,
       "opaqueWidth": 1504,
-      "socketY": 683,
+      "socketY": 578,
       "preview": "/assets/uniform-quick-previews/government-uniforms--female-khaki-senior.webp",
-      "sha256": "3d7048765f92c5f1ac8696c3f9784a53e628146654c5048c0ee38c0fe70e1edd"
+      "sha256": "803802fd9b3a30c1b8d3ae64040e55a330a54397084cfb1409e244875b4d15f5"
     },
     "/assets/government-uniforms/female-khaki-employee.png": {
       "width": 1504,
@@ -856,9 +856,9 @@
       "left": 0,
       "top": 260,
       "opaqueWidth": 1504,
-      "socketY": 650,
+      "socketY": 568,
       "preview": "/assets/uniform-quick-previews/government-uniforms--female-khaki-employee.webp",
-      "sha256": "817df450d32f5d020fd43610f516dcb5bf5facfa2c63c0237447850c1b2f1571"
+      "sha256": "354e3615f1a73357eb3c0d82b0adf2a9ea2171c1a5466270e0fa6ae87ab63662"
     }
   },
   "backgrounds": {

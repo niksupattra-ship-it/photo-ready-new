@@ -1,4 +1,4 @@
-import {isKhakiUniform,khakiChestCenter,khakiRibbonCenter,KHAKI_COLLAR_PLACEMENT,KHAKI_COLLAR_SIZE_SCALE,KHAKI_CHEST_SIZE_SCALE} from './khaki-insignia.js';
+import {isKhakiUniform,khakiCollarPlacement,khakiChestCenter,khakiRibbonCenter,KHAKI_COLLAR_PLACEMENT,KHAKI_COLLAR_SIZE_SCALE,KHAKI_CHEST_SIZE_SCALE} from './khaki-insignia.js';
 import {isPoliceKhaki,POLICE_KHAKI_TEMPLATE,POLICE_KHAKI_ANCHORS} from './police-insignia.js';
 import {clearLapelPins} from './lapel-pin-clearance.js';
 import {measureMalePockets} from './male-uniform-seams.js';
@@ -131,7 +131,8 @@ export function easyGovernmentPhotoFallback(width=900,height=1200,gender='female
  if(type==='shirt')preset.collar={left:.370,right:.630,y:.554,width:.052};
  if(isKhakiUniform(templatePath)){
   // The catalogue shirts use a 1504 × 1285 canvas registered at the portrait base.
-  preset.collar={...KHAKI_COLLAR_PLACEMENT,y:1-(1-KHAKI_COLLAR_PLACEMENT.y)*(width*1285/1504)/height};
+  const collar=khakiCollarPlacement(templatePath);
+  preset.collar={...collar,y:1-(1-collar.y)*(width*1285/1504)/height};
  }
  // With no measured jacket, preserve the approval reference's natural
  // proportions rather than shrinking the ribbon to 12% and the pins to 3.8%.
@@ -481,25 +482,27 @@ export function measureGovernmentShoulderGeometry(image,fabric=whiteShoulderFabr
  return {left,right,top,width:span,confidence:'shoulder-pixels',
   stable:widthSpread<=.13&&Math.abs(topLeft-topRight)<=span*.035};
 }
-function khakiCollarPhotoPlacement(image,frame,shoulder,templatePath){
+function khakiCollarPhotoPlacement(image,frame,shoulder){
  if(!shoulder?.stable)return null;
  // Register the reference pin centers and visible widths to the shoulder
  // landmarks, measured across the khaki templates at two portrait scales.
- // The current senior garment has a lower detected shoulder origin, so its
- // lapel pins sit closer to that origin than on the other khaki templates.
- const senior=String(templatePath).split('?')[0]==='/assets/government-uniforms/female-khaki-senior.png';
- const collarDown=senior ? .116 : .135;
- const left=shoulder.left+shoulder.width*.295,right=shoulder.left+shoulder.width*.715;
- const y=shoulder.top+shoulder.width*collarDown,width=shoulder.width*.052*KHAKI_COLLAR_SIZE_SCALE;
+ const left=shoulder.left+shoulder.width*.288,right=shoulder.left+shoulder.width*.704;
+ const y=shoulder.top+shoulder.width*.093;
+ const native=KHAKI_COLLAR_PLACEMENT;
+ const width=(right-left)*native.width/(native.right-native.left);
  const onFabric=(cx)=>{
-  let hits=0;
-  for(const dx of [-.4,0,.4])for(const dy of [-.6,0,.6]){
+  let hits=0,centerOnFabric=false;
+  for(const dx of [-.36,0,.36])for(const dy of [-.46,0,.46]){
    const x=Math.round(cx+width*dx),py=Math.round(y+width*dy);
    if(x<0||x>=image.width||py<0||py>=image.height)continue;
    const k=(py*image.width+x)*4,d=image.data;
-   if(d[k+3]>190&&khakiShoulderFabric(d[k],d[k+1],d[k+2]))hits++;
+   if(d[k+3]>190&&khakiShoulderFabric(d[k],d[k+1],d[k+2])){
+    hits++;
+    if(dx===0&&dy===0)centerOnFabric=true;
+   }
   }
-  return hits>=6;
+  // The surrounding collar folds are darker than the face of the lapel.
+  return centerOnFabric&&hits>=6;
  };
  if(!onFabric(left)||!onFabric(right))return null;
  return {left:(left-frame.x)/frame.w,right:(right-frame.x)/frame.w,
@@ -525,17 +528,18 @@ function khakiNameplateCenterY(image,frame,collar,chest,ribbon){
  if(rows.length<gap*.07||height>gap*.19||rows.length<height*.88)return ribbon.centerY;
  return ((top+bottom)/2-frame.y)/frame.h;
 }
-export function fitKhakiPhotoInsignia(image,fit,portraitWidth,templatePath){
+export function fitKhakiPhotoInsignia(image,fit,portraitWidth){
  const {frame,preset}=fit;
  const shoulder=measureGovernmentShoulderGeometry(image,khakiShoulderFabric);
- const collar=khakiCollarPhotoPlacement(image,frame,shoulder,templatePath)||(preset.collar.fixedCenters
+ const measuredCollar=khakiCollarPhotoPlacement(image,frame,shoulder);
+ const collar=measuredCollar||(preset.collar.fixedCenters
   ?preset.collar:{...preset.collar,width:preset.collar.width*KHAKI_COLLAR_SIZE_SCALE});
  const chest=khakiChestCenter(collar,frame),ribbon=khakiRibbonCenter(collar,frame);
  const centerY=khakiNameplateCenterY(image,frame,collar,chest,ribbon);
- // Scale the accessory art against the established white-uniform widths.
- // A white-pixel fit can still anchor placement, but can miss the khaki shoulders.
- const reference=shoulder?.stable?GOVERNMENT_REFERENCE_GEOMETRY:EASY_FEMALE_REFERENCE_INSIGNIA;
- const width=(shoulder?.stable?shoulder.width:portraitWidth)/frame.w;
+ // Use the measured gap to recover the garment width for badge sizing.
+ const native=KHAKI_COLLAR_PLACEMENT;
+ const width=measuredCollar?(collar.right-collar.left)/(native.right-native.left):portraitWidth/frame.w;
+ const reference=EASY_FEMALE_REFERENCE_INSIGNIA;
  return {...fit,preset:{collar,
   chest:{...preset.chest,...chest,width:reference.chest.width*width*KHAKI_CHEST_SIZE_SCALE},
   ribbon:{...ribbon,centerY,width:reference.ribbon.width*width}}};
@@ -675,7 +679,7 @@ export function easyGovernmentNativeReferenceFit(suit,gender='female',W=900,H=12
  if(police)return {frame,preset:POLICE_KHAKI_ANCHORS,needsReview:false,confidence:'native-reference-registered',calibratedTemplate:path,collarType:'shirt'};
  const preset=Object.fromEntries(Object.entries(EASY_FEMALE_REFERENCE_INSIGNIA).map(([k,v])=>[k,{...v}]));
  if(khaki){
-  preset.collar={...KHAKI_COLLAR_PLACEMENT};
+  preset.collar={...khakiCollarPlacement(path)};
   preset.chest={...khakiChestCenter(preset.collar,frame),width:preset.chest.width*KHAKI_CHEST_SIZE_SCALE};
   preset.ribbon={...khakiRibbonCenter(preset.collar,frame),width:preset.ribbon.width};
  }

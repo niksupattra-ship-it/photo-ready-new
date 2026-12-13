@@ -1,5 +1,5 @@
 import {academicUniformDetailsRevision} from '../academic-uniform-templates.js';
-import {collarPinsForUniform,collarPinPairForUniform,isKhakiUniform,khakiChestCenter,khakiRibbonCenter,KHAKI_COLLAR_PLACEMENT,KHAKI_CHEST_SIZE_SCALE} from './khaki-insignia.js';
+import {collarPinsForUniform,collarPinPairForUniform,isKhakiUniform,khakiCollarPlacement,khakiChestCenter,khakiRibbonCenter,KHAKI_CHEST_SIZE_SCALE} from './khaki-insignia.js';
 import {THAI_PHOTO_ONLY_PACKAGE,THAI_WORK_AUTO5_PACKAGE,THAI_ACCOUNT_AUTO5_PACKAGE,THAI_AUTO5_CREDITS,thaiWorkEditQuantity} from '../package-rules.js';
 import {ACCOUNT_CREDIT_CODE_PACKAGE,isAccountCreditCode} from '../package-unlock-code-format.js';
 import {planGuideEditLabFrame,portraitCanvasSize} from './portrait-full-frame.js';
@@ -1232,7 +1232,7 @@ async function applySkinBrightness(image,factor=null,skinMask=null){
 }
 
 const editorPreparedCache=new WeakMap();
-const classicKhakiRibbonCenter=lock=>khakiRibbonCenter(KHAKI_COLLAR_PLACEMENT,{w:lock.uW,h:lock.uH});
+const classicKhakiRibbonCenter=lock=>khakiRibbonCenter(khakiCollarPlacement(lock.templatePath),{w:lock.uW,h:lock.uH});
 async function renderAdjustedFinal(headMasterBlob,lock,adjust,collarWarp=0,neckAdjust={width:0,length:0},backgroundPath='/assets/background.jpg',ribbonPath=null,ribbonAdjust={x:0,y:0,scale:1},collarPinPair=null,collarPinAdjust={left:{x:0,y:0},right:{x:0,y:0}},preview=false,liveCanvas=null,collarHeight=0,chestPinPath=null,chestPinAdjust={x:0,y:0,scale:1},studioLayers=null){
  if(headMasterBlob.idpromPortraitComposition===ENGLISH_HEAD_PORTRAIT_VERSION){
   const source=await blobDataURL(headMasterBlob),factor=adjust.scale||1,w=lock.headW*lock.scale*factor,h=lock.headH*lock.scale*factor,frame={x:lock.hX+lock.headW*lock.scale*(1-factor)/2+(adjust.x||0)*900,y:lock.hY+lock.headH*lock.scale*(1-factor)/2+(adjust.y||0)*1200,w,h};
@@ -1364,7 +1364,7 @@ async function renderAdjustedFinal(headMasterBlob,lock,adjust,collarWarp=0,neckA
    };
    const leftOffset=collarPinAdjust.left||{x:0,y:0},rightOffset=collarPinAdjust.right||{x:0,y:0};
    if(khaki){
-    const {left,right,y,width}=KHAKI_COLLAR_PLACEMENT;
+    const {left,right,y,width}=khakiCollarPlacement(lock.templatePath);
     const bounds=await Promise.all([alphaBounds(leftPin,8),alphaBounds(rightPin,8)]);
     const w=lock.uW*width*(collarPinAdjust.scale||1);
     [leftPin,rightPin].forEach((pin,i)=>{
@@ -1389,7 +1389,7 @@ async function renderAdjustedFinal(headMasterBlob,lock,adjust,collarWarp=0,neckA
   if(chestPinPath){
    const chestPin=await loadImage(chestPinPath);
    const khaki=isKhakiUniform(lock.templatePath),female=/female-/.test(lock.templatePath||'');
-   const anchor=khaki?khakiChestCenter(KHAKI_COLLAR_PLACEMENT,{w:lock.uW,h:lock.uH}):{x:.28,y:.405};
+   const anchor=khaki?khakiChestCenter(khakiCollarPlacement(lock.templatePath),{w:lock.uW,h:lock.uH}):{x:.28,y:.405};
    const w=lock.uW*.073*(khaki?KHAKI_CHEST_SIZE_SCALE:female?1:.85)*(chestPinAdjust.scale||1);
    const h=w*(chestPin.naturalHeight/chestPin.naturalWidth);
    const cx=lock.uX+lock.uW*(anchor.x+(chestPinAdjust.x||0))+(female?0:49*lock.W/900);
@@ -5948,9 +5948,9 @@ const selectionScope=liveLegacyWarningScope(),sequence=++photoPickSequenceRef.cu
   if(pins){
    const female=/\/government-uniforms\/female-/.test(lock.templatePath||'');
    const khaki=isKhakiUniform(lock.templatePath);
-   const w=lock.uW*(khaki?KHAKI_COLLAR_PLACEMENT.width:female?.078:.068)*(cp.scale||1),h=w*1.6;
    const left=cp.left||{x:0,y:0},right=cp.right||{x:0,y:0};
-   const anchors=khaki?KHAKI_COLLAR_PLACEMENT:{left:female?.315:.455,right:female?.685:.545,y:.245};
+   const anchors=khaki?khakiCollarPlacement(lock.templatePath):{left:female?.315:.455,right:female?.685:.545,y:.245,width:female?.078:.068};
+   const w=lock.uW*anchors.width*(cp.scale||1),h=w*1.6;
    const yy=lock.uY+lock.uH*anchors.y;
    if(inside(lock.uX+lock.uW*(anchors.left+(left.x||0)),yy+lock.uH*(left.y||0),w*1.45,h*1.4)||
       inside(lock.uX+lock.uW*(anchors.right+(right.x||0)),yy+lock.uH*(right.y||0),w*1.45,h*1.4)){
@@ -5959,7 +5959,7 @@ const selectionScope=liveLegacyWarningScope(),sequence=++photoPickSequenceRef.cu
   }
   if(chestPinRef.current){
    const khaki=isKhakiUniform(lock.templatePath);
-   const anchor=khaki?khakiChestCenter(KHAKI_COLLAR_PLACEMENT,{w:lock.uW,h:lock.uH}):{x:.28,y:.405};
+   const anchor=khaki?khakiChestCenter(khakiCollarPlacement(lock.templatePath),{w:lock.uW,h:lock.uH}):{x:.28,y:.405};
    const v=chestPinAdjustRef.current,w=lock.uW*.073*(khaki?KHAKI_CHEST_SIZE_SCALE:1)*(v.scale||1);
    if(inside(lock.uX+lock.uW*(anchor.x+(v.x||0)),lock.uY+lock.uH*(anchor.y+(v.y||0)),w*1.6,w*2.3)){
     setOptionTool('pins');setPinKindTab('chest');setPinPanelTab('adjust');return true;
