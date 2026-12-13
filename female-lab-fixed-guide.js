@@ -9,6 +9,7 @@ import {calibrateLabHairPreview} from './female-lab-hair-calibration.js';
 import {femaleFaceCropGeometry,FEMALE_FACE_OUTLINE,parseFemaleFaceEvidence} from './female-preplaced-face-contract.js';
 import {seedreamProPayload} from './seedream-pro-payload.js';
 import {measureUniformAnchors} from './src/portrait-uniform-fit.js';
+import {measureGuideCollarOpening} from './guide-collar-opening.js';
 import {FEMALE_NAVY_BUTTON_UP_TEMPLATE,FEMALE_NAVY_BUTTON_UP_PROPORTIONS} from './female-guide-settings.js';
 
 // The approved government template is the reference for legacy guide modes.
@@ -621,7 +622,7 @@ function measureUpperCollarOpening(alpha,{centerX,shoulderSpan:span,collarTopY})
 
 // Lab backing follows the registered jaw; the original face is composited on
 // top, and opaque garment pixels still cover the entire collar/chest backing.
-export function labJawNeckBacking({target,evidence,collar,colour,renderScale=LAB_GUIDE_RENDER_SCALE,widthScale=1,alignUpperCollar=false}){
+export function labJawNeckBacking({target,evidence,collar,colour,renderScale=LAB_GUIDE_RENDER_SCALE,widthScale=1,alignUpperCollar=false,collarOpening=null}){
  const g=femaleFaceCropGeometry(evidence);
  const at=id=>{const p=g.polygon[FEMALE_FACE_OUTLINE.indexOf(id)];return {x:target.left+((p.x-g.minX)*g.q+3)*target.width/g.width,y:target.top+((p.y-g.minY)*g.q+3)*target.height/g.height};};
  const l=at(172),r=at(397),j=at(152),{cx,span}=target;
@@ -634,9 +635,16 @@ export function labJawNeckBacking({target,evidence,collar,colour,renderScale=LAB
  const half=Math.max(span*.12*widthScale,jw*.38);
  const base=Math.min(H,Math.max(seat+span*.12,collar+span*.22));
  const bottom=Math.min(H,Math.max(base,collar+span*.65));
- return Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${W*renderScale}" height="${H*renderScale}" viewBox="0 0 ${W} ${H}"><path d="M ${upperL} ${topL} L ${upperR} ${topR} Q ${upperR} ${j.y} ${cx+half} ${seat} L ${cx+span*.22} ${base} L ${cx+span*.27} ${bottom} L ${cx-span*.27} ${bottom} L ${cx-span*.22} ${base} L ${cx-half} ${seat} Q ${upperL} ${j.y} ${upperL} ${topL} Z" fill="${colour}"/></svg>`);
+ let join='';
+ if(collarOpening&&collarOpening.y>Math.max(topL,topR)){
+  const {left,right,y}=collarOpening;
+  const leftControl=(topL+y)/2,rightControl=(topR+y)/2;
+  join=`<path d="M ${upperL} ${topL} L ${upperR} ${topR} C ${upperR} ${rightControl} ${right} ${rightControl} ${right} ${y} H ${left} C ${left} ${leftControl} ${upperL} ${leftControl} ${upperL} ${topL} Z" fill="${colour}"/>`;
+ }
+ const opening=collarOpening?`<path d="${collarOpening.path}" fill="${colour}" shape-rendering="crispEdges"/>`:'';
+ return Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${W*renderScale}" height="${H*renderScale}" viewBox="0 0 ${W} ${H}"><path d="M ${upperL} ${topL} L ${upperR} ${topR} Q ${upperR} ${j.y} ${cx+half} ${seat} L ${cx+span*.22} ${base} L ${cx+span*.27} ${bottom} L ${cx-span*.27} ${bottom} L ${cx-span*.22} ${base} L ${cx-half} ${seat} Q ${upperL} ${j.y} ${upperL} ${topL} Z" fill="${colour}"/>${join}${opening}</svg>`);
 }
-export async function createFixedFemaleLabBase(outfit,face,hair=null,evidence=null,renderScale=LAB_GUIDE_RENDER_SCALE,headScale=1,hairScale=1,hairLift=.082,guideHeadMultiplier=1,hairDownOffset=0,neckRise=0,neckColourFace=face,hairFitter=fitLabHairBehindFace,{fillNeck=true,earSource=null,templatePath,uploadName,matchOutfitHead=false,preserveSourceEars=false,layerHairAtEars=false,guideProportions,labAdaptiveRegistration=false,labSkinSource=null,alignUpperCollar=false,excludeSourceHair=false,originalHairMask=null}={}){
+export async function createFixedFemaleLabBase(outfit,face,hair=null,evidence=null,renderScale=LAB_GUIDE_RENDER_SCALE,headScale=1,hairScale=1,hairLift=.082,guideHeadMultiplier=1,hairDownOffset=0,neckRise=0,neckColourFace=face,hairFitter=fitLabHairBehindFace,{fillNeck=true,earSource=null,templatePath,uploadName,matchOutfitHead=false,preserveSourceEars=false,layerHairAtEars=false,guideProportions,labAdaptiveRegistration=false,labSkinSource=null,alignUpperCollar=false,excludeSourceHair=false,originalHairMask=null,fillCollarOpening=false}={}){
  if(![1,LAB_GUIDE_RENDER_SCALE].includes(renderScale))throw Error('Invalid guide render scale');
  const canonical=await reference();
  const adaptive=labAdaptiveRegistration||(renderScale===2&&headScale===1.045&&hairLift===.162);
@@ -723,8 +731,10 @@ export async function createFixedFemaleLabBase(outfit,face,hair=null,evidence=nu
  const collar=(adaptive||khaki)?(target.collar??layoutForGuide.collarTopY):isCanonical?garment.collar:Math.max(chin,garment.collar);
  // Extend the original tapered neck backing beneath the chest; garment stays topmost.
  const neckWidth=labAdaptiveRegistration?await labCollarBackingWidth(layoutForGuide):(navyButtonUp?FEMALE_NAVY_BUTTON_UP_PROPORTIONS.neckWidth:1)*(guideProportions?.neckWidth??1);
- const neck=labAdaptiveRegistration?labJawNeckBacking({target,evidence,collar,colour,renderScale,widthScale:neckWidth,alignUpperCollar}):extendedGuideNeckBacking({cx,span,chin,collar,colour,renderScale,growth:khakiGrowth,widthScale:neckWidth});
  const garmentLayer=await renderRegisteredGarment(outfit,layout,garment,renderScale);
+ const collarOpening=fillNeck&&labAdaptiveRegistration&&fillCollarOpening
+  ?await measureGuideCollarOpening(garmentLayer.input,{cx,span,collar,renderScale}):null;
+ const neck=labAdaptiveRegistration?labJawNeckBacking({target,evidence,collar,colour,renderScale,widthScale:neckWidth,alignUpperCollar,collarOpening}):extendedGuideNeckBacking({cx,span,chin,collar,colour,renderScale,growth:khakiGrowth,widthScale:neckWidth});
  const faceImage=renderScale===1?target.placed:await sharp(face).resize({width:target.width*renderScale,height:target.height*renderScale,fit:labAdaptiveRegistration?'inside':'fill'}).png().toBuffer();
  const faceLayer={input:faceImage,left:target.left*renderScale,top:target.top*renderScale};
  const preserveEars=layerHairAtEars||preserveSourceEars||!hair&&!khaki;

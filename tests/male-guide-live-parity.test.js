@@ -8,6 +8,8 @@ import {BROW_IDS} from '../male-lab-forehead-pixels.js';
 import {createCurrentMaleGuide,currentMaleCompositePayload} from '../male-current-composite.js';
 import {maleTrialCatalogue,maleTrialHairReference} from '../male-trial-catalogue.js';
 import {prepareMaleReferenceHair} from '../male-reference-hair.js';
+import {nativeGarmentRegistration} from '../female-lab-fixed-guide.js';
+import {createFemaleGarmentLayout} from '../female-portrait-layout.js';
 
 test('male production and trial share the approved styles from the original reference PNGs',async()=>{
  const shared=await readFile(new URL('../public/seedream-pro-lab-catalogue.json',import.meta.url));
@@ -77,6 +79,49 @@ test('production and lab share the male catalogue preview measurement',async()=>
  assert.ok(lab.includes('(male?measureMaleCatalogueHairReference:measureCatalogueHairReference)(form.elements.hair.dataset.catalogueId)'));
  assert.ok(main.includes("fd.append('labHairReference',JSON.stringify(reference))"));
  assert.ok(lab.includes("data.set('labHairReference',JSON.stringify(ref))"));
+});
+
+test('male neck fills the collar opening through both tips and preserves opaque cloth',async()=>{
+ const face=JSON.parse(await readFile(new URL('./fixtures/male-approved-guide-evidence.json',import.meta.url),'utf8')).person;
+ const person=await sharp({create:{width:face.width,height:face.height,channels:3,background:'#ab806c'}}).png().toBuffer();
+ const ids=['interior-01','male-police-khaki','male-white-shirt-v132','khon-kaen-male','student-male-01'];
+ const outfits=(await maleTrialCatalogue()).outfits.filter(outfit=>ids.includes(outfit.id));
+ assert.equal(outfits.length,ids.length);
+ for(const {id,reference} of outfits){
+  const outfit=await readFile(new URL('../public'+reference,import.meta.url));
+  const layout=await createFemaleGarmentLayout(outfit);
+  const {x,y,width,height}=await nativeGarmentRegistration(outfit,layout,2);
+  const cloth=await sharp(outfit).resize({width,height,fit:'fill'}).ensureAlpha().raw().toBuffer();
+  const guide=await createCurrentMaleGuide({files:{person:[{buffer:person}],outfit:[{buffer:outfit}]},fields:{femalePreplacedFace:JSON.stringify(face)}});
+  const {data,info}=await sharp(guide).raw().toBuffer({resolveWithObject:true});
+  const center=Math.round(layout.centerX*2),span=layout.shoulderSpan*2,collar=layout.collarTopY*2;
+  const clothAt=(px,py)=>((py-y)*width+px-x)*4;
+  let openingPixels=0,missingPixels=0,alteredCloth=0,openingEnded=false;
+  for(let py=Math.round(collar-span*.045);py<=Math.round(collar+span*.45);py++){
+   for(let px=Math.ceil(center-span*.30);px<=Math.floor(center+span*.30);px++){
+    const source=clothAt(px,py),pixel=(py*info.width+px)*4;
+    if(cloth[source+3]===255&&!data.subarray(pixel,pixel+4).equals(cloth.subarray(source,source+4)))alteredCloth++;
+   }
+   if(openingEnded)continue;
+   if(cloth[clothAt(center,py)+3]>=128){openingEnded=openingPixels>0;continue;}
+   let left=center,right=center;
+   while(left>center-span*.25&&cloth[clothAt(left,py)+3]<128)left--;
+   while(right<center+span*.25&&cloth[clothAt(right,py)+3]<128)right++;
+   if(left<=center-span*.25||right>=center+span*.25)continue;
+   for(let px=left+1;px<right;px++){
+    if(cloth[clothAt(px,py)+3]!==0)continue;
+    const pixel=(py*info.width+px)*4;
+    openingPixels++;
+    // The antialiased edge of the original face can change rounding by a
+    // few levels where it meets the flat neck backing.
+    if(Math.abs(data[pixel]-171)>12||Math.abs(data[pixel+1]-128)>12||Math.abs(data[pixel+2]-108)>12)missingPixels++;
+   }
+  }
+  assert(openingPixels>1000,id+' has a measured collar opening');
+  assert(openingEnded,id+' reaches the closed end of the collar');
+  assert.equal(missingPixels,0,id+' fills every transparent pixel between the collar edges');
+  assert.equal(alteredCloth,0,id+' keeps the source cloth above the neck');
+ }
 });
 
 test('approved male guide uses measured preview calibration when the matching catalogue PNG is selected',async()=>{
