@@ -25,10 +25,10 @@ export function changePoliceCollar(pair,side,option){
 
 // Centers and visible artwork widths registered to the current 1504 × 1285 shirt.
 export const POLICE_KHAKI_ANCHORS={
- collar:{left:572/1504,right:932/1504,y:459/1285,width:100/1504,
-  rightY:455/1285,rightWidth:84/1504},
+ collar:{left:568/1504,right:934/1504,y:510/1285,width:80/1504,
+  rightY:505/1285,rightWidth:66/1504},
  chest:{x:470/1504,y:679/1285,width:272/1504},
- ribbon:{x:1044/1504,centerY:789/1285,width:286/1504},
+ ribbon:{x:1056/1504,centerY:773/1285,width:268/1504},
  rank:{x:1328/1504,top:947/1285,width:208/1504}
 };
 
