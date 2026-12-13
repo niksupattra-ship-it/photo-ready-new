@@ -1,7 +1,7 @@
 import {RUNWAY_MALE_FLASH_PROMPT} from './runway-portrait-prompts.js';
 // Browser-safe shared male composite contract. Both lab and live AI outfit use these exact prompts.
 export const MALE_LAB_PROCESS_VERSION='male-composite55-flash50-guide95-v1';
-export const MALE_FEMALE_STYLE_GUIDE_REVISION='male-lab-female-layout-v1';
+export const MALE_FEMALE_STYLE_GUIDE_REVISION='male-lab-female-layout-v2';
 export const MALE_LAB_PROMPT=`Use the supplied composite portrait as the sole input. Return exactly ONE authentic, photorealistic studio ID portrait. Perform localized photographic compositing only. This is NOT a full-image regeneration task.
 
 **ABSOLUTE GARMENT PROTECTION — HIGHEST PRIORITY**

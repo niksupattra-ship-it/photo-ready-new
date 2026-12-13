@@ -62,10 +62,10 @@ export async function createMaleFemaleStyleGuide({files,fields,earSource,origina
   onHairFit?.(layer.fitReport);
   return layer;
  };
- // Exact female V6 compositing layout: original face, chin/collar placement,
- // jaw backing, source forehead, eye-level hair layers, original ears, outfit.
+ // Share the approved placement and layer order. The male neck follows both
+ // inner edges of the selected collar through the end of the opening.
  return createFixedFemaleLabBase(outfit,face,hair||null,evidence,2,1,1,0,1,0,0,face,fitter,{
-  labAdaptiveRegistration:true,labSkinSource:earSource||person,earSource,originalHairMask,
+  labAdaptiveRegistration:true,labSkinSource:earSource||person,earSource,originalHairMask,fillCollarOpening:true,
   layerHairAtEars:true,preserveSourceEars:true,templatePath:fields?.neckOutfitReferencePath,
   uploadName:files?.outfit?.[0]?.originalname
  });
