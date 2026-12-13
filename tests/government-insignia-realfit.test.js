@@ -3,11 +3,13 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
 import {dirname,resolve} from 'node:path';
+import sharp from 'sharp';
 import {
  easyGovernmentReferencePreset,easyGovernmentPhotoFallback,easyGovernmentInsigniaFit,
  governmentInsigniaPreset,governmentPngTemplatePlacement,balanceEasyGovernmentBadgeSizes,GOVERNMENT_TEMPLATE_ANCHORS,governmentReferenceLandmarkFit,measureGovernmentShoulderGeometry,easyGovernmentNativeReferenceFit
 } from '../src/government-insignia-fit.js';
 import {changePoliceCollar,POLICE_COLLAR_LEFT,POLICE_COLLAR_RIGHT,POLICE_KHAKI_TEMPLATE,policeKhakiPhotoFit} from '../src/police-insignia.js';
+import {findKhakiNameplate} from '../src/khaki-nameplate.js';
 
 const root=resolve(dirname(fileURLToPath(import.meta.url)),'..');
 test('police khaki keeps independent collar sides and projects the supplied insignia geometry',()=>{
@@ -18,14 +20,39 @@ test('police khaki keeps independent collar sides and projects the supplied insi
  assert.equal(pair.left,region.left);
  assert(pair.right.endsWith('/province-korat.png'));
  assert.equal(changePoliceCollar(pair,'policeRight',null).right,pair.right);
- const frame={x:0,y:0,w:752,h:642.5};
+ const frame={x:0,y:0,w:1504,h:1285};
  const {preset}=easyGovernmentNativeReferenceFit({templatePath:POLICE_KHAKI_TEMPLATE,visible:true,sourceFrame:frame},'male');
- assert.equal(Math.round(preset.rank.top*frame.h),490);
- assert.equal(Math.round(preset.rank.width*frame.w),104);
- assert.equal(Math.round(preset.collar.rightY*frame.h),205);
- const photo=policeKhakiPhotoFit(900,1200,{x:136,y:810,w:127.5});
- assert.deepEqual(photo.frame,{x:.5,y:406.5,w:752,h:642.5});
+ assert.equal(Math.round(preset.rank.top*frame.h),947);
+ assert.equal(Math.round(preset.rank.width*frame.w),208);
+ assert.equal(Math.round(preset.collar.rightY*frame.h),455);
+ const photo=policeKhakiPhotoFit(900,1200,{x:175.5,y:810,w:121});
+ assert.deepEqual(photo.frame,{x:.5,y:425.5,w:752,h:642.5});
  assert.equal(Math.round(photo.preset.chest.width*photo.frame.w),136);
+});
+
+test('the current police shirt registers its tilted plate on the editing canvas and a finished portrait',async()=>{
+ const path=resolve(root,'public'+POLICE_KHAKI_TEMPLATE);
+ const pixels=async image=>{
+  const {data,info}=await image.ensureAlpha().raw().toBuffer({resolveWithObject:true});
+  return {data,width:info.width,height:info.height};
+ };
+ const thumbnail=await pixels(sharp(path).resize({width:600}));
+ const nativePlate=findKhakiNameplate(thumbnail,true,POLICE_KHAKI_TEMPLATE);
+ assert.ok(nativePlate);
+ assert(Math.abs(nativePlate.x-140)<=2);
+ assert(Math.abs(nativePlate.y-307)<=2);
+
+ const shirt=await sharp(path).resize(900,769).png().toBuffer();
+ const portrait=await pixels(sharp({create:{width:900,height:1200,channels:4,background:'#2a7deb'}})
+  .composite([{input:shirt,left:0,top:431}]));
+ const plate=findKhakiNameplate(portrait,false,POLICE_KHAKI_TEMPLATE);
+ assert.ok(plate);
+ const {frame,preset,needsReview}=policeKhakiPhotoFit(portrait.width,portrait.height,plate);
+ assert.equal(needsReview,false);
+ assert(Math.abs(frame.x)<=2);
+ assert(Math.abs(frame.y-431)<=2);
+ assert(Math.abs(frame.w-900)<=3);
+ assert(Math.abs(frame.y+preset.ribbon.centerY*frame.h-(plate.y+plate.h/2))<=2);
 });
 
 function syntheticJacket(left=135,right=465,shift=0){

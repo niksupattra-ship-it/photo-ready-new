@@ -25,7 +25,7 @@ function median(values){
 
 // Find a dark rectangular plate surrounded by khaki fabric on the left chest.
 // Work in image coordinates so the same bounds follow the garment when moved.
-export function findKhakiNameplate({data,width,height},nativeSuit=false){
+export function findKhakiNameplate({data,width,height},nativeSuit=false,template=''){
  const left=Math.round(width*.06),right=Math.round(width*.49);
  const top=Math.round(height*(nativeSuit ? .57 : .44)),bottom=Math.round(height*(nativeSuit ? .75 : .97));
  const minWidth=width*.075,maxWidth=width*.285;
@@ -35,6 +35,7 @@ export function findKhakiNameplate({data,width,height},nativeSuit=false){
   return data[k+3]>190&&Math.max(data[k],data[k+1],data[k+2])<88;
  };
  const fabric=(x,y)=>khakiFabric(data,(y*width+x)*4);
+ const tiltedPlate=isPoliceKhaki(template);
  let rows=[],best=null;
  const finish=()=>{
   if(rows.length<4){rows=[];return}
@@ -44,7 +45,9 @@ export function findKhakiNameplate({data,width,height},nativeSuit=false){
   if(h<w*.13||h>w*.43)return;
   const margin=Math.max(2,Math.round(h*.16));
   const onFabric=py=>[.12,.31,.5,.69,.88].filter(f=>fabric(Math.round(x+w*f),py)).length>=3;
-  if(!onFabric(y-margin)||!onFabric(y+h+margin))return;
+  const fabricAbove=onFabric(y-margin)||(tiltedPlate&&onFabric(y-2*margin));
+  const fabricBelow=onFabric(y+h+margin)||(tiltedPlate&&onFabric(y+h+2*margin));
+  if(!fabricAbove||!fabricBelow)return;
   if(!best||w*h>best.w*best.h)best={x,y,w,h};
  };
  for(let y=top;y<bottom;y++){
@@ -82,8 +85,8 @@ function sampleKhakiNameplate(source){
   return ctx.getImageData(0,0,sample.width,sample.height);
  }finally{sample.width=sample.height=1}
 }
-export function measureKhakiNameplate(source,nativeSuit){
- const sample=sampleKhakiNameplate(source),box=sample&&findKhakiNameplate(sample,nativeSuit);
+export function measureKhakiNameplate(source,nativeSuit,template){
+ const sample=sampleKhakiNameplate(source),box=sample&&findKhakiNameplate(sample,nativeSuit,template);
  return box&&{x:box.x/sample.width,y:box.y/sample.height,w:box.w/sample.width,h:box.h/sample.height};
 }
 
@@ -99,7 +102,7 @@ function nameplateFrame(pixels,template,stock){
 // Restore the stock plate only when its position is still exposed khaki fabric.
 export function missingKhakiNameplateBox(pixels,template,stock){
  const {data,width,height}=pixels;
- if(!supportsKhakiNameplate(template)||findKhakiNameplate(pixels))return null;
+ if(!supportsKhakiNameplate(template)||findKhakiNameplate(pixels,false,template))return null;
  const frame=nameplateFrame(pixels,template,stock),scale=frame.w/stock.width;
  const box={
   x:frame.x+stock.x*scale,
@@ -120,7 +123,7 @@ function stockKhakiNameplate(template){
  let pending=stockPlates.get(template);
  if(!pending){
   pending=decodedStudioImage(template).then(image=>{
-   const plate=measureKhakiNameplate(image,true);
+   const plate=measureKhakiNameplate(image,true,template);
    if(!plate)return null;
    const width=image.naturalWidth,height=image.naturalHeight;
    const x=Math.round(plate.x*width),y=Math.round(plate.y*height),w=Math.round(plate.w*width),h=Math.round(plate.h*height);
@@ -146,8 +149,8 @@ function stockKhakiNameplate(template){
 export async function prepareKhakiNameplatePatch(layer,source){
  if(layer.kind!=='head'||!supportsKhakiNameplate(layer.generatedOutfitTemplate))return null;
  const sample=sampleKhakiNameplate(source);
- if(!sample||findKhakiNameplate(sample))return null;
  const template=nameplateTemplate(layer);
+ if(!sample||findKhakiNameplate(sample,false,template))return null;
  const stock=await stockKhakiNameplate(template);
  if(!stock)return null;
  const box=missingKhakiNameplateBox(sample,template,stock);
