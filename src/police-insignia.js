@@ -23,22 +23,21 @@ export function changePoliceCollar(pair,side,option){
  return POLICE_COLLAR_PAIRS.find(pin=>pin.wearerRight===wearerRight&&pin.wearerLeft===wearerLeft)||null;
 }
 
-// Centers and visible artwork widths measured in the supplied 752 × 642.5
-// reference. All three rank variants share the same width and top edge.
+// Centers and visible artwork widths registered to the current 1504 × 1285 shirt.
 export const POLICE_KHAKI_ANCHORS={
- collar:{left:312/752,right:441/752,y:210/642.5,width:50/752,
-  rightY:205/642.5,rightWidth:42/752},
- chest:{x:201/752,y:350/642.5,width:136/752},
- ribbon:{x:551/752,centerY:407/642.5,width:143/752},
- rank:{x:700/752,top:490/642.5,width:104/752}
+ collar:{left:572/1504,right:932/1504,y:459/1285,width:100/1504,
+  rightY:455/1285,rightWidth:84/1504},
+ chest:{x:470/1504,y:679/1285,width:272/1504},
+ ribbon:{x:1044/1504,centerY:789/1285,width:286/1504},
+ rank:{x:1328/1504,top:947/1285,width:208/1504}
 };
 
 export function policeKhakiPhotoFit(width,height,plate){
- // Use the shirt’s black plate as a scale and offset anchor. When it has
- // been obscured, start with the plate coordinates of the stock male guide.
- const scale=plate?plate.w/255:width*108/(768*255);
- const x=(plate?.x??width*180/768)-271*scale;
- const y=(plate?.y??height*797/1024)-807*scale;
+ // Register from the dark plate on visible fabric. Keep the default portrait
+ // frame available for manual placement when the plate is obscured.
+ const scale=plate?plate.w/242:width*108/(768*255);
+ const x=plate?plate.x-350*scale:width*180/768-271*scale;
+ const y=plate?plate.y-769*scale:height*797/1024-807*scale;
  const frame={x,y,w:1504*scale,h:1285*scale};
  const {rank}=POLICE_KHAKI_ANCHORS;
  const half=frame.w*rank.width/2;

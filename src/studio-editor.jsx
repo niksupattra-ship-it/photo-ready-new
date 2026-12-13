@@ -181,7 +181,7 @@ function khakiNameplateGarment(layers){
 }
 function khakiNameplateBox(layer,asset){
  if(!asset)return null;
- if(asset.nameplateBox===undefined)asset.nameplateBox=measureKhakiNameplate(asset.buffer,layerKind(layer)==='suit');
+ if(asset.nameplateBox===undefined)asset.nameplateBox=measureKhakiNameplate(asset.buffer,layerKind(layer)==='suit',nameplateTemplate(layer));
  return asset.nameplateBox;
 }
 function paintLayers(ctx,layers,assets,allLayers=layers,{restoreNameplate=true}={}){
@@ -1639,7 +1639,7 @@ export function StudioEditor({purchaseSourcePickerRef,onLoadCleanOutput,onDownlo
    const pixels=ctx.getImageData(0,0,W,H);
    fit=easyGovernmentNativeReferenceFit(suit,gender,W,H);
    if(!fit){
-    fit=police?policeKhakiPhotoFit(W,H,findKhakiNameplate(pixels)):governmentReferenceLandmarkFit(pixels,gender,selectedTemplate);
+    fit=police?policeKhakiPhotoFit(W,H,findKhakiNameplate(pixels,false,selectedTemplate)):governmentReferenceLandmarkFit(pixels,gender,selectedTemplate);
     if(khaki)khakiPixels=pixels;
    }
    if(!police)fit=refineLapelCollarFit(pixels,fit,{inwardShift:gender==='female'?.18:0});
