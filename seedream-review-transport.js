@@ -11,7 +11,7 @@ export function seedreamLabPayload(prompt,image){
  if(!Array.isArray(image)||image.length!==3)throw Error('Exactly three references required');
  return {model:REVIEW_SEEDREAM_MODEL,prompt,image,size:PORTRAIT_AI_OUTPUT_SIZE,output_format:'png',response_format:'b64_json',watermark:false};
 }
-export function seedreamReviewPayload({prompt,portrait,portraitMime='image/png',hair,hairMime='image/png',identity,makeup,outfit,outfitMime='image/png',skinReference,neckReference,neckShapeReference,hairPlacementReference,compositionReference,makeupStudioReference,outfitDetailReference,adaptiveComposition,femaleExactPromptVersion,femalePreplacedVersion,femaleFinishingVersion,preparedFemalePayload,preparedMalePayload,maleHairId,outputSize}){
+export function seedreamReviewPayload({prompt,portrait,portraitMime='image/png',hair,hairMime='image/png',identity,makeup,outfit,outfitMime='image/png',skinReference,neckReference,neckShapeReference,hairPlacementReference,compositionReference,makeupStudioReference,outfitDetailReference,adaptiveComposition,femaleExactPromptVersion,femalePreplacedVersion,femaleFinishingVersion,preparedFemalePayload,preparedMalePayload,maleHairId,outputSize},{keepPortraitBuffer=false}={}){
  if(preparedMalePayload){
   const p=preparedMalePayload;
   const expectedPrompt=compactMaleBasePrompt(maleHairId)??MALE_LAB_PROMPT;
@@ -24,7 +24,7 @@ export function seedreamReviewPayload({prompt,portrait,portraitMime='image/png',
  }
  if(femaleExactPromptVersion)throw Error('Retired female prompt; refresh the page');
  if(!portrait?.length)throw Error('ไม่มีภาพคนสำหรับ Seedream');
- const image=[`data:${portraitMime};base64,${Buffer.from(portrait).toString('base64')}`];
+ const image=[keepPortraitBuffer&&portraitMime==='image/png'&&Buffer.isBuffer(portrait)?portrait:`data:${portraitMime};base64,${Buffer.from(portrait).toString('base64')}`];
  if(hair?.length)image.push(`data:${hairMime};base64,${Buffer.from(hair).toString('base64')}`);
  if(identity?.length)image.push(`data:image/png;base64,${Buffer.from(identity).toString('base64')}`);
  if(makeup?.length)image.push(`data:image/jpeg;base64,${Buffer.from(makeup).toString('base64')}`);
