@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
 import sharp from 'sharp';
 import {createHash} from 'node:crypto';
 import {
@@ -7,7 +8,7 @@ import {
  easyGovernmentNativeReferenceFit,easyGovernmentPhotoFallback,
  governmentInsigniaPreset,fitKhakiPhotoInsignia
 } from '../src/government-insignia-fit.js';
-import {KHAKI_COLLAR_PLACEMENT} from '../src/khaki-insignia.js';
+import {collarPinsForUniform} from '../src/khaki-insignia.js';
 import {findKhakiNameplate,missingKhakiNameplateBox} from '../src/khaki-nameplate.js';
 
 const asset=name=>new URL('../public/assets/government-uniforms/'+name,import.meta.url).pathname;
@@ -21,11 +22,12 @@ const near=(actual,expected,tolerance,label)=>assert(Math.abs(actual-expected)<=
  `${label}: ${actual.toFixed(3)} instead of ${expected.toFixed(3)}`);
 // Visible plate centers in the currently supplied native khaki artwork.
 const khakiNameplateCenters={
- operational:{x:.284,y:.663},
- senior:{x:.291,y:.672},
- academic:{x:.289,y:.658},
- employee:{x:.306,y:.662},
+ operational:{x:442.5/1504,y:781/1285},
+ senior:{x:442.5/1504,y:778/1285},
+ academic:{x:442.5/1504,y:779/1285},
+ employee:{x:442.5/1504,y:768/1285},
 };
+const khakiCollarY={operational:515,senior:512,academic:513,employee:502};
 const fixtures=[
  {file:'female-operational-example.jpg',gender:'female',template:'female-operational.png',
   left:{x:156,y:381},right:{x:343,y:379},ribbon:{x:384,y:466,width:100}},
@@ -43,28 +45,43 @@ test('khaki pins follow the photo reference and ribbons sit above the pocket lev
   const image=await pixels(sharp({create:{width:frame.w,height:frame.h,channels:4,background:'#3985ef'}})
    .composite([{input:garment,left,top}]));
   const fallback=easyGovernmentPhotoFallback(frame.w,frame.h,'female',templatePath);
-  const fitted=fitKhakiPhotoInsignia(image,fallback,frame.w,templatePath);
-  const collar=fitted.preset.collar,ref=KHAKI_COLLAR_PLACEMENT;
-  near(collar.left*frame.w,left+ref.left*width,7,name+' left pin');
-  near(collar.right*frame.w,left+ref.right*width,7,name+' right pin');
-  near(collar.y*frame.h,top+ref.y*height,10,name+' collar height');
-  near(collar.width*frame.w,ref.width*width,2,name+' visible pin width');
-  near(fitted.preset.chest.x*frame.w,left+.279*width,7,name+' chest pin x');
-  near(fitted.preset.chest.y*frame.h,top+.589*height,10,name+' chest pin y');
+  const fitted=fitKhakiPhotoInsignia(image,fallback,frame.w);
+  const collar=fitted.preset.collar,expectedCollarY=khakiCollarY[name]/1285;
+  const expectedChestY=(khakiCollarY[name]+167)/1285;
+  near(collar.left*frame.w,left+490/1504*width,7,name+' left pin');
+  near(collar.right*frame.w,left+1014/1504*width,7,name+' right pin');
+  near(collar.y*frame.h,top+expectedCollarY*height,10,name+' collar height');
+  near(collar.width*frame.w,.046*(1.05*1.05*1.10)*width,2,name+' visible pin width');
+  near(fitted.preset.chest.x*frame.w,left+438/1504*width,7,name+' chest pin x');
+  near(fitted.preset.chest.y*frame.h,top+expectedChestY*height,10,name+' chest pin y');
   const native={visible:true,sourceFrame:{x:left,y:top,w:width,h:height}};
   const khaki=easyGovernmentNativeReferenceFit({...native,templatePath});
   const white=easyGovernmentNativeReferenceFit({...native,templatePath:'/assets/government-uniforms/female-operational.png'});
   assert.equal(khaki.preset.collar.width,.046*(1.05*1.05*1.10));
   assert.equal(khaki.preset.chest.width,white.preset.chest.width*(.95*.95));
   assert.equal(khaki.preset.ribbon.width,white.preset.ribbon.width);
-  near(khaki.preset.ribbon.x,.720,.001,name+' native pocket center');
-  near(khaki.preset.ribbon.centerY,.662,.002,name+' native nameplate level');
-  near(khaki.preset.chest.x,.279,.001,name+' native chest pin x');
-  near(khaki.preset.chest.y,.589,.001,name+' native chest pin y');
+  near(khaki.preset.collar.y,expectedCollarY,.001,name+' native collar height');
+  near(khaki.preset.ribbon.x,1061/1504,.001,name+' native pocket center');
+  near(khaki.preset.ribbon.centerY,khakiNameplateCenters[name].y,.002,name+' native nameplate level');
+  near(khaki.preset.chest.x,438/1504,.001,name+' native chest pin x');
+  near(khaki.preset.chest.y,expectedChestY,.001,name+' native chest pin y');
   near(fitted.preset.chest.width*frame.w,white.preset.chest.width*width*.95*.95,3,name+' chest width');
   near(fitted.preset.ribbon.width*frame.w,white.preset.ribbon.width*width,9,name+' ribbon width');
-  near(fitted.preset.ribbon.x*frame.w,left+.720*width,7,name+' photo pocket center');
+  near(fitted.preset.ribbon.x*frame.w,left+1061/1504*width,7,name+' photo pocket center');
   near(fitted.preset.ribbon.centerY*frame.h,top+khakiNameplateCenters[name].y*height,3,name+' photo nameplate level');
+ }
+});
+
+test('khaki pin previews show both uploaded versions of each collar pair',async()=>{
+ const path='/assets/government-uniforms/female-khaki-operational.png';
+ const pins=collarPinsForUniform(path,[]);
+ const map=JSON.parse(await readFile(new URL('../src/studio-thumbnail-map.json',import.meta.url),'utf8'));
+ assert.deepEqual(pins.map(pin=>pin.name),['มหาดไทย','ศธ.']);
+ for(const pin of pins)for(const [side,preview] of [['left','previewLeft'],['right','previewRight']]){
+  const native=pin[side],thumbnail=pin[preview];
+  assert.equal(thumbnail,map[native]);
+  assert.equal((await sharp(new URL('../public'+native,import.meta.url).pathname).metadata()).hasAlpha,true);
+  assert.equal((await sharp(new URL('../public'+thumbnail,import.meta.url).pathname).metadata()).format,'webp');
  }
 });
 
@@ -124,7 +141,7 @@ test('a narrow placement frame cannot shrink khaki chest pins and ribbons when f
  const fitted=fitKhakiPhotoInsignia(null,fit,900);
  const white=easyGovernmentNativeReferenceFit({visible:true,sourceFrame:fallback.frame,
   templatePath:'/assets/government-uniforms/female-operational.png'});
- near(fitted.preset.ribbon.x,.720,.001,'fallback pocket center');
+ near(fitted.preset.ribbon.x,1061/1504,.001,'fallback pocket center');
  near(fitted.preset.ribbon.width*fit.frame.w,white.preset.ribbon.width*white.frame.w,.01,'ribbon width');
  near(fitted.preset.chest.width*fit.frame.w,white.preset.chest.width*white.frame.w*.95*.95,.01,'chest width');
  assert.equal(fitted.preset.collar,fit.preset.collar);

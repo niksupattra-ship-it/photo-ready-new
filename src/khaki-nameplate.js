@@ -1,4 +1,4 @@
-import {isKhakiUniform,KHAKI_COLLAR_PLACEMENT} from './khaki-insignia.js';
+import {isKhakiUniform,khakiCollarPlacement} from './khaki-insignia.js';
 import {easyGovernmentPhotoFallback,fitKhakiPhotoInsignia} from './government-insignia-fit.js';
 import {isPoliceKhaki,policeKhakiPhotoFit} from './police-insignia.js';
 import {decodedStudioImage} from './studio-image-cache.js';
@@ -93,8 +93,8 @@ export function measureKhakiNameplate(source,nativeSuit,template){
 function nameplateFrame(pixels,template,stock){
  const {width,height}=pixels;
  if(isPoliceKhaki(template))return policeKhakiPhotoFit(width,height,null).frame;
- const {preset:{collar:{left,right,y}}}=fitKhakiPhotoInsignia(pixels,easyGovernmentPhotoFallback(width,height,'female',template),width,template);
- const native=KHAKI_COLLAR_PLACEMENT;
+ const {preset:{collar:{left,right,y}}}=fitKhakiPhotoInsignia(pixels,easyGovernmentPhotoFallback(width,height,'female',template),width);
+ const native=khakiCollarPlacement(template);
  const scale=(right-left)*width/((native.right-native.left)*stock.width);
  return {x:left*width-native.left*stock.width*scale,y:y*height-native.y*stock.height*scale,w:stock.width*scale,h:stock.height*scale};
 }
