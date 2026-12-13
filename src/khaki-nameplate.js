@@ -90,7 +90,7 @@ export function measureKhakiNameplate(source,nativeSuit){
 function nameplateFrame(pixels,template,stock){
  const {width,height}=pixels;
  if(isPoliceKhaki(template))return policeKhakiPhotoFit(width,height,null).frame;
- const {preset:{collar:{left,right,y}}}=fitKhakiPhotoInsignia(pixels,easyGovernmentPhotoFallback(width,height,'female',template),width);
+ const {preset:{collar:{left,right,y}}}=fitKhakiPhotoInsignia(pixels,easyGovernmentPhotoFallback(width,height,'female',template),width,template);
  const native=KHAKI_COLLAR_PLACEMENT;
  const scale=(right-left)*width/((native.right-native.left)*stock.width);
  return {x:left*width-native.left*stock.width*scale,y:y*height-native.y*stock.height*scale,w:stock.width*scale,h:stock.height*scale};

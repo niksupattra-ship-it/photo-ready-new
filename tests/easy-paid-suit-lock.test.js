@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {THAI_FREE_FEMALE_SUIT_PATHS,THAI_FREE_MALE_SUIT_PATHS,isThaiPremiumJobSuit} from '../thai-female-suit-policy.js';
+import {GOVERNMENT_ACCESSORY_KINDS} from '../src/government-insignia-retention.js';
+import {isPoliceKhaki} from '../src/police-insignia.js';
 
 const editor=await readFile(new URL('../src/studio-editor.jsx',import.meta.url),'utf8');
 const line=prefix=>{const found=editor.split('\n').find(value=>value.trim().startsWith(prefix));assert(found,prefix);return found.trim()};
@@ -9,14 +11,15 @@ const a=editor.indexOf(' const selectAsset=async('),b=editor.indexOf('  const ta
 assert(a>=0&&b>a);
 function selection({thaiTrialChoices=false,easyMode=true,englishFlow=false,pro=false,currentWorkPro=false,otherWorkPro=false,limited=false,suitChoices=[],suitChoiceLimit=3}={}){
  const events=[];
+ const layers=[{kind:'head',jobId:'current-work'}];
  const env={thaiTrialChoices,governmentResult:false,suitPolicy:{limited,choices:suitChoices},suitChoiceLimit,easyMode,englishFlow,isThaiPremiumJobSuit,premiumHairCreditAvailable:pro,
-  layers:[{kind:'head',jobId:'current-work'}],layerKind:l=>l.kind,
+  layers,state:{current:layers},placementRef:{current:null},layerKind:l=>l.kind,GOVERNMENT_ACCESSORY_KINDS,isPoliceKhaki,
   verifiedJobs:{...(currentWorkPro?{'current-work':{premiumHair:true}}:{}),...(otherWorkPro?{'other-work':{premiumHair:true}}:{})},
   ready:true,processActive:false,comparing:false,blockingAssetBusy:false,suitRequestRef:{current:null},hydratingRef:{current:false},processRequestRef:{current:false},thaiOutfitAiDraft:{stage:'existing-draft'},
   setStatus:message=>events.push(['status',message]),setEnglishInlineAi:()=>events.push(['inline']),
   setThaiOutfitAiDraft:()=>events.push(['draft']),setThaiPendingHair:()=>events.push(['hair']),setThaiChoiceFlow:()=>events.push(['choice']),
   trackUniformSelection:()=>events.push(['selection'])};
- const run=Function('env',`with(env){${line('const outputHeads=')}${line('const premiumHairAllowed=')}${line('const suitNeedsPro=')}${line('const suitQuotaReached=')}${editor.slice(a,b)}return 'allowed';};return selectAsset;}`)(env);
+ const run=Function('env',`with(env){${line('const outputHeads=')}${line('const selectedOutfit=')}${line('const premiumHairAllowed=')}${line('const suitNeedsPro=')}${line('const suitQuotaReached=')}${editor.slice(a,b)}return 'allowed';};return selectAsset;}`)(env);
  return {events,run};
 }
 

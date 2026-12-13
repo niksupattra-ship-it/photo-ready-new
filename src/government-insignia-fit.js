@@ -481,12 +481,16 @@ export function measureGovernmentShoulderGeometry(image,fabric=whiteShoulderFabr
  return {left,right,top,width:span,confidence:'shoulder-pixels',
   stable:widthSpread<=.13&&Math.abs(topLeft-topRight)<=span*.035};
 }
-function khakiCollarPhotoPlacement(image,frame,shoulder){
+function khakiCollarPhotoPlacement(image,frame,shoulder,templatePath){
  if(!shoulder?.stable)return null;
  // Register the reference pin centers and visible widths to the shoulder
  // landmarks, measured across the khaki templates at two portrait scales.
+ // The current senior garment has a lower detected shoulder origin, so its
+ // lapel pins sit closer to that origin than on the other khaki templates.
+ const senior=String(templatePath).split('?')[0]==='/assets/government-uniforms/female-khaki-senior.png';
+ const collarDown=senior ? .116 : .135;
  const left=shoulder.left+shoulder.width*.295,right=shoulder.left+shoulder.width*.715;
- const y=shoulder.top+shoulder.width*.135,width=shoulder.width*.052*KHAKI_COLLAR_SIZE_SCALE;
+ const y=shoulder.top+shoulder.width*collarDown,width=shoulder.width*.052*KHAKI_COLLAR_SIZE_SCALE;
  const onFabric=(cx)=>{
   let hits=0;
   for(const dx of [-.4,0,.4])for(const dy of [-.6,0,.6]){
@@ -521,10 +525,10 @@ function khakiNameplateCenterY(image,frame,collar,chest,ribbon){
  if(rows.length<gap*.07||height>gap*.19||rows.length<height*.88)return ribbon.centerY;
  return ((top+bottom)/2-frame.y)/frame.h;
 }
-export function fitKhakiPhotoInsignia(image,fit,portraitWidth){
+export function fitKhakiPhotoInsignia(image,fit,portraitWidth,templatePath){
  const {frame,preset}=fit;
  const shoulder=measureGovernmentShoulderGeometry(image,khakiShoulderFabric);
- const collar=khakiCollarPhotoPlacement(image,frame,shoulder)||(preset.collar.fixedCenters
+ const collar=khakiCollarPhotoPlacement(image,frame,shoulder,templatePath)||(preset.collar.fixedCenters
   ?preset.collar:{...preset.collar,width:preset.collar.width*KHAKI_COLLAR_SIZE_SCALE});
  const chest=khakiChestCenter(collar,frame),ribbon=khakiRibbonCenter(collar,frame);
  const centerY=khakiNameplateCenterY(image,frame,collar,chest,ribbon);
