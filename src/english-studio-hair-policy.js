@@ -1,5 +1,6 @@
-// English-only Studio hairstyle rules. Never reuse this list for Thai Studio.
-// Two understated professional hairstyles per gender, displayed first.
+import {orderMaleHairPicker} from '../english-male-hair-catalog.js';
+
+// English-only Studio access rules, separate from the displayed order.
 export const ENGLISH_STUDIO_FREE_HAIR_IDS=Object.freeze({
  female:Object.freeze(['seedream-49','seedream-53']), // sleek low ponytail, compact low updo
  male:Object.freeze(['seedream-33','seedream-34'])     // neat side sweep, glossy formal side part
@@ -11,6 +12,7 @@ export const isEnglishStudioDiamondHair=(id,gender)=>
 export const orderEnglishStudioHair=(options,gender)=>{
  const free=ENGLISH_STUDIO_FREE_HAIR_IDS[gender]||[];
  const items=(options||[]).filter(x=>x.gender===gender);
+ if(gender==='male')return orderMaleHairPicker(items,free);
  return [...items].sort((a,b)=>{
   const ai=free.indexOf(a.id),bi=free.indexOf(b.id);
   return (ai<0?free.length:ai)-(bi<0?free.length:bi);

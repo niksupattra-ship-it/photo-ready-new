@@ -332,7 +332,7 @@ test('English homepage and Easy Mode use AI automatic hair for both men and wome
  assert.match(main,/\{!englishPreviewEnabled\(\)&&<button type="button" data-hair-guide="female-hair"/,'Old English homepage does not expose female hair controls');
  assert.match(main,/!englishPreviewEnabled\(\)&&f&&!b&&hairId===null/,'English homepage has no hairstyle-first hint');
 });
-test('English Studio shows two neat free hairs before Diamond per gender; Diamond needs active 30-day package',async()=>{
+test('English Studio keeps two free hairs per gender and Diamond needs an active 30-day package',async()=>{
  assert.deepEqual(ENGLISH_STUDIO_FREE_HAIR_IDS.female,['seedream-49','seedream-53']);
  assert.deepEqual(ENGLISH_STUDIO_FREE_HAIR_IDS.male,['seedream-33','seedream-34']);
  for(const gender of ['female','male']){
