@@ -190,7 +190,7 @@ export async function settleAiJobDelivery(id,walletId,action,archive=null){
   // a wallet foreign key; locking the job first can deadlock against Cancel,
   // which already owns the wallet and is waiting for this same job.
   await c.query('SELECT id FROM wallets WHERE id=$1 FOR UPDATE',[walletId]);
-  const row=await c.query('SELECT * FROM ai_jobs WHERE id=$1 AND wallet_id=$2 FOR UPDATE',[id,walletId]);
+  const row=await c.query('SELECT status,error,fields,usage_id,created_at FROM ai_jobs WHERE id=$1 AND wallet_id=$2 FOR UPDATE',[id,walletId]);
   const j=row.rows[0];if(!j){await c.query('ROLLBACK');return {status:404,error:'job_not_found'}}
   if(action==='cancel'&&j.fields?.paid_replacement_exposed){await c.query('ROLLBACK');return {status:409,error:'already_delivered'}}
   if(j.fields?.delivery_confirmed){await c.query('ROLLBACK');return action==='confirm'?{status:200,ok:true}:{status:409,error:'already_delivered'}}
