@@ -5,7 +5,11 @@ const artwork=(id,name)=>({id:'police-'+id,name,src:'/assets/government-insignia
 export const POLICE_RANKS=[artwork('rank-st','สต.'),artwork('rank-stho','สท.'),artwork('rank-so','สอ.')];
 export const POLICE_COLLAR_RIGHT=[artwork('region-3','ภ.3')];
 export const POLICE_COLLAR_LEFT=[artwork('province-ub','อบ.'),artwork('province-korat','โคราช'),artwork('province-sr','สร.'),artwork('province-br','บร.'),artwork('province-aj','อจ.')];
-export const POLICE_CHEST_PINS=[artwork('commemorative','เข็มที่ระลึก')];
+export const POLICE_CHEST_PINS=[
+ artwork('commemorative','เข็มที่ระลึก'),
+ artwork('tps','ตปส'),
+ artwork('phithak','พิทักษ์')
+];
 
 // The wearer’s right appears on the left of the picture. A single layer can
 // carry either pin or both, so each tab changes only its own side.

@@ -8,10 +8,32 @@ import {
  easyGovernmentReferencePreset,easyGovernmentPhotoFallback,easyGovernmentInsigniaFit,
  governmentInsigniaPreset,governmentPngTemplatePlacement,balanceEasyGovernmentBadgeSizes,GOVERNMENT_TEMPLATE_ANCHORS,governmentReferenceLandmarkFit,measureGovernmentShoulderGeometry,easyGovernmentNativeReferenceFit
 } from '../src/government-insignia-fit.js';
-import {changePoliceCollar,POLICE_COLLAR_LEFT,POLICE_COLLAR_RIGHT,POLICE_KHAKI_TEMPLATE,policeKhakiPhotoFit} from '../src/police-insignia.js';
+import {changePoliceCollar,POLICE_CHEST_PINS,POLICE_COLLAR_LEFT,POLICE_COLLAR_RIGHT,POLICE_KHAKI_TEMPLATE,policeKhakiPhotoFit} from '../src/police-insignia.js';
 import {findKhakiNameplate} from '../src/khaki-nameplate.js';
 
 const root=resolve(dirname(fileURLToPath(import.meta.url)),'..');
+test('police chest pins use the supplied names and ribbons show the new appointee first, then newest years',async()=>{
+ assert.deepEqual(POLICE_CHEST_PINS.map(({name})=>name),['เข็มที่ระลึก','ตปส','พิทักษ์']);
+ const main=await readFile(resolve(root,'src/main.jsx'),'utf8');
+ const declaration=main.match(/const RIBBON_OPTIONS=(\[[\s\S]*?\n\]);/);
+ assert.ok(declaration);
+ const ribbons=Function('return '+declaration[1])();
+ assert.equal(ribbons[0].name,'ทั่วไป-บรรจุใหม่');
+ assert.deepEqual(ribbons.slice(1).map(({id})=>id),[
+  '2548-2549','2543-2547','2540-2542','2536-2539','2532-2535','2531',
+  '2528-2530','2526-2527','2521-2525','2516-2520','2515','2504-2514',
+  'ทช-ทม','ทช','ตช','ทม','ตม','จม-ทช','ทม-ตช','บช-บม','จช-จม','ตช-ตม'
+ ]);
+ const thumbnails=JSON.parse(await readFile(resolve(root,'src/studio-thumbnail-map.json'),'utf8'));
+ for(const {src} of [...POLICE_CHEST_PINS.slice(1),ribbons[0]]){
+  const native=await sharp(resolve(root,'public'+src)).metadata();
+  const thumbnail=await sharp(resolve(root,'public'+thumbnails[src])).metadata();
+  assert.equal(native.format,'png');
+  assert.equal(native.hasAlpha,true);
+  assert.equal(thumbnail.format,'webp');
+ }
+});
+
 test('police khaki keeps independent collar sides and projects the supplied insignia geometry',()=>{
  const region=changePoliceCollar(null,'policeRight',POLICE_COLLAR_RIGHT[0]);
  assert(region.left.endsWith('/region-3.png'));
