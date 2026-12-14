@@ -1,6 +1,5 @@
 import React,{useRef,useState} from 'react';
 import {requestPromptpay} from './promptpay-request.js';
-import {SUPPORT_EMAIL} from './help-topics.js';
 import './card-checkout-panel.css';
 export default function DirectCheckoutPanel({payment,headers,onComplete,onChangePackage,onPreviousOrder}){
  const [file,setFile]=useState(null),[busy,setBusy]=useState(false),[message,setMessage]=useState(''),[verified,setVerified]=useState(()=>payment.ok===true?payment:null);
@@ -61,7 +60,6 @@ export default function DirectCheckoutPanel({payment,headers,onComplete,onChange
    {!verified&&onChangePackage&&<button type="button" className="checkout-flow-back" disabled={busy} onClick={onChangePackage}>‹ เปลี่ยนแพ็กเกจ</button>}
    {!verified&&onPreviousOrder&&payment.previousOrders?.filter(old=>old.sessionId!==payment.sessionId).map(old=><button key={old.sessionId} type="button" className="checkout-flow-back" disabled={busy} onClick={()=>onPreviousOrder(old)}>โอนยอดเดิม {old.amount} บาทแล้ว · แนบสลิปเดิม</button>)}
    <small>เลขรายการ {payment.sessionId}</small>
-   <a className="checkout-flow-back" href={'mailto:'+SUPPORT_EMAIL+'?subject='+encodeURIComponent('IDพร้อม ตรวจสอบการชำระเงิน '+payment.sessionId)}>ติดต่อทีมงานเรื่องรายการนี้</a>
   </footer>
  </section>;
 }
