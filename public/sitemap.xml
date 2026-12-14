@@ -2,7 +2,7 @@
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
   <url>
     <loc>https://idpromth.com/</loc>
-    <lastmod>2026-11-16</lastmod>
+    <lastmod>2026-12-14</lastmod>
     <changefreq>weekly</changefreq>
     <priority>1.0</priority>
     <xhtml:link rel="alternate" hreflang="th" href="https://idpromth.com/"/>
@@ -15,8 +15,40 @@
     <priority>0.8</priority>
   </url>
   <url>
-    <loc>https://idpromth.com/job-photo.html</loc>
+    <loc>https://idpromth.com/job-photo</loc>
     <lastmod>2026-11-06</lastmod>
     <changefreq>monthly</changefreq>
+  </url>
+  <url>
+    <loc>https://idpromth.com/government-photo</loc>
+    <lastmod>2026-12-14</lastmod>
+  </url>
+  <url>
+    <loc>https://idpromth.com/khaki-photo</loc>
+    <lastmod>2026-12-14</lastmod>
+  </url>
+  <url>
+    <loc>https://idpromth.com/white-uniform-photo</loc>
+    <lastmod>2026-12-14</lastmod>
+  </url>
+  <url>
+    <loc>https://idpromth.com/student-photo</loc>
+    <lastmod>2026-12-14</lastmod>
+  </url>
+  <url>
+    <loc>https://idpromth.com/change-outfit</loc>
+    <lastmod>2026-12-14</lastmod>
+  </url>
+  <url>
+    <loc>https://idpromth.com/change-hairstyle</loc>
+    <lastmod>2026-12-14</lastmod>
+  </url>
+  <url>
+    <loc>https://idpromth.com/photo-1-inch</loc>
+    <lastmod>2026-12-14</lastmod>
+  </url>
+  <url>
+    <loc>https://idpromth.com/photo-2-inch</loc>
+    <lastmod>2026-12-14</lastmod>
   </url>
 </urlset>
