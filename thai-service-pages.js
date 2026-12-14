@@ -2,19 +2,18 @@ import path from 'node:path';
 
 const origin = 'https://idpromth.com';
 
-const whiteFemale = ['/assets/home-previews/government-uniforms--female-operational-example.webp', 'ชุดปกติขาวหญิง'];
-const whiteMale = ['/assets/home-previews/government-uniforms--male-academic-example.webp', 'ชุดปกติขาวชาย'];
-const khakiFemale = ['/assets/uniform-quick-previews/government-uniforms--female-khaki-operational.webp', 'ชุดสีกากีหญิง'];
-const khakiPolice = ['/assets/uniform-quick-previews/government-uniforms--male-police-khaki.webp', 'ชุดสีกากีตำรวจชาย'];
-const jobSample = ['/assets/home-previews/job-uniforms--male-suit-04-example.webp', 'ชุดสูทสมัครงาน'];
-const studentFemale = ['/assets/home-previews/student-uniforms--previews--female-01.webp', 'ชุดนักศึกษาหญิง'];
-const studentMale = ['/assets/home-previews/student-uniforms--previews--male-01.webp', 'ชุดนักศึกษาชาย'];
+const whiteGold = ['/assets/service-photos/white-uniform-female-gold.webp', 'ชุดปกติขาวหญิง'];
+const whiteBlack = ['/assets/service-photos/white-uniform-female-black.webp', 'ชุดปกติขาวหญิง อินทรธนูพื้นดำ'];
+const khakiLightBlue = ['/assets/service-photos/khaki-female-light-blue.webp', 'ชุดสีกากีหญิง พื้นหลังฟ้า'];
+const khakiBlue = ['/assets/service-photos/khaki-female-blue.webp', 'ชุดสีกากีหญิง พื้นหลังน้ำเงิน'];
+const jobSample = ['/assets/service-photos/job-suit-male.webp', 'ชุดสูทสมัครงานชาย'];
+const studentFemale = ['/assets/service-photos/student-female.webp', 'ชุดนักศึกษาหญิง'];
 
 const services = {
   '/government-photo': {
     title: 'ทำรูปชุดข้าราชการออนไลน์',
     description: 'ทำรูปติดบัตรชุดข้าราชการจากรูปหน้าตรง เลือกชุดสีกากีหรือชุดปกติขาว และตรวจพื้นหลังกับเครื่องหมายก่อนนำไปใช้',
-    images: [whiteMale, khakiFemale],
+    outfits: [whiteGold, khakiLightBlue],
     sections: [
       ['เลือกประเภทชุดตามที่หน่วยงานกำหนด', 'ตรวจว่าต้องใช้ชุดสีกากีหรือชุดปกติขาวก่อนเริ่มทำรูป บางงานระบุประเภทเครื่องแบบ ระดับ ป้ายชื่อ เครื่องหมาย และสีพื้นหลังไว้ในประกาศเดียวกัน'],
       ['ทำรูปจากภาพหน้าตรงของคุณ', 'อัปโหลดภาพที่เห็นใบหน้าและไหล่ชัด เลือกหมวดข้าราชการ แล้วดูตัวอย่างชุดและทรงผมก่อนดาวน์โหลด ตรวจว่าเครื่องหมายในภาพตรงกับสิทธิ์ของคุณและข้อกำหนดของหน่วยงาน'],
@@ -24,7 +23,7 @@ const services = {
   '/khaki-photo': {
     title: 'ทำรูปชุดสีกากีออนไลน์',
     description: 'ทำรูปติดบัตรชุดสีกากีจากรูปของคุณ เลือกแบบสีกากีหญิงตามระดับหรือแบบตำรวจชาย และตรวจป้ายชื่อ เครื่องหมาย และแพรแถบก่อนดาวน์โหลด',
-    images: [khakiFemale, khakiPolice],
+    outfits: [khakiLightBlue, khakiBlue],
     sections: [
       ['เลือกชุดและระดับให้ตรงกับงาน', 'ในหมวดข้าราชการมีชุดสีกากีหญิงสำหรับระดับปฏิบัติงาน ปฏิบัติการ ชำนาญการหรืออาวุโส และลูกจ้าง ส่วนชุดสีกากีตำรวจชายอยู่ในตัวเลือกตำรวจ'],
       ['ตรวจป้ายชื่อและเครื่องหมาย', 'พิมพ์ชื่อให้ตรงกับที่หน่วยงานกำหนดเมื่อชุดมีตัวเลือกป้ายชื่อ สำหรับชุดตำรวจให้ตรวจยศ เข็มปกคอ เข็มติดอก และแพรแถบตามตัวเลือกของชุดและสิทธิ์ที่ได้รับจริง'],
@@ -34,7 +33,7 @@ const services = {
   '/white-uniform-photo': {
     title: 'ทำรูปชุดปกติขาวออนไลน์',
     description: 'ทำรูปติดบัตรชุดปกติขาวข้าราชการชายและหญิงจากภาพหน้าตรง เลือกแบบตามระดับและตรวจเครื่องหมายก่อนดาวน์โหลด',
-    images: [whiteFemale, whiteMale],
+    outfits: [whiteGold, whiteBlack],
     sections: [
       ['เลือกแบบชุดตามตำแหน่ง', 'เปิดหมวดข้าราชการ เลือกชายหรือหญิง แล้วดูตัวอย่างเครื่องแบบตามระดับ เช่น ปฏิบัติงาน ปฏิบัติการ หรือชำนาญการและอาวุโส'],
       ['ตรวจรายละเอียดในรูปชุดปกติขาว', 'ตรวจสีพื้นหลัง กรอบภาพ บ่า เครื่องหมาย และแพรแถบตามที่หน่วยงานระบุ ควรดูภาพขยายก่อนดาวน์โหลดเพื่อเช็กว่าขอบปกและเครื่องหมายอยู่ในตำแหน่งที่ต้องการ'],
@@ -44,7 +43,7 @@ const services = {
   '/student-photo': {
     title: 'ทำรูปชุดนักศึกษาออนไลน์',
     description: 'ทำรูปติดบัตรชุดนักศึกษาจากรูปหน้าตรง เลือกตัวอย่างชุดชายหรือหญิง ปรับพื้นหลัง และเลือกขนาดตามที่สถาบันกำหนด',
-    images: [studentFemale, studentMale],
+    outfits: [studentFemale],
     sections: [
       ['เลือกชุดสำหรับบัตรนักศึกษาหรือเอกสารสมัครเรียน', 'อัปโหลดรูปหน้าตรงแล้วเลือกหมวดนักศึกษา ดูแบบเสื้อ คอเสื้อ และเครื่องหมายในตัวอย่างให้ตรงกับระเบียบการแต่งกายของสถาบัน'],
       ['ตรวจขนาดและสีพื้นหลังก่อนส่ง', 'ดูประกาศของสถาบันว่าต้องใช้ไฟล์ภาพหรือรูปพิมพ์ ขนาดกว้างและสูงเท่าไร และกำหนดพื้นหลังสีใด บางแห่งอาจมีข้อกำหนดเรื่องทรงผมหรือการปรับแต่งภาพด้วย'],
@@ -54,7 +53,7 @@ const services = {
   '/change-outfit': {
     title: 'เปลี่ยนชุดรูปติดบัตรออนไลน์',
     description: 'เปลี่ยนชุดในรูปติดบัตรจากรูปหน้าตรงของคุณ เลือกชุดสูท ชุดข้าราชการ หรือชุดนักศึกษา แล้วดูตัวอย่างก่อนดาวน์โหลด',
-    images: [jobSample, whiteFemale, studentMale],
+    outfits: [jobSample, whiteGold, studentFemale],
     sections: [
       ['เตรียมรูปที่เห็นใบหน้าและช่วงไหล่', 'ใช้รูปหน้าตรงที่แสงสม่ำเสมอ ไม่เบลอ และมีพื้นที่รอบศีรษะพอให้จัดกรอบภาพ เลือกประเภทชุดให้ตรงกับงานที่จะใช้รูป'],
       ['ดูตัวอย่างชุดหลังประมวลผล', 'ตรวจบริเวณคอ ปก และไหล่ก่อนดาวน์โหลด หากต้องการปรับการจัดวางเพิ่มเติมให้เปิดรูปใน Studio ตัวเลือกเปลี่ยนชุดและดาวน์โหลดขึ้นอยู่กับสิทธิ์ของงานที่แสดงในระบบ'],
@@ -100,7 +99,7 @@ const escapeHtml = text => text.replace(/[&<>"']/g, char => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
 }[char]));
 
-function sampleMarkup({ images, size }) {
+function sampleMarkup({ images, outfits, size }) {
   if (size) {
     const [label, dimensions, width, height] = size;
     return `<figure class="size-sample">
@@ -111,7 +110,7 @@ function sampleMarkup({ images, size }) {
     </figure>`;
   }
 
-  return `<div class="samples" aria-label="ตัวอย่าง">${images.map(([src, label], index) => `
+  return `<div class="samples${outfits ? ' outfit-samples' : ''}" aria-label="ตัวอย่าง">${(outfits ?? images).map(([src, label], index) => `
     <figure><img src="${src}" alt="${escapeHtml(label)}" ${index === 0 ? 'fetchpriority="high"' : ''} decoding="async">
       <figcaption>${escapeHtml(label)}</figcaption></figure>`).join('')}
   </div>`;
@@ -121,7 +120,7 @@ function renderServicePage(route, service) {
   const url = origin + route;
   const title = escapeHtml(service.title);
   const description = escapeHtml(service.description);
-  const image = origin + (service.images?.[0]?.[0] ?? jobSample[0]);
+  const image = origin + ((service.outfits ?? service.images)?.[0]?.[0] ?? jobSample[0]);
   const related = service.related.map(link => {
     const label = services[link]?.title ?? 'ทำรูปสมัครงานออนไลน์';
     return `<a href="${link}">${escapeHtml(label)}</a>`;

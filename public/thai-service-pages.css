@@ -67,6 +67,8 @@ p { color: #404b69; margin: 0; }
 figure { flex: 1 1 0; min-width: 0; margin: 0; }
 figure img { display: block; width: 100%; }
 .samples img { aspect-ratio: 1; object-fit: contain; border-radius: 12px; background: #fff; }
+.outfit-samples figure { max-width: 238px; }
+.outfit-samples img { aspect-ratio: 3 / 4; }
 figcaption { margin-top: 8px; text-align: center; font-size: .85rem; }
 .size-sample { margin: auto; }
 .size-frame {
