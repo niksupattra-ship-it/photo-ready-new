@@ -1,3 +1,4 @@
+import {registerThaiServicePages} from './thai-service-pages.js';
 import {registerRetiredSurfaces} from './retired-surfaces.js';
 import {databaseServiceFor,registerStorageInspection} from './storage-inspection.js';
 import {femaleBytesHash} from './female-request-proof.js';
@@ -1008,6 +1009,7 @@ app.get(['/id-photo','/id-photo/'],async(_req,res)=>{
  }catch(error){console.error('Thai guide unavailable:',error.message);res.status(503).send('Temporary guide unavailable')}
 });
 
+registerThaiServicePages(app,path.join(dir,'dist'));
 app.use(express.static(path.join(dir,"dist"),{setHeaders:publicAssetHeaders}));
 app.use((req,res)=>res.set("Cache-Control","no-cache").sendFile(path.join(dir,"dist","index.html")));
 app.listen(process.env.PORT||3000,()=>{
