@@ -8,7 +8,7 @@ import {readFile} from 'node:fs/promises';
 import {randomUUID,createHash} from 'node:crypto';
 import express from 'express';
 import sharp from 'sharp';
-import {registerFemaleProductionLab,productionLabPayload,productionLabPrompt,productionLabResult,FEMALE_PRODUCTION_EXPERIMENT_PROMPT,FEMALE_PRODUCTION_EXPERIMENT_FLASH_PROMPT} from '../female-production-lab.js';
+import {registerFemaleProductionLab,productionLabPayload,productionLabPrompt,productionLabResult,FEMALE_PRODUCTION_EXPERIMENT_PROMPT} from '../female-production-lab.js';
 import {FEMALE_FACE_OUTLINE,captureFemaleFaceEvidence,femaleFaceCropGeometry} from '../female-preplaced-face-contract.js';
 import {prepareFemaleFace} from '../female-preplaced-face.js';
 import {FEMALE_PORTRAIT_MODEL as PRO_LAB_MODEL} from '../seedream-pro-payload.js';
@@ -59,20 +59,18 @@ test('production lab can keep source hair without copying the source clothes',as
  assert.equal(mixed.status,400);
 });
 
-test('production lab guide is the only 5.5 input; Flash receives only its completed PNG',async t=>{
- const outfit=await asset('government-uniforms/female-operational.png'),flash=await sharp({create:{width:480,height:640,channels:3,background:'#c17a65'}}).png().toBuffer();
+test('female trial sends one composite to Seedream 5.5 and finishes its result locally',async t=>{
+ const outfit=await asset('government-uniforms/female-operational.png'),seedreamOutput=await sharp({create:{width:480,height:640,channels:3,background:'#c17a65'}}).png().toBuffer();
  const mask=await sharp({create:{width:460,height:610,channels:4,background:'#fff'}}).extend({left:10,right:10,top:15,bottom:15,background:'#00000000'}).png().toBuffer();
  const earSource=await sharp({create:{width:480,height:640,channels:4,background:'#00000000'}}).png().toBuffer();let earMattes=0;
  let mattes=0;
- const {requests,runwayGenerate}=runwayImageFixture([person,flash]);
- const app=express();registerFemaleProductionLab(app,{removeBackground:async source=>{if(source.equals(person)){earMattes++;return earSource;}mattes++;assert.deepEqual(source,flash);return mask;},runwayGenerate});
+ const {requests,runwayGenerate}=runwayImageFixture([seedreamOutput]);
+ const app=express();registerFemaleProductionLab(app,{removeBackground:async source=>{if(source.equals(person)){earMattes++;return earSource;}mattes++;assert.deepEqual(source,seedreamOutput);return mask;},runwayGenerate});
  const server=app.listen(0,'127.0.0.1');await new Promise(resolve=>server.once('listening',resolve));t.after(()=>{server.closeAllConnections();server.close();});const base='http://127.0.0.1:'+server.address().port+'/api/female-production-lab';
  assert.equal(await (await fetch(base+'/prompt')).text(),FEMALE_PRODUCTION_EXPERIMENT_PROMPT);
  assert.equal(createHash('sha256').update(FEMALE_PRODUCTION_EXPERIMENT_PROMPT).digest('hex'),'289c37f955bae0cd273e5be5acafff4cc55648a4ae68b8e8c22868b4c3e146df');
  assert(FEMALE_PRODUCTION_EXPERIMENT_PROMPT.length<=4000);
- assert.equal(await (await fetch(base+'/flash-prompt')).text(),FEMALE_PRODUCTION_EXPERIMENT_FLASH_PROMPT);
- assert.equal(createHash('sha256').update(FEMALE_PRODUCTION_EXPERIMENT_FLASH_PROMPT).digest('hex'),'fb0e036fa4f96c7971639500384498a5c93f025ee1323d7a4a7e62560ab1e1af');
- assert(FEMALE_PRODUCTION_EXPERIMENT_FLASH_PROMPT.length<=4000);
+ assert.equal((await fetch(base+'/flash-prompt')).status,404);
  const f=new FormData();for(const [name,data]of [['person',person],['outfit',outfit],['hair',hair]])f.set(name,new Blob([data],{type:'image/png'}),name+'.png');f.set('femalePreplacedFace',JSON.stringify(evidence));
  const response=await fetch(base+'/guide?hairPixels=native',{method:'POST',body:f});assert.equal(response.status,200);assert.equal(response.headers.get('x-idprom-guide-hair'),'native-png-v1');const guide=Buffer.from(await response.arrayBuffer());
  const expected=await productionLabPayload({files:{person:[{buffer:person}],outfit:[{buffer:outfit}],hair:[{buffer:hair}]},fields,earSource});
@@ -81,12 +79,10 @@ test('production lab guide is the only 5.5 input; Flash receives only its comple
  const request=new FormData(),id=randomUUID();request.set('key','inert-test-key');request.set('requestId',id);request.set('prompt',FEMALE_PRODUCTION_EXPERIMENT_PROMPT);request.set('guide',new Blob([guide],{type:'image/png'}),'guide.png');
  assert.equal((await fetch(base,{method:'POST',body:request})).status,202);
  let result;for(let n=0;n<150;n++){result=await fetch(base+'/'+id);if(result.status!==202)break;await new Promise(resolve=>setTimeout(resolve,20));}
- assert.equal(result.status,200);assert.equal(result.headers.get('x-lab-flash-status'),'success');assert.equal(requests.length,2);assert.equal(mattes,1);
+ assert.equal(result.status,200);assert.equal(result.headers.get('x-lab-flash-status'),null);assert.equal(requests.length,1);assert.equal(mattes,1);
  assert.equal(requests[0].promptText,FEMALE_PRODUCTION_EXPERIMENT_PROMPT);assert.equal(requests[0].model,'seedream5.5');assert.equal(requests[0].ratio,'1344:1792');
  assert.deepEqual(requests[0].referenceImages,[{uri:'data:image/png;base64,'+guide.toString('base64')}]);
- assert.equal(requests[1].promptText,FEMALE_PRODUCTION_EXPERIMENT_FLASH_PROMPT);assert.equal(requests[1].model,'seedream5_flash');assert.equal(requests[1].ratio,'1728:2304');
- assert.deepEqual(requests[1].referenceImages,[{uri:'https://fixture.cloudfront.net/fixture-1.png'}]);
- assert.deepEqual(Buffer.from(await result.arrayBuffer()),await productionLabResult(flash,async()=>mask));assert.equal((await fetch(base,{method:'POST',body:request})).status,202);assert.equal(requests.length,2);
+ assert.deepEqual(Buffer.from(await result.arrayBuffer()),await productionLabResult(seedreamOutput,async()=>mask));assert.equal((await fetch(base,{method:'POST',body:request})).status,202);assert.equal(requests.length,1);
 });
 
 test('Flash rejects a changed canvas rather than resizing or cropping the finished V6 image',async()=>{
@@ -254,12 +250,11 @@ test('both experiment pages download the displayed hair-aligned guide PNG withou
  }
 });
 
-test('female base and Flash share the approved Lab prompts within the provider limit',async()=>{
+test('the production female Seedream and Flash prompts fit the provider limit',async()=>{
  const {PRODUCTION_LAB_FLASH_PROMPT}=await import('../female-lab-flash-prompt.js');
  assert.equal(FEMALE_55_LAB_PROMPT,FEMALE_PORTRAIT_PROMPT);
  assert(FEMALE_55_LAB_PROMPT.length<=4000);
  assert.equal(createHash('sha256').update(FEMALE_55_LAB_PROMPT).digest('hex'),'c54d1450ca5a065a6cb2ab494a3ac5c2bf33b0d0da249d2f0149ed48ebb57682');
- assert.equal(PRODUCTION_LAB_FLASH_PROMPT,FEMALE_PRODUCTION_EXPERIMENT_FLASH_PROMPT);
  assert(PRODUCTION_LAB_FLASH_PROMPT.length<=4000);
 });
 
@@ -467,24 +462,23 @@ test('male paid pipeline and lab submit byte-identical catalogue guides and prov
 });
 
 
-test('owner Runway lab sends the completed base with the experimental Flash prompt',async t=>{
+test('owner female trial finishes the Seedream 5.5 result after one Runway request',async t=>{
  const old=process.env.RUNWAYML_API_SECRET;process.env.RUNWAYML_API_SECRET='inert-runway-key';t.after(()=>{if(old===undefined)delete process.env.RUNWAYML_API_SECRET;else process.env.RUNWAYML_API_SECRET=old;});
  const guide=await sharp({create:{width:1536,height:2048,channels:3,background:'#abc'}}).png().toBuffer();
  const output=await sharp({create:{width:480,height:640,channels:3,background:'#def'}}).png().toBuffer();
  const mask=await sharp({create:{width:460,height:610,channels:4,background:'#fff'}}).extend({left:10,right:10,top:15,bottom:15,background:'#00000000'}).png().toBuffer();
  const calls=[];let finished=0;
- const app=express();registerFemaleProductionLab(app,{runwayFemaleOwner:req=>req.get('Authorization')==='Bearer owner-test',runwayGenerate:async args=>{calls.push(args);return calls.length===1?person:output;},removeBackground:async png=>{finished++;assert.deepEqual(png,output);return mask;}});
+ const app=express();registerFemaleProductionLab(app,{runwayFemaleOwner:req=>req.get('Authorization')==='Bearer owner-test',runwayGenerate:async args=>{calls.push(args);return output;},removeBackground:async png=>{finished++;assert.deepEqual(png,output);return mask;}});
  const server=app.listen(0,'127.0.0.1');await new Promise(resolve=>server.once('listening',resolve));t.after(()=>{server.closeAllConnections();server.close();});
  const base='http://127.0.0.1:'+server.address().port+'/api/female-production-lab',headers={Authorization:'Bearer owner-test'},id=randomUUID();
  const request=new FormData();request.set('requestId',id);request.set('guide',new Blob([guide],{type:'image/png'}),'guide.png');
  assert.equal((await fetch(base,{method:'POST',body:request})).status,403);assert.equal(calls.length,0);
  assert.equal((await fetch(base,{method:'POST',headers,body:request})).status,202);
  let result;for(let n=0;n<150;n++){result=await fetch(base+'/'+id,{headers});if(result.status!==202)break;await new Promise(resolve=>setTimeout(resolve,20));}
- assert.equal(result.status,200);assert.equal(result.headers.get('x-lab-flash-status'),'success');assert.equal(calls.length,2);assert.equal(finished,1);
+ assert.equal(result.status,200);assert.equal(result.headers.get('x-lab-flash-status'),null);assert.equal(calls.length,1);assert.equal(finished,1);
  assert.equal(calls[0].stage,'base');assert.equal(calls[0].prompt,FEMALE_PRODUCTION_EXPERIMENT_PROMPT);assert.deepEqual(calls[0].png,guide);
- assert.equal(calls[1].stage,'flash');assert.equal(calls[1].prompt,FEMALE_PRODUCTION_EXPERIMENT_FLASH_PROMPT);assert.deepEqual(calls[1].png,person);
  assert.equal((await fetch(base+'/'+id)).status,403);assert.deepEqual(Buffer.from(await result.arrayBuffer()),await productionLabResult(output,async()=>mask));
- assert.equal(await (await fetch(base+'/flash-prompt',{headers})).text(),FEMALE_PRODUCTION_EXPERIMENT_FLASH_PROMPT);
+ assert.equal((await fetch(base+'/flash-prompt',{headers})).status,404);
 });
 
 
@@ -657,6 +651,10 @@ test('live female guide defaults to the same native PNG fitter as trial without 
 test('female owner lab and live catalogue share four exact native PNG hairstyles',async()=>{
  const html=await readFile(new URL('../public/female-production-lab.html',import.meta.url),'utf8');
  const male=await readFile(new URL('../public/male-production-lab.html',import.meta.url),'utf8');
+ assert.match(html,/data-flash-finish="off"/);
+ assert.match(html,/<span>1 คำขอ AI<\/span>/);
+ assert.doesNotMatch(html,/Flash 5\.0/);
+ assert.match(male,/data-flash-finish="on"/);
  const catalogue=JSON.parse(await readFile(new URL('../public/female-trial-hair-catalogue.json',import.meta.url),'utf8'));
  assert(html.includes('data-trial-hair-catalogue="/female-trial-hair-catalogue.json"'));
  assert(!html.includes('trial-hair-open'));assert(!male.includes('data-trial-hair-catalogue'));

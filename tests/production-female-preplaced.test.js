@@ -148,21 +148,21 @@ test('repeated hairstyle edits use the original upload and exact selected PNG in
  assert.notEqual(guides.get(79),guides.get(80));assert.equal(calls,8);
 });
 
-test('the live renderer and Lab share guide bytes and Flash while using their own base prompts',async t=>{
+test('the live renderer and female trial share guide bytes with their own prompts and stage counts',async t=>{
  const {default:express}=await import('express');
- const {registerFemaleProductionLab}=await import('../female-production-lab.js');
- const {compositeFemaleLabBackground}=await import('../female-lab-output.js');
+ const {registerFemaleProductionLab,productionLabResult}=await import('../female-production-lab.js');
  const {randomUUID}=await import('node:crypto');
  const outfit=await readFile(root+'public'+fields.neckOutfitReferencePath),hair=await readFile(root+'public/assets/seedream-hairstyles/references/100.png');
  const labHairReference=await readFile(new URL('./fixtures/female-hair-preview-100.json',import.meta.url),'utf8');
  const selected={...fields,hairId:'seedream-100',labHairReference};
+ const seedreamOutput=await sharp({create:{width:480,height:640,channels:3,background:'#b2806b'}}).png().toBuffer();
  const final=await sharp({create:{width:480,height:640,channels:3,background:'#c17a65'}}).png().toBuffer();
  const mask=await sharp({create:{width:450,height:600,channels:4,background:'#fff'}}).extend({left:15,right:15,top:20,bottom:20,background:'#00000000'}).png().toBuffer();
- const main=runwayImageFixture([png,final]),lab=runwayImageFixture([png,final]);
+ const main=runwayImageFixture([seedreamOutput,final]),lab=runwayImageFixture([seedreamOutput]);
  const audit=createMakeupRequestAudit(args=>requestRunwayCompositePortrait(args,{generate:main.runwayGenerate}),{requirePolicy:true});
  const emptyEarSource=await sharp({create:{width:480,height:640,channels:4,background:'#00000000'}}).png().toBuffer();
- const foreground=await processProductionPortrait({input,fields:selected,root,key:'inert-key',removeBackground:async source=>{if(source.equals(png))return emptyEarSource;assert.deepEqual(source,final);return mask;},requestPortrait:audit.requestPortrait});
- const app=express();registerFemaleProductionLab(app,{runwayGenerate:lab.runwayGenerate,removeBackground:async source=>{if(source.equals(png))return emptyEarSource;assert.deepEqual(source,final);return mask;}});
+ await processProductionPortrait({input,fields:selected,root,key:'inert-key',removeBackground:async source=>{if(source.equals(png))return emptyEarSource;assert.deepEqual(source,final);return mask;},requestPortrait:audit.requestPortrait});
+ const app=express();registerFemaleProductionLab(app,{runwayGenerate:lab.runwayGenerate,removeBackground:async source=>{if(source.equals(png))return emptyEarSource;assert.deepEqual(source,seedreamOutput);return mask;}});
  const server=app.listen(0,'127.0.0.1');await new Promise(resolve=>server.once('listening',resolve));t.after(()=>{server.closeAllConnections();server.close();});
  const base='http://127.0.0.1:'+server.address().port+'/api/female-production-lab',form=new FormData();
  for(const [name,buffer]of [['person',png],['outfit',outfit],['hair',hair]])form.set(name,new Blob([buffer],{type:'image/png'}),name+'.png');form.set('femalePreplacedFace',JSON.stringify(evidence));form.set('hairId','female-trial-100');form.set('labHairReference',labHairReference);
@@ -172,17 +172,16 @@ test('the live renderer and Lab share guide bytes and Flash while using their ow
  let delivered;for(let n=0;n<200;n++){delivered=await fetch(base+'/'+id);if(delivered.status!==202)break;await new Promise(resolve=>setTimeout(resolve,20));}
  assert.equal(delivered.status,200);
  const [{referenceImages:mainReferences,...mainBase},mainFlash]=main.requests;
- const [{referenceImages:labReferences,...labBase},labFlash]=lab.requests;
+ const [{referenceImages:labReferences,...labBase}]=lab.requests;
  assert.equal(mainBase.promptText,FEMALE_PORTRAIT_PROMPT);
  assert.equal(mainFlash.promptText,PRODUCTION_LAB_FLASH_PROMPT);
  assert.equal(labBase.promptText,productionLabPrompt());
  assert.deepEqual(mainBase,{...labBase,promptText:FEMALE_PORTRAIT_PROMPT});
- assert.deepEqual(mainFlash,labFlash);
  assert.equal(mainReferences.length,1);
  assert.deepEqual(labReferences,[{uri:'data:image/png;base64,'+guide.toString('base64')}]);
  assert.deepEqual(mainReferences,labReferences);
- assert.equal(main.requests.length,2);assert.equal(audit.snapshot().providerCalls,2);assert.equal(audit.snapshot().makeupPolicyVersion,VERSION);
- assert.deepEqual(await compositeFemaleLabBackground(await frameProductionLabFinal(foreground)),Buffer.from(await delivered.arrayBuffer()));
+ assert.equal(main.requests.length,2);assert.equal(lab.requests.length,1);assert.equal(audit.snapshot().providerCalls,2);assert.equal(audit.snapshot().makeupPolicyVersion,VERSION);
+ assert.deepEqual(await productionLabResult(seedreamOutput,async()=>mask),Buffer.from(await delivered.arrayBuffer()));
 });
 
 test('finishing audit rejects a wrong source image or duplicate Flash before contacting the provider',async()=>{

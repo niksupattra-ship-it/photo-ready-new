@@ -61,13 +61,17 @@ export function registerFemaleLabTransport(app,{fetchImpl=fetch,timeoutMs=240000
      job.phase='base';
      const guide=Buffer.from(payload.image[0].split(',')[1],'base64');
      const base=await runwayGenerate({key,prompt:payload.prompt,png:guide,stage:'base',...(compositeGuide?{compositeGuide}:{}),fetchImpl,timeoutMs});
-     job.basePng=base;
-     job.phase='flash';
-     const {png:edited}=await requestLabFlash({key,prompt:selectedFlashPrompt??flashPrompt,portrait:base});
+     let finalPng=base;
+     if(flashEnabled){
+      job.basePng=base;
+      job.phase='flash';
+      const {png:edited}=await requestLabFlash({key,prompt:selectedFlashPrompt??flashPrompt,portrait:base});
+      finalPng=edited;
+     }
      job.phase='postprocess';
-     job.png=await processResult(edited,{files:req.files,fields:req.body,payload});
-     job.flashStatus='success';
-     console.info('Runway portrait lab complete:',JSON.stringify({route,requestId:id,providerCalls:2}));
+     job.png=await processResult(finalPng,{files:req.files,fields:req.body,payload});
+     if(flashEnabled)job.flashStatus='success';
+     console.info('Runway portrait lab complete:',JSON.stringify({route,requestId:id,providerCalls:flashEnabled?2:1}));
      return;
     }
     if(route==='/api/male-production-lab'){
