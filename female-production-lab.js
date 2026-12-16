@@ -1,4 +1,3 @@
-import {PRODUCTION_LAB_FLASH_PROMPT as FEMALE_PRODUCTION_EXPERIMENT_FLASH_PROMPT} from './female-lab-flash-prompt.js';
 import {FEMALE_CALIBRATED_GUIDE_OPTIONS,FEMALE_CALIBRATED_GUIDE_REVISION,FEMALE_GUIDE_LAYER_REVISION} from './female-guide-settings.js';
 import {completeCurrentFemaleResult} from './female-current-output.js';
 import {createCurrentFemaleGuide,currentFemaleCompositePayload,prepareFemaleGuideEarSource} from './female-current-composite.js';
@@ -20,7 +19,6 @@ function sendAcademicTemplate(res, files){
  const template=academicUniformTemplateForUpload(files?.outfit?.[0]);
  if(template)res.set('X-IDPROM-Academic-Uniform',template);
 }
-export {FEMALE_PRODUCTION_EXPERIMENT_FLASH_PROMPT};
 export const FEMALE_PRODUCTION_EXPERIMENT_PROMPT=[
  `Edit the supplied composite guide with the smallest possible changes. The existing face is already complete and must be treated as a read-only photographic layer. Preserve its exact geometry, contours, facial width, length, cheek volume, jawline, chin, natural asymmetry, age, expression and distinctive identity.`,
  `Preserve both eyes exactly as photographed, including eyelid folds, eye openings, iris patterns, pupils, gaze, catchlights and surrounding shadows. Do not redraw, retouch, enhance or relight the eyes. Preserve the original eyebrows, eyelashes, nose structure, nostrils, lip contour and all anatomical details. Do not reinterpret the person's appearance.`,
@@ -65,7 +63,7 @@ export function registerFemaleProductionLab(app,{removeBackground, ...options}={
  app.get(route+'/prompt',(_req,res)=>res.set('Cache-Control','no-store').type('text').send(FEMALE_PRODUCTION_EXPERIMENT_PROMPT));
  app.get(route+'/face-contract.js',(_req,res)=>res.type('application/javascript').sendFile(fileURLToPath(new URL('./female-preplaced-face-contract.js',import.meta.url))));
  registerFemaleGuidePreview(app,route,removeBackground,FEMALE_CALIBRATED_GUIDE_OPTIONS);
- registerFemaleLabTransport(app,{...options,route,fieldLimit:5,extraFiles:['guide'],flashFinish:true,flashPrompt:FEMALE_PRODUCTION_EXPERIMENT_FLASH_PROMPT,payloadFor:productionLabPayload,processResult:(png,context)=>completeCurrentFemaleResult(png,removeBackground,academicUniformTemplateForLab(context))});
+ registerFemaleLabTransport(app,{...options,route,fieldLimit:5,extraFiles:['guide'],flashFinish:false,payloadFor:productionLabPayload,processResult:(png,context)=>completeCurrentFemaleResult(png,removeBackground,academicUniformTemplateForLab(context))});
 }
 
 const maleRoute='/api/male-production-lab';
