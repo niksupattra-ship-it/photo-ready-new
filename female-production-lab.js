@@ -1,4 +1,3 @@
-import {FEMALE_55_LAB_PROMPT as FEMALE_PRODUCTION_EXPERIMENT_PROMPT} from './female-composite-prompt.js';
 import {PRODUCTION_LAB_FLASH_PROMPT as FEMALE_PRODUCTION_EXPERIMENT_FLASH_PROMPT} from './female-lab-flash-prompt.js';
 import {FEMALE_CALIBRATED_GUIDE_OPTIONS,FEMALE_CALIBRATED_GUIDE_REVISION,FEMALE_GUIDE_LAYER_REVISION} from './female-guide-settings.js';
 import {completeCurrentFemaleResult} from './female-current-output.js';
@@ -21,9 +20,26 @@ function sendAcademicTemplate(res, files){
  const template=academicUniformTemplateForUpload(files?.outfit?.[0]);
  if(template)res.set('X-IDPROM-Academic-Uniform',template);
 }
-export {FEMALE_PRODUCTION_EXPERIMENT_PROMPT,FEMALE_PRODUCTION_EXPERIMENT_FLASH_PROMPT};
+export {FEMALE_PRODUCTION_EXPERIMENT_FLASH_PROMPT};
+export const FEMALE_PRODUCTION_EXPERIMENT_PROMPT=[
+ `Edit the supplied composite guide with the smallest possible changes. The existing face is already complete and must be treated as a read-only photographic layer. Preserve its exact geometry, contours, facial width, length, cheek volume, jawline, chin, natural asymmetry, age, expression and distinctive identity.`,
+ `Preserve both eyes exactly as photographed, including eyelid folds, eye openings, iris patterns, pupils, gaze, catchlights and surrounding shadows. Do not redraw, retouch, enhance or relight the eyes. Preserve the original eyebrows, eyelashes, nose structure, nostrils, lip contour and all anatomical details. Do not reinterpret the person's appearance.`,
+ `Copy the hairstyle exactly as shown. Treat its existing outline as an absolutely fixed boundary. Preserve the original hairline, part, crown height, volume, silhouette, strand direction and hairstyle structure. Straight hair must remain perfectly straight. Curved or wavy hair must retain only its existing curvature and wave pattern.`,
+ `Refine only the internal photographic texture of the existing hair, with fine realistic individual strands, soft tonal transitions and natural highlights. Preserve the exact shape, arrangement, direction, curvature and volume. Avoid artificial, plastic-like, rigid or wig-like hair textures. Never add, extend or create hair outside the original boundary. No baby hairs, flyaways, stray hairs or wisps.`,
+ `Fill only the white cutout gaps beneath the hairline and around the ears using adjacent skin. Complete the flat neck patch using matching skin color and natural anatomical shading. Preserve the exact original neckline, opening, shape and layer order.`,
+ `The only permitted adjustment to existing facial skin is a uniform, low-opacity pink-beige color correction, similar to a translucent photographic adjustment layer. Maintain the original luminance patterns, local contrast, skin texture, facial shadows and three-dimensional structure. Keep the skin naturally clear and softly luminous with a subtle pink undertone evenly distributed across the face, ears and neck. No separate cheek pigment, contouring, facial highlights or localized pink patches.`,
+ `Apply a delicate transparent pink tint and subtle gloss to existing lip tissue only, without changing its shape or texture. All cosmetic adjustments must preserve the original facial appearance.`,
+ `ABSOLUTE GARMENT SOURCE LOCK: Treat the entire garment as immutable read-only source artwork. Preserve every garment detail, position, proportion, color, texture, lighting, collar, neckline, lapel, pocket, seam, button and insignia. Never add, remove, resize, relocate or regenerate any garment detail. Keep undecorated areas undecorated.`,
+ `Preserve original head size, framing, body proportions and background. Return the supplied photograph with only the authorized corrections, not a newly generated interpretation of the person.`,
+].join(' ');
+
 export const productionLabPrompt=()=>FEMALE_PRODUCTION_EXPERIMENT_PROMPT;
-export const productionLabPayload=options=>currentFemaleCompositePayload(options,FEMALE_CALIBRATED_GUIDE_OPTIONS);
+export async function productionLabPayload({prompt,...options}){
+ const supplied=typeof prompt==='string'?prompt.replace(/\r\n/g,'\n'):prompt;
+ if(supplied!==undefined&&supplied!==FEMALE_PRODUCTION_EXPERIMENT_PROMPT)throw Error('Prompt does not match current 5.5 experiment');
+ const payload=await currentFemaleCompositePayload(options,FEMALE_CALIBRATED_GUIDE_OPTIONS);
+ return {...payload,prompt:FEMALE_PRODUCTION_EXPERIMENT_PROMPT};
+}
 export {completeCurrentFemaleResult as productionLabResult} from './female-current-output.js';
 export function registerFemaleGuidePreview(app,guideRoute,removeBackground,guideOptions){
  const files=[{name:'person',maxCount:1},{name:'outfit',maxCount:1},{name:'hair',maxCount:1},{name:'originalHairMask',maxCount:1}];
