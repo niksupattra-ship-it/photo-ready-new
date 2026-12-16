@@ -68,7 +68,8 @@ test('production lab guide is the only 5.5 input; Flash receives only its comple
  const app=express();registerFemaleProductionLab(app,{removeBackground:async source=>{if(source.equals(person)){earMattes++;return earSource;}mattes++;assert.deepEqual(source,flash);return mask;},runwayGenerate});
  const server=app.listen(0,'127.0.0.1');await new Promise(resolve=>server.once('listening',resolve));t.after(()=>{server.closeAllConnections();server.close();});const base='http://127.0.0.1:'+server.address().port+'/api/female-production-lab';
  assert.equal(await (await fetch(base+'/prompt')).text(),FEMALE_PRODUCTION_EXPERIMENT_PROMPT);
- assert.equal(createHash('sha256').update(FEMALE_PRODUCTION_EXPERIMENT_PROMPT).digest('hex'),'c54d1450ca5a065a6cb2ab494a3ac5c2bf33b0d0da249d2f0149ed48ebb57682');
+ assert.equal(createHash('sha256').update(FEMALE_PRODUCTION_EXPERIMENT_PROMPT).digest('hex'),'289c37f955bae0cd273e5be5acafff4cc55648a4ae68b8e8c22868b4c3e146df');
+ assert(FEMALE_PRODUCTION_EXPERIMENT_PROMPT.length<=4000);
  assert.equal(await (await fetch(base+'/flash-prompt')).text(),FEMALE_PRODUCTION_EXPERIMENT_FLASH_PROMPT);
  assert.equal(createHash('sha256').update(FEMALE_PRODUCTION_EXPERIMENT_FLASH_PROMPT).digest('hex'),'fb0e036fa4f96c7971639500384498a5c93f025ee1323d7a4a7e62560ab1e1af');
  assert(FEMALE_PRODUCTION_EXPERIMENT_FLASH_PROMPT.length<=4000);
@@ -77,7 +78,7 @@ test('production lab guide is the only 5.5 input; Flash receives only its comple
  const expected=await productionLabPayload({files:{person:[{buffer:person}],outfit:[{buffer:outfit}],hair:[{buffer:hair}]},fields,earSource});
  assert.equal(expected.image[0],'data:image/png;base64,'+guide.toString('base64'));
  assert.equal(earMattes,1,'source ear matte is prepared once for the guide');
- const request=new FormData(),id=randomUUID();request.set('key','inert-test-key');request.set('requestId',id);request.set('guide',new Blob([guide],{type:'image/png'}),'guide.png');
+ const request=new FormData(),id=randomUUID();request.set('key','inert-test-key');request.set('requestId',id);request.set('prompt',FEMALE_PRODUCTION_EXPERIMENT_PROMPT);request.set('guide',new Blob([guide],{type:'image/png'}),'guide.png');
  assert.equal((await fetch(base,{method:'POST',body:request})).status,202);
  let result;for(let n=0;n<150;n++){result=await fetch(base+'/'+id);if(result.status!==202)break;await new Promise(resolve=>setTimeout(resolve,20));}
  assert.equal(result.status,200);assert.equal(result.headers.get('x-lab-flash-status'),'success');assert.equal(requests.length,2);assert.equal(mattes,1);
