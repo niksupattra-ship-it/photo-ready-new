@@ -20,7 +20,7 @@ import {PORTRAIT_UPLOAD_LIMITS} from './portrait-upload-limits.js';
 import {loadCurrentHairReference} from './english-current-hair.js';
 import {correctEnglishProportions,validateEnglishProportionMetrics} from './english-proportion-correction.js';
 import {createBundledModnetSession,MODNET_MODEL_SHA256} from './modnet-model.js';
-import {publicAssetHeaders,privateResponseHeaders} from './public-assets-cache.js';
+import {publicAssetHeaders,privateResponseHeaders,serveCompressedVisionAssets} from './public-assets-cache.js';
 import {downloadPolicy} from './download-policy-store.js';
 import {recoverPortraitWork} from './portrait-work-recovery.js';
 import {readFile} from 'node:fs/promises';
@@ -1010,6 +1010,7 @@ app.get(['/id-photo','/id-photo/'],async(_req,res)=>{
 });
 
 registerThaiServicePages(app,path.join(dir,'dist'));
+app.use(serveCompressedVisionAssets(path.join(dir,"dist")));
 app.use(express.static(path.join(dir,"dist"),{setHeaders:publicAssetHeaders}));
 app.use((req,res)=>res.set("Cache-Control","no-cache").sendFile(path.join(dir,"dist","index.html")));
 app.listen(process.env.PORT||3000,()=>{
