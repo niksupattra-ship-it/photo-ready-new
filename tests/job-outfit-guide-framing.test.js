@@ -162,10 +162,44 @@ test('academic insignia use the selected source pixels and keep the existing tra
  assert.equal(await restoreAcademicUniformDetails(restored,'/assets/student-uniforms/male-02.png'),restored);
 });
 
-test('every marked gown and student reference resolves to its own artwork',async()=>{
+test('every registered garment resolves to its own artwork',async()=>{
  for(const [template,{regions}] of academicUniformTemplates){
   const garment=await asset(template.slice('/assets/'.length));
   assert.equal(academicUniformTemplateForUpload({buffer:garment}),template);
   assert(regions.length>0);
+ }
+});
+
+test('white employee portraits restore their own shoulder boards and buttons from the guide',async()=>{
+ for(const [gender,points] of [
+  ['female',[[.179,.315],[.814,.315],[.484,.898]]],
+  ['male',[[.188,.265],[.804,.265],[.508,.377],[.509,.620],[.511,.881]]]
+ ]){
+  const template='/assets/government-uniforms/'+gender+'-government-employee.png';
+  const outfit=await asset(template.slice('/assets/'.length));
+  const render=gender==='female'?createCurrentFemaleGuide:createCurrentMaleGuide;
+  const guide=await render({
+   files:{person:[{buffer:person}],outfit:[{buffer:outfit}]},
+   fields:{femalePreplacedFace,neckOutfitReferencePath:template}
+  });
+  const {x,y,width,height}=await nativeGarmentRegistration(outfit,await createFemaleGarmentLayout(outfit),2);
+  const {data:original,info}=await sharp(guide).ensureAlpha().raw().toBuffer({resolveWithObject:true});
+  const raw={width:info.width,height:info.height,channels:4};
+  const omitted=Buffer.from(original);
+  const offsets=points.map(([px,py])=>((y+Math.round(height*py))*raw.width+x+Math.round(width*px))*4);
+  for(const at of offsets){
+   assert.equal(original[at+3],255,gender);
+   omitted.set([240,237,242,255],at);
+  }
+  const untouched=(Math.round(raw.height*.28)*raw.width+Math.round(raw.width/2))*4;
+  omitted.set([191,142,116,255],untouched);
+  const input=await sharp(omitted,{raw}).png().toBuffer();
+  const result=await sharp(await restoreAcademicUniformDetails(input,template)).raw().toBuffer();
+  for(const at of offsets){
+   assert.notDeepEqual(result.subarray(at,at+4),omitted.subarray(at,at+4),gender);
+   assert.deepEqual(result.subarray(at,at+4),original.subarray(at,at+4),gender);
+  }
+  assert.deepEqual(result.subarray(untouched,untouched+4),omitted.subarray(untouched,untouched+4));
+  assert.equal(await restoreAcademicUniformDetails(input,'/assets/government-uniforms/female-khaki-employee.png'),input);
  }
 });
