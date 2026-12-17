@@ -7,7 +7,7 @@ export const SUPPORT_TOPICS=[
       "อัปโหลดรูปหน้าตรงที่ชัดเจน เลือกชุดและทรงผม จากนั้นสร้าง AI เมื่อจำเป็นและตรวจภาพตัวอย่างก่อนชำระเงิน",
       "ทดลองฟรีวันละ 1 ครั้ง เลือกได้ทุกชุดและทุกทรงผม กดดาวน์โหลดรูปที่สร้างสำเร็จเพื่อเลือกโปร 99 บาทและรับรูปที่แสดงแบบไม่มีลายน้ำ",
       "โปร 159 บาท รวมรับรูปที่แสดงและตัดต่ออัตโนมัติ 5 ครั้งสำหรับต้นฉบับเดิมภายใน 7 วัน หากยังไม่มีรูปที่สร้างสำเร็จ ระบบจะเติมเครดิตตัดต่อ 5 ครั้งเข้าบัญชี เมื่อใช้ครบยังวางชุดเองได้ในสตูดิโอ",
-      "เมื่อปลดล็อกแล้ว เลือกขนาด ดาวน์โหลด PNG หรือ PDF ไม่มีลายน้ำ และตรวจว่าไฟล์บันทึกลงอุปกรณ์เรียบร้อย"
+      "เมื่อปลดล็อกแล้ว เลือกขนาด ดาวน์โหลด JPG หรือ PDF ไม่มีลายน้ำ และตรวจว่าไฟล์บันทึกลงอุปกรณ์เรียบร้อย"
     ]
   },
   {
@@ -111,7 +111,7 @@ export const SUPPORT_TOPICS_EN=[
     "title": "How to use IDPROM and choose a plan",
     "steps": [
       "Upload a clear, front-facing photo. Choose an outfit and hairstyle, generate an AI result when needed, and review it before checkout.",
-      "Single Image ($6.90) unlocks one selected photo result for watermark-free PNG and PDF downloads.",
+      "Single Image ($6.90) unlocks one selected photo result for watermark-free JPG and PDF downloads.",
       "Premium ($14.90) provides 20 new AI generations shared across AI tools for 30 days, plus editing and download access under the plan.",
       "Choose your photo size, download the file, and check that it is saved and opens correctly."
     ]
@@ -150,7 +150,7 @@ export const SUPPORT_TOPICS_EN=[
     "id": "download",
     "title": "How do I download without a watermark?",
     "steps": [
-      "Unlock the chosen photo through checkout or an eligible entitlement, choose a print size, then download PNG or PDF. Check that the file opens on your device."
+      "Unlock the chosen photo through checkout or an eligible entitlement, choose a print size, then download JPG or PDF. Check that the file opens on your device."
     ]
   },
   {

@@ -207,7 +207,8 @@ export function registerPurchasedPhotoApi(app,{store,policy,getJobContext=async(
  app.get('/receive/:token/image',handle(async(req,res)=>{
   if(!/^[a-f0-9]{64}$/.test(req.params.token))return res.sendStatus(404);
   const row=await store.byToken(req.params.token,{includeImage:true});if(!await check(row,res,req.query.lang==='en'))return;
-  res.type('png').set('Content-Disposition',`${req.query.download==='1'?'attachment':'inline'}; filename="IDPROM-${row.id}.png"`).send(row.image);
+  const jpeg=await sharp(row.image,{limitInputPixels:33554432}).flatten({background:'#fff'}).jpeg({quality:97,chromaSubsampling:'4:4:4'}).toBuffer();
+  res.type('jpg').set('Content-Disposition',`${req.query.download==='1'?'attachment':'inline'}; filename="IDPROM-${row.id}.jpg"`).send(jpeg);
  }));
  app.get('/receive/:token',handle(async(req,res)=>{
   if(!/^[a-f0-9]{64}$/.test(req.params.token))return res.sendStatus(404);

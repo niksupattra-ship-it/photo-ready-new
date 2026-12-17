@@ -154,7 +154,7 @@ with sync_playwright() as pw:
      for(let p=0;p<data.length;p+=4)if(Math.max(data[p],data[p+1],data[p+2])-Math.min(data[p],data[p+1],data[p+2])>40)coloured++;
      return {width:image.width,height:image.height,type:file.type,bytes:file.size,coloured};
     }''',ribbon_scene)
-    assert exported['type']=='image/png' and exported['bytes']>10000
+    assert exported['type']=='image/jpeg' and exported['bytes']>10000
     assert exported['width']>=2000 and exported['height']>=3000
     assert exported['coloured']>100,'Export must contain the real coloured ribbon at its edited position'
     close=page.get_by_role('button',name='ปิดหน้าดาวน์โหลด',exact=True)

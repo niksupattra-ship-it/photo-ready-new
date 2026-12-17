@@ -12,6 +12,25 @@ function fixture(){
 test('failed background archive exposes a retry that stores exactly the same paid PNG and jobs',async()=>{
  const f=fixture();await f.archive(f.photo);assert.equal(f.notice.state,'error');assert.equal(typeof f.notice.onRetry,'function');assert.equal(f.env.archiveBusyRef.current,null);assert.deepEqual(f.archivedJobs,[]);await f.notice.onRetry();assert.deepEqual(f.archivedJobs,[['paid-job']]);assert.equal(f.notice,null);assert.equal(f.env.receivePhotoRef.current.archive.id,'photo-paid');assert.equal(f.calls.length,2);assert.deepEqual(f.calls[0],f.calls[1]);assert(f.calls.every(c=>c.url==='/api/purchased-photos'));
 });
+test('a JPG delivery retries its archive from the same lossless crop',async()=>{
+ const f=fixture();
+ const source=new Blob(['lossless source'],{type:'image/png'});
+ const crop={sizeId:'2-inch',x:.4,y:.6,zoom:1.2,freePosition:true};
+ const frozen=new Blob(['exact paid pixels'],{type:'image/png'});
+ const photo={...f.photo,blob:new Blob(['delivered JPEG'],{type:'image/jpeg'}),sourceBlob:source,crop,pixelScale:2};
+ f.env.cropPhotoForDownload=async(blob,choice,options)=>{
+  assert.equal(blob,source);assert.equal(choice,crop);assert.deepEqual(options,{pixelScale:2,type:'image/png'});
+  return frozen;
+ };
+ await f.archive(photo);
+ assert.equal(f.notice.state,'error');
+ await f.notice.onRetry();
+ assert.equal(f.calls.length,2);
+ assert.deepEqual(f.calls[0],f.calls[1]);
+ assert.equal(f.calls[0].blob,'exact paid pixels');
+ assert.deepEqual(f.archivedJobs,[['paid-job']]);
+});
+
 test('a late retry after changing account or receipt never uploads an old or foreign work',async()=>{
  for(const change of ['account','receipt']){const f=fixture();await f.archive(f.photo);if(change==='account')f.switchAccount();else f.env.receiveSequence.current++;await f.notice.onRetry();assert.equal(f.calls.length,1);assert.equal(f.notice,null)}
 });

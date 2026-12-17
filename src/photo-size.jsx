@@ -44,15 +44,34 @@ export async function withPrintResolution(blob,dpi=300){
  let crc=0xffffffff;for(const byte of chunk.subarray(4,17)){crc^=byte;for(let j=0;j<8;j++)crc=(crc>>>1)^((crc&1)?0xedb88320:0)}view.setUint32(17,(crc^0xffffffff)>>>0);
  return new Blob([bytes.subarray(0,33),chunk,bytes.subarray(33)],{type:'image/png'});
 }
+async function withJpegPrintResolution(blob,dpi){
+ const header=new Uint8Array(await blob.slice(0,18).arrayBuffer());
+ const density=Uint8Array.of(1,dpi>>8,dpi&255,dpi>>8,dpi&255);
+ const hasJfif=header[2]===255&&header[3]===224&&header[6]===74&&header[7]===70&&header[8]===73&&header[9]===70&&header[10]===0;
+ if(hasJfif)return new Blob([blob.slice(0,13),density,blob.slice(18)],{type:'image/jpeg'});
+ const jfif=Uint8Array.of(255,224,0,16,74,70,73,70,0,1,1,...density,0,0);
+ return new Blob([blob.slice(0,2),jfif,blob.slice(2)],{type:'image/jpeg'});
+}
+
 export async function cropPhotoForDownload(blob,crop,{pixelScale=1,type='image/png'}={}){
  const size=ALL_PHOTO_SIZES.find(s=>s.id===crop.sizeId);
- if(!size?.width&&(!crop.freePosition||((crop.zoom||1)===1&&(crop.x??.5)===.5&&(crop.y??.5)===.5)))return blob; // Preserve an unadjusted original byte for byte.
- const img=await loadPhoto(blob),target=size?.width?size:{width:img.naturalWidth,height:img.naturalHeight},rect=crop.freePosition?downloadPhotoRect(img.naturalWidth,img.naturalHeight,target,crop):photoCropRect(img.naturalWidth,img.naturalHeight,target,crop),canvas=document.createElement('canvas');
- canvas.width=size?.width?Math.round(size.width/25.4*300)*pixelScale:img.naturalWidth;canvas.height=size?.height?Math.round(size.height/25.4*300)*pixelScale:img.naturalHeight;
- const ctx=canvas.getContext('2d');ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';
- if(crop.freePosition)drawDownloadPhoto(ctx,img,rect,{width:canvas.width,height:canvas.height});else ctx.drawImage(img,rect.x,rect.y,rect.width,rect.height,0,0,canvas.width,canvas.height);
- const out=await new Promise((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(Error('สร้างภาพครอปไม่สำเร็จ')),type,.97));
- return type==='image/png'&&size?.width?withPrintResolution(out,300*pixelScale):out;
+ const jpeg=type==='image/jpeg';
+ const original=!size?.width;
+ const adjusted=crop.freePosition?((crop.zoom||1)!==1||(crop.x??.5)!==.5||(crop.y??.5)!==.5):(crop.zoom||1)>1;
+ if(original&&!adjusted&&(!jpeg||blob.type===type))return blob;
+ const img=await loadPhoto(blob),target=original?{width:img.naturalWidth,height:img.naturalHeight}:size;
+ const rect=crop.freePosition?downloadPhotoRect(img.naturalWidth,img.naturalHeight,target,crop):photoCropRect(img.naturalWidth,img.naturalHeight,target,crop);
+ const canvas=document.createElement('canvas');
+ canvas.width=original?img.naturalWidth:Math.round(size.width/25.4*300)*pixelScale;
+ canvas.height=original?img.naturalHeight:Math.round(size.height/25.4*300)*pixelScale;
+ try{
+  const ctx=canvas.getContext('2d');ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';
+  if(jpeg){ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height)}
+  if(crop.freePosition)drawDownloadPhoto(ctx,img,rect,{width:canvas.width,height:canvas.height});else ctx.drawImage(img,rect.x,rect.y,rect.width,rect.height,0,0,canvas.width,canvas.height);
+  const out=await new Promise((resolve,reject)=>canvas.toBlob(b=>b&&b.type===type?resolve(b):reject(Error('สร้างไฟล์รูปไม่สำเร็จ')),type,.97));
+  if(original)return out;
+  return jpeg?withJpegPrintResolution(out,300*pixelScale):type==='image/png'?withPrintResolution(out,300*pixelScale):out;
+ }finally{canvas.width=canvas.height=1}
 }
 
 export function PhotoSizeEditor({blob,value,trial,onApply,onClose,sizes=PHOTO_SIZES,pixelScale=1,applyLabel='ใช้ขนาดนี้',busy=false,embedded=false,onChange,actions}){

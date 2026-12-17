@@ -32,7 +32,7 @@ with sync_playwright() as p:
  page.locator('.en-download-primary').click()
  page.wait_for_function('insigniaFixture.exports.length===1',timeout=30000)
  exported=page.evaluate('''async()=>{const file=insigniaFixture.exports[0],im=new Image();im.src=file.url;await im.decode();return {width:im.width,height:im.height,type:file.type,bytes:file.size}}''')
- assert exported['type']=='image/png' and exported['width']>=2000 and exported['bytes']>10000,exported
+ assert exported['type']=='image/jpeg' and exported['width']>=2000 and exported['bytes']>10000,exported
  # Exact comparison of the original and locally cleaned real portrait pixels.
  unchanged=page.evaluate('''async()=>{const {prepareRealUniformDetails}=await import('/src/real-uniform-details-browser.js');const result=await prepareRealUniformDetails({originalSource:'/assets/government-uniforms/female-operational-example.jpg',templatePath:'/assets/government-uniforms/female-operational.png'});const pixels=src=>new Promise(resolve=>{const im=new Image();im.onload=()=>{const c=Object.assign(document.createElement('canvas'),{width:im.width,height:im.height});c.getContext('2d').drawImage(im,0,0);resolve(c.getContext('2d').getImageData(0,0,c.width,c.height))};im.src=src});const a=await pixels('/assets/government-uniforms/female-operational-example.jpg'),b=await pixels(result.cleanedSource);let face=0,ribbon=0;for(let y=0;y<a.height;y++)for(let x=0;x<a.width;x++){if(y<320||y>425&&y<500){const i=(y*a.width+x)*4;for(let c=0;c<4;c++)if(a.data[i+c]!==b.data[i+c]){if(y<320)face++;else ribbon++}}}return {face,ribbon,count:result.parts.length}}''')
  assert unchanged=={'face':0,'ribbon':0,'count':3},unchanged
