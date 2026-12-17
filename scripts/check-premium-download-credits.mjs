@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import {createPremiumDownloadCredits,recipientHashForEmail} from '../premium-download-credits.js';
+import {createThaiWorkAiCredits} from '../thai-work-ai-credits.js';
 
 const {PGlite}=await import(process.env.PGLITE_MODULE||'@electric-sql/pglite');
 const db=new PGlite(),cases=[];
@@ -26,12 +27,12 @@ try{
  CREATE TABLE promo_redemptions(code text PRIMARY KEY,wallet_id text NOT NULL);
  CREATE TABLE paid_image_unlocks(wallet_id text NOT NULL,job_id text NOT NULL,full_edit boolean NOT NULL DEFAULT false,PRIMARY KEY(wallet_id,job_id));
  CREATE TABLE credit_usage(id text PRIMARY KEY,wallet_id text NOT NULL,kind text NOT NULL,status text NOT NULL,credit_column text,full_edit_output boolean NOT NULL DEFAULT false,completed_at timestamptz);
- CREATE TABLE ai_jobs(id text PRIMARY KEY,wallet_id text NOT NULL,usage_id text NOT NULL,status text NOT NULL);
+ CREATE TABLE ai_jobs(id text PRIMARY KEY,wallet_id text NOT NULL,usage_id text NOT NULL,status text NOT NULL,fields jsonb NOT NULL DEFAULT '{}');
  CREATE TABLE saved_studio_work(id text PRIMARY KEY,wallet_id text NOT NULL,name text NOT NULL,project jsonb NOT NULL);`);
  for(const name of Object.keys(identities))await query('INSERT INTO wallets(id,credits,generation_remaining,hair_remaining,full_edit_remaining) VALUES($1,99,$2,$3,7)',[name,name==='preserved'?3:0,name==='preserved'?5:0]);
  const source=await readFile(new URL('../download-policy-store.js',import.meta.url),'utf8');
  const factory=new Function('crypto',source.slice(source.indexOf('export function createDownloadPolicy'),source.lastIndexOf('\nconst pool=')).replace(/^export /,'')+';return createDownloadPolicy;')(crypto);
- policy=factory(pool);
+ policy=factory(pool,{prepareWorkEdits:createThaiWorkAiCredits(pool).ready});
  const options={prepare:policy.ready,batches,allowed:policy.allowed,premiumHair:policy.premiumHair};
  credits=createPremiumDownloadCredits(pool,options);
  await check('schema prepares before the auth users table exists',async()=>{
@@ -94,9 +95,10 @@ try{
   assert.equal((await row("SELECT generation_remaining+hair_remaining AS n FROM wallets WHERE id='member'")).n,0);
   assert.equal((await row('SELECT COUNT(*)::int AS n FROM payments')).n,0);
  });
- await check('foreign, missing, queued and failed jobs cannot spend or obtain rights',async()=>{
+ await check('foreign, missing, queued, failed and expired jobs cannot spend or obtain rights',async()=>{
   await work('foreign','foreign-complete');await work('preserved','preserved-queued',{status:'queued'});await work('preserved','preserved-failed',{status:'failed'});
-  for(const job of ['foreign-complete','missing','preserved-queued','preserved-failed'])await assert.rejects(credits.redeem('preserved',job,{premium:true}),error=>error.status===404);
+  await work('preserved','preserved-expired');await query("UPDATE ai_jobs SET fields=jsonb_build_object('photoExpired',true) WHERE id='preserved-expired'");
+  for(const job of ['foreign-complete','missing','preserved-queued','preserved-failed','preserved-expired'])await assert.rejects(credits.redeem('preserved',job,{premium:true}),error=>error.status===404);
   assert.equal(await count('premium_download_redemptions','preserved'),0);assert.equal((await credits.summary('preserved')).premiumDownloadRemaining,6);
  });
  await check('basic rights upgrade only with explicit intent and existing premium purchases cost no grant credit',async()=>{

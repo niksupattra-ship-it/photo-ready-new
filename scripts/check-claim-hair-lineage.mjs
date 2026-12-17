@@ -5,6 +5,7 @@ import crypto from 'node:crypto';
 import {readFile,writeFile} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
 import path from 'node:path';
+import {sanitizedAiJob} from '../ai-error-sanitizer.js';
 
 const root=process.env.CLAIM_LINEAGE_SOURCE_ROOT||path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const {PGlite}=await import(process.env.PGLITE_MODULE||'@electric-sql/pglite');
@@ -16,14 +17,14 @@ const policy=new Function('crypto',policySource.slice(policySource.indexOf('expo
 const jobSource=await readFile(path.join(root,'job-store.js'),'utf8');
 function jobHelper(name){
  const a=jobSource.indexOf('export async function '+name+'('),b=jobSource.indexOf('\nexport ',a+1);assert(a>=0,'missing production '+name);
- return new Function('pool','ready',jobSource.slice(a,b<0?undefined:b).replace(/^export /,'')+'\nreturn '+name)(pool,async()=>{});
+ return new Function('pool','ready','sanitizedAiJob',jobSource.slice(a,b<0?undefined:b).replace(/^export /,'')+'\nreturn '+name)(pool,async()=>{},sanitizedAiJob);
 }
-const claimTrialImage=jobHelper('claimTrialImage'),getAiJobResult=jobHelper('getAiJobResult');
+const claimTrialImage=jobHelper('claimTrialImage'),getAiJobResult=jobHelper('getAiJobResult'),getAiJobsAccess=jobHelper('getAiJobsAccess');
 const server=await readFile(path.join(root,'server.js'),'utf8'),start=server.indexOf("app.post('/api/images/:id/claim'"),end=server.indexOf("app.get('/api/images/:id/rights'",start);assert(start>=0&&end>start);
 let claimHandler;
 new Function('env','with(env){'+server.slice(start,end)+'}')({
  app:{post:(...args)=>{claimHandler=args.at(-1)}},authUser:async req=>req.accountUser,
- walletHasAccount:async wallet=>registeredWallets.has(wallet),downloadPolicy:policy,claimTrialImage,getAiJobResult
+ walletHasAccount:async wallet=>registeredWallets.has(wallet),downloadPolicy:policy,claimTrialImage,getAiJobsAccess
 });
 async function fixture(name,usages){
  const source='guest_'+name,target='member_'+name,jobs=usages.map((usage,index)=>({id:'job_'+name+'_'+index,usage,result:Buffer.from('native-result:'+name+':'+index)}));
@@ -45,7 +46,7 @@ async function check(name,run){try{await run();results.push({name,passed:true});
 try{
  await db.exec(`CREATE TABLE wallets(id text PRIMARY KEY,generation_remaining int DEFAULT 0,hair_remaining int DEFAULT 0);
  CREATE TABLE payments(wallet_id text);CREATE TABLE promo_redemptions(wallet_id text);
- CREATE TABLE ai_jobs(id text PRIMARY KEY,wallet_id text,status text,usage_id text,result bytea,error text,updated_at timestamptz DEFAULT now());
+ CREATE TABLE ai_jobs(id text PRIMARY KEY,wallet_id text,status text,usage_id text,fields jsonb NOT NULL DEFAULT '{}',result bytea,error text,updated_at timestamptz DEFAULT now());
  CREATE TABLE saved_studio_work(id text PRIMARY KEY,wallet_id text,project jsonb);
  CREATE TABLE paid_image_unlocks(wallet_id text,job_id text,full_edit boolean DEFAULT true,created_at timestamptz DEFAULT now());`);
  await policy.ready();
