@@ -26,7 +26,7 @@ export function IdpromSimpleHome({onUpload,loading=false,sourcePreview=null,stat
     </div>
     <div className="idprom-simple-actions"><div className="idprom-simple-benefits"><span>✓ เปลี่ยนทรงผมได้หลายแบบ</span><span>✓ มีชุดให้เลือก (สูท / ข้าราชการ / ครุย)</span><span>✓ ดูตัวอย่างก่อนจ่าย</span><span>✓ รับไฟล์ทันทีหลังชำระเงินสำเร็จ</span></div>
     <button className="idprom-simple-primary" type="button" onClick={()=>setPage('upload')}>เริ่มทำรูปเลย <span aria-hidden="true">→</span></button>
-    <p className="idprom-simple-reassure">รักษาใบหน้าเดิม · รับไฟล์ PNG / PDF</p></div></div>
+    <p className="idprom-simple-reassure">รักษาใบหน้าเดิม · รับไฟล์ JPG / PDF</p></div></div>
    </>:<>
     <section className="idprom-simple-upload-step" aria-label="อัปโหลดรูปของคุณ">
      <button className="idprom-simple-upload-back" type="button" onClick={()=>setPage('welcome')} aria-label="กลับหน้าแรก">‹</button>

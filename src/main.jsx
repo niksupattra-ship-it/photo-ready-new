@@ -4144,8 +4144,10 @@ function App(){
   const active=()=>receiveSequence.current===entry.id&&entry.scope===walletScope(authToken(),currentWalletId());
   try{
    if(!authToken())throw Error('เข้าสู่ระบบเพื่อเก็บลิงก์รับรูป ขณะนี้ยังบันทึกไฟล์ด้านบนได้');
-   if(entry.blob.type==='application/pdf'){const photo=await cropPhotoForDownload(entry.sourceBlob,entry.crop,{pixelScale:entry.pixelScale||2,type:'image/png'});if(!active())return;entry={...entry,blob:photo,name:'IDPROM-'+entry.crop.sizeId+'.png'}}
-   const body=new FormData();body.append('image',entry.blob,entry.name||'photo.png');body.append('jobIds',JSON.stringify(entry.jobIds));
+   // Archive from the lossless source so reopening can encode a JPG once.
+   const image=await cropPhotoForDownload(entry.sourceBlob,entry.crop,{pixelScale:entry.pixelScale,type:'image/png'});
+   if(entry.scope!==walletScope(authToken(),currentWalletId())||(entry.blob.type==='application/pdf'&&!active()))return;
+   const body=new FormData();body.append('image',image,'photo');body.append('jobIds',JSON.stringify(entry.jobIds));
    if(entry.directPaymentId)body.append('paymentId',entry.directPaymentId);
    const response=await portraitFetch('/api/purchased-photos',{method:'POST',headers:walletHeaders(),body},30000),archive=await response.json();
    if(entry.scope!==walletScope(authToken(),currentWalletId()))return;if(!response.ok||!archive?.id||!/^\/receive\/[a-f0-9]{64}$/.test(archive.receiveUrl||''))throw Error(archive.message||'ยังเก็บลิงก์รับรูปไม่ได้ ยังดาวน์โหลดไฟล์ด้านบนได้');
@@ -4165,7 +4167,7 @@ function App(){
    entry={...entry,archiving:false,error:e.message||'ยังเก็บลิงก์รับรูปไม่ได้ ยังบันทึกไฟล์ด้านบนได้'};receivePhotoRef.current=entry;
    if(!entry.silent)setReceivePhoto(entry);
    // A prepared download closes its size dialog. Its archive failure must not
-   // disappear silently: retry the frozen, authorized PNG without a new charge.
+   // disappear silently: retry the frozen, authorized photo without a new charge.
    setDownloadNotice({state:'error',archiveId:entry.id,title:'ยังเก็บรูปที่ซื้อแล้วในประวัติไม่สำเร็จ',message:'รูปเดิมยังอยู่ในหน้านี้ ลองเก็บประวัติอีกครั้งได้โดยไม่ต้องชำระเงินซ้ำ',onRetry:async()=>{
     if(!active()){setDownloadNotice(notice=>notice?.archiveId===entry.id?null:notice);return}
     entry={...entry,archiving:true,error:''};receivePhotoRef.current=entry;
@@ -4182,9 +4184,17 @@ function App(){
   const autoDownloadKey=paidPhotoDownloadKey(signal,{automatic:context.automatic,walletId:currentWalletId(),jobIds});
   const directPaymentId=autoDownloadKey&&isDirectPhotoPaymentId(signal.id)?signal.id:null;
   const editorSnapshot=!context.archive&&!context.serverResult&&studioData&&paymentStudioRef.current?paymentStudioRef.current():null;
-  const entry={...context,editorSnapshot,id,receiptKey:id,scope,blob,sourceBlob:context.sourceBlob||blob,sourceName:context.name||'IDPROM-photo.png',crop:context.crop||{...DEFAULT_PHOTO_CROP},pixelScale:context.pixelScale||2,jobIds,paid:Boolean(autoDownloadKey),autoDownloadKey,autoDownloadBlob:autoDownloadKey?(context.sourceBlob||blob):null,autoDownloadName:context.name||'IDPROM-full-resolution.png',archiving:!context.archive&&!context.serverResult,error:''};
+  const sourceBlob=context.sourceBlob||blob;
+  const imageName=(context.name||'IDPROM-photo').replace(/\.(?:jpe?g|png|webp)$/i,'')+'.jpg';
+  const automaticSource=context.preparedDownload?blob:sourceBlob;
+  const deviceBlob=autoDownloadKey&&automaticSource.type.startsWith('image/')?await withDeadline(
+   ()=>cropPhotoForDownload(automaticSource,DEFAULT_PHOTO_CROP,{type:'image/jpeg'}),{timeoutMs:30000,message:'เตรียมไฟล์ JPG ไม่สำเร็จ กรุณาลองอีกครั้ง'}
+  ):blob;
+  if(receiveSequence.current!==id||scope!==walletScope(authToken(),currentWalletId()))return;
+  const deviceName=deviceBlob.type==='application/pdf'?context.name:imageName;
+  const entry={...context,editorSnapshot,id,receiptKey:id,scope,blob,sourceBlob,sourceName:imageName,crop:context.crop||{...DEFAULT_PHOTO_CROP},pixelScale:context.pixelScale||2,jobIds,paid:Boolean(autoDownloadKey),autoDownloadKey,autoDownloadBlob:autoDownloadKey?deviceBlob:null,autoDownloadName:deviceName,archiving:!context.archive&&!context.serverResult,error:''};
   entry.directPaymentId=directPaymentId;
-  entry.deviceFile=directPaymentId?{blob:context.preparedDownload?blob:entry.sourceBlob,name:entry.sourceName}:null;
+  entry.deviceFile=directPaymentId?{blob:deviceBlob,name:deviceName}:null;
   entry.codeReceipt=Boolean(autoDownloadKey&&signal?.codeReceipt);
   entry.workEditCount=context.workEditCount||(autoDownloadKey?signal?.workEditCount:0)||0;
   entry.showWorkAi10Notice=context.showWorkAi10Notice===true||Boolean(entry.workEditCount||autoDownloadKey&&signal?.showWorkAi10Notice);
@@ -4193,7 +4203,7 @@ function App(){
    entry.silent=!autoDownloadKey&&!entry.showWorkAi10Notice&&!entry.codeReceipt;
    const isCurrent=()=>receivePhotoRef.current?.receiptKey===entry.receiptKey&&entry.scope===walletScope(authToken(),currentWalletId());
    const request=directPaymentId?paidPhotoDownloadRef.current:preparedPhotoDownloadRef.current;
-   const delivery=autoDownloadKey?request({key:autoDownloadKey,blob,name:context.name,isCurrent,onEvent:context.audit?.delivery}):deliverImage(blob,context.name,{onEvent:context.audit?.delivery});
+   const delivery=autoDownloadKey?request({key:autoDownloadKey,blob:deviceBlob,name:deviceName,isCurrent,onEvent:context.audit?.delivery}):deliverImage(blob,deviceName,{onEvent:context.audit?.delivery});
    if(!entry.silent){
     // The prepared download was already requested above.
     entry.autoDownloadKey=null;
@@ -4216,10 +4226,9 @@ function App(){
   receivePhotoRef.current=entry;setReceivePhoto(entry);
   const active=()=>receiveSequence.current===entry.id&&entry.scope===walletScope(authToken(),currentWalletId());
   try{
-   const type=entry.sourceBlob.type==='image/jpeg'?'image/jpeg':'image/png';
-   const blob=await withDeadline(()=>cropPhotoForDownload(entry.sourceBlob,crop,{pixelScale:entry.pixelScale,type}),{timeoutMs:30000,message:'เตรียมขนาดรูปไม่สำเร็จ กรุณาลองอีกครั้ง',code:'RECEIPT_CROP_TIMEOUT'});
+   const blob=await withDeadline(()=>cropPhotoForDownload(entry.sourceBlob,crop,{pixelScale:entry.pixelScale,type:'image/jpeg'}),{timeoutMs:30000,message:'เตรียมขนาดรูปไม่สำเร็จ กรุณาลองอีกครั้ง',code:'RECEIPT_CROP_TIMEOUT'});
    if(!active())return;
-   const name=crop.sizeId==='original'?entry.sourceName:'IDPROM-'+crop.sizeId+(type==='image/jpeg'?'.jpg':'.png');
+   const name=crop.sizeId==='original'?entry.sourceName:'IDPROM-'+crop.sizeId+'.jpg';
    const next={...entry,blob,name,crop:{...crop},preparing:false,archiving:!entry.serverResult};
    try{entry.audit?.emit('file_prepared',{sizeId:crop.sizeId,fileType:blob.type,byteSize:blob.size})}catch{}
    receivePhotoRef.current=next;setReceivePhoto(next);if(!next.serverResult)void archiveReceivedPhoto(next);
@@ -6531,11 +6540,11 @@ const selectionScope=liveLegacyWarningScope(),sequence=++photoPickSequenceRef.cu
     return {base,out:await applyLocalBeauty(base,beautySettings)};
    },{timeoutMs:60000,message:'สร้างไฟล์ภาพใช้เวลานานเกินไป กรุณาลองดาวน์โหลดอีกครั้ง',code:'DOWNLOAD_RENDER_TIMEOUT'});
    ensureCurrent();
-   stage='crop';const downloadBlob=await withDeadline(()=>cropPhotoForDownload(out,crop),{timeoutMs:30000,message:'เตรียมขนาดภาพใช้เวลานานเกินไป กรุณาลองดาวน์โหลดอีกครั้ง',code:'DOWNLOAD_CROP_TIMEOUT'});
+   stage='crop';const downloadBlob=await withDeadline(()=>cropPhotoForDownload(out,crop,{type:'image/jpeg'}),{timeoutMs:30000,message:'เตรียมขนาดภาพใช้เวลานานเกินไป กรุณาลองดาวน์โหลดอีกครั้ง',code:'DOWNLOAD_CROP_TIMEOUT'});
    ensureCurrent();
    beautyBaseRef.current=base;beautyPreviewBaseRef.current=null;showBlob(out);
    observe('file_prepared',{sizeId:crop.sizeId,fileType:downloadBlob.type,byteSize:downloadBlob.size});stage='delivery';
-   await receivePurchasedImage(downloadBlob,{jobIds:[jobId],name:crop.sizeId==='original'?'photo-ready.png':`photo-ready-${crop.sizeId}.png`,sourceBlob:out,crop,pixelScale:1,automatic,audit});const delivery='receipt';analyticsEvent('idprom_download_requested',{size_id:crop.sizeId,delivery});
+   await receivePurchasedImage(downloadBlob,{jobIds:[jobId],name:crop.sizeId==='original'?'photo-ready.jpg':`photo-ready-${crop.sizeId}.jpg`,sourceBlob:out,crop,pixelScale:1,automatic,audit});const delivery='receipt';analyticsEvent('idprom_download_requested',{size_id:crop.sizeId,delivery});
    setDownloadNotice(null);
   }catch(e){observe('download_failed',{errorStage:e?.auditCode?'account':stage,errorCode:e?.auditCode||(/TIMEOUT/.test(e?.code||'')?'timeout':stage==='rights'?'rights_unavailable':stage==='delivery'?'delivery_failed':stage==='crop'?'crop_failed':'render_failed')});if(automatic&&!e?.auditCode&&await recoverDirectDownload(downloadUnlockSignal))return;const message=e?.message||'ดาวน์โหลดภาพไม่สำเร็จ กรุณาลองอีกครั้ง';analyticsEvent('idprom_download_error',{error_stage:'download'});setMsg(message);showDownloadProblem(e,{retry:()=>downloadCurrentFinal({original,automatic})})}finally{downloadBusyRef.current=false;setDownloadBusy(false)}
  };

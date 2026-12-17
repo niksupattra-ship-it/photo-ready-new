@@ -64,8 +64,13 @@ try{
   const r=await get(receipt.receiveUrl);assert.equal(r.status,200);assert.match(r.headers.get('cache-control'),/no-store/);
   assert.match(r.headers.get('content-security-policy'),/frame-ancestors 'none'/);assert.equal(r.headers.get('referrer-policy'),'no-referrer');
   const html=await r.text();for(const text of ['ดาวน์โหลดรูป','เปิดรูปเพื่อบันทึก','คัดลอกลิงก์รับรูป'])assert(html.includes(text));
-  assert.equal((await get(receipt.receiveUrl+'/image')).status,200);
-  assert.match((await get(receipt.receiveUrl+'/image?download=1')).headers.get('content-disposition'),/^attachment/);
+  for(const query of ['', '?download=1']){
+   const image=await get(receipt.receiveUrl+'/image'+query);
+   assert.equal(image.status,200);assert.match(image.headers.get('content-type'),/^image\/jpeg/);
+   assert.match(image.headers.get('content-disposition'),query?/^attachment.*\.jpg"/:/^inline.*\.jpg"/);
+   const metadata=await sharp(Buffer.from(await image.arrayBuffer())).metadata();
+   assert.equal(metadata.format,'jpeg');assert.equal(metadata.width,receipt.width);assert.equal(metadata.height,receipt.height);
+  }
   assert.equal((await get('/receive/'+ '0'.repeat(64))).status,404);
  });
  await check('repeated downloads retain the link and expiry; changed versions group by purchased work',async()=>{
@@ -78,7 +83,7 @@ try{
   const restored=await(await upload('a')).json();assert.equal(restored.id,receipt.id);assert.equal(restored.expiresAt,receipt.expiresAt);
   const items=(await(await get('/api/purchased-photos','a')).json()).items;assert.equal(items.find(item=>item.jobIds.includes('job_a')).id,receipt.id);
   await db.query('ALTER TABLE purchased_photo_files DROP COLUMN updated_at');await createPurchasedPhotoStore(db).ready();
-  const row=await store.byToken(receipt.receiveUrl.split('/').pop());assert.equal(new Date(row.expires_at).toISOString(),receipt.expiresAt);assert(row.image);assert(row.updated_at);
+  const row=await store.byToken(receipt.receiveUrl.split('/').pop(),{includeImage:true});assert.equal(new Date(row.expires_at).toISOString(),receipt.expiresAt);assert(row.image);assert(row.updated_at);
  });
  await check('editor layers for a delivery are stored once and survive later writes',async()=>{
   const first=await store.storeEditor('a',receipt.id,{layers:['original']});
@@ -94,7 +99,7 @@ try{
   await db.query("UPDATE purchased_photo_files SET purchased_at=clock_timestamp()-interval '8 days',expires_at=clock_timestamp()-interval '1 day' WHERE work_scope='work_job_a'");
   assert.equal((await get(receipt.receiveUrl)).status,410);assert.equal((await get(receipt.imageUrl,'a')).status,410);assert.equal((await upload('a')).status,410);
   assert.equal((await(await get('/api/purchased-photos','a')).json()).items.length,1);
-  assert.equal(await store.purge(),2);const row=await store.byToken(receipt.receiveUrl.split('/').pop());assert.equal(row.image,null);assert.equal(row.preview,null);
+  assert.equal(await store.purge(),2);const row=await store.byToken(receipt.receiveUrl.split('/').pop(),{includeImage:true});assert.equal(row.image,null);assert.equal((await store.owned('a',receipt.id)).preview,null);
  });
  console.log(`${passed} purchased-photo storage/API scenarios passed; local fixtures only.`);
 }finally{if(server)await new Promise(resolve=>server.close(resolve));await db.query(`DROP SCHEMA ${schema} CASCADE`);await (db instanceof pg.Client?db.end():db.close())}

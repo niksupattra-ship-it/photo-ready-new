@@ -2,6 +2,7 @@ import test,{after} from 'node:test';
 import assert from 'node:assert/strict';
 import {once} from 'node:events';
 import express from 'express';
+import sharp from 'sharp';
 import {registerPurchasedPhotoApi} from '../purchased-photo-api.js';
 import {createPurchasedPhotoStore} from '../purchased-photo-store.js';
 
@@ -10,7 +11,7 @@ import {createPurchasedPhotoStore} from '../purchased-photo-store.js';
 const scope='dwork_'+'a'.repeat(36),otherScope='dwork_'+'b'.repeat(36);
 const original=Buffer.from('immutable-original-customer-upload'),render=Buffer.from('owned-native-portrait'),makeup=Buffer.from('owned-paired-makeup');
 const purchasedAt='2026-11-10T12:00:00.000Z',expiresAt='2026-11-17T12:00:00.000Z';
-const base={id:'photo-owned',wallet_id:'wallet-a',work_scope:scope,job_ids:['job-paid'],package_id:'159',image:Buffer.from('flattened-archived-file'),purchased_at:purchasedAt,expires_at:expiresAt,expired:false};
+const base={id:'photo-owned',wallet_id:'wallet-a',work_scope:scope,job_ids:['job-paid'],package_id:'159',image:await sharp({create:{width:32,height:48,channels:4,background:'#586cad'}}).png().toBuffer(),purchased_at:purchasedAt,expires_at:expiresAt,expired:false};
 const rows=new Map([
  ['photo-owned',base],
  ['photo-expired',{...base,id:'photo-expired',expired:true}],
@@ -68,7 +69,7 @@ const origin='http://127.0.0.1:'+server.address().port;
 after(async()=>{server.closeAllConnections();await new Promise(resolve=>server.close(resolve))});
 const request=(id,{token='a',query='',headers={}}={})=>fetch(origin+'/api/purchased-photos/'+id+'/edit'+query,{headers:{...(token?{Authorization:'Bearer '+token}:{}),...headers}});
 
-test('the first receipt page reads access metadata and its image request returns the archived bytes',async()=>{
+test('the first receipt page reads access metadata and its image request encodes the archived portrait as JPG',async()=>{
  const url=origin+'/receive/'+'1'.repeat(64);
  const index=receiveQueries.length;
  const page=await fetch(url+'?lang=en');
@@ -79,8 +80,15 @@ test('the first receipt page reads access metadata and its image request returns
  const image=await fetch(url+'/image?download=1');
  assert.equal(image.status,200);
  assert.equal(image.headers.get('cache-control'),'private, no-store');
- assert.match(image.headers.get('content-disposition'),/^attachment;/);
- assert.deepEqual(Buffer.from(await image.arrayBuffer()),base.image);
+ assert.match(image.headers.get('content-disposition'),/^attachment;.*\.jpg"/);
+ assert.equal(image.headers.get('content-type'),'image/jpeg');
+ const bytes=Buffer.from(await image.arrayBuffer());
+ const metadata=await sharp(bytes).metadata();
+ assert.equal(metadata.format,'jpeg');
+ assert.deepEqual([metadata.width,metadata.height],[32,48]);
+ const archive=await fetch(origin+'/api/purchased-photos/photo-owned/image',{headers:{Authorization:'Bearer a'}});
+ assert.equal(archive.status,200);
+ assert.deepEqual(Buffer.from(await archive.arrayBuffer()),base.image);
  assert.match(receiveQueries[index+1],/wallet_id,image,\(expires_at/);
  assert.doesNotMatch(receiveQueries[index+1],/\bpreview\b/);
 });

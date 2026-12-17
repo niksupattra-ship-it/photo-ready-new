@@ -50,11 +50,14 @@ await check('native download uses the exact image blob inside the active dialog 
   assert.equal(received,image);assert.equal(anchor.download,'original.png');assert.equal(anchor.href,'blob:full-resolution');assert.equal(anchor.target,'_blank');assert(events.indexOf('click')>events.indexOf('append-to-receipt'));assert(events.includes('remove'));assert(events.includes('revoke:blob:full-resolution'));
  }finally{globalThis.document=previous.document;globalThis.setTimeout=previous.setTimeout;URL.createObjectURL=previous.create;URL.revokeObjectURL=previous.revoke}
 });
-await check('the actual receipt handler reserves the full source for automatic delivery even when its visible file is cropped',async()=>{
+await check('the actual receipt handler encodes the full source as JPG for automatic delivery even when its visible file is cropped',async()=>{
  const main=await readFile(new URL('../src/main.jsx',import.meta.url),'utf8'),a=main.indexOf(' const receivePurchasedImage=async'),b=main.indexOf('\n };',a);
  const e={walletScope,isDirectPhotoPaymentId,paidPhotoDownloadKey,studioData:null,authToken:()=> 'token-a',currentWalletId:()=> 'wallet-a',currentOutputJobRef:{current:'job-a'},receiveSequence:{current:0},receivePhotoRef:{current:null},setReceivePhoto:()=>{},archiveReceivedPhoto:()=>{},DEFAULT_PHOTO_CROP:{sizeId:'original',x:.5,y:.5,zoom:1},downloadUnlockSignal:{id:'pi_fixture',jobId:'job-a'}};
+ const jpeg=new Blob(['full-size-jpeg'],{type:'image/jpeg'});
+ e.withDeadline=run=>run();
+ e.cropPhotoForDownload=async(source,crop,{type})=>{assert.equal(source,image);assert.equal(crop.sizeId,'original');assert.equal(type,'image/jpeg');return jpeg};
  const receive=new Function('env',`with(env){${main.slice(a,b+4)};return receivePurchasedImage}`)(e),cropped=new Blob(['cropped-image'],{type:'image/png'});
- await receive(cropped,{automatic:true,sourceBlob:image,jobIds:['job-a']});assert.equal(e.receivePhotoRef.current.autoDownloadBlob,image);assert.equal(e.receivePhotoRef.current.blob,cropped);assert(e.receivePhotoRef.current.autoDownloadKey);
+ await receive(cropped,{automatic:true,sourceBlob:image,jobIds:['job-a']});assert.equal(e.receivePhotoRef.current.autoDownloadBlob,jpeg);assert.equal(e.receivePhotoRef.current.blob,cropped);assert(e.receivePhotoRef.current.autoDownloadKey);assert.match(e.receivePhotoRef.current.autoDownloadName,/\.jpg$/);
  await receive(cropped,{automatic:false,sourceBlob:image,jobIds:['job-a']});assert.equal(e.receivePhotoRef.current.autoDownloadKey,null);
  e.downloadUnlockSignal={id:'pi_fixture',jobId:'other-job'};await receive(cropped,{automatic:true,jobIds:['job-a']});assert.equal(e.receivePhotoRef.current.autoDownloadKey,null);
 });
@@ -68,6 +71,7 @@ await check('selected PDF delivery is opt-in and shares the original-file settle
 await check('a confirmed direct slip requests the selected PDF exactly once and keeps it available for manual saving',async()=>{
  const main=await readFile(new URL('../src/main.jsx',import.meta.url),'utf8'),a=main.indexOf(' const receivePurchasedImage=async'),b=main.indexOf('\n };',a),delivered=[],archives=[],receipts=[];
  let stored=null;const e={walletScope,isDirectPhotoPaymentId,paidPhotoDownloadKey,studioData:null,authToken:()=> 'token-a',currentWalletId:()=> 'wallet-a',currentOutputJobRef:{current:'job-a'},receiveSequence:{current:0},receivePhotoRef:{current:null},setReceivePhoto:value=>receipts.push(value),archiveReceivedPhoto:entry=>archives.push(entry),DEFAULT_PHOTO_CROP:{sizeId:'original',x:.5,y:.5,zoom:1},downloadUnlockSignal:{id:direct,jobId:'job-a'},deliverImage:()=>assert.fail('Direct slip download must request the actual PDF')};
+ e.withDeadline=run=>run();e.cropPhotoForDownload=async()=>new Blob(['server-result'],{type:'image/jpeg'});
  e.paidPhotoDownloadRef={current:createPaidPhotoAutoDownload({allowPdf:true,read:()=>stored,write:value=>stored=value,request:blob=>{delivered.push(blob);return 'requested'}})};
  e.preparedPhotoDownloadRef={current:()=>assert.fail('Uses the direct purchase download')};
  const receive=new Function('env',`with(env){${main.slice(a,b+4)};return receivePurchasedImage}`)(e);
