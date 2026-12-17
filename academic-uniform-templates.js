@@ -2,7 +2,15 @@
 // and height. Each rectangle includes enough surrounding fabric to blend it.
 const gowns = '/assets/gown-uniforms/';
 const students = '/assets/student-uniforms/';
+const government = '/assets/government-uniforms/';
 const templates = [
+ [government+'female-government-employee.png','74c9b9d1b23b9b4304ef000ba1440d03680f57632534e7ead31db1b57e8d9cbb',[
+  [38,226,329,426], [679,228,960,428], [448,852,525,948]
+ ]],
+ [government+'male-government-employee.png','0b813ff4fdcd5cb45dde566c6fa4511cfc41d7e0b5c803537922e94c3dbd249a',[
+  [34,168,346,384], [651,168,964,384],
+  [473,338,542,417], [475,581,544,660], [477,843,544,921]
+ ]],
  [gowns+'khon-kaen-female.png','9055df3136a50eb854b9b342eecbe87893aca52efaa8d5dccf04e53701f825bf',[
   [473,222,540,282], [470,405,522,467], [466,618,522,683], [476,828,535,895],
   [263,476,331,605], [673,470,741,605]

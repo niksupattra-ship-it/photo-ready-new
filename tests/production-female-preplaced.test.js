@@ -292,7 +292,7 @@ test('new female live output is the same framed transparent foreground as the la
  assert.deepEqual(await compositeFemaleLabBackground(main),await productionLabResult(png,async()=>mask));
 });
 
-test('academic details are restored before framing both live full-outfit results',async()=>{
+test('native details are restored before framing both live full-outfit results',async()=>{
  const {MALE_LAB_PROCESS_VERSION}=await import('../male-lab-contract.js');
  const {englishTemplateBodyFinishForGender}=await import('../english-template-body-policy.js');
  const {restoreAcademicUniformDetails}=await import('../academic-uniform-details.js');
@@ -301,7 +301,9 @@ test('academic details are restored before framing both live full-outfit results
  const unchanged=await frameProductionLabFinal(foreground);
  for(const [portraitMode,template] of [
   ['female','/assets/student-uniforms/female-msu.png'],
-  ['male','/assets/gown-uniforms/kmitl-male.png']
+  ['male','/assets/gown-uniforms/kmitl-male.png'],
+  ['female','/assets/government-uniforms/female-government-employee.png'],
+  ['male','/assets/government-uniforms/male-government-employee.png']
  ]){
   const female=portraitMode==='female';
   const request={
