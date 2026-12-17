@@ -4145,9 +4145,10 @@ function App(){
   try{
    if(!authToken())throw Error('เข้าสู่ระบบเพื่อเก็บลิงก์รับรูป ขณะนี้ยังบันทึกไฟล์ด้านบนได้');
    // Archive from the lossless source so reopening can encode a JPG once.
-   const image=await cropPhotoForDownload(entry.sourceBlob,entry.crop,{pixelScale:entry.pixelScale,type:'image/png'});
+   const image=entry.blob.type==='image/png'?entry.blob:
+    await cropPhotoForDownload(entry.sourceBlob,entry.crop,{pixelScale:entry.pixelScale,type:'image/png'});
    if(entry.scope!==walletScope(authToken(),currentWalletId())||(entry.blob.type==='application/pdf'&&!active()))return;
-   const body=new FormData();body.append('image',image,'photo');body.append('jobIds',JSON.stringify(entry.jobIds));
+   const body=new FormData();body.append('image',image,'photo.png');body.append('jobIds',JSON.stringify(entry.jobIds));
    if(entry.directPaymentId)body.append('paymentId',entry.directPaymentId);
    const response=await portraitFetch('/api/purchased-photos',{method:'POST',headers:walletHeaders(),body},30000),archive=await response.json();
    if(entry.scope!==walletScope(authToken(),currentWalletId()))return;if(!response.ok||!archive?.id||!/^\/receive\/[a-f0-9]{64}$/.test(archive.receiveUrl||''))throw Error(archive.message||'ยังเก็บลิงก์รับรูปไม่ได้ ยังดาวน์โหลดไฟล์ด้านบนได้');
