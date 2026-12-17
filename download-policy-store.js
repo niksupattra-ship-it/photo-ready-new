@@ -185,7 +185,7 @@ export function createDownloadPolicy(pool,{prepareSavedWorks=async()=>{},prepare
     // editor context fall back to the purchased job, so omission costs a slot.
     if(!choices.length&&currentTemplate)choices.push(currentTemplate);
     if(!choices.length){
-     const initial=await c.query(`SELECT COALESCE(NULLIF(to_jsonb(j)->'fields'->>'neckOutfitReferencePath',''),to_jsonb(j)->'fields'->>'outfitReferencePath','') AS template
+     const initial=await c.query(`SELECT COALESCE(NULLIF(j.fields->>'neckOutfitReferencePath',''),j.fields->>'outfitReferencePath','') AS template
       FROM paid_image_unlocks p JOIN ai_jobs j ON j.id=p.job_id AND j.wallet_id=p.wallet_id
       WHERE p.wallet_id=$1 AND p.job_id=ANY($2::text[]) ORDER BY to_jsonb(p)->>'created_at' NULLS LAST,j.id LIMIT 1`,[wallet,ids]);
      const template=initial.rows[0]?.template;if(typeof template==='string'&&template.startsWith('/')&&template.length<=500)choices.push(template);

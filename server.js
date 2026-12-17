@@ -215,7 +215,7 @@ app.post('/api/promo/redeem',async(req,res)=>{
  try{
   const user=req.accountUser||await authUser(req);if(!user)return res.status(401).json({error:'auth_required',message:'กรุณาสมัครสมาชิกหรือเข้าสู่ระบบเพื่อรับเครดิตฟรี'});
   const wid=user.wallet_id,jobId=String(req.body?.jobId||'');
-  if(jobId){const job=await getAiJobResult(jobId,wid);if(!job||job.status!=='completed'||!String(job.usage_id||'').startsWith('trial_'))return res.status(403).json({error:'image_not_owned',message:'ไม่พบรูปทดลองของบัญชีนี้'})}
+  if(jobId){const [job]=await getAiJobsAccess([jobId],wid);if(!job||job.status!=='completed'||!String(job.usage_id||'').startsWith('trial_'))return res.status(403).json({error:'image_not_owned',message:'ไม่พบรูปทดลองของบัญชีนี้'})}
   const out=await redeemPromoPackage(wid,req.body?.code,jobId);
   if(!out.ok)return res.status(409).json({error:out.reason,message:out.reason==='used'?'ลิงก์นี้ถูกใช้แล้ว':'ลิงก์ไม่ถูกต้อง'});
   res.json(out);
@@ -600,8 +600,8 @@ app.post('/api/job-outfit/generate',upload.fields([{name:'image',maxCount:1},{na
   const wid=walletId(req),jobId=String(req.body?.jobId||''),templatePath=String(req.body?.templatePath||'');
   if(!wid||!/^job_[a-f0-9]{36}$/.test(jobId))return res.status(403).send('ไม่พบสิทธิ์งานที่สร้าง');
   if(!isJobOutfitTemplate(templatePath))return res.status(400).send('รองรับเฉพาะชุดสมัครงาน');
-  const owned=await getAiJobResult(jobId,wid);
-  if(!owned||owned.status!=='completed'||!owned.result?.length)return res.status(403).send('ต้องใช้รูปที่ประมวลผลสำเร็จจากบัญชีนี้');
+  const owned=await getAiJobPhotoAvailability(jobId,wid);
+  if(!owned||owned.status!=='completed'||!owned.hasResult)return res.status(403).send('ต้องใช้รูปที่ประมวลผลสำเร็จจากบัญชีนี้');
   if(!req.files?.image?.[0]?.buffer||!req.files?.head?.[0]?.buffer||req.files.image[0].mimetype!=='image/png'||req.files.head[0].mimetype!=='image/png')return res.status(400).send('กรุณาส่งภาพ PNG หลังประมวลผล');
   // Each caller must prove account access even when another request already
   // generated a cached Premium result for this owned job.
@@ -921,7 +921,7 @@ app.post('/api/images/:id/claim',async(req,res)=>{try{
  if(source===user.wallet_id)return res.json({ok:true});
  if(!source||await walletHasAccount(source))return res.status(403).json({error:'image_account_mismatch',message:'รูปนี้อยู่ในบัญชีอื่น กรุณาเข้าสู่ระบบบัญชีเดิม'});
  await downloadPolicy.claim(source,user.wallet_id,req.params.id);
- if(!await claimTrialImage(req.params.id,source,user.wallet_id)&&!await getAiJobResult(req.params.id,user.wallet_id))return res.status(404).json({error:'trial_image_not_found'});
+ if(!await claimTrialImage(req.params.id,source,user.wallet_id)&&!(await getAiJobsAccess([req.params.id],user.wallet_id)).length)return res.status(404).json({error:'trial_image_not_found'});
  res.json({ok:true});
 }catch(e){res.status(500).json({error:'image_claim_failed'})}});
 app.get('/api/images/:id/rights',async(req,res)=>{res.set('Cache-Control','no-store');try{
