@@ -25,6 +25,14 @@ export function createPromptpayIntentStore(pool,{prepare=async()=>{}}={}){
    order_id text PRIMARY KEY REFERENCES promptpay_work_intents(id),
    wallet_id text NOT NULL, reference_hash text NOT NULL UNIQUE,
    transfer_at timestamptz NOT NULL, created_at timestamptz NOT NULL DEFAULT now())`);
+  await c.query('ALTER TABLE direct_slip_claims ADD COLUMN IF NOT EXISTS image_hash text, ADD COLUMN IF NOT EXISTS submission_id text');
+  await c.query('CREATE INDEX IF NOT EXISTS direct_slip_claims_wallet_image_idx ON direct_slip_claims(wallet_id,image_hash) WHERE image_hash IS NOT NULL');
+  await c.query(`CREATE TABLE IF NOT EXISTS direct_slip_replays(
+   wallet_id text NOT NULL, reference_hash text NOT NULL, submission_id text NOT NULL,
+   seen_at timestamptz NOT NULL DEFAULT now(),
+   PRIMARY KEY(wallet_id,reference_hash,submission_id))`);
+  await c.query(`CREATE TABLE IF NOT EXISTS direct_slip_upload_holds(
+   wallet_id text PRIMARY KEY, blocked_until timestamptz NOT NULL)`);
   await c.query('ALTER TABLE promptpay_work_intents ADD COLUMN IF NOT EXISTS direct_verify_count integer NOT NULL DEFAULT 0');
   await c.query('ALTER TABLE promptpay_work_intents ADD COLUMN IF NOT EXISTS direct_verified_at timestamptz');
   await c.query('COMMIT');
@@ -88,6 +96,39 @@ export function createPromptpayIntentStore(pool,{prepare=async()=>{}}={}){
   },
   async previousDirectOrders(row){await ready();return (await pool.query("SELECT * FROM promptpay_work_intents WHERE wallet_id=$1 AND work_scope=$2 AND job_id=$3 AND channel='direct' AND state='direct_switched' AND intent_id IS NOT NULL AND created_at>now()-interval '7 days' ORDER BY created_at DESC LIMIT 12",[row.wallet_id,row.work_scope,row.job_id])).rows},
   async directClaim(id){await ready();return (await pool.query('SELECT * FROM direct_slip_claims WHERE order_id=$1',[id])).rows[0]||null},
+  async directSlipUploadHold(walletId){
+   await ready();
+   const {rows}=await pool.query('SELECT blocked_until FROM direct_slip_upload_holds WHERE wallet_id=$1 AND blocked_until>now()',[walletId]);
+   return rows[0]?.blocked_until||null;
+  },
+  async settledDirectSlip(walletId,{referenceHash=null,imageHash=null}){
+   await ready();
+   const {rows}=await pool.query(`SELECT d.order_id,d.reference_hash,d.submission_id,i.package_id
+    FROM direct_slip_claims d JOIN promptpay_work_intents i ON i.id=d.order_id AND i.wallet_id=d.wallet_id
+    WHERE d.wallet_id=$1 AND i.state='succeeded'
+     AND (d.reference_hash=$2 OR d.image_hash=$3) LIMIT 1`,[walletId,referenceHash,imageHash]);
+   return rows[0]||null;
+  },
+  async recordDirectSlipReplay(walletId,referenceHash,submissionId,imageHash){
+   return transaction(walletId,'direct-slip-replays',async c=>{
+    const hold=await c.query('SELECT blocked_until FROM direct_slip_upload_holds WHERE wallet_id=$1 AND blocked_until>now()',[walletId]);
+    if(hold.rowCount)return {blockedUntil:hold.rows[0].blocked_until};
+    // Keep only recent submits. Transport retries carry the same submission ID.
+    await c.query("DELETE FROM direct_slip_replays WHERE wallet_id=$1 AND seen_at<=now()-interval '24 hours'",[walletId]);
+    const inserted=await c.query(`INSERT INTO direct_slip_replays(wallet_id,reference_hash,submission_id)
+     VALUES($1,$2,$3) ON CONFLICT DO NOTHING RETURNING submission_id`,[walletId,referenceHash,submissionId]);
+    await c.query('UPDATE direct_slip_claims SET image_hash=$3 WHERE wallet_id=$1 AND reference_hash=$2 AND image_hash IS NULL',[walletId,referenceHash,imageHash]);
+    const {rows:[{replays}]}=await c.query(`SELECT count(*)::int AS replays FROM direct_slip_replays
+     WHERE wallet_id=$1 AND reference_hash=$2`,[walletId,referenceHash]);
+    if(inserted.rowCount&&replays>=4){
+     const {rows:[hold]}=await c.query(`INSERT INTO direct_slip_upload_holds(wallet_id,blocked_until)
+      VALUES($1,now()+interval '24 hours') ON CONFLICT(wallet_id)
+      DO UPDATE SET blocked_until=EXCLUDED.blocked_until RETURNING blocked_until`,[walletId]);
+     return {blockedUntil:hold.blocked_until};
+    }
+    return {warn:replays>=3};
+   });
+  },
   async claimDirect(row,evidence){
    return transaction(row.wallet_id,row.work_scope,async c=>{
     const locked=(await c.query("SELECT * FROM promptpay_work_intents WHERE id=$1 AND wallet_id=$2 AND channel='direct' FOR UPDATE",[row.id,row.wallet_id])).rows[0];
@@ -95,7 +136,8 @@ export function createPromptpayIntentStore(pool,{prepare=async()=>{}}={}){
     const prior=(await c.query('SELECT * FROM direct_slip_claims WHERE order_id=$1',[row.id])).rows[0];
     if(prior&&prior.reference_hash===evidence.referenceHash)return prior;
     if(prior)throw Object.assign(Error('direct_slip_already_used'),{code:'direct_slip_already_used',status:409});
-    const inserted=(await c.query('INSERT INTO direct_slip_claims(order_id,wallet_id,reference_hash,transfer_at) VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING RETURNING *',[row.id,row.wallet_id,evidence.referenceHash,evidence.date])).rows[0];
+    const inserted=(await c.query(`INSERT INTO direct_slip_claims(order_id,wallet_id,reference_hash,transfer_at,image_hash,submission_id)
+     VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT DO NOTHING RETURNING *`,[row.id,row.wallet_id,evidence.referenceHash,evidence.date,evidence.imageHash??null,evidence.submissionId??null])).rows[0];
     if(!inserted)throw Object.assign(Error('direct_slip_already_used'),{code:'direct_slip_already_used',status:409});
     return inserted;
    });

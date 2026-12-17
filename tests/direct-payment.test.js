@@ -1,11 +1,12 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
+import {randomUUID} from 'node:crypto';
 import pg from 'pg';
 import {once} from 'node:events';
 import express from 'express';
 import {registerPromptpayApi} from '../promptpay-api.js';
-import {THAI_ACCOUNT_AUTO5_PACKAGE,THAI_PHOTO_ONLY_PACKAGE} from '../package-rules.js';
-import {createEasySlip,directPromptpayId,validateDirectSlip} from '../direct-payment.js';
+import {packageFor,THAI_ACCOUNT_AUTO5_PACKAGE,THAI_PHOTO_ONLY_PACKAGE} from '../package-rules.js';
+import {createEasySlip,directPromptpayId,registerDirectPayment,validateDirectSlip} from '../direct-payment.js';
 import {createPromptpayIntentStore} from '../promptpay-intent-store.js';
 import {createPurchasedPhotoStore} from '../purchased-photo-store.js';
 import {pinThaiTopUpPhoto,saveThaiTopUpPhoto} from '../thai-top-up-photo.js';
@@ -314,6 +315,8 @@ test('verified direct slips open exactly the selected photo and retry without an
  const store={
   findByIntent:async id=>rows.get(id),
   directClaim:async id=>id===row.id?claim:null,
+  directSlipUploadHold:async()=>null,
+  settledDirectSlip:async()=>null,
   limitDirectVerification:async()=>{},
   claimDirect:async(current,evidence)=>claim={order_id:current.id,wallet_id:current.wallet_id,reference_hash:evidence.referenceHash},
   settleDirect:async(id,intentId)=>{
@@ -348,4 +351,81 @@ test('verified direct slips open exactly the selected photo and retry without an
  const status=await fetch(root+'/api/payments/promptpay/'+row.intent_id,{headers:{'X-Test-Wallet':owner}});
  assert.equal((await status.json()).ok,true);
  assert.equal(providerChecks,1);assert.equal(paid.size,1);assert.equal(finalizations,1);
+});
+
+test('fourth submission of a paid five-credit slip warns and a further submission holds only that wallet uploads',{skip:!process.env.DIRECT_TEST_DATABASE_URL},async t=>{
+ const pool=new pg.Pool({connectionString:process.env.DIRECT_TEST_DATABASE_URL});
+ t.after(()=>pool.end());
+ const store=createPromptpayIntentStore(pool);
+ const wallet='replay-'+randomUUID(),other='other-'+randomUUID(),grants=new Set();
+ const reserve=async(walletId,scope)=>{
+  const row=await store.reserve({walletId,scope,packageId:THAI_ACCOUNT_AUTO5_PACKAGE,jobId:'',email:'fixture@example.invalid',attempt:randomUUID(),channel:'direct'});
+  return store.bind(row.id,{id:'es_'+row.id.slice(4),status:'requires_action'});
+ };
+ const original=await reserve(wallet,'original'),pending=await reserve(wallet,'pending'),legitimate=await reserve(wallet,'legitimate'),otherOrder=await reserve(other,'pending');
+ let checks=0;
+ const provider=createEasySlip({apiKey:'fixture',promptpayId:phone,fetchImpl:async(_url,options)=>{
+  checks++;
+  const {base64}=JSON.parse(options.body);
+  const image=Buffer.from(base64,'base64').toString();
+  const data=receipt();
+  data.data.rawSlip.transRef=image==='original'||image==='crop'?'REPLAY-'+original.id:'NEW-'+(image==='legitimate'?legitimate.id:otherOrder.id);
+  data.data.rawSlip.date=new Date().toISOString();
+  if(image==='crop')data.data.rawSlip.date=new Date(now-2*86400000).toISOString();
+  return {ok:true,json:async()=>data};
+ }});
+ const app=express();
+ app.use((req,_res,next)=>{req.accountUser={wallet_id:req.get('X-Test-Wallet')};next()});
+ const direct=registerDirectPayment(app,{store,provider,packageFor,enabled:true,creditPaid:async(_wallet,id)=>{grants.add(id);return {}}});
+ app.get('/payment/:id',(req,res)=>direct.status(req,res,req.params.id));
+ const server=app.listen(0,'127.0.0.1');await once(server,'listening');
+ t.after(()=>{server.closeAllConnections();return new Promise(resolve=>server.close(resolve))});
+ const root='http://127.0.0.1:'+server.address().port;
+ const verify=async(row,image,submission=randomUUID())=>{
+  const body=new FormData();body.set('image',new Blob([image],{type:'image/png'}),'slip.png');
+  const res=await fetch(root+'/api/payments/direct/'+row.intent_id+'/verify',{method:'POST',body,headers:{'X-Test-Wallet':row.wallet_id,'X-Idprom-Slip-Submission':submission}});
+  return {...await res.json(),status:res.status};
+ };
+ const checkStatus=async row=>{
+  const res=await fetch(root+'/payment/'+row.intent_id,{headers:{'X-Test-Wallet':row.wallet_id}});
+  return (await res.json()).status;
+ };
+ const first=randomUUID();
+ assert.equal((await verify(original,'original',first)).status,200);
+ assert.equal((await verify(original,'original',first)).status,200);
+ assert.equal(await checkStatus(original),'succeeded');
+ assert.equal(checks,1);
+ assert.equal((await verify(pending,'original')).error,'direct_slip_already_used');
+ assert.equal(checks,1);
+ const second=randomUUID();
+ assert.equal((await verify(pending,'crop',second)).error,'direct_slip_already_used');
+ assert.equal((await verify(pending,'original',second)).error,'direct_slip_already_used');
+ assert.equal(checks,2);
+ const third=randomUUID();
+ const warning=await verify(pending,'original',third);
+ assert.equal(warning.status,409);
+ assert.equal(warning.error,'direct_slip_replay_warning');
+ assert.match(warning.message,/เครดิต 5 ครั้งแล้ว/);
+ assert.equal((await verify(pending,'original',third)).error,'direct_slip_replay_warning');
+ assert.equal(await store.directSlipUploadHold(wallet),null);
+ assert.equal(await checkStatus(original),'succeeded');
+ assert.equal(grants.size,1);
+ assert.equal((await verify(legitimate,'legitimate')).status,200);
+ const held=await verify(pending,'original');
+ assert.equal(held.status,429);
+ assert.ok(Date.parse(held.blockedUntil)>Date.now());
+ assert.equal(checks,3);
+ assert.equal((await direct.start(pending)).qrImage,null);
+ assert.equal((await verify(pending,'new')).error,'direct_slip_upload_held');
+ assert.equal(await checkStatus(original),'succeeded');
+ assert.equal((await verify(otherOrder,'original')).status,409);
+ assert.equal(await store.directSlipUploadHold(other),null);
+ await pool.query("UPDATE promptpay_work_intents SET direct_verified_at=now()-interval '1 minute' WHERE id=$1",[otherOrder.id]);
+ assert.equal((await verify(otherOrder,'new')).status,200);
+ assert.equal(grants.size,3);
+ await pool.query("UPDATE direct_slip_upload_holds SET blocked_until=now()-interval '1 minute' WHERE wallet_id=$1",[wallet]);
+ assert.equal(await store.directSlipUploadHold(wallet),null);
+ await pool.query("UPDATE direct_slip_replays SET seen_at=now()-interval '25 hours' WHERE wallet_id=$1",[wallet]);
+ assert.equal((await verify(pending,'original')).error,'direct_slip_already_used');
+ assert.equal(await store.directSlipUploadHold(wallet),null);
 });
