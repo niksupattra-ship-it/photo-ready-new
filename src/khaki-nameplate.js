@@ -163,39 +163,36 @@ export async function prepareKhakiNameplatePatch(layer,source){
 export function drawKhakiNameplate(ctx,box,value){
  const name=cleanNameplateText(value.name),position=cleanNameplateText(value.position);
  if(!name)return;
- const {x,y,w,h}=box,maxWidth=w*.87;
+ const {x,y,w,h}=box;
  ctx.save();
  ctx.textAlign='left';
  ctx.textBaseline='alphabetic';
  ctx.fillStyle=isPoliceKhaki(value.template)?'#fff':'#fff1ca';
- const measure=(text,weight,maxHeight)=>{
-  const font=weight+' 100px Arial, "Noto Sans Thai", sans-serif';
+ const measure=(text,weight,widthFraction,heightFraction)=>{
+  const font=weight+' 100px "Noto Looped Thai", Tahoma, Thonburi, "Noto Sans Thai", sans-serif';
   ctx.font=font;
   const metrics=ctx.measureText(text);
   const left=metrics.actualBoundingBoxLeft,right=metrics.actualBoundingBoxRight;
   const up=metrics.actualBoundingBoxAscent,down=metrics.actualBoundingBoxDescent;
-  return {text,font,left,right,up,down,scale:Math.min(maxWidth/Math.max(1,left+right),maxHeight/Math.max(1,up+down),h*.009)};
+  const scale=Math.min(w*widthFraction/Math.max(1,left+right),h*heightFraction/Math.max(1,up+down));
+  return {text,font,scale,center:(left-right)/2,ascent:up*scale,height:(up+down)*scale};
  };
- const lines=[measure(name,700,h*(position ? .39 : .67))];
- if(position){
-  const title=measure(position,400,h*.29);
-  title.scale=Math.min(title.scale,lines[0].scale*.76);
-  lines.push(title);
- }else{
-  lines[0].scale*=.8;
- }
+ // Fit the visible ink of each row separately, including Thai accents.
+ const lines=position
+  ?[measure(name,600,.86,.31),measure(position,400,.92,.24)]
+  :[measure(name,500,.86,.34)];
  const spacing=position?h*.12:0;
- const height=lines.reduce((total,line)=>total+(line.up+line.down)*line.scale,spacing);
+ const height=lines.reduce((total,line)=>total+line.height,spacing);
  let top=y+(h-height)/2;
  for(const line of lines){
-  const {scale,left,right,up,down,font,text}=line;
+  const {scale,center,ascent,font,text}=line;
   ctx.save();
-  ctx.translate(x+w/2,top+up*scale);
+  ctx.translate(x+w/2,top+ascent);
   ctx.scale(scale,scale);
   ctx.font=font;
-  ctx.fillText(text,(left-right)/2,0);
+  ctx.fillText(text,center,0);
   ctx.restore();
-  top+=(up+down)*scale+spacing;
+  top+=line.height+spacing;
  }
  ctx.restore();
 }
