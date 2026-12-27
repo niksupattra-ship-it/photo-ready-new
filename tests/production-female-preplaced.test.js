@@ -12,6 +12,8 @@ import {seedreamReviewPayload} from '../seedream-review-transport.js';
 import {requestRunwayCompositePortrait} from '../runway-composite-provider.js';
 import {FEMALE_NANO_PORTRAIT_PROMPT,FEMALE_NANO_PROCESS_VERSION,FEMALE_NANO_RUNWAY_SETTINGS} from '../female-nano-portrait.js';
 import {FEMALE_MUSE_FLASH_PROCESS_VERSION,FEMALE_MUSE_IMAGE_PROMPT,FEMALE_MUSE_FLASH_PROMPT,FEMALE_MUSE_IMAGE_SETTINGS,FEMALE_MUSE_FLASH_SETTINGS} from '../female-muse-flash-portrait.js';
+import {femaleMuseFacePoseMismatch} from '../female-muse-face-pose.js';
+import {portraitJobError} from '../src/portrait-job-error.js';
 import {retouchFemaleSkinPixels} from '../female-natural-skin-retouch.js';
 import {detectPortraitRetouchFace} from '../female-retouch-face-detection.js';
 import {assertOpaqueGuideReference,runwayImageFixture} from './helpers/runway-image-fixture.js';
@@ -33,7 +35,7 @@ import {currentMaleCompositePayload} from '../male-current-composite.js';
 const root=new URL('..',import.meta.url).pathname;
 const base={faceIdentityBox:JSON.stringify([.2,.1,.8,.7]),thaiAdaptiveFaceGeometry:JSON.stringify({version:1,faceAspect:1.48,jawRatio:.75,eyeRatio:.53}),portraitMode:'female',femaleEyeStyle:'makeup',thaiWholeHeadGuideVersion:VERSION,thaiOutfitAiVersion:THAI_OUTFIT_AI_VERSION,thaiOutfitAppearanceVersion:THAI_OUTFIT_APPEARANCE_VERSION,thaiBodyGeometryVersion:THAI_BODY_GEOMETRY_VERSION,thaiCollarlessVersion:THAI_COLLARLESS_VERSION,thaiRealFaceVersion:THAI_REAL_FACE_VERSION,thaiPortraitPolishVersion:THAI_PORTRAIT_POLISH_VERSION,thaiCollarContextVersion:THAI_COLLAR_CONTEXT_VERSION,thaiFemaleHeadSizeVersion:THAI_FEMALE_HEAD_SIZE_VERSION,englishStudioFinishVersion:ENGLISH_FEMALE_BALANCED_PROPORTION_VERSION,englishOutfitFidelityVersion:ENGLISH_OUTFIT_FIDELITY_VERSION,portraitComposition:'en-outfit-body-v1',studioSkinVersion:ORIGINAL_PORTRAIT_AI_VERSION,femaleFinishSingleVersion:FEMALE_SINGLE_FINISH_VERSION,singlePassPortraitVersion:'single-pass-portrait-v1',hairReferenceVersion:'picker-hair-v1'};
 
-import {captureFemaleFaceEvidence,FEMALE_FACE_OUTLINE,parseFemaleFaceEvidence} from '../female-preplaced-face-contract.js';
+import {captureFemaleFaceEvidence,FEMALE_FACE_OUTLINE,parseFemaleFaceEvidence,femaleFaceCropGeometry,preserveFemaleSourceRoll} from '../female-preplaced-face-contract.js';
 import {productionLabPayload,productionLabPrompt} from '../female-production-lab.js';
 import {PRODUCTION_LAB_FLASH_PROMPT} from '../female-lab-flash-prompt.js';
 import {prepareFemaleFace} from '../female-preplaced-face.js';
@@ -106,7 +108,8 @@ test('current female jobs send one guide to Muse, finish the Muse result with Fl
  assert.equal(requests.length,2);
  const {referenceImages,...museRequest}=requests[0];
  assert.deepEqual(museRequest,{...FEMALE_MUSE_IMAGE_SETTINGS,promptText:FEMALE_MUSE_IMAGE_PROMPT});
- assert.equal(museRequest.promptText.length,6068);
+ assert.equal(museRequest.promptText.length,6124);
+ assert.match(museRequest.promptText,/Keep the original head angle and tilt\. Never mirror it\.$/);
  assert.equal(referenceImages.length,1);
  assert.match(referenceImages[0].uri,/^data:image\/png;base64,/);
  const guide=Buffer.from(referenceImages[0].uri.split(',')[1],'base64');
@@ -115,13 +118,61 @@ test('current female jobs send one guide to Muse, finish the Muse result with Fl
  assert.equal(guideSize.width*4,guideSize.height*3);
  assert.deepEqual(requests[1],{...FEMALE_MUSE_FLASH_SETTINGS,promptText:FEMALE_MUSE_FLASH_PROMPT,
   referenceImages:[{uri:'https://fixture.cloudfront.net/fixture-1.png'}]});
- assert.equal(requests[1].promptText.length,3939);
+ assert.equal(requests[1].promptText.length,3995);
+ assert.match(requests[1].promptText,/Keep the original head angle and tilt\. Never mirror it\.$/);
  assert.deepEqual(stages,['preparing','generation','flash','matting','edges']);
  assert.deepEqual(mattes,[input.buffer,flashResult]);
  const {png:unframed}=await preserveExactFemalePixels(flashResult,flashForeground);
  const expected=await frameProductionLabFinal(unframed,{headroom:.09,keepUnmeasurable:true});
  assert.deepEqual(delivered,expected);
  assert.deepEqual(audit.snapshot(),{providerCalls:2,makeupPolicyVersion:FEMALE_MUSE_FLASH_PROCESS_VERSION});
+});
+
+test('Muse guide keeps the signed source roll and asymmetric outline instead of leveling the eyes',()=>{
+ const tilted=structuredClone(evidence);
+ tilted.points[33].y=.37;
+ tilted.points[263].y=.43;
+ tilted.points[234].y=.46;
+ tilted.points[454].y=.54;
+ const legacy=femaleFaceCropGeometry(tilted);
+ const source=femaleFaceCropGeometry(preserveFemaleSourceRoll(tilted));
+ const a=source.polygon[FEMALE_FACE_OUTLINE.indexOf(234)];
+ const b=source.polygon[FEMALE_FACE_OUTLINE.indexOf(454)];
+ assert(legacy.angle>0);
+ assert.equal(source.angle,0);
+ assert(Math.abs((b.y-a.y)-(.54-.46)*tilted.height)<1e-10);
+ assert(a.x<b.x);
+});
+
+test('pose checks allow small landmark variation and flag a clear change of turn or face proportions',()=>{
+ const source={roll:1,turn:.104,lowerFace:1,width:2.2};
+ assert.equal(femaleMuseFacePoseMismatch(source,{roll:2,turn:.07,lowerFace:1.07,width:2.1}),null);
+ assert.equal(femaleMuseFacePoseMismatch(source,{...source,turn:-.09}),'turn');
+ assert.equal(femaleMuseFacePoseMismatch(source,{...source,lowerFace:.62,width:1.9}),'proportions');
+ assert.equal(femaleMuseFacePoseMismatch(source,null),null);
+});
+
+test('a reversed pose from Muse stops before Flash and a reversed pose from Flash stops before final matting',async()=>{
+ const asset=new URL('../public/assets/government-uniforms/female-operational-example.jpg',import.meta.url);
+ const source=await sharp(await readFile(asset)).rotate(10,{background:'#ecebeb'}).png().toBuffer();
+ const flipped=await sharp(source).flop().png().toBuffer();
+ const {width,height}=await sharp(source).metadata();
+ const measured={...evidence,width,height};
+ for(const stage of ['muse','flash']){
+  const {requests,runwayGenerate}=runwayImageFixture(stage==='muse'?[flipped]:[source,flipped]);
+  const matteSources=[];
+  await assert.rejects(processProductionPortrait({
+   input:{buffer:source,mimetype:'image/png'},root,key:'inert',
+   fields:{...fields,femalePreplacedFace:JSON.stringify(measured),thaiWholeHeadGuideVersion:FEMALE_MUSE_FLASH_PROCESS_VERSION},
+   requestPortrait:args=>requestRunwayCompositePortrait(args,{generate:runwayGenerate}),
+   removeBackground:async input=>{matteSources.push(input);return input;}
+  }),error=>{
+   const decoded=portraitJobError(error.message);
+   return error.status===422&&decoded.code==='FEMALE_FACE_POSE_MISMATCH'&&decoded.runwayStage===stage;
+  });
+  assert.equal(requests.length,stage==='muse'?1:2);
+  assert.deepEqual(matteSources,[source]);
+ }
 });
 
 test('local skin finish evens rough cheek texture and keeps fine detail and protected pixels',async()=>{

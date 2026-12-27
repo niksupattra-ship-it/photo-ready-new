@@ -19,6 +19,9 @@ export function describePortraitFailure(error,english=false){
   return make('provider_output','Transparent photo not returned','Nano Banana 3 returned a photo with invalid transparency. Try again with the same source photo.','AI ส่งรูปโปร่งใสไม่สมบูรณ์','Nano Banana 3 ส่งรูปที่พื้นหลังโปร่งใสไม่สมบูรณ์ กรุณาลองอีกครั้งด้วยรูปเดิม');
  }
  const model={nano:'Nano Banana 3',base:'Seedream 5.5',flash:'Flash 5.0',muse:'Muse Image 2'}[error?.runwayStage]||'';
+ if(code==='FEMALE_FACE_POSE_MISMATCH'){
+  return make('quality_check','AI changed the face or head angle',`${model||'AI'} returned a face that did not match the source geometry. Your original photo is kept.`,'AI เปลี่ยนโครงหน้าหรือมุมเอียง',`${model||'AI'} ส่งรูปที่โครงหน้าหรือมุมเอียงต่างจากต้นฉบับ ระบบเก็บรูปต้นฉบับไว้ให้`);
+ }
  if(code==='RUNWAY_TASK_FAILED'||code==='RUNWAY_TASK_CANCELLED'){
   const en=`${model||'The image provider'} stopped before returning a photo. Your source photo is kept. Try the same photo again.`;
   const th=`${model||'ผู้ให้บริการ AI'} หยุดประมวลผลก่อนส่งรูปกลับมา รูปต้นฉบับยังอยู่ กด “ลองอีกครั้ง” เพื่อใช้รูปเดิม`;

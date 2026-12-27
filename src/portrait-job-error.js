@@ -2,6 +2,8 @@
 export function portraitJobError(raw){
  const detail=String(raw||'ประมวลผลไม่สำเร็จ');
  let body=null;try{body=JSON.parse(detail.slice(detail.indexOf('{')))}catch{}
+ const pose=detail.match(/\bFEMALE_FACE_POSE_MISMATCH \[(muse|flash)\]/);
+ if(pose)return Object.assign(Error(detail),{code:'FEMALE_FACE_POSE_MISMATCH',runwayStage:pose[1]});
  const runway=detail.match(/\b(RUNWAY_(?:CREDIT_UNAVAILABLE|CONTENT_REJECTED|REQUEST_REJECTED|REFERENCE_REJECTED|QUOTA_EXHAUSTED|TASK_FAILED|TASK_CANCELLED|MODEL_UNAVAILABLE|ASSET_INVALID|INPUT_VALIDATION|ALPHA_INVALID))\b(?: \[(base|flash|nano|muse)\])?/);
  if(runway)return Object.assign(Error(detail),{code:runway[1],...(runway[2]?{runwayStage:runway[2]}:{})});
  const oldTaskStatus=detail.match(/\bRunway task (FAILED|CANCELED|CANCELLED)\b/)?.[1];

@@ -506,7 +506,7 @@ export function optimizeLabHairOpening({head,polygon,eyes,source,target,alpha,wi
 // landmarks are measured in the browser; the transparent PNG's own opening
 // establishes its source coordinate system. Do not assume preview and PNG sizes match.
 function labLocalLandmarks(evidence){
- const v=parseFemaleFaceEvidence(evidence),g=femaleFaceCropGeometry(v),c=Math.cos(-g.angle),s=Math.sin(-g.angle);
+ const v=parseFemaleFaceEvidence(evidence),g=femaleFaceCropGeometry(evidence),c=Math.cos(-g.angle),s=Math.sin(-g.angle);
  const ids=[10,33,263,127,356,234,454,152];
  const points=Object.fromEntries(ids.map(id=>{
   const dx=v.points[id].x*v.width-g.mid.x,dy=v.points[id].y*v.height-g.mid.y;

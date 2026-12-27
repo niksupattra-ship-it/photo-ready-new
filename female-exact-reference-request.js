@@ -12,6 +12,8 @@ import {readSourceOriginalHairMask} from './source-original-hair-mask.js';
 import {usesOpaquePortraitGuide} from './portrait-guide-reference.js';
 import {FEMALE_NANO_PORTRAIT_PROMPT,FEMALE_NANO_PROCESS_VERSION} from './female-nano-portrait.js';
 import {FEMALE_MUSE_FLASH_PROCESS_VERSION,FEMALE_MUSE_IMAGE_PROMPT,FEMALE_MUSE_FLASH_PROMPT} from './female-muse-flash-portrait.js';
+import {preserveFemaleSourceRoll} from './female-preplaced-face-contract.js';
+import {assertFemaleMuseFacePose,readFemaleMuseFacePose} from './female-muse-face-pose.js';
 
 
 
@@ -38,8 +40,10 @@ export async function generateExactFemalePortrait({input,fields,root,key,chosen,
  const [portrait,hair,outfit]=await Promise.all([input.buffer,originalHairMask?null:hairReference(),readFile(path.join(root,'public',fields.neckOutfitReferencePath.slice(1)))]);
  await onStage('preparing');
  const earSource=removeBackground?await prepareFemaleGuideEarSource(portrait,removeBackground).catch(()=>null):null;
- const guideInputs={fields:{...fields,hairId},files:{person:[{buffer:portrait}],outfit:[{buffer:outfit}],hair:[{buffer:hair}]}};
  const version=fields.thaiWholeHeadGuideVersion;
+ const muse=version===FEMALE_MUSE_FLASH_PROCESS_VERSION;
+ const guideFields=muse?{...fields,hairId,femalePreplacedFace:preserveFemaleSourceRoll(fields.femalePreplacedFace)}:{...fields,hairId};
+ const guideInputs={fields:guideFields,files:{person:[{buffer:portrait}],outfit:[{buffer:outfit}],hair:[{buffer:hair}]}};
  if(version===FEMALE_MUSE_FLASH_PROCESS_VERSION||version===FEMALE_NANO_PROCESS_VERSION){
   const guide=await createCurrentFemaleGuide(guideInputs,undefined,undefined,undefined,undefined,undefined,
    {...FEMALE_CALIBRATED_GUIDE_OPTIONS,earSource,originalHairMask});
@@ -47,9 +51,14 @@ export async function generateExactFemalePortrait({input,fields,root,key,chosen,
   if(version===FEMALE_NANO_PROCESS_VERSION){
    return requestPortrait({key,prompt:FEMALE_NANO_PORTRAIT_PROMPT,femaleNanoGuide:guide,singleAttempt:true});
   }
+  const sourcePosePending=readFemaleMuseFacePose(portrait);
   const base=await requestPortrait({key,prompt:FEMALE_MUSE_IMAGE_PROMPT,femaleMuseGuide:guide,singleAttempt:true});
+  const sourcePose=await sourcePosePending;
+  await assertFemaleMuseFacePose(sourcePose,base.png,'muse');
   await onStage('flash');
-  return requestPortrait({key,prompt:FEMALE_MUSE_FLASH_PROMPT,femaleMuseFinish:base.png,singleAttempt:true});
+  const result=await requestPortrait({key,prompt:FEMALE_MUSE_FLASH_PROMPT,femaleMuseFinish:base.png,singleAttempt:true});
+  await assertFemaleMuseFacePose(sourcePose,result.png,'flash');
+  return result;
  }
  const prompt=FEMALE_PORTRAIT_PROMPT,preparedFemalePayload=await currentFemaleCompositePayload({prompt,...guideInputs,earSource,originalHairMask},FEMALE_CALIBRATED_GUIDE_OPTIONS);
  await onStage('generation');
