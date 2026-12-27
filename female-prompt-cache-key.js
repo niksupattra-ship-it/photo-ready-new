@@ -3,6 +3,7 @@ import {FEMALE_PORTRAIT_MODEL,NATIVE_PORTRAIT_OUTPUT_SIZE} from './seedream-pro-
 import {FEMALE_CALIBRATED_GUIDE_REVISION,FEMALE_NAVY_BUTTON_UP_TEMPLATE,FEMALE_NAVY_BUTTON_UP_PROPORTIONS} from './female-guide-settings.js';
 import {academicUniformDetailsRevision} from './academic-uniform-templates.js';
 import {FEMALE_NANO_PORTRAIT_PROMPT,FEMALE_NANO_PROCESS_VERSION,FEMALE_NANO_RUNWAY_SETTINGS} from './female-nano-portrait.js';
+import {FEMALE_MUSE_FLASH_PROCESS_VERSION,FEMALE_MUSE_IMAGE_PROMPT,FEMALE_MUSE_FLASH_PROMPT,FEMALE_MUSE_IMAGE_SETTINGS,FEMALE_MUSE_FLASH_SETTINGS} from './female-muse-flash-portrait.js';
 
 import {PRODUCTION_LAB_FLASH_PROMPT} from './female-lab-flash-prompt.js';
 import {RUNWAY_FEMALE_FLASH_PROMPT} from './runway-portrait-prompts.js';
@@ -20,9 +21,12 @@ export function femalePromptCacheKey(prompt=FEMALE_PORTRAIT_PROMPT,model=FEMALE_
  return 'female-prompt-'+hash.toString(16).padStart(16,'0');
 }
 const legacyPromptCacheKey=femalePromptCacheKey();
-export const FEMALE_CURRENT_PROMPT_CACHE_KEY=femalePromptCacheKey(FEMALE_NANO_PORTRAIT_PROMPT,FEMALE_NANO_RUNWAY_SETTINGS.model,FEMALE_NANO_RUNWAY_SETTINGS.ratio,FEMALE_NANO_RUNWAY_SETTINGS);
-export function femalePromptCacheKeyForOutfit(templatePath,version=FEMALE_NANO_PROCESS_VERSION){
- const key=version===FEMALE_NANO_PROCESS_VERSION?FEMALE_CURRENT_PROMPT_CACHE_KEY:legacyPromptCacheKey;
+const nanoPromptCacheKey=femalePromptCacheKey(FEMALE_NANO_PORTRAIT_PROMPT,FEMALE_NANO_RUNWAY_SETTINGS.model,FEMALE_NANO_RUNWAY_SETTINGS.ratio,FEMALE_NANO_RUNWAY_SETTINGS);
+export const FEMALE_CURRENT_PROMPT_CACHE_KEY=femalePromptCacheKey(FEMALE_MUSE_IMAGE_PROMPT,FEMALE_MUSE_IMAGE_SETTINGS.model,FEMALE_MUSE_IMAGE_SETTINGS.ratio,{
+ base:FEMALE_MUSE_IMAGE_SETTINGS,finish:FEMALE_MUSE_FLASH_SETTINGS,finishPrompt:FEMALE_MUSE_FLASH_PROMPT,version:FEMALE_MUSE_FLASH_PROCESS_VERSION
+});
+export function femalePromptCacheKeyForOutfit(templatePath,version=FEMALE_MUSE_FLASH_PROCESS_VERSION){
+ const key=version===FEMALE_MUSE_FLASH_PROCESS_VERSION?FEMALE_CURRENT_PROMPT_CACHE_KEY:version===FEMALE_NANO_PROCESS_VERSION?nanoPromptCacheKey:legacyPromptCacheKey;
  const [academicRevision]=academicUniformDetailsRevision(templatePath);
  if(academicRevision)return key+':'+academicRevision;
  if(templatePath!==FEMALE_NAVY_BUTTON_UP_TEMPLATE)return key;

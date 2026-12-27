@@ -18,7 +18,7 @@ export function describePortraitFailure(error,english=false){
  if(code==='RUNWAY_ALPHA_INVALID'){
   return make('provider_output','Transparent photo not returned','Nano Banana 3 returned a photo with invalid transparency. Try again with the same source photo.','AI ส่งรูปโปร่งใสไม่สมบูรณ์','Nano Banana 3 ส่งรูปที่พื้นหลังโปร่งใสไม่สมบูรณ์ กรุณาลองอีกครั้งด้วยรูปเดิม');
  }
- const model=error?.runwayStage==='nano'?'Nano Banana 3':error?.runwayStage==='base'?'Seedream 5.5':error?.runwayStage==='flash'?'Flash 5.0':'';
+ const model={nano:'Nano Banana 3',base:'Seedream 5.5',flash:'Flash 5.0',muse:'Muse Image 2'}[error?.runwayStage]||'';
  if(code==='RUNWAY_TASK_FAILED'||code==='RUNWAY_TASK_CANCELLED'){
   const en=`${model||'The image provider'} stopped before returning a photo. Your source photo is kept. Try the same photo again.`;
   const th=`${model||'ผู้ให้บริการ AI'} หยุดประมวลผลก่อนส่งรูปกลับมา รูปต้นฉบับยังอยู่ กด “ลองอีกครั้ง” เพื่อใช้รูปเดิม`;

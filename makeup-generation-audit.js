@@ -4,12 +4,29 @@ import {MAKEUP_STUDIO_RETOUCH_POLICY,MAKEUP_STUDIO_RETOUCH_VERSION} from './fema
 import {PRODUCTION_LAB_FLASH_PROMPT} from './female-lab-flash-prompt.js';
 import {NATIVE_PORTRAIT_OUTPUT_SIZE} from './seedream-pro-payload.js';
 import {FEMALE_NANO_PORTRAIT_PROMPT,FEMALE_NANO_PROCESS_VERSION} from './female-nano-portrait.js';
+import {FEMALE_MUSE_FLASH_PROCESS_VERSION,FEMALE_MUSE_IMAGE_PROMPT,FEMALE_MUSE_FLASH_PROMPT} from './female-muse-flash-portrait.js';
 // Record actual successful provider requests; no prompts, images or personal data.
 export function createMakeupRequestAudit(provider,{requirePolicy=false}={}){
  let calls=0,version=null,proof=null,completedBase=null,finishStarted=false;
+ let museStarted=false,museResult=null;
  return {
   requestPortrait:async request=>{
    const prompt=typeof request.prompt==='string'?request.prompt:'';
+   if(museStarted||request.femaleMuseGuide!==undefined||request.femaleMuseFinish!==undefined){
+    const base=!calls&&Buffer.isBuffer(request.femaleMuseGuide)&&request.femaleMuseGuide.length&&
+     request.femaleMuseFinish===undefined&&prompt===FEMALE_MUSE_IMAGE_PROMPT;
+    const finish=museStarted&&calls===1&&museResult?.length&&request.femaleMuseFinish===museResult&&
+     request.femaleMuseGuide===undefined&&prompt===FEMALE_MUSE_FLASH_PROMPT;
+    if((!base&&!finish)||request.singleAttempt!==true){
+     throw Object.assign(Error('Invalid Muse and Flash sequence'),{code:'MAKEUP_POLICY_MISMATCH'});
+    }
+    museStarted=true;
+    calls++;
+    const result=await provider(request);
+    if(base)museResult=result?.png;
+    else if(result?.png?.length)version=FEMALE_MUSE_FLASH_PROCESS_VERSION;
+    return result;
+   }
    if(request.femaleNanoGuide!==undefined){
     if(calls||prompt!==FEMALE_NANO_PORTRAIT_PROMPT||!Buffer.isBuffer(request.femaleNanoGuide)||
        !request.femaleNanoGuide.length||request.singleAttempt!==true){
