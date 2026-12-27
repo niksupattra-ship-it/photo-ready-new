@@ -25,6 +25,7 @@ test('changed skin instructions cannot restore a completed older portrait or rec
 });
 
 test('portrait generation, submission recovery and accepted hair history all carry the actual prompt fingerprint',()=>{
+ assert.notEqual(FEMALE_CURRENT_PROMPT_CACHE_KEY,'female-prompt-94e6a831ee33da58','The updated identity instructions need a new result identity');
  assert.notEqual(FEMALE_CURRENT_PROMPT_CACHE_KEY,'female-prompt-f9b8455a3493b13f','The approved Korean studio prompt must replace cached results from the previous finish');
  assert.notEqual(FEMALE_CURRENT_PROMPT_CACHE_KEY,'female-prompt-0a20e873dff767cf','The focused studio prompt needs a new result identity');
  assert.notEqual(FEMALE_CURRENT_PROMPT_CACHE_KEY,'female-prompt-90dd6b810bb88908','Natural-texture generations require a new prompt identity');

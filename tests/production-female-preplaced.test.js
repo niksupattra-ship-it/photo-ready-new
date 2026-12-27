@@ -64,7 +64,8 @@ test('new female jobs send one guide to Nano Banana 3 and frame native alpha wit
  assert.equal(promptText,FEMALE_NANO_PORTRAIT_PROMPT);
  assert.match(promptText,/cool translucent rosy-pink undertone, approximately 1\.5 shades brighter/);
  assert.match(promptText,/barely visible natural skin texture/);
- assert.match(promptText,/Keep facial features crisp while maintaining beautifully soft, luminous skin/);
+ assert.match(promptText,/Retain the original degree of eyelid openness, including naturally relaxed or partially covered eyes/);
+ assert.match(promptText,/Do not draw new eyelashes, eyeliner, eyelid creases or eyebrow contours/);
  assert.doesNotMatch(promptText,/\bimage\s*2\b/i);
  assert.equal(referenceImages.length,1);
  const reference=referenceImages[0].uri;
