@@ -178,8 +178,9 @@ async function downloadRunwayResult(url,fetchImpl,signal){
 
 export async function requestRunwayFemaleImage({key,prompt,png,images,stage,compositeGuide=false,model:requestedModel,ratio:requestedRatio,fetchImpl=fetch,timeoutMs=240000,pollMs=5000,taskReadTimeoutMs=15000}){
  const sources=images??[png];
- if(!key||!Array.isArray(sources)||sources.length<1||sources.length>10||sources.some(image=>!Buffer.isBuffer(image)||!image.length)||typeof prompt!=='string'||!prompt.trim()||prompt.length>4000||!['base','flash','nano'].includes(stage))throw Error('Invalid Runway request');
  const nano=stage==='nano';
+ const promptLimit=nano?45000:4000;
+ if(!key||!Array.isArray(sources)||sources.length<1||sources.length>10||sources.some(image=>!Buffer.isBuffer(image)||!image.length)||typeof prompt!=='string'||!prompt.trim()||prompt.length>promptLimit||!['base','flash','nano'].includes(stage))throw Error('Invalid Runway request');
  const model=requestedModel||(nano?FEMALE_NANO_RUNWAY_SETTINGS.model:stage==='base'?'seedream5.5':'seedream5_flash');
  const ratio=requestedRatio||(nano?FEMALE_NANO_RUNWAY_SETTINGS.ratio:stage==='base'?'1344:1792':'1728:2304');
  if(!portraitModels.includes(model))throw Error('Unsupported Runway model');
