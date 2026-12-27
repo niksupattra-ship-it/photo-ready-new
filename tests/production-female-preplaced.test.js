@@ -42,9 +42,12 @@ const png=await sharp({create:{width:480,height:640,channels:4,background:{r:176
 const input={buffer:png,mimetype:'image/png'};
 const fields={...base,femalePreplacedFace:JSON.stringify(evidence),hairId:'seedream-14',neckOutfitReferencePath:'/assets/government-uniforms/female-operational.png'};
 
-test('new female jobs send one guide to Nano Banana 3 and return its transparent PNG without a second matte',async()=>{
- const result=await sharp({create:{width:1700,height:2260,channels:4,background:'#b08070'}})
-  .extend({left:26,right:26,top:38,bottom:38,background:'#00000000'}).png().toBuffer();
+test('new female jobs send one guide to Nano Banana 3 and frame native alpha without a second matte',async()=>{
+ const width=1752,height=2336;
+ const result=await sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}">
+  <ellipse cx="876" cy="930" rx="323" ry="440" fill="#b08070"/>
+  <path d="M290 1394 683 1170H1069L1462 1394 1638 2336H114Z" fill="#eceaf5"/>
+ </svg>`)).png().toBuffer();
  const {requests,runwayGenerate}=runwayImageFixture([result]);
  const audit=createMakeupRequestAudit(args=>requestRunwayCompositePortrait(args,{generate:runwayGenerate}),{requirePolicy:true});
  const stages=[],mattes=[];
@@ -66,7 +69,14 @@ test('new female jobs send one guide to Nano Banana 3 and return its transparent
  assert.equal((await sharp(guide).metadata()).format,'png');
  assert.deepEqual(stages,['preparing','generation','edges']);
  assert.equal(mattes.length,1);
- assert.deepEqual(delivered,result);
+ const {data,info}=await sharp(delivered).raw().toBuffer({resolveWithObject:true});
+ assert.deepEqual([info.width,info.height,info.channels],[width,height,4]);
+ const alpha=(x,y)=>data[(y*width+x)*4+3];
+ const crown=Array.from({length:height},(_,y)=>y).find(y=>alpha(width/2,y)>=160);
+ assert.ok(Math.abs(crown-height*.09)<4,`unexpected crown at row ${crown}`);
+ assert.equal(alpha(0,0),0);
+ assert.equal(alpha(0,height-1),255);
+ assert.equal(alpha(width-1,height-1),255);
  assert.deepEqual(audit.snapshot(),{providerCalls:1,makeupPolicyVersion:FEMALE_NANO_PROCESS_VERSION});
 });
 

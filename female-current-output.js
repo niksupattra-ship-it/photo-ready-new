@@ -4,7 +4,7 @@ import {restoreAcademicUniformDetails} from './academic-uniform-details.js';
 
 // Shared native viewport: new female live jobs and the lab use exactly the same
 // framing. Older saved jobs retain their original placement contract.
-export async function frameProductionLabFinal(foreground){return frameGuideEditLabForeground(foreground);}
+export async function frameProductionLabFinal(foreground,options){return frameGuideEditLabForeground(foreground,options);}
 export async function prepareCurrentFemaleForeground(png,removeBackground,template){
  return restoreAcademicUniformDetails(await prepareFemaleLabForeground(png,removeBackground),template);
 }

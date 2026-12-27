@@ -261,9 +261,11 @@ export async function processProductionPortrait({input,fields,root,removeBackgro
  if(usesFemaleExactPrompt(fields)){
   const result=await generateExactFemalePortrait({input,fields,root,key,chosen:requestedHair,currentHair,requestPortrait,onStage,removeBackground});
   if(fields.thaiWholeHeadGuideVersion===FEMALE_NANO_PROCESS_VERSION){
-   // Runway returned a PNG with validated native alpha and final framing.
+   // Frame the validated alpha directly and keep the input matte as the only removal pass.
+   const foreground=await restoreAcademicUniformDetails(result.png,fields.neckOutfitReferencePath);
+   const delivered=await frameProductionLabFinal(foreground,{headroom:.09,keepUnmeasurable:true});
    await onStage('edges');
-   return restoreAcademicUniformDetails(result.png,fields.neckOutfitReferencePath);
+   return delivered;
   }
   await onStage('matting');const foreground=await prepareCurrentFemaleForeground(result.png,removeBackground,fields.neckOutfitReferencePath);
   // Only new female jobs marked by the server use the same bicubic viewport as the lab.

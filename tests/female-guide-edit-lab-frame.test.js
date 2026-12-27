@@ -51,6 +51,13 @@ test('isolated alpha noise is ignored and impossible narrow masks retain a bound
  const narrow=portrait(300,400,80),plan=planGuideEditLabFrame(narrow,300,400);assert(plan);assert.equal(plan.fullWidth,false);assert(Number.isFinite(plan.scale));assert(Math.abs(plan.y+60*plan.scale-28)<1e-8);
 });
 
+test('native framing can deliver a valid transparent PNG with an unmeasurable silhouette',async()=>{
+ const png=await sharp({create:{width:120,height:80,channels:4,background:'#b08070'}})
+  .extend({left:90,right:90,top:80,bottom:240,background:'#00000000'}).png().toBuffer();
+ await assert.rejects(frameProductionLabFinal(png),/ยังวัดขอบรูปไม่ได้/);
+ assert.deepEqual(await frameProductionLabFinal(png,{headroom:.09,keepUnmeasurable:true}),png);
+});
+
 test('garment-specific neck seating uses both shoulder roots and never moves into opaque collar',()=>{
  const w=300,h=400,s=200,cx=150,t=100,layout={centerX:cx,shoulderSpan:s,collarTopY:t,measuredCollar:{chinY:99,upperCollarY:100,shoulderWidth:s}};
  const make=(shoulderY,closed)=>{const data=Buffer.alloc(w*h*4);for(let y=t;y<h;y++)for(let x=0;x<w;x++){if((y>=shoulderY&&Math.abs(x-cx)>=35&&Math.abs(x-cx)<=100)||(closed&&y>=t&&Math.abs(x-cx)<=15))data[(y*w+x)*4+3]=255;}return data;};
