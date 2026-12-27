@@ -106,7 +106,7 @@ test('current female jobs send one guide to Muse, finish the Muse result with Fl
  assert.equal(requests.length,2);
  const {referenceImages,...museRequest}=requests[0];
  assert.deepEqual(museRequest,{...FEMALE_MUSE_IMAGE_SETTINGS,promptText:FEMALE_MUSE_IMAGE_PROMPT});
- assert.equal(museRequest.promptText.length,6068);
+ assert.equal(museRequest.promptText.length,4212);
  assert.equal(referenceImages.length,1);
  assert.match(referenceImages[0].uri,/^data:image\/png;base64,/);
  const guide=Buffer.from(referenceImages[0].uri.split(',')[1],'base64');
@@ -115,7 +115,7 @@ test('current female jobs send one guide to Muse, finish the Muse result with Fl
  assert.equal(guideSize.width*4,guideSize.height*3);
  assert.deepEqual(requests[1],{...FEMALE_MUSE_FLASH_SETTINGS,promptText:FEMALE_MUSE_FLASH_PROMPT,
   referenceImages:[{uri:'https://fixture.cloudfront.net/fixture-1.png'}]});
- assert.equal(requests[1].promptText.length,3939);
+ assert.equal(requests[1].promptText.length,3863);
  assert.deepEqual(stages,['preparing','generation','flash','matting','edges']);
  assert.deepEqual(mattes,[input.buffer,flashResult]);
  const {png:unframed}=await preserveExactFemalePixels(flashResult,flashForeground);
