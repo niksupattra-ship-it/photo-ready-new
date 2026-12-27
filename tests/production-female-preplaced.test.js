@@ -64,6 +64,7 @@ test('new female jobs send one guide to Nano Banana 3 and frame native alpha wit
  assert.equal(promptText,FEMALE_NANO_PORTRAIT_PROMPT);
  assert.match(promptText,/Preserve fine natural pores, authentic skin texture/);
  assert.match(promptText,/sharp optical focus across the whole face/);
+ assert.match(promptText,/refined, even satin finish/);
  assert.doesNotMatch(promptText,/porcelain-like skin|1\.5 shades|barely perceptible pores/);
  assert.doesNotMatch(promptText,/\bimage\s*2\b/i);
  assert.equal(referenceImages.length,1);
@@ -85,7 +86,7 @@ test('new female jobs send one guide to Nano Banana 3 and frame native alpha wit
  assert.deepEqual(audit.snapshot(),{providerCalls:1,makeupPolicyVersion:FEMALE_NANO_PROCESS_VERSION});
 });
 
-test('local skin finish evens cheek tone and strengthens fine detail while preserving protected pixels',async()=>{
+test('local skin finish evens rough cheek texture and keeps fine detail and protected pixels',async()=>{
  const width=500,height=640;
  const face={box:{x:150,y:126,w:200,h:260},points:[
   {x:205,y:227},{x:295,y:227},{x:250,y:278},{x:218,y:322},{x:282,y:322}
@@ -97,7 +98,8 @@ test('local skin finish evens cheek tone and strengthens fine detail while prese
    const p=(y*width+x)*4;
    const shadow=-17*Math.exp(-((x-195)**2+(y-285)**2)/65);
    const detail=x%4===0||x%4===1?3:-3;
-   const color=y<450?complexion.map(c=>Math.round(c+shadow+detail)):[225,225,240];
+   const roughness=x>265?16*Math.sin((x-306)*2*Math.PI/18):0;
+   const color=y<450?complexion.map(c=>Math.round(c+shadow+detail+roughness)):[225,225,240];
    source.set([...color,255],p);
   }
   const result=await retouchFemaleSkinPixels(source,width,height,face);
@@ -110,12 +112,18 @@ test('local skin finish evens cheek tone and strengthens fine detail while prese
    return total;
   };
   const beforeTexture=texture(source),afterTexture=texture(result);
-  assert(afterTexture>beforeTexture*1.1&&afterTexture<beforeTexture*1.3,'fine texture is clearer without a steep contrast increase');
+  assert(afterTexture>beforeTexture*.93&&afterTexture<beforeTexture*1.2,'fine texture retains its contrast');
+  const coarseTexture=buffer=>{
+   let total=0;
+   for(let y=267;y<305;y++)for(let x=294;x<330;x++)total+=red(buffer,x,y)*Math.sin((x-306)*2*Math.PI/18);
+   return total;
+  };
+  assert(coarseTexture(result)<coarseTexture(source)*.88,'coarse contrast is visibly reduced');
   for(let i=0;i<source.length;i+=4){
    assert.equal(result[i+3],source[i+3]);
-   for(let channel=0;channel<3;channel++)assert.ok(Math.abs(result[i+channel]-source[i+channel])<=10);
+   for(let channel=0;channel<3;channel++)assert.ok(Math.abs(result[i+channel]-source[i+channel])<=12);
   }
-  for(const [x,y,w,h] of [[145,199,210,53],[232,257,35,49],[205,320,90,28],[0,450,width,190]]){
+  for(const [x,y,w,h] of [[145,199,210,45],[232,257,35,49],[205,315,90,25],[0,450,width,190]]){
    for(let row=y;row<y+h;row++){
     const start=(row*width+x)*4,end=start+w*4;
     assert.deepEqual(result.subarray(start,end),source.subarray(start,end));
