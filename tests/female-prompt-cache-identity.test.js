@@ -25,6 +25,7 @@ test('changed skin instructions cannot restore a completed older portrait or rec
 });
 
 test('portrait generation, submission recovery and accepted hair history all carry the actual prompt fingerprint',()=>{
+ assert.notEqual(FEMALE_CURRENT_PROMPT_CACHE_KEY,'female-prompt-90dd6b810bb88908','Natural-texture generations require a new prompt identity');
  assert.notEqual(FEMALE_CURRENT_PROMPT_CACHE_KEY,'female-prompt-b0c1be24acfd3c99','New generations must not reuse the previous Nano Banana prompt results');
  assert.notEqual(FEMALE_CURRENT_PROMPT_CACHE_KEY,'female-prompt-2c25337f361c4157','New generations must not reuse results from the previous prompt pair');
  assert(thaiFemaleGuideCacheRevision(true,'female').includes(FEMALE_CURRENT_PROMPT_CACHE_KEY));
