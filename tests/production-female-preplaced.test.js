@@ -62,10 +62,9 @@ test('new female jobs send one guide to Nano Banana 3 and frame native alpha wit
  const {referenceImages,promptText,...settings}=requests[0];
  assert.deepEqual(settings,FEMALE_NANO_RUNWAY_SETTINGS);
  assert.equal(promptText,FEMALE_NANO_PORTRAIT_PROMPT);
- assert.match(promptText,/Preserve fine natural pores, authentic skin texture/);
- assert.match(promptText,/sharp optical focus across the whole face/);
- assert.match(promptText,/refined, even satin finish/);
- assert.doesNotMatch(promptText,/porcelain-like skin|1\.5 shades|barely perceptible pores/);
+ assert.match(promptText,/cool translucent rosy-pink undertone, approximately 1\.5 shades brighter/);
+ assert.match(promptText,/barely visible natural skin texture/);
+ assert.match(promptText,/Keep facial features crisp while maintaining beautifully soft, luminous skin/);
  assert.doesNotMatch(promptText,/\bimage\s*2\b/i);
  assert.equal(referenceImages.length,1);
  const reference=referenceImages[0].uri;
