@@ -1,5 +1,6 @@
 import sharp from 'sharp';
 import {setTimeout as delay} from 'node:timers/promises';
+import {FEMALE_NANO_RUNWAY_SETTINGS} from './female-nano-portrait.js';
 export {RUNWAY_FEMALE_FLASH_PROMPT,RUNWAY_FEMALE_FLASH_ROSY_SOURCE,RUNWAY_FEMALE_FLASH_ULTRA_SHORT_PROMPT,RUNWAY_MALE_FLASH_PROMPT} from './runway-portrait-prompts.js';
 const endpoint='https://api.dev.runwayml.com/v1';
 // Keep all image references lossless. A WeakMap ties a provider URL to the
@@ -12,7 +13,7 @@ export function isValidatedRunwayPng(png){return validatedPngs.has(png);}
 function runwayHeaders(key){
  return {Authorization:'Bearer '+key,'X-Runway-Version':'2024-11-06','Content-Type':'application/json'};
 }
-const portraitModels=['seedream5.5','seedream5_flash'];
+const portraitModels=['seedream5.5','seedream5_flash',FEMALE_NANO_RUNWAY_SETTINGS.model];
 async function readRunwayOrganization(key,fetchImpl){
  if(!key)return null;
  try{
@@ -59,6 +60,7 @@ function runwayRejection(body){
 
 export function runwayErrorDetail(error){
  if(['TimeoutError','AbortError'].includes(error?.name))return 'Runway timeout';
+ if(error?.code==='RUNWAY_ALPHA_INVALID')return 'RUNWAY_ALPHA_INVALID [nano]';
  if(error?.runwayTaskFailure)return `${error.code} [${error.stage}]`;
  const message=error?.message||'';
  if(['RUNWAY_CREDIT_UNAVAILABLE','RUNWAY_CONTENT_REJECTED','RUNWAY_REQUEST_REJECTED','RUNWAY_REFERENCE_REJECTED','RUNWAY_QUOTA_EXHAUSTED'].includes(error?.code))return error.code;
@@ -176,9 +178,15 @@ async function downloadRunwayResult(url,fetchImpl,signal){
 
 export async function requestRunwayFemaleImage({key,prompt,png,images,stage,compositeGuide=false,model:requestedModel,ratio:requestedRatio,fetchImpl=fetch,timeoutMs=240000,pollMs=5000,taskReadTimeoutMs=15000}){
  const sources=images??[png];
- if(!key||!Array.isArray(sources)||sources.length<1||sources.length>10||sources.some(image=>!Buffer.isBuffer(image)||!image.length)||typeof prompt!=='string'||!prompt.trim()||prompt.length>4000||!['base','flash'].includes(stage))throw Error('Invalid Runway request');
- const model=requestedModel||(stage==='base'?'seedream5.5':'seedream5_flash'),ratio=requestedRatio||(stage==='base'?'1344:1792':'1728:2304');
+ if(!key||!Array.isArray(sources)||sources.length<1||sources.length>10||sources.some(image=>!Buffer.isBuffer(image)||!image.length)||typeof prompt!=='string'||!prompt.trim()||prompt.length>4000||!['base','flash','nano'].includes(stage))throw Error('Invalid Runway request');
+ const nano=stage==='nano';
+ const model=requestedModel||(nano?FEMALE_NANO_RUNWAY_SETTINGS.model:stage==='base'?'seedream5.5':'seedream5_flash');
+ const ratio=requestedRatio||(nano?FEMALE_NANO_RUNWAY_SETTINGS.ratio:stage==='base'?'1344:1792':'1728:2304');
  if(!portraitModels.includes(model))throw Error('Unsupported Runway model');
+ if(nano!==(model===FEMALE_NANO_RUNWAY_SETTINGS.model)||
+    nano&&(sources.length!==1||ratio!==FEMALE_NANO_RUNWAY_SETTINGS.ratio||compositeGuide)){
+  throw Error('Invalid Runway single-guide request');
+ }
  const headers=runwayHeaders(key);
  const signal=AbortSignal.timeout(timeoutMs);
  const seedreamGuide=compositeGuide&&stage==='base'&&model==='seedream5.5'&&sources.length===1;
@@ -222,7 +230,9 @@ export async function requestRunwayFemaleImage({key,prompt,png,images,stage,comp
  }
  const references=[];
  for(const input of inputs){const reference=await referenceUri(input,stage,json,fetchImpl,signal);references.push({uri:reference.uri});console.info('Runway image reference:',JSON.stringify({stage,method:reference.method,bytes:input.length,...(seedreamGuide?{format:'rgb-png',sourceBytes:sources[0].length}:{})}));}
- const payload={model,ratio,promptText:prompt,referenceImages:references,outputCount:1,outputFormat:'png'};
+ const payload=nano
+  ?{...FEMALE_NANO_RUNWAY_SETTINGS,promptText:prompt,referenceImages:references}
+  :{model,ratio,promptText:prompt,referenceImages:references,outputCount:1,outputFormat:'png'};
  const submit=()=>json(endpoint+'/text_to_image',{method:'POST',body:JSON.stringify(payload)},true);
  let usedReferenceRecovery=false;
  const canChangeReferenceTransport=()=>!usedReferenceRecovery&&payload.referenceImages.some(({uri})=>!uri.startsWith('runway://'));
@@ -238,7 +248,7 @@ export async function requestRunwayFemaleImage({key,prompt,png,images,stage,comp
  let task;
  try{task=await submit();}catch(error){
   if(error.code==='RUNWAY_REQUEST_REJECTED'){
-   const minimum=model==='seedream5_flash'?2:Math.ceil(2+inputs.length*.8);
+   const minimum=nano?6:model==='seedream5_flash'?2:Math.ceil(2+inputs.length*.8);
    const creditState=await runwayCreditState(key,fetchImpl,minimum);
    if(creditState==='empty'||creditState==='insufficient')error.code='RUNWAY_CREDIT_UNAVAILABLE';
    else console.info('Runway account credit status:',creditState);
@@ -275,6 +285,7 @@ export async function requestRunwayFemaleImage({key,prompt,png,images,stage,comp
    lastStatus=['PENDING','THROTTLED','RUNNING','SUCCEEDED','FAILED','CANCELED','CANCELLED'].includes(state.status)?state.status:'unknown';
    if(['FAILED','CANCELED','CANCELLED'].includes(state.status)){
     const error=runwayTaskFailure(state,{taskId,stage,model});
+    if(nano)throw error;
     const unspecified=error.inputIssue==='unspecified'&&stage==='base'&&model==='seedream5.5'&&inputs.length===1;
     if(seedreamGuide&&unspecified&&!usedReferenceRecovery){
      // A second delivery of the same PNG can receive the same validation
@@ -294,10 +305,16 @@ export async function requestRunwayFemaleImage({key,prompt,png,images,stage,comp
    const url=providerUrl(state.output?.[0]);
    const original=await downloadRunwayResult(url,fetchImpl,signal);
    const image=sharp(original,{limitInputPixels:16777216}),meta=await image.metadata();
+   if(nano){
+    const alpha=meta.format==='png'&&meta.hasAlpha?(await image.stats()).channels[meta.channels-1]:null;
+    if(!alpha||alpha.min>=250||alpha.max<=5||meta.width*4!==meta.height*3){
+     throw Object.assign(Error('Nano Banana returned an invalid transparent portrait'),{code:'RUNWAY_ALPHA_INVALID'});
+    }
+   }
    // Preserve the actual PNG bytes as well as dimensions; only normalize an
    // unexpected non-PNG response for existing PNG-only consumers.
    const result=meta.format==='png'?original:await image.png().toBuffer();
-   if(meta.format==='png'){await image.stats();if(stage==='base')originalUrls.set(result,url);}
+   if(meta.format==='png'&&!nano){await image.stats();if(stage==='base')originalUrls.set(result,url);}
    validatedPngs.add(result);
    console.info('Runway native output:',JSON.stringify({stage,width:meta.width,height:meta.height,format:meta.format,bytes:result.length,elapsedAfterAcceptMs:Date.now()-acceptedAt,statusReadRetries}));
    return result;

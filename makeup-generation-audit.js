@@ -3,12 +3,23 @@ import {THAI_REAL_FACE_VERSION,THAI_REAL_FACE_PREVIOUS_VERSION,normalizeThaiReal
 import {MAKEUP_STUDIO_RETOUCH_POLICY,MAKEUP_STUDIO_RETOUCH_VERSION} from './female-portrait-prompt.js';
 import {PRODUCTION_LAB_FLASH_PROMPT} from './female-lab-flash-prompt.js';
 import {NATIVE_PORTRAIT_OUTPUT_SIZE} from './seedream-pro-payload.js';
+import {FEMALE_NANO_PORTRAIT_PROMPT,FEMALE_NANO_PROCESS_VERSION} from './female-nano-portrait.js';
 // Record actual successful provider requests; no prompts, images or personal data.
 export function createMakeupRequestAudit(provider,{requirePolicy=false}={}){
  let calls=0,version=null,proof=null,completedBase=null,finishStarted=false;
  return {
   requestPortrait:async request=>{
    const prompt=typeof request.prompt==='string'?request.prompt:'';
+   if(request.femaleNanoGuide!==undefined){
+    if(calls||prompt!==FEMALE_NANO_PORTRAIT_PROMPT||!Buffer.isBuffer(request.femaleNanoGuide)||
+       !request.femaleNanoGuide.length||request.singleAttempt!==true){
+     throw Object.assign(Error('Invalid single-guide female makeup request'),{code:'MAKEUP_POLICY_MISMATCH'});
+    }
+    calls++;
+    const result=await provider(request);
+    if(result?.png?.length)version=FEMALE_NANO_PROCESS_VERSION;
+    return result;
+   }
    const original=prompt.split(MAKEUP_STUDIO_RETOUCH_POLICY).length-1;
    const adapted=prompt.split(normalizeThaiRealFaceAppearance(MAKEUP_STUDIO_RETOUCH_POLICY)).length-1;
    const realFace=[THAI_REAL_FACE_VERSION,THAI_REAL_FACE_PREVIOUS_VERSION].includes(request.thaiRealFaceVersion);

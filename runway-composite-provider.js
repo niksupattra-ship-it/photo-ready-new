@@ -5,6 +5,7 @@ import {MALE_LAB_FLASH_PROMPT} from './male-lab-contract.js';
 import {PRODUCTION_LAB_FLASH_PROMPT} from './female-lab-flash-prompt.js';
 import {requestRunwayFemaleImage,runwayErrorDetail} from './runway-female-lab-transport.js';
 import {femaleBytesHash} from './female-request-proof.js';
+import {FEMALE_NANO_PORTRAIT_PROMPT,FEMALE_NANO_RUNWAY_SETTINGS} from './female-nano-portrait.js';
 
 // Keep the existing validated composite contract; translate all other image
 // requests to Runway without changing reference order or silently dropping images.
@@ -20,6 +21,18 @@ export async function requestRunwayPayload({key,payload,fetchImpl,timeoutMs,comp
 
 export async function requestRunwayCompositePortrait(options,{generate=requestRunwayFemaleImage,fetchImpl,timeoutMs}={}){
  if(!options.key)throw Object.assign(Error('ยังไม่ได้ตั้งค่า RUNWAYML_API_SECRET'),{status:503});
+ if(options.femaleNanoGuide!==undefined){
+  if(!Buffer.isBuffer(options.femaleNanoGuide)||!options.femaleNanoGuide.length||
+     options.prompt!==FEMALE_NANO_PORTRAIT_PROMPT||options.singleAttempt!==true){
+   throw Object.assign(Error('Invalid Runway female portrait guide'),{status:400});
+  }
+  try{
+   const {model,ratio}=FEMALE_NANO_RUNWAY_SETTINGS;
+   const png=await generate({key:options.key,prompt:options.prompt,png:options.femaleNanoGuide,stage:'nano',model,ratio,
+    ...(fetchImpl?{fetchImpl}:{}),...(timeoutMs?{timeoutMs}:{})});
+   return {png,requestId:''};
+  }catch(error){throw Object.assign(Error(runwayErrorDetail(error)),{status:502});}
+ }
  const femaleBase=options.femalePreplacedVersion===FEMALE_LAB_PROCESS_VERSION&&Boolean(options.preparedFemalePayload);
  const maleBase=Boolean(options.preparedMalePayload);
  const femaleFlash=options.femaleFinishingVersion===FEMALE_LAB_PROCESS_VERSION&&options.prompt===PRODUCTION_LAB_FLASH_PROMPT;
