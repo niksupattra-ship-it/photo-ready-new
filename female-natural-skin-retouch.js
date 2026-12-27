@@ -96,7 +96,7 @@ function skinToneMap(gray,detailBase,red,weight,w,h,block){
   const i=y*cols+x;
   dodgeBurn[i]=clamp((wideLight/total-nearLight/localWeight)*.36,-3.5,4.5);
   color[i]=clamp((wideTint/total-nearTint/localWeight)*.25,-1.4,1.4);
-  detail[i]=.17+.22*smooth((3.7-nearTexture/localWeight)/2.7);
+  detail[i]=.34+.31*smooth((3.7-nearTexture/localWeight)/2.7);
  }
  const interpolate=(grid,x,y)=>{
   const sx=clamp((x+.5)/block-.5,0,cols-1),sy=clamp((y+.5)/block-.5,0,rows-1);
@@ -122,17 +122,23 @@ export async function retouchFemaleSkinPixels(source,width,height,face){
   red[p]=clamp(r-g,0,255);
   weight[p]=Math.round(255*skinWeight(geometry.u(xx,yy),geometry.v(xx,yy),r,g,b,light,geometry,samples));
  }
- const detailBase=await sharp(gray,{raw:{width:w,height:h,channels:1}}).greyscale()
-  .blur(clamp(span*.0055,.7,1.35)).raw().toBuffer();
+ const luminanceBlur=sigma=>sharp(gray,{raw:{width:w,height:h,channels:1}}).greyscale().blur(sigma).raw().toBuffer();
+ const [detailBase,localBase]=await Promise.all([
+  luminanceBlur(clamp(span*.0055,.7,1.35)),
+  luminanceBlur(clamp(span*.011,1.4,2.65))
+ ]);
  const maps=skinToneMap(gray,detailBase,red,weight,w,h,Math.max(4,Math.round(span*.057)));
  let result=source;
  for(let y=0;y<h;y++)for(let x=0;x<w;x++){
   const p=y*w+x,amount=weight[p]/255;
   if(!amount)continue;
   const s=((top+y)*width+left+x)*4,d=gray[p]-detailBase[p],strength=Math.abs(d);
-  // Add a small, noise-gated high-pass detail to the original L. Only the
-  // correction is blurred for analysis; none of the base image is replaced.
-  const sharpen=clamp(d*maps.interpolate(maps.detail,x,y)*smooth((strength-.5)/1.5)*smooth((12-strength)/6),-2.3,2.3);
+  // Restore fine texture and mid-frequency definition separately. The gates
+  // keep single-pixel noise and already strong edges out of the correction.
+  const fine=d*maps.interpolate(maps.detail,x,y)*smooth((strength-.5)/1.5)*smooth((12-strength)/6);
+  const local=detailBase[p]-localBase[p],localStrength=Math.abs(local);
+  const definition=local*.36*smooth((localStrength-.6)/1.6)*smooth((16-localStrength)/7);
+  const sharpen=clamp(fine+definition,-4.5,4.5);
   const light=amount*(maps.interpolate(maps.dodgeBurn,x,y)+sharpen),tint=amount*maps.interpolate(maps.color,x,y);
   const r=clamp(Math.round(source[s]+light+.7874*tint),0,255);
   const g=clamp(Math.round(source[s+1]+light-.2126*tint),0,255);

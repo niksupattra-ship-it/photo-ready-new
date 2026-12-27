@@ -63,6 +63,7 @@ test('new female jobs send one guide to Nano Banana 3 and frame native alpha wit
  assert.deepEqual(settings,FEMALE_NANO_RUNWAY_SETTINGS);
  assert.equal(promptText,FEMALE_NANO_PORTRAIT_PROMPT);
  assert.match(promptText,/Preserve fine natural pores, authentic skin texture/);
+ assert.match(promptText,/sharp optical focus across the whole face/);
  assert.doesNotMatch(promptText,/porcelain-like skin|1\.5 shades|barely perceptible pores/);
  assert.doesNotMatch(promptText,/\bimage\s*2\b/i);
  assert.equal(referenceImages.length,1);
@@ -109,8 +110,11 @@ test('local skin finish evens cheek tone and strengthens fine detail while prese
    return total;
   };
   const beforeTexture=texture(source),afterTexture=texture(result);
-  assert(afterTexture>beforeTexture&&afterTexture<beforeTexture*1.2,'fine skin texture is strengthened within a small range');
-  for(let i=3;i<source.length;i+=4)assert.equal(result[i],source[i]);
+  assert(afterTexture>beforeTexture*1.1&&afterTexture<beforeTexture*1.3,'fine texture is clearer without a steep contrast increase');
+  for(let i=0;i<source.length;i+=4){
+   assert.equal(result[i+3],source[i+3]);
+   for(let channel=0;channel<3;channel++)assert.ok(Math.abs(result[i+channel]-source[i+channel])<=10);
+  }
   for(const [x,y,w,h] of [[145,199,210,53],[232,257,35,49],[205,320,90,28],[0,450,width,190]]){
    for(let row=y;row<y+h;row++){
     const start=(row*width+x)*4,end=start+w*4;
