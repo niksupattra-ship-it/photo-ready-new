@@ -1,6 +1,7 @@
 import sharp from 'sharp';
 import {setTimeout as delay} from 'node:timers/promises';
 import {FEMALE_NANO_RUNWAY_SETTINGS} from './female-nano-portrait.js';
+import {FEMALE_MUSE_IMAGE_SETTINGS} from './female-muse-flash-portrait.js';
 export {RUNWAY_FEMALE_FLASH_PROMPT,RUNWAY_FEMALE_FLASH_ROSY_SOURCE,RUNWAY_FEMALE_FLASH_ULTRA_SHORT_PROMPT,RUNWAY_MALE_FLASH_PROMPT} from './runway-portrait-prompts.js';
 const endpoint='https://api.dev.runwayml.com/v1';
 // Keep all image references lossless. A WeakMap ties a provider URL to the
@@ -13,7 +14,7 @@ export function isValidatedRunwayPng(png){return validatedPngs.has(png);}
 function runwayHeaders(key){
  return {Authorization:'Bearer '+key,'X-Runway-Version':'2024-11-06','Content-Type':'application/json'};
 }
-const portraitModels=['seedream5.5','seedream5_flash',FEMALE_NANO_RUNWAY_SETTINGS.model];
+const portraitModels=['seedream5.5','seedream5_flash',FEMALE_NANO_RUNWAY_SETTINGS.model,FEMALE_MUSE_IMAGE_SETTINGS.model];
 async function readRunwayOrganization(key,fetchImpl){
  if(!key)return null;
  try{
@@ -176,16 +177,18 @@ async function downloadRunwayResult(url,fetchImpl,signal){
  }
 }
 
-export async function requestRunwayFemaleImage({key,prompt,png,images,stage,compositeGuide=false,model:requestedModel,ratio:requestedRatio,fetchImpl=fetch,timeoutMs=240000,pollMs=5000,taskReadTimeoutMs=15000}){
+export async function requestRunwayFemaleImage({key,prompt,png,images,stage,compositeGuide=false,singleTask=false,model:requestedModel,ratio:requestedRatio,fetchImpl=fetch,timeoutMs=240000,pollMs=5000,taskReadTimeoutMs=15000}){
  const sources=images??[png];
  const nano=stage==='nano';
- const promptLimit=nano?45000:4000;
- if(!key||!Array.isArray(sources)||sources.length<1||sources.length>10||sources.some(image=>!Buffer.isBuffer(image)||!image.length)||typeof prompt!=='string'||!prompt.trim()||prompt.length>promptLimit||!['base','flash','nano'].includes(stage))throw Error('Invalid Runway request');
- const model=requestedModel||(nano?FEMALE_NANO_RUNWAY_SETTINGS.model:stage==='base'?'seedream5.5':'seedream5_flash');
- const ratio=requestedRatio||(nano?FEMALE_NANO_RUNWAY_SETTINGS.ratio:stage==='base'?'1344:1792':'1728:2304');
+ const muse=stage==='muse';
+ const guideSettings=nano?FEMALE_NANO_RUNWAY_SETTINGS:muse?FEMALE_MUSE_IMAGE_SETTINGS:null;
+ const promptLimit=nano?45000:muse?32000:4000;
+ if(!key||!Array.isArray(sources)||sources.length<1||sources.length>10||sources.some(image=>!Buffer.isBuffer(image)||!image.length)||typeof prompt!=='string'||!prompt.trim()||prompt.length>promptLimit||!['base','flash','nano','muse'].includes(stage))throw Error('Invalid Runway request');
+ const model=requestedModel??guideSettings?.model??(stage==='base'?'seedream5.5':'seedream5_flash');
+ const ratio=requestedRatio??guideSettings?.ratio??(stage==='base'?'1344:1792':'1728:2304');
  if(!portraitModels.includes(model))throw Error('Unsupported Runway model');
- if(nano!==(model===FEMALE_NANO_RUNWAY_SETTINGS.model)||
-    nano&&(sources.length!==1||ratio!==FEMALE_NANO_RUNWAY_SETTINGS.ratio||compositeGuide)){
+ if(nano!==(model===FEMALE_NANO_RUNWAY_SETTINGS.model)||muse!==(model===FEMALE_MUSE_IMAGE_SETTINGS.model)||
+    guideSettings&&(sources.length!==1||ratio!==guideSettings.ratio||compositeGuide)){
   throw Error('Invalid Runway single-guide request');
  }
  const headers=runwayHeaders(key);
@@ -231,8 +234,8 @@ export async function requestRunwayFemaleImage({key,prompt,png,images,stage,comp
  }
  const references=[];
  for(const input of inputs){const reference=await referenceUri(input,stage,json,fetchImpl,signal);references.push({uri:reference.uri});console.info('Runway image reference:',JSON.stringify({stage,method:reference.method,bytes:input.length,...(seedreamGuide?{format:'rgb-png',sourceBytes:sources[0].length}:{})}));}
- const payload=nano
-  ?{...FEMALE_NANO_RUNWAY_SETTINGS,promptText:prompt,referenceImages:references}
+ const payload=guideSettings
+  ?{...guideSettings,promptText:prompt,referenceImages:references}
   :{model,ratio,promptText:prompt,referenceImages:references,outputCount:1,outputFormat:'png'};
  const submit=()=>json(endpoint+'/text_to_image',{method:'POST',body:JSON.stringify(payload)},true);
  let usedReferenceRecovery=false;
@@ -249,7 +252,7 @@ export async function requestRunwayFemaleImage({key,prompt,png,images,stage,comp
  let task;
  try{task=await submit();}catch(error){
   if(error.code==='RUNWAY_REQUEST_REJECTED'){
-   const minimum=nano?6:model==='seedream5_flash'?2:Math.ceil(2+inputs.length*.8);
+   const minimum=nano?6:muse?1:model==='seedream5_flash'?2:Math.ceil(2+inputs.length*.8);
    const creditState=await runwayCreditState(key,fetchImpl,minimum);
    if(creditState==='empty'||creditState==='insufficient')error.code='RUNWAY_CREDIT_UNAVAILABLE';
    else console.info('Runway account credit status:',creditState);
@@ -286,7 +289,7 @@ export async function requestRunwayFemaleImage({key,prompt,png,images,stage,comp
    lastStatus=['PENDING','THROTTLED','RUNNING','SUCCEEDED','FAILED','CANCELED','CANCELLED'].includes(state.status)?state.status:'unknown';
    if(['FAILED','CANCELED','CANCELLED'].includes(state.status)){
     const error=runwayTaskFailure(state,{taskId,stage,model});
-    if(nano)throw error;
+    if(nano||muse||singleTask)throw error;
     const unspecified=error.inputIssue==='unspecified'&&stage==='base'&&model==='seedream5.5'&&inputs.length===1;
     if(seedreamGuide&&unspecified&&!usedReferenceRecovery){
      // A second delivery of the same PNG can receive the same validation
@@ -315,7 +318,7 @@ export async function requestRunwayFemaleImage({key,prompt,png,images,stage,comp
    // Preserve the actual PNG bytes as well as dimensions; only normalize an
    // unexpected non-PNG response for existing PNG-only consumers.
    const result=meta.format==='png'?original:await image.png().toBuffer();
-   if(meta.format==='png'&&!nano){await image.stats();if(stage==='base')originalUrls.set(result,url);}
+   if(meta.format==='png'&&!nano){await image.stats();if(stage==='base'||muse)originalUrls.set(result,url);}
    validatedPngs.add(result);
    console.info('Runway native output:',JSON.stringify({stage,width:meta.width,height:meta.height,format:meta.format,bytes:result.length,elapsedAfterAcceptMs:Date.now()-acceptedAt,statusReadRetries}));
    return result;

@@ -11,6 +11,7 @@ import {createMakeupRequestAudit} from '../makeup-generation-audit.js';
 import {seedreamReviewPayload} from '../seedream-review-transport.js';
 import {requestRunwayCompositePortrait} from '../runway-composite-provider.js';
 import {FEMALE_NANO_PORTRAIT_PROMPT,FEMALE_NANO_PROCESS_VERSION,FEMALE_NANO_RUNWAY_SETTINGS} from '../female-nano-portrait.js';
+import {FEMALE_MUSE_FLASH_PROCESS_VERSION,FEMALE_MUSE_IMAGE_PROMPT,FEMALE_MUSE_FLASH_PROMPT,FEMALE_MUSE_IMAGE_SETTINGS,FEMALE_MUSE_FLASH_SETTINGS} from '../female-muse-flash-portrait.js';
 import {retouchFemaleSkinPixels} from '../female-natural-skin-retouch.js';
 import {detectPortraitRetouchFace} from '../female-retouch-face-detection.js';
 import {assertOpaqueGuideReference,runwayImageFixture} from './helpers/runway-image-fixture.js';
@@ -44,7 +45,7 @@ const png=await sharp({create:{width:480,height:640,channels:4,background:{r:176
 const input={buffer:png,mimetype:'image/png'};
 const fields={...base,femalePreplacedFace:JSON.stringify(evidence),hairId:'seedream-14',neckOutfitReferencePath:'/assets/government-uniforms/female-operational.png'};
 
-test('new female jobs send one guide to Nano Banana 3 and frame native alpha without a second matte',async()=>{
+test('legacy Nano Banana 3 jobs still send one guide and frame native alpha without a second matte',async()=>{
  const width=1752,height=2336;
  const result=await sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}">
   <ellipse cx="876" cy="930" rx="323" ry="440" fill="#b08070"/>
@@ -84,6 +85,43 @@ test('new female jobs send one guide to Nano Banana 3 and frame native alpha wit
  assert.equal(alpha(0,height-1),255);
  assert.equal(alpha(width-1,height-1),255);
  assert.deepEqual(audit.snapshot(),{providerCalls:1,makeupPolicyVersion:FEMALE_NANO_PROCESS_VERSION});
+});
+
+test('current female jobs send one guide to Muse, finish the Muse result with Flash, and only matte and frame the finished pixels',async()=>{
+ const width=1728,height=2304;
+ const museResult=await sharp({create:{width:1344,height:1792,channels:3,background:'#928176'}}).png().toBuffer();
+ const flashForeground=await sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}">
+  <ellipse cx="864" cy="930" rx="323" ry="440" fill="#cda387"/>
+  <path d="M290 1394 683 1170H1069L1462 1394 1638 2304H114Z" fill="#eceaf5"/>
+ </svg>`)).png().toBuffer();
+ const flashResult=await sharp(flashForeground).flatten({background:'#ffffff'}).png().toBuffer();
+ const {requests,runwayGenerate}=runwayImageFixture([museResult,flashResult]);
+ const audit=createMakeupRequestAudit(args=>requestRunwayCompositePortrait(args,{generate:runwayGenerate}),{requirePolicy:true});
+ const stages=[],mattes=[];
+ const delivered=await processProductionPortrait({
+  input,root,key:'inert',fields:{...fields,thaiWholeHeadGuideVersion:FEMALE_MUSE_FLASH_PROCESS_VERSION,femaleFrameVersion:'seedream-lab-preframed-v1'},
+  requestPortrait:audit.requestPortrait,onStage:async stage=>stages.push(stage),
+  removeBackground:async source=>{mattes.push(source);return mattes.length===1?png:flashForeground;}
+ });
+ assert.equal(requests.length,2);
+ const {referenceImages,...museRequest}=requests[0];
+ assert.deepEqual(museRequest,{...FEMALE_MUSE_IMAGE_SETTINGS,promptText:FEMALE_MUSE_IMAGE_PROMPT});
+ assert.equal(museRequest.promptText.length,6068);
+ assert.equal(referenceImages.length,1);
+ assert.match(referenceImages[0].uri,/^data:image\/png;base64,/);
+ const guide=Buffer.from(referenceImages[0].uri.split(',')[1],'base64');
+ assert.notDeepEqual(guide,input.buffer);
+ const guideSize=await sharp(guide).metadata();
+ assert.equal(guideSize.width*4,guideSize.height*3);
+ assert.deepEqual(requests[1],{...FEMALE_MUSE_FLASH_SETTINGS,promptText:FEMALE_MUSE_FLASH_PROMPT,
+  referenceImages:[{uri:'https://fixture.cloudfront.net/fixture-1.png'}]});
+ assert.equal(requests[1].promptText.length,3939);
+ assert.deepEqual(stages,['preparing','generation','flash','matting','edges']);
+ assert.deepEqual(mattes,[input.buffer,flashResult]);
+ const {png:unframed}=await preserveExactFemalePixels(flashResult,flashForeground);
+ const expected=await frameProductionLabFinal(unframed,{headroom:.09,keepUnmeasurable:true});
+ assert.deepEqual(delivered,expected);
+ assert.deepEqual(audit.snapshot(),{providerCalls:2,makeupPolicyVersion:FEMALE_MUSE_FLASH_PROCESS_VERSION});
 });
 
 test('local skin finish evens rough cheek texture and keeps fine detail and protected pixels',async()=>{

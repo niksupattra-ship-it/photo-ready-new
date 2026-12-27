@@ -11,6 +11,7 @@ import {SOURCE_ORIGINAL_HAIR_ID} from './source-original-hair.js';
 import {readSourceOriginalHairMask} from './source-original-hair-mask.js';
 import {usesOpaquePortraitGuide} from './portrait-guide-reference.js';
 import {FEMALE_NANO_PORTRAIT_PROMPT,FEMALE_NANO_PROCESS_VERSION} from './female-nano-portrait.js';
+import {FEMALE_MUSE_FLASH_PROCESS_VERSION,FEMALE_MUSE_IMAGE_PROMPT,FEMALE_MUSE_FLASH_PROMPT} from './female-muse-flash-portrait.js';
 
 
 
@@ -38,11 +39,17 @@ export async function generateExactFemalePortrait({input,fields,root,key,chosen,
  await onStage('preparing');
  const earSource=removeBackground?await prepareFemaleGuideEarSource(portrait,removeBackground).catch(()=>null):null;
  const guideInputs={fields:{...fields,hairId},files:{person:[{buffer:portrait}],outfit:[{buffer:outfit}],hair:[{buffer:hair}]}};
- if(fields.thaiWholeHeadGuideVersion===FEMALE_NANO_PROCESS_VERSION){
-  const femaleNanoGuide=await createCurrentFemaleGuide(guideInputs,undefined,undefined,undefined,undefined,undefined,
+ const version=fields.thaiWholeHeadGuideVersion;
+ if(version===FEMALE_MUSE_FLASH_PROCESS_VERSION||version===FEMALE_NANO_PROCESS_VERSION){
+  const guide=await createCurrentFemaleGuide(guideInputs,undefined,undefined,undefined,undefined,undefined,
    {...FEMALE_CALIBRATED_GUIDE_OPTIONS,earSource,originalHairMask});
   await onStage('generation');
-  return requestPortrait({key,prompt:FEMALE_NANO_PORTRAIT_PROMPT,femaleNanoGuide,singleAttempt:true});
+  if(version===FEMALE_NANO_PROCESS_VERSION){
+   return requestPortrait({key,prompt:FEMALE_NANO_PORTRAIT_PROMPT,femaleNanoGuide:guide,singleAttempt:true});
+  }
+  const base=await requestPortrait({key,prompt:FEMALE_MUSE_IMAGE_PROMPT,femaleMuseGuide:guide,singleAttempt:true});
+  await onStage('flash');
+  return requestPortrait({key,prompt:FEMALE_MUSE_FLASH_PROMPT,femaleMuseFinish:base.png,singleAttempt:true});
  }
  const prompt=FEMALE_PORTRAIT_PROMPT,preparedFemalePayload=await currentFemaleCompositePayload({prompt,...guideInputs,earSource,originalHairMask},FEMALE_CALIBRATED_GUIDE_OPTIONS);
  await onStage('generation');

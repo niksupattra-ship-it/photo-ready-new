@@ -2,6 +2,7 @@ import {englishProfessionalDefaultHair,ENGLISH_AUTO_FEMALE_EDGE_POLICY} from './
 import {ENGLISH_OUTFIT_LIGHTING_POLICY} from './male-portrait-prompt.js';
 import {isThaiOutfitAi} from './thai-outfit-ai-policy.js';
 import {FEMALE_NANO_PROCESS_VERSION} from './female-nano-portrait.js';
+import {FEMALE_MUSE_FLASH_PROCESS_VERSION} from './female-muse-flash-portrait.js';
 
 // Single current Thai female prompt. Keep transport and image preparation separate.
 const PREVIOUS_FEMALE_COMPOSITE_VERSIONS=new Set(['thai-female-exact-composite55-flash-v16-lab-v19','thai-female-exact-composite55-flash-v17-pixel-calibration','thai-female-exact-composite55-flash-v18','thai-female-exact-composite55-flash-v19','thai-female-exact-composite55-flash-v20','thai-female-exact-composite55-flash-v21','thai-female-exact-composite55-flash-v22','thai-female-exact-composite55-flash-v23']);
@@ -9,7 +10,7 @@ export const FEMALE_LAB_PROCESS_VERSION='thai-female-exact-composite55-flash-v24
 export {FEMALE_55_LAB_PROMPT as FEMALE_PORTRAIT_PROMPT} from './female-composite-prompt.js';
 
 export const hasFemaleExactPromptMarker=fields=>String(fields?.thaiWholeHeadGuideVersion||'').startsWith('thai-female-exact-');
-export const isFemaleCompositeProcessVersion=version=>version===FEMALE_NANO_PROCESS_VERSION||version===FEMALE_LAB_PROCESS_VERSION||PREVIOUS_FEMALE_COMPOSITE_VERSIONS.has(version);
+export const isFemaleCompositeProcessVersion=version=>version===FEMALE_MUSE_FLASH_PROCESS_VERSION||version===FEMALE_NANO_PROCESS_VERSION||version===FEMALE_LAB_PROCESS_VERSION||PREVIOUS_FEMALE_COMPOSITE_VERSIONS.has(version);
 export const usesFemaleExactPrompt=fields=>isFemaleCompositeProcessVersion(fields?.thaiWholeHeadGuideVersion)&&fields?.portraitMode==='female'&&isThaiOutfitAi(fields)&&fields?.portraitComposition==='en-outfit-body-v1';
 
 // Current English skin and cosmetics used by both gender templates.
