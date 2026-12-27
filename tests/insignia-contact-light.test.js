@@ -17,3 +17,12 @@ test('render preserves source geometry and restores context; other layers unmodi
  }
  calls.length=0;drawInsigniaWithContactLight(ctx,'head',...args);assert.deepEqual(calls,[args]);
 });
+
+test('lighting a cropped collar keeps the original scale and positioning, including a badge at the edge',()=>{
+ const source={width:200,height:100},calls=[];
+ const ctx={save(){},restore(){},drawImage(...args){calls.push(args)}};
+ drawInsigniaWithContactLight(ctx,'collar',source,-100,50,400,200,{x:-.01,y:.25,w:.26,h:.5});
+ assert.deepEqual(calls,[[source,0,22,53,56,-100,94,106,112]]);
+ drawInsigniaWithContactLight(ctx,'collar',source,-100,50,400,200,{x:1.2,y:.25,w:.26,h:.5});
+ assert.equal(calls.length,1);
+});

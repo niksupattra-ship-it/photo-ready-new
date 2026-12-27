@@ -3,6 +3,7 @@ const make=(w,h)=>Object.assign(document.createElement('canvas'),{width:w,height
 import {decodedStudioImage as load} from './studio-image-cache.js';
 import {collarRenderCenterY} from './male-collar-pin-size.js';
 import {chestPinRenderScale} from './chest-pin-size.js';
+import {rememberCollarPartRegion} from './collar-pin-controls.js';
 import {boundedPhotoCanvas} from './photo-input.js';
 import thumbnailMap from './studio-thumbnail-map.json' with {type:'json'};
 const singleBadgeKinds=['chest','ribbon','rank'];
@@ -59,7 +60,9 @@ async function buildNativeAsset(kind,option,frame,preset,maxDensity=2,originalOp
  const bw=Math.ceil(f.w*density),bh=Math.ceil(f.h*density);if(bw>16384||bh>8192)throw Error('ภาพเข็มมีขนาดใหญ่เกินขีดจำกัดเลเยอร์');
  const parts=pins.map((pin,i)=>{
   const out=make(bw,bh),q=frames[i];
-  if(pin)out.getContext('2d').drawImage(pin,(q.x-f.x)*bw/f.w,(q.y-f.y)*bh/f.h,q.w*bw/f.w,q.h*bh/f.h);
+  const region=pin?{x:(q.x-f.x)*bw/f.w,y:(q.y-f.y)*bh/f.h,w:q.w*bw/f.w,h:q.h*bh/f.h}:null;
+  if(region)out.getContext('2d').drawImage(pin,region.x,region.y,region.w,region.h);
+  rememberCollarPartRegion(out,region);
   return out;
  });
  const combined=make(bw,bh);for(const part of parts)combined.getContext('2d').drawImage(part,0,0);

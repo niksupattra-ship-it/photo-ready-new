@@ -12,7 +12,7 @@ import './thai-mobile-journey.css';
 // Thai-only visual journey. All AI creation, access rights, checkout,
 // native PNG overlays and paid exports remain in the existing StudioEditor.
 export function ThaiMobileJourney({
- trialCardStrip,sourcePreview,canvasRef,renderVersion=0,hasResult=false,watermarked=false,
+ trialCardStrip,sourcePreview,canvasRef,resultCanvasSize,renderVersion=0,hasResult=false,watermarked=false,
  processing=false,progress=0,busy=false,ready=true,status='',
  gender='female',photoTypeSelected=false,onSelectPhotoType,
  templates=[],currentSuit='',onSuit,suitLoading=false,suitPolicy={},suitChoiceLimit=3,
@@ -122,6 +122,7 @@ export function ThaiMobileJourney({
  useEffect(()=>{if(wasProcessing.current&&!processing&&hasResult){setSection('result');setResultHairOpen(false);setChangedHair(false);setNotice('');if(governmentResult&&!compactResult)setResultInsigniaOpen(true);actionAwaitingRef.current=null}wasProcessing.current=processing},[processing,hasResult,governmentResult,compactResult]);
  useEffect(()=>{if(actionAwaitingRef.current==='hair'&&hasResult&&!processing){actionAwaitingRef.current=null;setResultHairOpen(false);setChangedHair(false);setSection('result')}},[renderVersion]);
  useEffect(()=>{
+  if(resultCanvasSize)return;
   const src=canvasRef?.current,dst=canvas.current;
   if(!src||!dst||!hasResult)return;
   const draw=()=>{if(!src.width||!src.height)return;dst.width=src.width;dst.height=src.height;const ctx=dst.getContext('2d');ctx.clearRect(0,0,dst.width,dst.height);ctx.drawImage(src,0,0)};
@@ -129,7 +130,7 @@ export function ThaiMobileJourney({
   draw();
   const frame=requestAnimationFrame(draw);
   return()=>{src.removeEventListener('studio-paint',draw);cancelAnimationFrame(frame)};
- },[canvasRef,hasResult,renderVersion,section,ready]);
+ },[canvasRef,resultCanvasSize,hasResult,renderVersion,section,ready]);
  const getCategory=t=>{
   const g=t?.group||'';
   if(/ข้าราชการ|ราชการ/.test(g)||/government-uniforms/.test(t?.template||''))return 'ข้าราชการ';
@@ -184,7 +185,7 @@ export function ThaiMobileJourney({
    </button>)}
   </div>
  </div>;
- const preview=hasResult?<div className="thai-mobile-photo"><canvas ref={canvas} aria-label="รูปติดบัตรที่สร้างแล้ว" onClick={()=>{if(compactResult){setResultInsigniaOpen(false);setResultHairOpen(false);setResultBackgroundOpen(false)}}}/>{watermarked&&<FittedPreviewWatermark/>}
+ const preview=hasResult?<div className="thai-mobile-photo"><canvas ref={resultCanvasSize?canvasRef:canvas} width={resultCanvasSize?.width} height={resultCanvasSize?.height} aria-label="รูปติดบัตรที่สร้างแล้ว" onClick={()=>{if(compactResult){setResultInsigniaOpen(false);setResultHairOpen(false);setResultBackgroundOpen(false)}}}/>{watermarked&&<FittedPreviewWatermark/>}
   {governmentResult&&resultInsigniaOpen&&<ResultInsigniaDrag handles={insigniaHandles} onBackdropClick={compactResult?()=>setResultInsigniaOpen(false):undefined} busy={busy||!ready} onStart={onInsigniaStart} onTransform={onInsigniaTransform} onEnd={onInsigniaEnd}/>}
  </div>:
   <div className="thai-mobile-photo thai-mobile-source">{sourcePreview?<img src={sourcePreview} alt="รูปต้นฉบับที่เลือก" />:<span>เพิ่มรูปเพื่อเริ่มทำ</span>}</div>;
