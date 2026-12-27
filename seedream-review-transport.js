@@ -2,6 +2,7 @@ import {FEMALE_LAB_PROCESS_VERSION,FEMALE_PORTRAIT_PROMPT} from './female-portra
 import {femaleRequestProof,logFemaleRequestProof} from './female-request-proof.js';
 import {MALE_LAB_PROMPT} from './male-lab-contract.js';
 import {PRODUCTION_LAB_FLASH_PROMPT} from './female-lab-flash-prompt.js';
+import {FEMALE_SEEDREAM_FLASH_PROCESS_VERSION,FEMALE_SEEDREAM_FLASH_PROMPT} from './female-seedream-flash-portrait.js';
 // Transport for the isolated review server; no production route or key fallback.
 import {FEMALE_PORTRAIT_MODEL,NATIVE_PORTRAIT_OUTPUT_SIZE,PORTRAIT_AI_OUTPUT_SIZE} from './seedream-pro-payload.js';
 export const REVIEW_SEEDREAM_MODEL='dola-seedream-5-0-flash-260915';
@@ -36,7 +37,11 @@ export function seedreamReviewPayload({prompt,portrait,portraitMime='image/png',
  if(makeupStudioReference?.length)image.push(`data:image/jpeg;base64,${Buffer.from(makeupStudioReference).toString('base64')}`);
  if(outfitDetailReference?.length)image.push(`data:image/png;base64,${Buffer.from(outfitDetailReference).toString('base64')}`);
  if(adaptiveComposition?.length)image.push(`data:image/png;base64,${Buffer.from(adaptiveComposition).toString('base64')}`);
- if(femaleFinishingVersion&&(femaleFinishingVersion!==FEMALE_LAB_PROCESS_VERSION||prompt!==PRODUCTION_LAB_FLASH_PROMPT||outputSize!==NATIVE_PORTRAIT_OUTPUT_SIZE||portraitMime!=='image/png'||image.length!==1))throw Error('Invalid current female Flash payload');
+ if(femaleFinishingVersion){
+  const expectedPrompt=femaleFinishingVersion===FEMALE_SEEDREAM_FLASH_PROCESS_VERSION?FEMALE_SEEDREAM_FLASH_PROMPT:
+   femaleFinishingVersion===FEMALE_LAB_PROCESS_VERSION?PRODUCTION_LAB_FLASH_PROMPT:null;
+  if(!expectedPrompt||prompt!==expectedPrompt||outputSize!==NATIVE_PORTRAIT_OUTPUT_SIZE||portraitMime!=='image/png'||image.length!==1)throw Error('Invalid current female Flash payload');
+ }
  return {model:REVIEW_SEEDREAM_MODEL,prompt,image:image.length===1?image[0]:image,size:outputSize||PORTRAIT_AI_OUTPUT_SIZE,output_format:'png',response_format:'b64_json',watermark:false};
 }
 export async function requestReviewSeedream(options,{fetchImpl=fetch,timeoutMs=240000,logProof=true}={}){

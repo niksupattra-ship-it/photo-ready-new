@@ -1,4 +1,4 @@
-import {FEMALE_MUSE_FLASH_PROCESS_VERSION as FEMALE_EXACT_PROMPT_VERSION} from './female-muse-flash-portrait.js';
+import {FEMALE_SEEDREAM_FLASH_PROCESS_VERSION as FEMALE_EXACT_PROMPT_VERSION} from './female-seedream-flash-portrait.js';
 import {femalePromptCacheKeyForOutfit} from './female-prompt-cache-key.js';
 import {isThaiOutfitAi} from './thai-outfit-ai-policy.js';
 export const LEGACY_THAI_WHOLE_HEAD_GUIDE_VERSION='thai-crown-chin-shoulder-guide-v1';

@@ -12,6 +12,7 @@ import {readSourceOriginalHairMask} from './source-original-hair-mask.js';
 import {usesOpaquePortraitGuide} from './portrait-guide-reference.js';
 import {FEMALE_NANO_PORTRAIT_PROMPT,FEMALE_NANO_PROCESS_VERSION} from './female-nano-portrait.js';
 import {FEMALE_MUSE_FLASH_PROCESS_VERSION,FEMALE_MUSE_IMAGE_PROMPT,FEMALE_MUSE_FLASH_PROMPT} from './female-muse-flash-portrait.js';
+import {FEMALE_SEEDREAM_FLASH_PROCESS_VERSION,FEMALE_SEEDREAM_FLASH_PROMPT} from './female-seedream-flash-portrait.js';
 
 
 
@@ -56,6 +57,10 @@ export async function generateExactFemalePortrait({input,fields,root,key,chosen,
  const base=await requestPortrait({key,prompt,preparedFemalePayload,femalePreplacedVersion:FEMALE_LAB_PROCESS_VERSION,singleAttempt:true,
   ...(usesOpaquePortraitGuide(fields.neckOutfitReferencePath)?{compositeGuide:true}:{})});
  await onStage('flash');
- const png=await finishFemaleLabWithFlash(base.png,{key,prompt:PRODUCTION_LAB_FLASH_PROMPT,allowDifferentSize:true,requestPortrait,femaleFinishingVersion:FEMALE_LAB_PROCESS_VERSION});
+ const current=version===FEMALE_SEEDREAM_FLASH_PROCESS_VERSION;
+ const png=await finishFemaleLabWithFlash(base.png,{
+  key,prompt:current?FEMALE_SEEDREAM_FLASH_PROMPT:PRODUCTION_LAB_FLASH_PROMPT,allowDifferentSize:true,requestPortrait,
+  femaleFinishingVersion:current?FEMALE_SEEDREAM_FLASH_PROCESS_VERSION:FEMALE_LAB_PROCESS_VERSION
+ });
  return {...base,png};
 }

@@ -7,6 +7,7 @@ import {requestRunwayFemaleImage,runwayErrorDetail} from './runway-female-lab-tr
 import {femaleBytesHash} from './female-request-proof.js';
 import {FEMALE_NANO_PORTRAIT_PROMPT,FEMALE_NANO_RUNWAY_SETTINGS} from './female-nano-portrait.js';
 import {FEMALE_MUSE_IMAGE_PROMPT,FEMALE_MUSE_FLASH_PROMPT,FEMALE_MUSE_IMAGE_SETTINGS,FEMALE_MUSE_FLASH_SETTINGS} from './female-muse-flash-portrait.js';
+import {FEMALE_SEEDREAM_FLASH_PROCESS_VERSION,FEMALE_SEEDREAM_FLASH_SETTINGS} from './female-seedream-flash-portrait.js';
 
 // Keep the existing validated composite contract; translate all other image
 // requests to Runway without changing reference order or silently dropping images.
@@ -51,7 +52,8 @@ export async function requestRunwayCompositePortrait(options,{generate=requestRu
  }
  const femaleBase=options.femalePreplacedVersion===FEMALE_LAB_PROCESS_VERSION&&Boolean(options.preparedFemalePayload);
  const maleBase=Boolean(options.preparedMalePayload);
- const femaleFlash=options.femaleFinishingVersion===FEMALE_LAB_PROCESS_VERSION&&options.prompt===PRODUCTION_LAB_FLASH_PROMPT;
+ const currentFemaleFlash=options.femaleFinishingVersion===FEMALE_SEEDREAM_FLASH_PROCESS_VERSION;
+ const femaleFlash=currentFemaleFlash||options.femaleFinishingVersion===FEMALE_LAB_PROCESS_VERSION&&options.prompt===PRODUCTION_LAB_FLASH_PROMPT;
  const maleFlash=!options.femaleFinishingVersion&&options.prompt===MALE_LAB_FLASH_PROMPT;
  const stage=femaleBase||maleBase?'base':femaleFlash||maleFlash?'flash':null;
  const payload=seedreamReviewPayload(options,{keepPortraitBuffer:stage==='flash'});
@@ -64,6 +66,8 @@ export async function requestRunwayCompositePortrait(options,{generate=requestRu
  // The original Buffer carries the provider URL identity for this job.
  const png=nativeFlash?reference:Buffer.from(reference.slice('data:image/png;base64,'.length),'base64');
  console.info('Runway composite request:',JSON.stringify({stage,gender:femaleBase||femaleFlash?'female':'male',promptSha256:femaleBytesHash(prompt),referenceCount:1}));
- try{return {png:await generate({key:options.key,prompt,png,stage,...(stage==='base'&&options.compositeGuide?{compositeGuide:true}:{}),...(fetchImpl?{fetchImpl}:{}),...(timeoutMs?{timeoutMs}:{})}),requestId:''};}
+ const currentFlashOptions=currentFemaleFlash?{model:FEMALE_SEEDREAM_FLASH_SETTINGS.model,ratio:FEMALE_SEEDREAM_FLASH_SETTINGS.ratio,singleTask:true}:{};
+ try{return {png:await generate({key:options.key,prompt,png,stage,...currentFlashOptions,
+  ...(stage==='base'&&options.compositeGuide?{compositeGuide:true}:{}),...(fetchImpl?{fetchImpl}:{}),...(timeoutMs?{timeoutMs}:{})}),requestId:''};}
  catch(error){throw Object.assign(Error(runwayErrorDetail(error)),{status:502});}
 }

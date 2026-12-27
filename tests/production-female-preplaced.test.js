@@ -12,6 +12,8 @@ import {seedreamReviewPayload} from '../seedream-review-transport.js';
 import {requestRunwayCompositePortrait} from '../runway-composite-provider.js';
 import {FEMALE_NANO_PORTRAIT_PROMPT,FEMALE_NANO_PROCESS_VERSION,FEMALE_NANO_RUNWAY_SETTINGS} from '../female-nano-portrait.js';
 import {FEMALE_MUSE_FLASH_PROCESS_VERSION,FEMALE_MUSE_IMAGE_PROMPT,FEMALE_MUSE_FLASH_PROMPT,FEMALE_MUSE_IMAGE_SETTINGS,FEMALE_MUSE_FLASH_SETTINGS} from '../female-muse-flash-portrait.js';
+import {FEMALE_SEEDREAM_FLASH_PROCESS_VERSION,FEMALE_SEEDREAM_FLASH_PROMPT,FEMALE_SEEDREAM_FLASH_SETTINGS} from '../female-seedream-flash-portrait.js';
+import {finishFemaleLabWithFlash} from '../female-lab-flash-finish.js';
 import {retouchFemaleSkinPixels} from '../female-natural-skin-retouch.js';
 import {detectPortraitRetouchFace} from '../female-retouch-face-detection.js';
 import {assertOpaqueGuideReference,runwayImageFixture} from './helpers/runway-image-fixture.js';
@@ -87,41 +89,55 @@ test('legacy Nano Banana 3 jobs still send one guide and frame native alpha with
  assert.deepEqual(audit.snapshot(),{providerCalls:1,makeupPolicyVersion:FEMALE_NANO_PROCESS_VERSION});
 });
 
-test('current female jobs send one guide to Muse, finish the Muse result with Flash, and only matte and frame the finished pixels',async()=>{
- const width=1728,height=2304;
- const museResult=await sharp({create:{width:1344,height:1792,channels:3,background:'#928176'}}).png().toBuffer();
- const flashForeground=await sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}">
-  <ellipse cx="864" cy="930" rx="323" ry="440" fill="#cda387"/>
-  <path d="M290 1394 683 1170H1069L1462 1394 1638 2304H114Z" fill="#eceaf5"/>
- </svg>`)).png().toBuffer();
- const flashResult=await sharp(flashForeground).flatten({background:'#ffffff'}).png().toBuffer();
- const {requests,runwayGenerate}=runwayImageFixture([museResult,flashResult]);
- const audit=createMakeupRequestAudit(args=>requestRunwayCompositePortrait(args,{generate:runwayGenerate}),{requirePolicy:true});
- const stages=[],mattes=[];
- const delivered=await processProductionPortrait({
-  input,root,key:'inert',fields:{...fields,thaiWholeHeadGuideVersion:FEMALE_MUSE_FLASH_PROCESS_VERSION,femaleFrameVersion:'seedream-lab-preframed-v1'},
-  requestPortrait:audit.requestPortrait,onStage:async stage=>stages.push(stage),
-  removeBackground:async source=>{mattes.push(source);return mattes.length===1?png:flashForeground;}
+for(const legacyMuse of [false,true]){
+ test(legacyMuse?'legacy Muse jobs retain the Muse to Flash pipeline':'current female jobs return to Seedream 5.5 and finish with the approved 2K Flash prompt',async()=>{
+  const version=legacyMuse?FEMALE_MUSE_FLASH_PROCESS_VERSION:FEMALE_SEEDREAM_FLASH_PROCESS_VERSION;
+  const baseSettings=legacyMuse?FEMALE_MUSE_IMAGE_SETTINGS:{model:'seedream5.5',ratio:'1344:1792',outputCount:1,outputFormat:'png'};
+  const flashSettings=legacyMuse?FEMALE_MUSE_FLASH_SETTINGS:FEMALE_SEEDREAM_FLASH_SETTINGS;
+  const basePrompt=legacyMuse?FEMALE_MUSE_IMAGE_PROMPT:FEMALE_PORTRAIT_PROMPT;
+  const flashPrompt=legacyMuse?FEMALE_MUSE_FLASH_PROMPT:FEMALE_SEEDREAM_FLASH_PROMPT;
+  const width=1728,height=2304;
+  const baseResult=await sharp({create:{width:1344,height:1792,channels:3,background:'#928176'}}).png().toBuffer();
+  const flashForeground=await sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}">
+   <ellipse cx="864" cy="930" rx="323" ry="440" fill="#cda387"/>
+   <path d="M290 1394 683 1170H1069L1462 1394 1638 2304H114Z" fill="#eceaf5"/>
+  </svg>`)).png().toBuffer();
+  const flashResult=await sharp(flashForeground).flatten({background:'#ffffff'}).png().toBuffer();
+  const {requests,runwayGenerate}=runwayImageFixture([baseResult,flashResult]);
+  const audit=createMakeupRequestAudit(args=>requestRunwayCompositePortrait(args,{generate:runwayGenerate}),{requirePolicy:true});
+  const stages=[],mattes=[];
+  const delivered=await processProductionPortrait({
+   input,root,key:'inert',fields:{...fields,thaiWholeHeadGuideVersion:version,femaleFrameVersion:'seedream-lab-preframed-v1'},
+   requestPortrait:audit.requestPortrait,onStage:async stage=>stages.push(stage),
+   removeBackground:async source=>{mattes.push(source);return mattes.length===1?png:flashForeground;}
+  });
+  assert.equal(requests.length,2);
+  const {referenceImages,...baseRequest}=requests[0];
+  assert.deepEqual(baseRequest,{...baseSettings,promptText:basePrompt});
+  assert.equal(referenceImages.length,1);
+  assert.match(referenceImages[0].uri,/^data:image\/png;base64,/);
+  const guide=Buffer.from(referenceImages[0].uri.split(',')[1],'base64');
+  assert.notDeepEqual(guide,input.buffer);
+  const guideSize=await sharp(guide).metadata();
+  assert.equal(guideSize.width*4,guideSize.height*3);
+  assert.deepEqual(requests[1],{...flashSettings,promptText:flashPrompt,
+   referenceImages:[{uri:'https://fixture.cloudfront.net/fixture-1.png'}]});
+  assert.equal(requests[1].promptText.length,3863);
+  assert.deepEqual(stages,['preparing','generation','flash','matting','edges']);
+  assert.deepEqual(mattes,[input.buffer,flashResult]);
+  const {png:unframed}=await preserveExactFemalePixels(flashResult,flashForeground);
+  const expected=await frameProductionLabFinal(unframed,{headroom:.09,keepUnmeasurable:true});
+  assert.deepEqual(delivered,expected);
+  assert.deepEqual(audit.snapshot(),{providerCalls:2,makeupPolicyVersion:version});
  });
- assert.equal(requests.length,2);
- const {referenceImages,...museRequest}=requests[0];
- assert.deepEqual(museRequest,{...FEMALE_MUSE_IMAGE_SETTINGS,promptText:FEMALE_MUSE_IMAGE_PROMPT});
- assert.equal(museRequest.promptText.length,4212);
- assert.equal(referenceImages.length,1);
- assert.match(referenceImages[0].uri,/^data:image\/png;base64,/);
- const guide=Buffer.from(referenceImages[0].uri.split(',')[1],'base64');
- assert.notDeepEqual(guide,input.buffer);
- const guideSize=await sharp(guide).metadata();
- assert.equal(guideSize.width*4,guideSize.height*3);
- assert.deepEqual(requests[1],{...FEMALE_MUSE_FLASH_SETTINGS,promptText:FEMALE_MUSE_FLASH_PROMPT,
-  referenceImages:[{uri:'https://fixture.cloudfront.net/fixture-1.png'}]});
- assert.equal(requests[1].promptText.length,3863);
- assert.deepEqual(stages,['preparing','generation','flash','matting','edges']);
- assert.deepEqual(mattes,[input.buffer,flashResult]);
- const {png:unframed}=await preserveExactFemalePixels(flashResult,flashForeground);
- const expected=await frameProductionLabFinal(unframed,{headroom:.09,keepUnmeasurable:true});
- assert.deepEqual(delivered,expected);
- assert.deepEqual(audit.snapshot(),{providerCalls:2,makeupPolicyVersion:FEMALE_MUSE_FLASH_PROCESS_VERSION});
+}
+
+test('current Flash finish rejects a provider image below the requested 2K canvas',async()=>{
+ await assert.rejects(finishFemaleLabWithFlash(png,{
+  key:'inert',prompt:FEMALE_SEEDREAM_FLASH_PROMPT,allowDifferentSize:true,
+  femaleFinishingVersion:FEMALE_SEEDREAM_FLASH_PROCESS_VERSION,
+  requestPortrait:async()=>({png})
+ }),/1728 × 2304/);
 });
 
 test('local skin finish evens rough cheek texture and keeps fine detail and protected pixels',async()=>{
