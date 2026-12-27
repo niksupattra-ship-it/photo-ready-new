@@ -6,6 +6,7 @@ import {parseFemaleFaceEvidence} from './female-preplaced-face-contract.js';
 import {generateExactFemalePortrait} from './female-exact-reference-request.js';
 import {FEMALE_NANO_PROCESS_VERSION} from './female-nano-portrait.js';
 import {FEMALE_MUSE_FLASH_PROCESS_VERSION} from './female-muse-flash-portrait.js';
+import {FEMALE_SEEDREAM_FLASH_PROCESS_VERSION} from './female-seedream-flash-portrait.js';
 import {restoreAcademicUniformDetails} from './academic-uniform-details.js';
 import {SOURCE_ORIGINAL_HAIR_ID} from './source-original-hair.js';
 import {readSourceOriginalHairMask} from './source-original-hair-mask.js';
@@ -269,7 +270,8 @@ export async function processProductionPortrait({input,fields,root,removeBackgro
   }
   await onStage('matting');const foreground=await prepareCurrentFemaleForeground(result.png,removeBackground,fields.neckOutfitReferencePath);
   // Only new female jobs marked by the server use the same bicubic viewport as the lab.
-  const framing=fields.thaiWholeHeadGuideVersion===FEMALE_MUSE_FLASH_PROCESS_VERSION?{headroom:.09,keepUnmeasurable:true}:undefined;
+  const framing=[FEMALE_SEEDREAM_FLASH_PROCESS_VERSION,FEMALE_MUSE_FLASH_PROCESS_VERSION].includes(fields.thaiWholeHeadGuideVersion)?
+   {headroom:.09,keepUnmeasurable:true}:undefined;
   const delivered=fields.femaleFrameVersion==='seedream-lab-preframed-v1'?await frameProductionLabFinal(foreground,framing):foreground;
   await onStage('edges');return delivered;
  }

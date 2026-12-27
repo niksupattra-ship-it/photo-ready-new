@@ -11,6 +11,7 @@ import {studioStarterPlan} from './studio-starter.js';
 import {FEMALE_LAB_PROCESS_VERSION,isFemaleCompositeProcessVersion} from '../female-portrait-prompt.js';
 import {FEMALE_NANO_PROCESS_VERSION} from '../female-nano-portrait.js';
 import {FEMALE_MUSE_FLASH_PROCESS_VERSION} from '../female-muse-flash-portrait.js';
+import {FEMALE_SEEDREAM_FLASH_PROCESS_VERSION} from '../female-seedream-flash-portrait.js';
 import {retainedGovernmentInsignia,isGovernmentAccessory,clearSwitchedOutfitInsignia,GOVERNMENT_ACCESSORY_KINDS} from './government-insignia-retention.js';
 import {THAI_PORTRAIT_POLISH_VERSION} from '../thai-portrait-polish.js';
 import {THAI_FEMALE_HEAD_SIZE_VERSION,THAI_FEMALE_HEAD_SCALE} from '../thai-female-head-size.js';
@@ -2288,7 +2289,7 @@ export function StudioEditor({purchaseSourcePickerRef,onLoadCleanOutput,onDownlo
   const guideTemplate=hairOutfitReference(head);
   const freeHair=appearanceKind==='makeup'?state.current.find(l=>l.kind==='hair-preview'&&l.hairHeadId===head.id&&isFreeFemaleHair(l.hairId)&&l.hairRole!=='back'):null;
   const keepVisibleResult=englishFlow||(restoreOnly||appearanceKind==='makeup')&&guideTemplate===head.generatedOutfitTemplate;
-  if(keepVisibleResult&&(englishFlow||mode!=='female'||head.portraitComposition!==ENGLISH_BODY_PORTRAIT_VERSION||[FEMALE_LAB_PROCESS_VERSION,FEMALE_NANO_PROCESS_VERSION,FEMALE_MUSE_FLASH_PROCESS_VERSION].includes(head.hairReferenceContractVersion))&&head.hairPolicyVersion===(mode==='female'?HAIR_DESIGN_VERSION+'-female-reference-v1':HAIR_DESIGN_VERSION)&&(head.hairId||'')===(id||'')&&(head.portraitMode||portraitMode)===mode&&currentFinish===finish&&(mode!=='female'||finish!=='natural'||head.naturalStudioSkinVersion===NATURAL_STUDIO_SKIN_VERSION)&&(mode!=='female'||hasOriginalPortraitAiFinish(head,finish))&&!(appearanceKind==='makeup'&&portraitMakeupNeedsUpdate(head))){setSelected(head.id);setSelectedHair(freeHair?.hairId||id||'');setThaiPendingHair(null);setTool('move');return}
+  if(keepVisibleResult&&(englishFlow||mode!=='female'||head.portraitComposition!==ENGLISH_BODY_PORTRAIT_VERSION||[FEMALE_LAB_PROCESS_VERSION,FEMALE_NANO_PROCESS_VERSION,FEMALE_MUSE_FLASH_PROCESS_VERSION,FEMALE_SEEDREAM_FLASH_PROCESS_VERSION].includes(head.hairReferenceContractVersion))&&head.hairPolicyVersion===(mode==='female'?HAIR_DESIGN_VERSION+'-female-reference-v1':HAIR_DESIGN_VERSION)&&(head.hairId||'')===(id||'')&&(head.portraitMode||portraitMode)===mode&&currentFinish===finish&&(mode!=='female'||finish!=='natural'||head.naturalStudioSkinVersion===NATURAL_STUDIO_SKIN_VERSION)&&(mode!=='female'||hasOriginalPortraitAiFinish(head,finish))&&!(appearanceKind==='makeup'&&portraitMakeupNeedsUpdate(head))){setSelected(head.id);setSelectedHair(freeHair?.hairId||id||'');setThaiPendingHair(null);setTool('move');return}
   flushTransforms();const previous=historySnapshot();
   const placedHead=previous.find(l=>l.id===head.id)||head;
   const placedFreeHair=freeHair?(previous.find(l=>l.id===freeHair.id)||freeHair):null;
