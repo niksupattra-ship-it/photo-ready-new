@@ -23,14 +23,16 @@ function faceGeometry(face,width,height){
     noseY<.34||noseY>.94||mouth<noseY+.24||mouth>1.55||chin<mouth+.42||chin>2.35)return null;
  // Landmarks place conservative work areas with clearance around eyes, lips,
  // brows, nostrils and the jaw. A separate chroma guard handles hair and cloth.
- const cheeksY=mouth*.59;
+ const cheeksY=mouth*.59,cheekHeight=Math.min(.37,cheeksY-.22,mouth-.12-cheeksY);
+ const chinHeight=chin-mouth;
  const zones=[
-  {x:-.59,y:cheeksY,rx:.29,ry:Math.min(.32,cheeksY-.25),gain:1},
-  {x:.59,y:cheeksY,rx:.29,ry:Math.min(.32,cheeksY-.25),gain:1},
-  {x:0,y:-.72,rx:.64,ry:.34,gain:.9},
+  {x:-.61,y:cheeksY,rx:.35,ry:cheekHeight,gain:1},
+  {x:.61,y:cheeksY,rx:.35,ry:cheekHeight,gain:1},
+  {x:0,y:-.75,rx:.75,ry:.37,gain:1},
+  {x:0,y:mouth+chinHeight*.59,rx:.48,ry:chinHeight*.21,gain:.8},
   {x:0,y:chin+.39,rx:.35,ry:.32,gain:.56}
  ];
- const edges=[[-1.02,-1.12],[1.02,-1.12],[-1.02,chin+.76],[1.02,chin+.76]];
+ const edges=[[-1.02,-1.16],[1.02,-1.16],[-1.02,chin+.76],[1.02,chin+.76]];
  const xs=edges.map(([a,b])=>cx+span*(a*cos-b*sin)),ys=edges.map(([a,b])=>cy+span*(a*sin+b*cos));
  const x=clamp(Math.floor(Math.min(...xs)),0,width),y=clamp(Math.floor(Math.min(...ys)),0,height);
  const w=clamp(Math.ceil(Math.max(...xs)),0,width)-x,h=clamp(Math.ceil(Math.max(...ys)),0,height)-y;
@@ -94,9 +96,9 @@ function skinToneMap(gray,detailBase,red,weight,w,h,block){
   }
   if(localWeight<4||total<12)continue;
   const i=y*cols+x;
-  dodgeBurn[i]=clamp((wideLight/total-nearLight/localWeight)*.36,-3.5,4.5);
-  color[i]=clamp((wideTint/total-nearTint/localWeight)*.25,-1.4,1.4);
-  detail[i]=.17+.22*smooth((3.7-nearTexture/localWeight)/2.7);
+  dodgeBurn[i]=clamp((wideLight/total-nearLight/localWeight)*.62,-7,7);
+  color[i]=clamp((wideTint/total-nearTint/localWeight)*.38,-2,2);
+  detail[i]=.22+.28*smooth((3.7-nearTexture/localWeight)/2.7);
  }
  const interpolate=(grid,x,y)=>{
   const sx=clamp((x+.5)/block-.5,0,cols-1),sy=clamp((y+.5)/block-.5,0,rows-1);
@@ -122,18 +124,27 @@ export async function retouchFemaleSkinPixels(source,width,height,face){
   red[p]=clamp(r-g,0,255);
   weight[p]=Math.round(255*skinWeight(geometry.u(xx,yy),geometry.v(xx,yy),r,g,b,light,geometry,samples));
  }
- const detailBase=await sharp(gray,{raw:{width:w,height:h,channels:1}}).greyscale()
-  .blur(clamp(span*.0055,.7,1.35)).raw().toBuffer();
+ const luminanceBlur=sigma=>sharp(gray,{raw:{width:w,height:h,channels:1}}).greyscale().blur(sigma).raw().toBuffer();
+ const [detailBase,surfaceBase,localBase]=await Promise.all([
+  luminanceBlur(clamp(span*.0055,.7,1.35)),
+  luminanceBlur(clamp(span*.012,1.8,3.3)),
+  luminanceBlur(clamp(span*.026,3.6,6.4))
+ ]);
  const maps=skinToneMap(gray,detailBase,red,weight,w,h,Math.max(4,Math.round(span*.057)));
  let result=source;
  for(let y=0;y<h;y++)for(let x=0;x<w;x++){
   const p=y*w+x,amount=weight[p]/255;
   if(!amount)continue;
   const s=((top+y)*width+left+x)*4,d=gray[p]-detailBase[p],strength=Math.abs(d);
-  // Add a small, noise-gated high-pass detail to the original L. Only the
-  // correction is blurred for analysis; none of the base image is replaced.
-  const sharpen=clamp(d*maps.interpolate(maps.detail,x,y)*smooth((strength-.5)/1.5)*smooth((12-strength)/6),-2.3,2.3);
-  const light=amount*(maps.interpolate(maps.dodgeBurn,x,y)+sharpen),tint=amount*maps.interpolate(maps.color,x,y);
+  // Keep fine structure, reduce coarse pore shadows and surface shine.
+  // The gates preserve strong edges and stop shiny grain being sharpened.
+  const grain=smooth((strength-3.5)/5.5)*smooth((17-strength)/6);
+  const local=surfaceBase[p]-localBase[p],localStrength=Math.abs(local);
+  const fine=d*(maps.interpolate(maps.detail,x,y)*smooth((strength-.5)/1.5)*smooth((10-strength)/6)-.26*grain);
+  const soften=local*(.22+.35*smooth((localStrength-.6)/5.5))*smooth((23-localStrength)/8);
+  const surface=clamp(fine-soften,-6,6);
+  const light=amount*clamp(maps.interpolate(maps.dodgeBurn,x,y)+surface,-10,10);
+  const tint=amount*maps.interpolate(maps.color,x,y);
   const r=clamp(Math.round(source[s]+light+.7874*tint),0,255);
   const g=clamp(Math.round(source[s+1]+light-.2126*tint),0,255);
   const b=clamp(Math.round(source[s+2]+light-.2126*tint),0,255);

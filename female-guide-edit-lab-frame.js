@@ -18,13 +18,17 @@ export async function frameGuideEditLabForeground(png,{headroom,keepUnmeasurable
   if(keepUnmeasurable)return png;
   throw Error('ยังวัดขอบรูปไม่ได้ กรุณาใช้ภาพคนและชุดที่เห็นครบ');
  }
- const foreground=naturalSkinFinish?await retouchFemaleNativeSkin(native,size):native;
- const scaled=await sharp(foreground,{raw:{...size,channels:4}}).affine([plan.scale,0,0,plan.scale],{background:'#00000000',interpolator:sharp.interpolators.bicubic}).png().toBuffer();
+ const scaled=await sharp(native,{raw:{...size,channels:4}}).affine([plan.scale,0,0,plan.scale],{background:'#00000000',interpolator:sharp.interpolators.bicubic}).png().toBuffer();
  const meta=await sharp(scaled).metadata(),x=Math.round(plan.x),y=Math.round(plan.y),left=Math.max(0,-x),top=Math.max(0,-y),dx=Math.max(0,x),dy=Math.max(0,y);
  const width=Math.min(meta.width-left,size.width-dx),height=Math.min(meta.height-top,size.height-dy);
  if(width<=0||height<=0)throw Error('จัดรูปเต็มกรอบไม่ได้');
  const visible=await sharp(scaled).extract({left,top,width,height}).png().toBuffer();
- return sharp({create:{...size,channels:4,background:'#00000000'}}).composite([{input:visible,left:dx,top:dy}]).png().toBuffer();
+ const framed=sharp({create:{...size,channels:4,background:'#00000000'}}).composite([{input:visible,left:dx,top:dy}]);
+ if(!naturalSkinFinish)return framed.png().toBuffer();
+ // Restore detail at the actual delivery resolution, after the frame's
+ // resampling. The local pass leaves the framed alpha and geometry intact.
+ const finished=await retouchFemaleNativeSkin(await framed.raw().toBuffer(),size);
+ return sharp(finished,{raw:{...size,channels:4}}).png().toBuffer();
 }
 
 export async function prepareGuideEditForeground(original,removeBackground,template){
