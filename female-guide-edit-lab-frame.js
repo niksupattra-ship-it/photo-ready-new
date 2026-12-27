@@ -9,11 +9,14 @@ import {restoreAcademicUniformDetails} from './academic-uniform-details.js';
 export {planGuideEditLabFrame} from './src/portrait-full-frame.js';
 import {planGuideEditLabFrame} from './src/portrait-full-frame.js';
 
-export async function frameGuideEditLabForeground(png){
+export async function frameGuideEditLabForeground(png,{headroom,keepUnmeasurable=false}={}){
  const original=await sharp(png).metadata(),size=femaleMasterSize(original.width,original.height);
  const native=await sharp(png).resize(size.width,size.height,{fit:'contain',background:'#00000000'}).ensureAlpha().raw().toBuffer();
- const plan=planGuideEditLabFrame(native,size.width,size.height);
- if(!plan)throw Error('ยังวัดขอบรูปไม่ได้ กรุณาใช้ภาพคนและชุดที่เห็นครบ');
+ const plan=planGuideEditLabFrame(native,size.width,size.height,{headroom});
+ if(!plan){
+  if(keepUnmeasurable)return png;
+  throw Error('ยังวัดขอบรูปไม่ได้ กรุณาใช้ภาพคนและชุดที่เห็นครบ');
+ }
  const scaled=await sharp(native,{raw:{...size,channels:4}}).affine([plan.scale,0,0,plan.scale],{background:'#00000000',interpolator:sharp.interpolators.bicubic}).png().toBuffer();
  const meta=await sharp(scaled).metadata(),x=Math.round(plan.x),y=Math.round(plan.y),left=Math.max(0,-x),top=Math.max(0,-y),dx=Math.max(0,x),dy=Math.max(0,y);
  const width=Math.min(meta.width-left,size.width-dx),height=Math.min(meta.height-top,size.height-dy);
