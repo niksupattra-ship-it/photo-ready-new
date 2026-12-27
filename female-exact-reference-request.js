@@ -1,4 +1,4 @@
-import {currentFemaleCompositePayload,prepareFemaleGuideEarSource} from './female-current-composite.js';
+import {createCurrentFemaleGuide,currentFemaleCompositePayload,prepareFemaleGuideEarSource} from './female-current-composite.js';
 import {finishFemaleLabWithFlash,PRODUCTION_LAB_FLASH_PROMPT} from './female-lab-flash-finish.js';
 import path from 'node:path';
 import {readFile} from 'node:fs/promises';
@@ -10,6 +10,7 @@ import {FEMALE_CALIBRATED_GUIDE_OPTIONS} from './female-guide-settings.js';
 import {SOURCE_ORIGINAL_HAIR_ID} from './source-original-hair.js';
 import {readSourceOriginalHairMask} from './source-original-hair-mask.js';
 import {usesOpaquePortraitGuide} from './portrait-guide-reference.js';
+import {FEMALE_NANO_PORTRAIT_PROMPT,FEMALE_NANO_PROCESS_VERSION} from './female-nano-portrait.js';
 
 
 
@@ -36,7 +37,14 @@ export async function generateExactFemalePortrait({input,fields,root,key,chosen,
  const [portrait,hair,outfit]=await Promise.all([input.buffer,originalHairMask?null:hairReference(),readFile(path.join(root,'public',fields.neckOutfitReferencePath.slice(1)))]);
  await onStage('preparing');
  const earSource=removeBackground?await prepareFemaleGuideEarSource(portrait,removeBackground).catch(()=>null):null;
- const prompt=FEMALE_PORTRAIT_PROMPT,preparedFemalePayload=await currentFemaleCompositePayload({prompt,fields:{...fields,hairId},earSource,originalHairMask,files:{person:[{buffer:portrait}],outfit:[{buffer:outfit}],hair:[{buffer:hair}]}},FEMALE_CALIBRATED_GUIDE_OPTIONS);
+ const guideInputs={fields:{...fields,hairId},files:{person:[{buffer:portrait}],outfit:[{buffer:outfit}],hair:[{buffer:hair}]}};
+ if(fields.thaiWholeHeadGuideVersion===FEMALE_NANO_PROCESS_VERSION){
+  const femaleNanoGuide=await createCurrentFemaleGuide(guideInputs,undefined,undefined,undefined,undefined,undefined,
+   {...FEMALE_CALIBRATED_GUIDE_OPTIONS,earSource,originalHairMask});
+  await onStage('generation');
+  return requestPortrait({key,prompt:FEMALE_NANO_PORTRAIT_PROMPT,femaleNanoGuide,singleAttempt:true});
+ }
+ const prompt=FEMALE_PORTRAIT_PROMPT,preparedFemalePayload=await currentFemaleCompositePayload({prompt,...guideInputs,earSource,originalHairMask},FEMALE_CALIBRATED_GUIDE_OPTIONS);
  await onStage('generation');
  const base=await requestPortrait({key,prompt,preparedFemalePayload,femalePreplacedVersion:FEMALE_LAB_PROCESS_VERSION,singleAttempt:true,
   ...(usesOpaquePortraitGuide(fields.neckOutfitReferencePath)?{compositeGuide:true}:{})});

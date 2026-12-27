@@ -10,6 +10,7 @@ import {processProductionPortrait,validateProductionPortrait} from '../productio
 import {createMakeupRequestAudit} from '../makeup-generation-audit.js';
 import {seedreamReviewPayload} from '../seedream-review-transport.js';
 import {requestRunwayCompositePortrait} from '../runway-composite-provider.js';
+import {FEMALE_NANO_PORTRAIT_PROMPT,FEMALE_NANO_PROCESS_VERSION,FEMALE_NANO_RUNWAY_SETTINGS} from '../female-nano-portrait.js';
 import {assertOpaqueGuideReference,runwayImageFixture} from './helpers/runway-image-fixture.js';
 import {proLabPayload} from '../seedream-pro-lab.js';
 import {THAI_OUTFIT_AI_VERSION,THAI_OUTFIT_APPEARANCE_VERSION} from '../thai-outfit-ai-policy.js';
@@ -40,6 +41,43 @@ const evidence=captureFemaleFaceEvidence(landmarks,480,640);
 const png=await sharp({create:{width:480,height:640,channels:4,background:{r:176,g:143,b:127,alpha:.8}}}).png().toBuffer();
 const input={buffer:png,mimetype:'image/png'};
 const fields={...base,femalePreplacedFace:JSON.stringify(evidence),hairId:'seedream-14',neckOutfitReferencePath:'/assets/government-uniforms/female-operational.png'};
+
+test('new female jobs send one guide to Nano Banana 3 and return its transparent PNG without a second matte',async()=>{
+ const result=await sharp({create:{width:1700,height:2260,channels:4,background:'#b08070'}})
+  .extend({left:26,right:26,top:38,bottom:38,background:'#00000000'}).png().toBuffer();
+ const {requests,runwayGenerate}=runwayImageFixture([result]);
+ const audit=createMakeupRequestAudit(args=>requestRunwayCompositePortrait(args,{generate:runwayGenerate}),{requirePolicy:true});
+ const stages=[],mattes=[];
+ const delivered=await processProductionPortrait({
+  input,root,key:'inert',fields:{...fields,thaiWholeHeadGuideVersion:FEMALE_NANO_PROCESS_VERSION,femaleFrameVersion:'seedream-lab-preframed-v1'},
+  requestPortrait:audit.requestPortrait,onStage:async stage=>stages.push(stage),
+  removeBackground:async source=>{mattes.push(source);assert.deepEqual(source,input.buffer);return png;}
+ });
+ assert.equal(requests.length,1);
+ const {referenceImages,promptText,...settings}=requests[0];
+ assert.deepEqual(settings,FEMALE_NANO_RUNWAY_SETTINGS);
+ assert.equal(promptText,FEMALE_NANO_PORTRAIT_PROMPT);
+ assert.doesNotMatch(promptText,/\bimage\s*2\b/i);
+ assert.equal(referenceImages.length,1);
+ const reference=referenceImages[0].uri;
+ assert.match(reference,/^data:image\/png;base64,/);
+ const guide=Buffer.from(reference.split(',')[1],'base64');
+ assert.notDeepEqual(guide,input.buffer);
+ assert.equal((await sharp(guide).metadata()).format,'png');
+ assert.deepEqual(stages,['preparing','generation','edges']);
+ assert.equal(mattes.length,1);
+ assert.deepEqual(delivered,result);
+ assert.deepEqual(audit.snapshot(),{providerCalls:1,makeupPolicyVersion:FEMALE_NANO_PROCESS_VERSION});
+});
+
+test('an opaque Nano Banana output fails instead of delivering or submitting another job',async()=>{
+ const opaque=await sharp({create:{width:480,height:640,channels:4,background:'#f2d5ca'}}).png().toBuffer();
+ const {requests,runwayGenerate}=runwayImageFixture([opaque]);
+ await assert.rejects(requestRunwayCompositePortrait({
+  key:'inert',prompt:FEMALE_NANO_PORTRAIT_PROMPT,femaleNanoGuide:png,singleAttempt:true
+ },{generate:runwayGenerate}),/RUNWAY_ALPHA_INVALID \[nano\]/);
+ assert.equal(requests.length,1);
+});
 
 test('explicit original hair uses the source mask in both production guides while legacy original stays a default',async()=>{
  const mask=await sharp({create:{width:480,height:640,channels:4,background:'transparent'}})

@@ -15,7 +15,10 @@ export function describePortraitFailure(error,english=false){
  if(error?.idpromRecoverableJob){
   return make('recover_result','AI finished — recover your photo','The photo was generated, but Studio could not finish displaying it. Choose Recover original result to reopen the SAME job without another AI generation or credit reservation.','AI สร้างรูปเสร็จแล้ว · รับผลเดิมได้','AI สร้างรูปสำเร็จ แต่ Studio เปิดผลไม่ครบ กด “รับผลเดิม” เพื่อเปิดงานเดิม โดยไม่สร้างซ้ำหรือจองเครดิตใหม่');
  }
- const model=error?.runwayStage==='base'?'Seedream 5.5':error?.runwayStage==='flash'?'Flash 5.0':'';
+ if(code==='RUNWAY_ALPHA_INVALID'){
+  return make('provider_output','Transparent photo not returned','Nano Banana 3 returned a photo with invalid transparency. Try again with the same source photo.','AI ส่งรูปโปร่งใสไม่สมบูรณ์','Nano Banana 3 ส่งรูปที่พื้นหลังโปร่งใสไม่สมบูรณ์ กรุณาลองอีกครั้งด้วยรูปเดิม');
+ }
+ const model=error?.runwayStage==='nano'?'Nano Banana 3':error?.runwayStage==='base'?'Seedream 5.5':error?.runwayStage==='flash'?'Flash 5.0':'';
  if(code==='RUNWAY_TASK_FAILED'||code==='RUNWAY_TASK_CANCELLED'){
   const en=`${model||'The image provider'} stopped before returning a photo. Your source photo is kept. Try the same photo again.`;
   const th=`${model||'ผู้ให้บริการ AI'} หยุดประมวลผลก่อนส่งรูปกลับมา รูปต้นฉบับยังอยู่ กด “ลองอีกครั้ง” เพื่อใช้รูปเดิม`;

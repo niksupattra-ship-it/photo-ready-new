@@ -6,7 +6,8 @@ import {planGuideEditLabFrame,portraitCanvasSize} from './portrait-full-frame.js
 import {protectedPreviewMetadata} from './protected-output-contract.js';
 import {femalePromptCacheKeyForOutfit} from '../female-prompt-cache-key.js';
 import {MALE_LAB_PROCESS_VERSION,maleLabCacheRevision} from '../male-lab-contract.js';
-import {FEMALE_LAB_PROCESS_VERSION as FEMALE_EXACT_PROMPT_VERSION,isFemaleCompositeProcessVersion} from '../female-portrait-prompt.js';
+import {FEMALE_LAB_PROCESS_VERSION,isFemaleCompositeProcessVersion} from '../female-portrait-prompt.js';
+import {FEMALE_NANO_PROCESS_VERSION as FEMALE_EXACT_PROMPT_VERSION} from '../female-nano-portrait.js';
 import {measureCatalogueHairReference,measureMaleCatalogueHairReference} from '../female-reference-evidence-client.js';
 import {createPortraitGuideAnalyzer} from './portrait-guide-face.js';
 import {FEMALE_HAIR_SUBMISSION_REVISION,shouldRecoverHairSubmission} from './female-hair-submission.js';
@@ -610,7 +611,7 @@ async function composePortrait(headBlob,adjust={scale:1,x:0,y:0},templatePath='/
   const image=await decodedPortraitImage(headBlob),w=image.naturalWidth||image.width,h=image.naturalHeight||image.height;
   let scale=Math.min(900/w,1200/h),hX=(900-w*scale)/2,hY=(1200-h*scale)/2;
   const preframed=headBlob.idpromEnglishFramingVersion==='seedream-lab-preframed-v1';
-  const completedLabFrame=preframed||headBlob.idpromMakeupPolicyVersion===FEMALE_EXACT_PROMPT_VERSION;
+  const completedLabFrame=preframed||[FEMALE_EXACT_PROMPT_VERSION,FEMALE_LAB_PROCESS_VERSION].includes(headBlob.idpromMakeupPolicyVersion);
   // Position the complete native master like a Studio layer: one X/Y scale,
   // 7% crown clearance and lower/side overflow kept outside the viewport.
   if(!preframed&&(completedLabFrame||headBlob.idpromMaleLabProcessVersion===MALE_LAB_PROCESS_VERSION)){
@@ -6562,7 +6563,7 @@ const selectionScope=liveLegacyWarningScope(),sequence=++photoPickSequenceRef.cu
   initialProcessedMasterRef.current=headNeckTransparent;
   initialFemaleMakeupRef.current=(portraitMode||originalFile?.idpromPortraitMode||gender)==='female'&&originalFile?.idpromFemaleEyeStyle==='makeup'?femaleFinishAnchor(originalFile,headNeckTransparent):null;
   editCache.current={master:headNeckTransparent,lock:composed.lock};setLiveCanvasVisible(false);
-  if(headNeckTransparent.idpromMakeupPolicyVersion===FEMALE_EXACT_PROMPT_VERSION){beautyRef.current={...DEFAULT_BEAUTY};setBeauty({...DEFAULT_BEAUTY});}
+  if([FEMALE_EXACT_PROMPT_VERSION,FEMALE_LAB_PROCESS_VERSION].includes(headNeckTransparent.idpromMakeupPolicyVersion)){beautyRef.current={...DEFAULT_BEAUTY};setBeauty({...DEFAULT_BEAUTY});}
   if(headMasterPreview)URL.revokeObjectURL(headMasterPreview);
   const masterPreviewURL=URL.createObjectURL(headNeckTransparent);setHeadMasterPreview(masterPreviewURL);setHeadPreviewLock(composed.lock);
   setHeadAdjust({scale:1,x:0,y:0,rotation:0});liveAdjustRef.current={scale:1,x:0,y:0,rotation:0};setPlacementLocked(false);lockedPlacementRef.current=null;lockedMasterRef.current=null;hairResultCacheRef.current.clear();preparedHairBaseRef.current=null;lastHairDonorRef.current=null;setCollarWarp(0);liveCollarWarpRef.current=0;setCollarHeight(0);liveCollarHeightRef.current=0;setNeckAdjust({width:0,length:0});liveNeckAdjustRef.current={width:0,length:0};

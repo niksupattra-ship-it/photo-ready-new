@@ -4,6 +4,8 @@ import {prepareCurrentFemaleForeground,frameProductionLabFinal} from './female-c
 import {hasFemaleExactPromptMarker,isFemaleCompositeProcessVersion,usesFemaleExactPrompt} from './female-portrait-prompt.js';
 import {parseFemaleFaceEvidence} from './female-preplaced-face-contract.js';
 import {generateExactFemalePortrait} from './female-exact-reference-request.js';
+import {FEMALE_NANO_PROCESS_VERSION} from './female-nano-portrait.js';
+import {restoreAcademicUniformDetails} from './academic-uniform-details.js';
 import {SOURCE_ORIGINAL_HAIR_ID} from './source-original-hair.js';
 import {readSourceOriginalHairMask} from './source-original-hair-mask.js';
 import {usesMaleLabProcess} from './male-lab-contract.js';
@@ -258,6 +260,11 @@ export async function processProductionPortrait({input,fields,root,removeBackgro
  // legacy paired Makeup, reference boards or automatic repair generations.
  if(usesFemaleExactPrompt(fields)){
   const result=await generateExactFemalePortrait({input,fields,root,key,chosen:requestedHair,currentHair,requestPortrait,onStage,removeBackground});
+  if(fields.thaiWholeHeadGuideVersion===FEMALE_NANO_PROCESS_VERSION){
+   // Runway returned a PNG with validated native alpha and final framing.
+   await onStage('edges');
+   return restoreAcademicUniformDetails(result.png,fields.neckOutfitReferencePath);
+  }
   await onStage('matting');const foreground=await prepareCurrentFemaleForeground(result.png,removeBackground,fields.neckOutfitReferencePath);
   // Only new female jobs marked by the server use the same bicubic viewport as the lab.
   const delivered=fields.femaleFrameVersion==='seedream-lab-preframed-v1'?await frameProductionLabFinal(foreground):foreground;
