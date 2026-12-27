@@ -154,10 +154,15 @@ test('pose checks allow small landmark variation and flag a clear change of turn
 
 test('a reversed pose from Muse stops before Flash and a reversed pose from Flash stops before final matting',async()=>{
  const asset=new URL('../public/assets/government-uniforms/female-operational-example.jpg',import.meta.url);
- const source=await sharp(await readFile(asset)).rotate(10,{background:'#ecebeb'}).png().toBuffer();
+ const source=await sharp(await readFile(asset)).rotate(16,{background:'#ecebeb'}).png().toBuffer();
  const flipped=await sharp(source).flop().png().toBuffer();
  const {width,height}=await sharp(source).metadata();
- const measured={...evidence,width,height};
+ const radians=16*Math.PI/180,cos=Math.cos(radians),sin=Math.sin(radians);
+ const points=Object.fromEntries(Object.entries(evidence.points).map(([id,p])=>{
+  const x=(p.x-.5)*evidence.width,y=(p.y-.4)*evidence.height;
+  return [id,{x:.5+(x*cos-y*sin)/width,y:.4+(x*sin+y*cos)/height}];
+ }));
+ const measured={...evidence,width,height,points};
  for(const stage of ['muse','flash']){
   const {requests,runwayGenerate}=runwayImageFixture(stage==='muse'?[flipped]:[source,flipped]);
   const matteSources=[];

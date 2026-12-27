@@ -557,7 +557,8 @@ export async function fitLabRegisteredHairV2(hair,target,evidence,renderScale=1,
  // the exact similarity matrix in one pass; never approximate it by moving
  // the face or changing separate horizontal/vertical scale factors.
  const angle=Math.atan2(matrix.b,matrix.a);
- if(Math.abs(angle)>.20)throw Error('Hair reference angle is incompatible');
+ const guideRoll=Math.atan2((to[263].y-to[33].y)*H,(to[263].x-to[33].x)*W);
+ if(Math.abs(angle-guideRoll)>.20)throw Error('Hair reference angle is incompatible');
  const {g:geom,points:local}=labLocalLandmarks(evidence);
  const guidePoint=p=>({x:target.left+((p.x-geom.minX)*geom.q+3)*target.width/geom.width,y:target.top+((p.y-geom.minY)*geom.q+3)*target.height/geom.height});
  const head=labHeadAnchors(target,evidence),polygon=geom.polygon.map(guidePoint);
