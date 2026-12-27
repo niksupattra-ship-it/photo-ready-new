@@ -11,6 +11,8 @@ import {createMakeupRequestAudit} from '../makeup-generation-audit.js';
 import {seedreamReviewPayload} from '../seedream-review-transport.js';
 import {requestRunwayCompositePortrait} from '../runway-composite-provider.js';
 import {FEMALE_NANO_PORTRAIT_PROMPT,FEMALE_NANO_PROCESS_VERSION,FEMALE_NANO_RUNWAY_SETTINGS} from '../female-nano-portrait.js';
+import {retouchFemaleSkinPixels} from '../female-natural-skin-retouch.js';
+import {detectPortraitRetouchFace} from '../female-retouch-face-detection.js';
 import {assertOpaqueGuideReference,runwayImageFixture} from './helpers/runway-image-fixture.js';
 import {proLabPayload} from '../seedream-pro-lab.js';
 import {THAI_OUTFIT_AI_VERSION,THAI_OUTFIT_APPEARANCE_VERSION} from '../thai-outfit-ai-policy.js';
@@ -60,6 +62,8 @@ test('new female jobs send one guide to Nano Banana 3 and frame native alpha wit
  const {referenceImages,promptText,...settings}=requests[0];
  assert.deepEqual(settings,FEMALE_NANO_RUNWAY_SETTINGS);
  assert.equal(promptText,FEMALE_NANO_PORTRAIT_PROMPT);
+ assert.match(promptText,/Preserve fine natural pores, authentic skin texture/);
+ assert.doesNotMatch(promptText,/porcelain-like skin|1\.5 shades|barely perceptible pores/);
  assert.doesNotMatch(promptText,/\bimage\s*2\b/i);
  assert.equal(referenceImages.length,1);
  const reference=referenceImages[0].uri;
@@ -78,6 +82,49 @@ test('new female jobs send one guide to Nano Banana 3 and frame native alpha wit
  assert.equal(alpha(0,height-1),255);
  assert.equal(alpha(width-1,height-1),255);
  assert.deepEqual(audit.snapshot(),{providerCalls:1,makeupPolicyVersion:FEMALE_NANO_PROCESS_VERSION});
+});
+
+test('local skin finish evens cheek tone and strengthens fine detail while preserving protected pixels',async()=>{
+ const width=500,height=640;
+ const face={box:{x:150,y:126,w:200,h:260},points:[
+  {x:205,y:227},{x:295,y:227},{x:250,y:278},{x:218,y:322},{x:282,y:322}
+ ]};
+ for(const complexion of [[223,186,169],[102,74,58]]){
+  const source=Buffer.alloc(width*height*4);
+  for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+   if(y<115||x<132||x>367)continue;
+   const p=(y*width+x)*4;
+   const shadow=-17*Math.exp(-((x-195)**2+(y-285)**2)/65);
+   const detail=x%4===0||x%4===1?3:-3;
+   const color=y<450?complexion.map(c=>Math.round(c+shadow+detail)):[225,225,240];
+   source.set([...color,255],p);
+  }
+  const result=await retouchFemaleSkinPixels(source,width,height,face);
+  assert.notStrictEqual(result,source);
+  const red=(buffer,x,y)=>buffer[(y*width+x)*4];
+  assert(red(result,195,285)>red(source,195,285),'the small cheek shadow is lifted');
+  const texture=buffer=>{
+   let total=0;
+   for(let y=272;y<306;y++)for(let x=189;x<207;x+=4)total+=red(buffer,x,y)-red(buffer,x+1,y);
+   return total;
+  };
+  const beforeTexture=texture(source),afterTexture=texture(result);
+  assert(afterTexture>beforeTexture&&afterTexture<beforeTexture*1.2,'fine skin texture is strengthened within a small range');
+  for(let i=3;i<source.length;i+=4)assert.equal(result[i],source[i]);
+  for(const [x,y,w,h] of [[145,199,210,53],[232,257,35,49],[205,320,90,28],[0,450,width,190]]){
+   for(let row=y;row<y+h;row++){
+    const start=(row*width+x)*4,end=start+w*4;
+    assert.deepEqual(result.subarray(start,end),source.subarray(start,end));
+   }
+  }
+  const uncertain={...face,points:[face.points[0],{x:295,y:270},...face.points.slice(2)]};
+  assert.strictEqual(await retouchFemaleSkinPixels(source,width,height,uncertain),source);
+ }
+});
+
+test('bundled local detector leaves portraits without clear face landmarks unretouched',async()=>{
+ const width=480,height=640,pixels=Buffer.alloc(width*height*4,128);
+ assert.equal(await detectPortraitRetouchFace(pixels,width,height),null);
 });
 
 test('an opaque Nano Banana output fails instead of delivering or submitting another job',async()=>{
