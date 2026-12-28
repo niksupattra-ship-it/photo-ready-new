@@ -31,8 +31,8 @@ import {ORIGINAL_PORTRAIT_AI_VERSION} from '../original-portrait-ai.js';
 import {FEMALE_SINGLE_FINISH_VERSION} from '../female-single-finish-policy.js';
 import {SOURCE_ORIGINAL_HAIR_ID} from '../source-original-hair.js';
 import {MALE_LAB_PROCESS_VERSION,MALE_LAB_PROMPT,MALE_LAB_FLASH_PROMPT} from '../male-lab-contract.js';
-import {MALE_BUZZ_CUT_BASE_PROMPT,MALE_BUZZ_CUT_FLASH_PROMPT} from '../male-composite-hair-prompts.js';
-import {MALE_BUZZ_CUT_ID} from '../hairstyle-catalog.js';
+import {MALE_BUZZ_CUT_BASE_PROMPT,MALE_BUZZ_CUT_FLASH_PROMPT,MALE_CREW_CUT_BASE_PROMPT,MALE_CREW_CUT_FLASH_PROMPT} from '../male-composite-hair-prompts.js';
+import {MALE_BUZZ_CUT_ID,MALE_CREW_CUT_ID} from '../hairstyle-catalog.js';
 import {currentMaleCompositePayload} from '../male-current-composite.js';
 const root=new URL('..',import.meta.url).pathname;
 const base={faceIdentityBox:JSON.stringify([.2,.1,.8,.7]),thaiAdaptiveFaceGeometry:JSON.stringify({version:1,faceAspect:1.48,jawRatio:.75,eyeRatio:.53}),portraitMode:'female',femaleEyeStyle:'makeup',thaiWholeHeadGuideVersion:VERSION,thaiOutfitAiVersion:THAI_OUTFIT_AI_VERSION,thaiOutfitAppearanceVersion:THAI_OUTFIT_APPEARANCE_VERSION,thaiBodyGeometryVersion:THAI_BODY_GEOMETRY_VERSION,thaiCollarlessVersion:THAI_COLLARLESS_VERSION,thaiRealFaceVersion:THAI_REAL_FACE_VERSION,thaiPortraitPolishVersion:THAI_PORTRAIT_POLISH_VERSION,thaiCollarContextVersion:THAI_COLLAR_CONTEXT_VERSION,thaiFemaleHeadSizeVersion:THAI_FEMALE_HEAD_SIZE_VERSION,englishStudioFinishVersion:ENGLISH_FEMALE_BALANCED_PROPORTION_VERSION,englishOutfitFidelityVersion:ENGLISH_OUTFIT_FIDELITY_VERSION,portraitComposition:'en-outfit-body-v1',studioSkinVersion:ORIGINAL_PORTRAIT_AI_VERSION,femaleFinishSingleVersion:FEMALE_SINGLE_FINISH_VERSION,singlePassPortraitVersion:'single-pass-portrait-v1',hairReferenceVersion:'picker-hair-v1'};
@@ -391,7 +391,7 @@ test('male composite accepts every current uploaded hairstyle and rejects retire
  assert.throws(()=>resolveMaleCompositeHair({...productionHair('seedream-33'),file:'99.png'}));
 });
 
-test('new male hairstyles keep their references and use the regular production prompts',async()=>{
+test('male references 200–202 use the crew cut prompts only for style 200',async()=>{
  const {COMPACT_MALE_HAIR_CATALOG}=await import('../english-male-hair-catalog.js');
  const outfitPath='/assets/job-uniforms/male-job-navy-three-piece-burgundy-tie.png';
  const outfit=await readFile(root+'public'+outfitPath);
@@ -410,8 +410,10 @@ test('new male hairstyles keep their references and use the regular production p
   const hairPng=await readFile(root+'public/assets/male-hairstyles/references/'+hair.file);
   const guide=await currentMaleCompositePayload({files:{person:[input],outfit:[{buffer:outfit}],hair:[{buffer:hairPng}]},fields:requestFields,earSource:mask});
   assert.deepEqual(stages,['preparing','generation','flash','matting','edges']);
+  const crew=hair.id===MALE_CREW_CUT_ID;
   assert.deepEqual(requests.map(({model,promptText})=>[model,promptText]),[
-   ['seedream5.5',MALE_LAB_PROMPT],['seedream5_flash',MALE_LAB_FLASH_PROMPT]
+   ['seedream5.5',crew?MALE_CREW_CUT_BASE_PROMPT:MALE_LAB_PROMPT],
+   ['seedream5_flash',crew?MALE_CREW_CUT_FLASH_PROMPT:MALE_LAB_FLASH_PROMPT]
   ]);
   for(const {promptText} of requests)assert(promptText.length<=4000);
   await assertOpaqueGuideReference(requests[0].referenceImages,Buffer.from(guide.image[0].split(',')[1],'base64'));
@@ -419,14 +421,14 @@ test('new male hairstyles keep their references and use the regular production p
  }
 });
 
-test('khaki outfits preserve RGB guide delivery and use special male prompts only for the buzz cut',async()=>{
+test('khaki outfits preserve RGB guide delivery with separate buzz and crew cut prompts',async()=>{
  const outfitRoot='/assets/government-uniforms/';
  const femaleKhaki=['operational','academic','senior','employee'].map(level=>({...fields,neckOutfitReferencePath:outfitRoot+'female-khaki-'+level+'.png'}));
  const police={portraitMode:'male',femaleEyeStyle:'natural',thaiOutfitAiVersion:THAI_OUTFIT_AI_VERSION,
   portraitComposition:'en-outfit-body-v1',englishStudioFinishVersion:englishTemplateBodyFinishForGender('male'),
   neckOutfitReferencePath:outfitRoot+'male-police-khaki.png',maleLabProcessVersion:MALE_LAB_PROCESS_VERSION,
   hairId:'seedream-33',hairReferenceVersion:'picker-hair-v1',femalePreplacedFace:JSON.stringify(evidence)};
- for(const selected of [...femaleKhaki,police,{...police,hairId:MALE_BUZZ_CUT_ID}]){
+ for(const selected of [...femaleKhaki,police,{...police,hairId:MALE_BUZZ_CUT_ID},{...police,hairId:MALE_CREW_CUT_ID,creditKind:'hairstyle'}]){
   const {requests,runwayGenerate}=runwayImageFixture([png,png]);
   let guide;
   const requestPortrait=args=>{
@@ -437,8 +439,9 @@ test('khaki outfits preserve RGB guide delivery and use special male prompts onl
   await processProductionPortrait({input,fields:selected,root,key:'inert',removeBackground:async()=>png,requestPortrait});
   const male=selected.portraitMode==='male';
   const buzzCut=male&&selected.hairId===MALE_BUZZ_CUT_ID;
-  const basePrompt=buzzCut?MALE_BUZZ_CUT_BASE_PROMPT:male?MALE_LAB_PROMPT:FEMALE_PORTRAIT_PROMPT;
-  const flashPrompt=buzzCut?MALE_BUZZ_CUT_FLASH_PROMPT:male?MALE_LAB_FLASH_PROMPT:PRODUCTION_LAB_FLASH_PROMPT;
+  const crewCut=male&&selected.hairId===MALE_CREW_CUT_ID;
+  const basePrompt=buzzCut?MALE_BUZZ_CUT_BASE_PROMPT:crewCut?MALE_CREW_CUT_BASE_PROMPT:male?MALE_LAB_PROMPT:FEMALE_PORTRAIT_PROMPT;
+  const flashPrompt=buzzCut?MALE_BUZZ_CUT_FLASH_PROMPT:crewCut?MALE_CREW_CUT_FLASH_PROMPT:male?MALE_LAB_FLASH_PROMPT:PRODUCTION_LAB_FLASH_PROMPT;
   assert.deepEqual(requests.map(({model,promptText})=>[model,promptText]),[
    ['seedream5.5',basePrompt],['seedream5_flash',flashPrompt]
   ]);

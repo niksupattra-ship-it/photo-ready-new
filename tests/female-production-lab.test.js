@@ -314,7 +314,7 @@ test('male lab sends only 5.5 result to male Flash with separate prompt and matt
  assert.equal((await fetch(base,{method:'POST',body:f})).status,202);assert.equal(requests.length,2);
 });
 
-for(const [style,owner] of [[37,true],[37,false],[201,true],[202,false]]){
+for(const [style,owner] of [[37,true],[37,false],[200,true],[201,true],[202,false]]){
  test(`male lab uses the guide and expected prompts for style ${style} (${owner?'owner':'BYOK'})`,async t=>{
   const {registerMaleProductionLab,MALE_LAB_FLASH_PROMPT}=await import('../female-production-lab.js');
   if(owner){
@@ -339,6 +339,10 @@ for(const [style,owner] of [[37,true],[37,false],[201,true],[202,false]]){
    assert.equal(createHash('sha256').update(flashPrompt).digest('hex'),'f47545cffdc4110ce0877afda9d1ff8e631f2ec5bb51ed6d9fa55082b0b222d5');
    assert.match(basePrompt,/forehead or temple skin only/);
    assert.doesNotMatch(flashPrompt,/naturally flowing strands/);
+  }else if(style===200){
+   assert.match(basePrompt,/low top slightly longer than the tapered sides/);
+   assert.match(flashPrompt,/its nearly straight hairline/);
+   assert.doesNotMatch(flashPrompt,/evenly clipped low buzz cut|naturally flowing strands/);
   }else{
    assert.equal(basePrompt,await getPrompt('/prompt'));
    assert.equal(flashPrompt,MALE_LAB_FLASH_PROMPT);
