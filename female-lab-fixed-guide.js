@@ -10,7 +10,7 @@ import {femaleFaceCropGeometry,FEMALE_FACE_OUTLINE,parseFemaleFaceEvidence} from
 import {seedreamProPayload} from './seedream-pro-payload.js';
 import {measureUniformAnchors} from './src/portrait-uniform-fit.js';
 import {measureGuideCollarOpening} from './guide-collar-opening.js';
-import {FEMALE_NAVY_BUTTON_UP_TEMPLATE,FEMALE_NAVY_BUTTON_UP_PROPORTIONS} from './female-guide-settings.js';
+import {FEMALE_NAVY_BUTTON_UP_TEMPLATE,FEMALE_NAVY_BUTTON_UP_PROPORTIONS,FEMALE_WIDE_ROUND_NECK_SCALE,usesFemaleWideRoundNeckFit} from './female-guide-settings.js';
 
 // The approved government template is the reference for legacy guide modes.
 const W=768,H=1024;
@@ -659,9 +659,13 @@ export async function createFixedFemaleLabBase(outfit,face,hair=null,evidence=nu
  const navyButtonUp=adaptive&&!matchOutfitHead&&previousAnchors&&
   (templatePath?templatePath===FEMALE_NAVY_BUTTON_UP_TEMPLATE:uploadName===navyButtonUpFilename);
  const headMultiplier=labAdaptiveRegistration?1:guideHeadMultiplier*(navyButtonUp?FEMALE_NAVY_BUTTON_UP_PROPORTIONS.headScale:1);
- const alignedLayout=previousAnchors?await alignJobGuideGarment(outfit,nativeLayout,previousAnchors,matchOutfitHead):nativeLayout;
+ // Keep the original face size while scaling wide round-neck garments
+ // around their own collar anchors.
+ const wideRoundNeck=labAdaptiveRegistration&&!matchOutfitHead&&usesFemaleWideRoundNeckFit(templatePath);
+ const garmentReference=wideRoundNeck?{shoulderSpan:nativeLayout.shoulderSpan*FEMALE_WIDE_ROUND_NECK_SCALE}:previousAnchors;
+ const alignedLayout=garmentReference?await alignJobGuideGarment(outfit,nativeLayout,garmentReference,matchOutfitHead):nativeLayout;
  const layoutForGuide=matchOutfitHead||labAdaptiveRegistration?alignedLayout:nativeLayout;
- const faceSpan=matchOutfitHead&&previousAnchors?previousAnchors.shoulderSpan:layoutForGuide.shoulderSpan;
+ const faceSpan=wideRoundNeck?nativeLayout.shoulderSpan:matchOutfitHead&&previousAnchors?previousAnchors.shoulderSpan:layoutForGuide.shoulderSpan;
  let target=await fixedLabFacePlacement(face,layoutForGuide,{headScale,faceSpan});
  if(khaki)target=await placeKhakiGuideFace(face,layoutForGuide,target,evidence,guideHeadMultiplier,neckRise,khakiGrowth);
  else if(adaptive&&evidence){
@@ -732,7 +736,7 @@ export async function createFixedFemaleLabBase(outfit,face,hair=null,evidence=nu
  // Extend the original tapered neck backing beneath the chest; garment stays topmost.
  const neckWidth=labAdaptiveRegistration?await labCollarBackingWidth(layoutForGuide):(navyButtonUp?FEMALE_NAVY_BUTTON_UP_PROPORTIONS.neckWidth:1)*(guideProportions?.neckWidth??1);
  const garmentLayer=await renderRegisteredGarment(outfit,layout,garment,renderScale);
- const collarOpening=fillNeck&&labAdaptiveRegistration&&fillCollarOpening
+ const collarOpening=fillNeck&&labAdaptiveRegistration&&(fillCollarOpening||wideRoundNeck)
   ?await measureGuideCollarOpening(garmentLayer.input,{cx,span,collar,renderScale}):null;
  const neck=labAdaptiveRegistration?labJawNeckBacking({target,evidence,collar,colour,renderScale,widthScale:neckWidth,alignUpperCollar,collarOpening}):extendedGuideNeckBacking({cx,span,chin,collar,colour,renderScale,growth:khakiGrowth,widthScale:neckWidth});
  const faceImage=renderScale===1?target.placed:await sharp(face).resize({width:target.width*renderScale,height:target.height*renderScale,fit:labAdaptiveRegistration?'inside':'fill'}).png().toBuffer();
