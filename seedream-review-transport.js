@@ -1,6 +1,7 @@
 import {FEMALE_LAB_PROCESS_VERSION,FEMALE_PORTRAIT_PROMPT} from './female-portrait-prompt.js';
 import {femaleRequestProof,logFemaleRequestProof} from './female-request-proof.js';
 import {MALE_LAB_PROMPT} from './male-lab-contract.js';
+import {MALE_BUZZ_CUT_BASE_PROMPT} from './male-composite-hair-prompts.js';
 import {PRODUCTION_LAB_FLASH_PROMPT} from './female-lab-flash-prompt.js';
 import {FEMALE_SEEDREAM_FLASH_PROCESS_VERSION,FEMALE_SEEDREAM_FLASH_PROMPT} from './female-seedream-flash-portrait.js';
 // Transport for the isolated review server; no production route or key fallback.
@@ -14,7 +15,7 @@ export function seedreamLabPayload(prompt,image){
 export function seedreamReviewPayload({prompt,portrait,portraitMime='image/png',hair,hairMime='image/png',identity,makeup,outfit,outfitMime='image/png',skinReference,neckReference,neckShapeReference,hairPlacementReference,compositionReference,makeupStudioReference,outfitDetailReference,adaptiveComposition,femaleExactPromptVersion,femalePreplacedVersion,femaleFinishingVersion,preparedFemalePayload,preparedMalePayload,outputSize},{keepPortraitBuffer=false}={}){
  if(preparedMalePayload){
   const p=preparedMalePayload;
-  if(prompt!==MALE_LAB_PROMPT||p.prompt!==prompt||p.model!=='dola-seedream-5-5-261028'||p.size!=='1344x1792'||!Array.isArray(p.image)||!p.image[0]?.startsWith('data:image/png;base64,')||p.image.length!==1||p.output_format!=='png'||p.response_format!=='b64_json'||p.watermark!==false)throw Error('Invalid current male payload');
+  if(![MALE_LAB_PROMPT,MALE_BUZZ_CUT_BASE_PROMPT].includes(prompt)||p.prompt!==prompt||p.model!=='dola-seedream-5-5-261028'||p.size!=='1344x1792'||!Array.isArray(p.image)||!p.image[0]?.startsWith('data:image/png;base64,')||p.image.length!==1||p.output_format!=='png'||p.response_format!=='b64_json'||p.watermark!==false)throw Error('Invalid current male payload');
   return p;
  }
  if(femalePreplacedVersion){

@@ -2,6 +2,7 @@ import sharp from 'sharp';
 import {seedreamReviewPayload,REVIEW_SEEDREAM_MODEL} from './seedream-review-transport.js';
 import {FEMALE_LAB_PROCESS_VERSION} from './female-portrait-prompt.js';
 import {MALE_LAB_FLASH_PROMPT} from './male-lab-contract.js';
+import {MALE_BUZZ_CUT_FLASH_PROMPT} from './male-composite-hair-prompts.js';
 import {PRODUCTION_LAB_FLASH_PROMPT} from './female-lab-flash-prompt.js';
 import {requestRunwayFemaleImage,runwayErrorDetail} from './runway-female-lab-transport.js';
 import {femaleBytesHash} from './female-request-proof.js';
@@ -54,7 +55,7 @@ export async function requestRunwayCompositePortrait(options,{generate=requestRu
  const maleBase=Boolean(options.preparedMalePayload);
  const currentFemaleFlash=options.femaleFinishingVersion===FEMALE_SEEDREAM_FLASH_PROCESS_VERSION;
  const femaleFlash=currentFemaleFlash||options.femaleFinishingVersion===FEMALE_LAB_PROCESS_VERSION&&options.prompt===PRODUCTION_LAB_FLASH_PROMPT;
- const maleFlash=!options.femaleFinishingVersion&&options.prompt===MALE_LAB_FLASH_PROMPT;
+ const maleFlash=!options.femaleFinishingVersion&&[MALE_LAB_FLASH_PROMPT,MALE_BUZZ_CUT_FLASH_PROMPT].includes(options.prompt);
  const stage=femaleBase||maleBase?'base':femaleFlash||maleFlash?'flash':null;
  const payload=seedreamReviewPayload(options,{keepPortraitBuffer:stage==='flash'});
  if(!stage)return requestRunwayPayload({key:options.key,payload,generate,fetchImpl,timeoutMs});

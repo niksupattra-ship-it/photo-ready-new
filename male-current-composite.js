@@ -2,7 +2,8 @@ import {createMaleFemaleStyleGuide} from './male-lab-female-style-guide.js';
 import {prepareFemaleGuideEarSource} from './female-current-composite.js';
 import {maleTrialCatalogue,maleTrialHairForId,maleHairReferencePath} from './male-trial-catalogue.js';
 import {female55LabPayloadFrom,FEMALE_55_LAB_PROMPT} from './female-55-lab-prompt.js';
-import {MALE_LAB_PROMPT,MALE_LAB_FLASH_PROMPT,usesMaleLabProcess} from './male-lab-contract.js';
+import {MALE_LAB_FLASH_PROMPT,usesMaleLabProcess} from './male-lab-contract.js';
+import {MALE_BUZZ_CUT_BASE_PROMPT,MALE_BUZZ_CUT_FLASH_PROMPT,maleTrialBasePrompt} from './male-composite-hair-prompts.js';
 import {finishFemaleLabWithFlash} from './female-lab-flash-finish.js';
 import {productionHair,THAI_FREE_MALE_HAIR_IDS} from './hairstyle-catalog.js';
 import {ENGLISH_STUDIO_FREE_HAIR_IDS} from './src/english-studio-hair-policy.js';
@@ -16,10 +17,10 @@ import path from 'node:path';
 
 export const createCurrentMaleGuide=createMaleFemaleStyleGuide;
 const fromGuide=female55LabPayloadFrom(()=>{throw Error('Missing complete guide');},FEMALE_55_LAB_PROMPT,'1344x1792');
-export async function currentMaleCompositePayload(options){
+export async function currentMaleCompositePayload(options,{hairId}={}){
  const guide=options.files?.guide?.[0]?.buffer;
  const payload=await fromGuide(guide?options:{files:{guide:[{buffer:await createCurrentMaleGuide(options)}]}});
- return {...payload,prompt:MALE_LAB_PROMPT};
+ return {...payload,prompt:maleTrialBasePrompt(hairId)};
 }
 export function resolveMaleCompositeHair(chosen,fields={}){
  const english=fields.interfaceLanguage==='en'&&fields.thaiOutfitAiVersion!=='th-full-outfit-ai-v1';
@@ -35,7 +36,8 @@ export async function runMaleCompositeGeneration({preparedMalePayload,key,reques
  const base=await requestPortrait({key,prompt:preparedMalePayload.prompt,preparedMalePayload,singleAttempt:true,...(compositeGuide?{compositeGuide}:{})});
  await onBase(base.png);
  await onStage('flash');
- const png=await finishFemaleLabWithFlash(base.png,{key,prompt:MALE_LAB_FLASH_PROMPT,allowDifferentSize:true,requestPortrait});
+ const flashPrompt=preparedMalePayload.prompt===MALE_BUZZ_CUT_BASE_PROMPT?MALE_BUZZ_CUT_FLASH_PROMPT:MALE_LAB_FLASH_PROMPT;
+ const png=await finishFemaleLabWithFlash(base.png,{key,prompt:flashPrompt,allowDifferentSize:true,requestPortrait});
  console.info('Male lab/live generation proof:',JSON.stringify({requestSha256,model:preparedMalePayload.model,guideSha256:sha256(Buffer.from(preparedMalePayload.image[0].split(',')[1],'base64')),baseSha256:sha256(base.png),flashSha256:sha256(png)}));
  return {...base,png};
 }
@@ -49,7 +51,9 @@ export async function generateExactMalePortrait({input,fields,root,key,chosen,re
  if(selected&&!reference)throw Error('Missing current male hairstyle reference');
  const [outfit,hair]=await Promise.all([readFile(path.join(root,'public',fields.neckOutfitReferencePath.slice(1))),reference?readFile(path.join(root,'public',reference.slice(1))):null]);
  const earSource=removeBackground?await prepareFemaleGuideEarSource(input.buffer,removeBackground).catch(()=>null):null;
- const preparedMalePayload=await currentMaleCompositePayload({earSource,originalHairMask,files:{person:[input],outfit:[{buffer:outfit}],hair:[{buffer:hair}]},fields});
+ const preparedMalePayload=await currentMaleCompositePayload({
+  earSource,originalHairMask,files:{person:[input],outfit:[{buffer:outfit}],hair:[{buffer:hair}]},fields
+ },{hairId:selected?.id});
  const compositeGuide=usesOpaquePortraitGuide(fields.neckOutfitReferencePath,selected?.id);
  return runMaleCompositeGeneration({preparedMalePayload,key,requestPortrait,compositeGuide,onStage});
 }

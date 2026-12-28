@@ -2,12 +2,18 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {ENGLISH_MALE_HAIR_CATALOG} from '../english-male-hair-catalog.js';
-import {THAI_FREE_MALE_HAIR_IDS} from '../hairstyle-catalog.js';
+import {THAI_FREE_MALE_HAIR_IDS,HAIR_DESIGN_VERSION,MALE_BUZZ_CUT_ID,maleHairPolicyVersion} from '../hairstyle-catalog.js';
 import {isThaiOutfitPath} from '../thai-outfit-ai-policy.js';
 import {SOURCE_ORIGINAL_HAIR_ID} from '../source-original-hair.js';
 const editor=await readFile(new URL('../src/studio-editor.jsx',import.meta.url),'utf8');
 const start=editor.indexOf(' const isSourceOrCurrentMaleHair='),end=editor.indexOf(' const cancelThaiHair=',start);
 const run=new Function('env','SOURCE_ORIGINAL_HAIR_ID','with(env){'+editor.slice(start,end)+';return {chooseHair,confirmThaiHair}}');
+test('only the buzz cut requires a refreshed result cache',()=>{
+ for(const {id} of ENGLISH_MALE_HAIR_CATALOG){
+  if(id===MALE_BUZZ_CUT_ID)assert.notEqual(maleHairPolicyVersion(id),HAIR_DESIGN_VERSION);
+  else assert.equal(maleHairPolicyVersion(id),HAIR_DESIGN_VERSION);
+ }
+});
 for(const hair of ENGLISH_MALE_HAIR_CATALOG)for(const premium of [false,true])test(hair.id+' male Studio premium='+premium,()=>{
  const events=[],head={kind:'head',hairId:'old',portraitMode:'male'};
  const env={hairGender:'male',englishFlow:false,englishInlineAi:null,thaiOutfitAiDraft:null,basicFreeHairOnly:false,easyMode:false,easyFaceFinish:'natural',processRequestRef:{current:false},processActive:false,assetBusy:false,ready:true,processHairPending:false,state:{current:[head]},sourceLayerRef:{current:null},layerKind:l=>l.kind,canRestoreHair:()=>false,isPremiumHair:id=>!THAI_FREE_MALE_HAIR_IDS.includes(id),premiumHairAllowed:premium,isCurrentMaleHair:id=>ENGLISH_MALE_HAIR_CATALOG.some(h=>h.id===id),isFreeFemaleHair:()=>false,paidHairAccess:false,trialHairRemaining:0,isTrialHairAllowed:()=>true,sourcePhoto:{},currentSuit:'',hairOutfitReference:()=>'actual-outfit',portraitFinishChoice:()=> 'natural',setThaiPendingHair:v=>{env.thaiPendingHair=v},setThaiChoiceFlow:v=>{env.thaiChoiceFlow=v},setThaiHairFinishChoice(){},setStatus(){},setSelectedHair(){},setAppearanceError(){},setPortraitProcessError(){},openDiamondHairOffer:id=>events.push(['offer',id]),applyHair:id=>events.push(['hair',id])};
