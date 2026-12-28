@@ -1,7 +1,7 @@
 import React,{useEffect,useState} from 'react';
 import {cleanNameplateText,KHAKI_NAMEPLATE_TEXT_LIMIT} from './khaki-nameplate.js';
 import thumbnailMap from './studio-thumbnail-map.json';
-import {POLICE_RANKS,POLICE_COLLAR_RIGHT,POLICE_COLLAR_LEFT} from './police-insignia.js';
+import {POLICE_RANKS,POLICE_COLLAR_RIGHT,POLICE_COLLAR_LEFT,selectedPoliceChestPinIds} from './police-insignia.js';
 import './government-insignia-chooser.css';
 
 export function KhakiNameplateForm({value,onApply,busy=false}){
@@ -38,6 +38,7 @@ export function GovernmentInsigniaChooser({collarPins=[],chestPins=[],ribbons=[]
  const tabs=[...collarTabs,['chest','เข็มติดอก'],['ribbon','แพรแถบ'],...(onRealDetails?[['details',realDetailShouldersOnly?'เครื่องหมายบ่า':'กระดุม/บ่า']]:[]),...(nameplate?[['nameplate','ป้ายชื่อ']]:[])];
  const tab=tabs.some(([id])=>id===activeTab)?activeTab:tabs[0][0];
  const options={collar:collarPins,chest:chestPins,ribbon:ribbons,rank:POLICE_RANKS,policeRight:POLICE_COLLAR_RIGHT,policeLeft:POLICE_COLLAR_LEFT}[tab]||[];
+ const selectedIds=police&&tab==='chest'?selectedPoliceChestPinIds(selected.chest):[selected[tab]].filter(Boolean);
  const pending=id=>pendingSelection?.kind===tab&&pendingSelection.id===id;
  // Use prebuilt small WebP menu images. Preserve the original PNG files
  // and paired left/right images for actual placement and full Studio.
@@ -55,10 +56,10 @@ export function GovernmentInsigniaChooser({collarPins=[],chestPins=[],ribbons=[]
    <button type="button" disabled={busy} onClick={onRealDetails}>{realDetailsActive?(realDetailShouldersOnly?'ใช้เครื่องหมายบ่าเดิม':'ใช้รายละเอียดภาพ AI เดิม'):(realDetailShouldersOnly?'วางเครื่องหมายบ่าจากชุดจริง':'วางกระดุมและบ่าจากชุดจริง')}</button>
   </div>:<>
    <div className="idprom-government-insignia-options">
-    <button type="button" className={!selected[tab]?'selected':''} disabled={busy} aria-busy={pending(null)||undefined} onClick={()=>onChoose(tab,null)}>
+    <button type="button" className={!selectedIds.length?'selected':''} disabled={busy} aria-busy={pending(null)||undefined} onClick={()=>onChoose(tab,null)}>
      <span className="idprom-government-empty" aria-hidden="true">∅</span><span>ไม่ติด</span>
     </button>
-    {options.map((option,i)=><button type="button" key={option.id||option.src||option.left} className={selected[tab]===option.id?'selected':''} disabled={busy} aria-pressed={selected[tab]===option.id} aria-busy={pending(option.id)||undefined} onClick={()=>onChoose(tab,option)}>
+    {options.map((option,i)=><button type="button" key={option.id||option.src||option.left} className={selectedIds.includes(option.id)?'selected':''} disabled={busy} aria-pressed={selectedIds.includes(option.id)} aria-busy={pending(option.id)||undefined} onClick={()=>onChoose(tab,option)}>
      <span className="idprom-government-option-images">
       <img src={quickResult?quickPreview(option):previewImage(option)}
        loading={quickResult&&i<6?'eager':'lazy'}

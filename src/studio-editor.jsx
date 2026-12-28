@@ -2,7 +2,7 @@ import {drawInsigniaWithContactLight} from './insignia-contact-light.js';
 import {hasProtectedOutput,initializeProtectedEdits,beginProtectedJournal,resetProtectedWarp,restoreProtectedLayer,protectedMakeupEdit,resetProtectedMakeup} from './protected-output-edits.js';
 import {refineLapelCollarFit} from './lapel-pin-clearance.js';
 import {collarPinsForUniform,isKhakiUniform} from './khaki-insignia.js';
-import {changePoliceCollar,isPoliceKhaki,POLICE_RANKS,POLICE_CHEST_PINS,POLICE_COLLAR_PAIRS,POLICE_KHAKI_ANCHORS,policeKhakiPhotoFit} from './police-insignia.js';
+import {changePoliceChestPin,changePoliceCollar,isPoliceKhaki,POLICE_RANKS,POLICE_CHEST_PINS,POLICE_CHEST_SELECTIONS,POLICE_COLLAR_PAIRS,POLICE_KHAKI_ANCHORS,policeKhakiPhotoFit} from './police-insignia.js';
 import {drawKhakiNameplate,findKhakiNameplate,measureKhakiNameplate,nameplateForLayer,nameplateTemplate,prepareKhakiNameplatePatch,supportsKhakiNameplate} from './khaki-nameplate.js';
 import {refitGovernmentInsignia} from './refit-government-insignia.js';
 import {currentGuideOutfit} from './portrait-guide-outfit.js';
@@ -1670,7 +1670,7 @@ export function StudioEditor({purchaseSourcePickerRef,onLoadCleanOutput,onDownlo
   if(!retainedGovernmentInsignia(state.current,previousHead,nextHead,{englishFlow}).length)return;
   const fit=measureEasyGovernmentInsigniaFit(nextHead);
   const police=isPoliceKhaki(nextHead.generatedOutfitTemplate);
-  const options={collar:outfitCollarPins(nextHead.generatedOutfitTemplate,standardCollarPins),chest:police?POLICE_CHEST_PINS:chestPins,ribbon:ribbons,rank:police?POLICE_RANKS:[]};
+  const options={collar:outfitCollarPins(nextHead.generatedOutfitTemplate,standardCollarPins),chest:police?POLICE_CHEST_SELECTIONS:chestPins,ribbon:ribbons,rank:police?POLICE_RANKS:[]};
   const current=state.current,next=await refitGovernmentInsignia(current,previousHead,nextHead,{englishFlow,fit,options,nativeAsset});
   if(next!==current){
    if(!await hydrate(next,new Set(current.filter(layer=>next.includes(layer)).map(layer=>layer.id))))throw Error('จัดเครื่องหมายบนภาพใหม่ไม่สำเร็จ');
@@ -1695,7 +1695,7 @@ export function StudioEditor({purchaseSourcePickerRef,onLoadCleanOutput,onDownlo
   const outfit=selectedOutfit(),police=isPoliceKhaki(outfit);
   if(kind==='collar'&&option&&!outfitCollarPins(outfit,standardCollarPins).some(pin=>pin.id===option.id))return;
   if(kind==='rank'&&option&&(!police||!POLICE_RANKS.includes(option)))return;
-  if(kind==='chest'&&option&&police!==POLICE_CHEST_PINS.some(pin=>pin.id===option.id))return;
+  if(kind==='chest'&&option&&police!==POLICE_CHEST_SELECTIONS.some(pin=>pin.id===option.id))return;
   if(kind==='suit'&&!aiSetup&&suitQuotaReached(option)){setStatus(`เลือกชุดครบ ${suitChoiceLimit} ชุดแล้ว สามารถเลือกชุดเดิมที่เคยเลือกไว้ได้`);return}
   // Both editors place government insignia using the finished-photo reference fit.
   // Keep the same native dimensions, shoulder landmarks and manual corrections.
@@ -1755,7 +1755,7 @@ export function StudioEditor({purchaseSourcePickerRef,onLoadCleanOutput,onDownlo
     const female=/female-/.test(path),base=STUDIO_ACCESSORY_PLACEMENT[female?'female':'male'];
     const preset=(easyFit||nativeFit)?.preset||(police?POLICE_KHAKI_ANCHORS:measuredFrame?governmentInsigniaPreset(measuredFrame,governmentImageHead?.portraitMode||hairGender):{...base,collar:{...base.collar,width:base.collar.width*(female?.9*.85*1.08*1.09:1)*.8,y:base.collar.y-4/frame.h,left:base.collar.left+(female?.025-2/frame.w:14/frame.w),right:base.collar.right-(female?.025-2/frame.w:14/frame.w)},chest:{...base.chest,width:base.chest.width*(female?1:.85),x:base.chest.x+(female?.035:49/frame.w),y:base.chest.y-(female?0:.02)},ribbon:{...base.ribbon,x:base.ribbon.x-(female?.055:3/frame.w),width:base.ribbon.width*(female?.95:1),top:base.ribbon.top-(female?0:.02)}});
     const khakiRibbon=kind==='ribbon'&&isKhakiUniform(currentSuit||governmentImageHead?.generatedOutfitTemplate||path);
-    const preserveResultPlacement=resultInsigniaDirect&&!khakiRibbon;
+    const preserveResultPlacement=resultInsigniaDirect&&!khakiRibbon&&!(police&&kind==='chest');
     if(insignia){
      const preview=()=>void beginInsigniaPreview(request,kind,option,target,measuredFrame?null:suit,frame,preset,preserveResultPlacement);
      // A cached original usually commits before a separate preview is useful.
@@ -2591,6 +2591,11 @@ export function StudioEditor({purchaseSourcePickerRef,onLoadCleanOutput,onDownlo
  const selectedBadges=Object.fromEntries(GOVERNMENT_ACCESSORY_KINDS.map(kind=>[kind,layers.find(l=>layerKind(l)===kind)?.assetId||null]));
  const selectedPoliceCollar=policeUniform?collarPins.find(pin=>pin.id===selectedBadges.collar):null;
  const chooseInsignia=(kind,option,settings)=>{
+  if(policeUniform&&kind==='chest'){
+   if(suitRequestRef.current?.kind==='chest')return;
+   const layer=state.current.find(l=>layerKind(l)==='chest');
+   return selectAsset(kind,changePoliceChestPin(layer?.assetId,option),settings);
+  }
   if(kind==='policeRight'||kind==='policeLeft'){
    if(suitRequestRef.current?.kind==='collar')return;
    const layer=state.current.find(l=>layerKind(l)==='collar');

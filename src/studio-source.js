@@ -5,6 +5,7 @@ import {collarRenderCenterY} from './male-collar-pin-size.js';
 import {chestPinRenderScale} from './chest-pin-size.js';
 import {rememberCollarPartRegion} from './collar-pin-controls.js';
 import {boundedPhotoCanvas} from './photo-input.js';
+import {POLICE_CHEST_SELECTIONS,policeChestPinFrames} from './police-insignia.js';
 import thumbnailMap from './studio-thumbnail-map.json' with {type:'json'};
 const singleBadgeKinds=['chest','ribbon','rank'];
 export function nativeSource(im){const c=boundedPhotoCanvas(im);try{const source=c.toDataURL('image/png');if(!source.startsWith('data:image/'))throw Error('เตรียมภาพไม่สำเร็จ กรุณาลองเลือกภาพใหม่');return source}finally{c.width=1;c.height=1}}
@@ -23,8 +24,23 @@ async function cropped(src){
  }).catch(error=>{if(croppedSources.get(src)===entry)croppedSources.delete(src);throw error});
  croppedSources.set(src,entry);return entry.promise;
 }
+async function buildPoliceChestAsset(option,frame,placement,maxDensity){
+ const pins=await Promise.all([option.src,option.commemorativeSrc].filter(Boolean).map(cropped));
+ const [lower,upper]=policeChestPinFrames(frame,placement,option,...pins.map(pin=>pin.height/pin.width));
+ if(!upper)return {source:pins[0],sourceFrame:lower,collarParts:null};
+
+ const x=Math.min(lower.x,upper.x),y=upper.y;
+ const w=Math.max(lower.x+lower.w,upper.x+upper.w)-x,h=lower.y+lower.h-y;
+ const density=Math.min(maxDensity,Math.max(pins[0].width/lower.w,pins[1].width/upper.w));
+ const source=make(Math.ceil(w*density),Math.ceil(h*density));
+ const ctx=source.getContext('2d'),sx=source.width/w,sy=source.height/h;
+ ctx.imageSmoothingQuality='high';
+ for(const [i,rect] of [lower,upper].entries())ctx.drawImage(pins[i],(rect.x-x)*sx,(rect.y-y)*sy,rect.w*sx,rect.h*sy);
+ return {source,sourceFrame:{x,y,w,h},collarParts:null};
+}
 async function buildNativeAsset(kind,option,frame,preset,maxDensity=2,originalOption=option){
  if(kind==='suit'||kind==='background'){const im=await load(kind==='suit'?option.template:option.src);const source=make(im.naturalWidth||im.width,im.naturalHeight||im.height);source.getContext('2d').drawImage(im,0,0);return {source,sourceFrame:kind==='suit'?frame:{x:0,y:0,w:900,h:1200},collarParts:null}}
+ if(kind==='chest'&&POLICE_CHEST_SELECTIONS.some(pin=>pin.id===option.id))return buildPoliceChestAsset(option,frame,preset.chest,maxDensity);
  if((kind==='collar'||singleBadgeKinds.includes(kind))&&!Number.isFinite(preset[kind]?.height)&&Number.isFinite(option.sizeScale)&&option.sizeScale>0)preset={...preset,[kind]:{...preset[kind],width:preset[kind].width*option.sizeScale}};
  if(singleBadgeKinds.includes(kind)){
   const c=await cropped(option.src),v=preset[kind];
@@ -74,7 +90,7 @@ const preparedAssets=new Map(),MAX_PREPARED_BYTES=32*1024*1024;
 function trimPreparedAssets(){let bytes=0;for(const entry of preparedAssets.values())bytes+=entry.bytes;while(preparedAssets.size>6||bytes>MAX_PREPARED_BYTES){const key=preparedAssets.keys().next().value,entry=preparedAssets.get(key);bytes-=entry.bytes;preparedAssets.delete(key)}}
 export async function nativeAsset(kind,option,frame,preset){
  // Suit pixels do not depend on placement or accessory presets.
- const key=JSON.stringify(kind==='suit'?[kind,option.template]:[kind,option.template,option.src,option.left,option.right,option.sizeScale||1,frame,preset]);
+ const key=JSON.stringify(kind==='suit'?[kind,option.template]:[kind,option.template,option.src,option.commemorativeSrc,option.left,option.right,option.sizeScale||1,frame,preset]);
  let entry=preparedAssets.get(key);
  if(entry){preparedAssets.delete(key);preparedAssets.set(key,entry)}else{
   entry={bytes:0,promise:null};entry.promise=buildNativeAsset(kind,option,frame,preset).then(result=>{const bytes=source=>source instanceof HTMLCanvasElement?source.width*source.height*4:2*(source?.length||0);entry.bytes=bytes(result.source)+bytes(result.collarParts?.left)+bytes(result.collarParts?.right);trimPreparedAssets();return result}).catch(error=>{if(preparedAssets.get(key)===entry)preparedAssets.delete(key);throw error});preparedAssets.set(key,entry);trimPreparedAssets();
@@ -86,13 +102,13 @@ export async function nativeAsset(kind,option,frame,preset){
 // Lightweight display sources only. Full-resolution nativeAsset remains the
 // sole source committed to editor state, history and exported files.
 function thumbnailOption(kind,option){
- const fields=kind==='collar'?['left','right'].filter(side=>option?.[side]):singleBadgeKinds.includes(kind)?['src']:[];
+ const fields=kind==='collar'?['left','right'].filter(side=>option?.[side]):singleBadgeKinds.includes(kind)?['src',...(option?.commemorativeSrc?['commemorativeSrc']:[])]:[];
  if(!fields.length||fields.some(key=>!thumbnailMap[option?.[key]]))return null;
  return {...option,...Object.fromEntries(fields.map(key=>[key,thumbnailMap[option[key]]]))};
 }
 export function warmAssetPreview(kind,option){
  const small=thumbnailOption(kind,option);if(!small)return Promise.resolve(null);
- return Promise.all((kind==='collar'?[small.left,small.right]:[small.src]).filter(Boolean).map(load));
+ return Promise.all((kind==='collar'?[small.left,small.right]:[small.src,small.commemorativeSrc]).filter(Boolean).map(load));
 }
 export function nativeAssetPreview(kind,option,frame,preset){
  const small=thumbnailOption(kind,option);if(!small)return Promise.resolve(null);
