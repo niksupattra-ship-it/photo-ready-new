@@ -89,7 +89,7 @@ test('Studio retries laying out a completed portrait using the already received 
   composePortrait:async blob=>{assert.equal(blob,master);events.push('compose');if(events.length===2)throw Error('local canvas temporarily unavailable');return {lock}},
   renderAdjustedFinal:async(blob,placement,...args)=>{assert.equal(blob,master);assert.equal(placement,lock);args.at(-1).push({name:'หัว · คอ · ผม',source:'exact result'})},
   backgroundRef:{current:null},assertProcessActive:op=>assertPortraitOperationActive(op,'account-A'),waitForPortraitOperation:async()=>events.push('retry'),
-  HAIR_DESIGN_VERSION:'hair',MALE_LAB_PROCESS_VERSION:'male-lab',femaleFinishMetadata:()=>({}),femaleHairContractMetadata:()=>({})
+  HAIR_DESIGN_VERSION:'hair',maleHairPolicyVersion:()=>'hair',MALE_LAB_PROCESS_VERSION:'male-lab',femaleFinishMetadata:()=>({}),femaleHairContractMetadata:()=>({})
  };
  const process=extract(' const processStudioPhoto=async',' const applyStudioMakeup=','processStudioPhoto',env);
  const staged=await process(file,lock.templatePath,'seedream-86','male');

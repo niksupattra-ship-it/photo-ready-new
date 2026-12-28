@@ -52,6 +52,8 @@ export const FIRST_GENERATION_FEMALE_HAIR=THAI_FREE_FEMALE_HAIR_IDS[0];
 export function firstGenerationHairFor(gender,thaiMale=false){return gender==='female'?FIRST_GENERATION_FEMALE_HAIR:gender==='male'&&thaiMale?THAI_FREE_MALE_HAIR_IDS[0]:''}
 
 export const HAIR_DESIGN_VERSION='selected-silhouette-v29-face-only-compact-source';
+export const MALE_BUZZ_CUT_ID='seedream-37';
+export const maleHairPolicyVersion=id=>id===MALE_BUZZ_CUT_ID?HAIR_DESIGN_VERSION+'-buzz-cut-v1':HAIR_DESIGN_VERSION;
 const compact={
  "seedream-100":["gathered","compact centre-parted gathered hairstyle; preserve the selected reference silhouette and exact part"],
  "seedream-101":["gathered","compact side-parted gathered hairstyle; preserve the selected reference silhouette and exact part"],
