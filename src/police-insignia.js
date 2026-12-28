@@ -10,6 +10,28 @@ export const POLICE_CHEST_PINS=[
  artwork('tps','ตปส'),
  artwork('phithak','พิทักษ์')
 ];
+const [commemorative,...otherChestPins]=POLICE_CHEST_PINS;
+export const POLICE_CHEST_SELECTIONS=[...POLICE_CHEST_PINS,...otherChestPins.map(pin=>({
+ id:`${commemorative.id}+${pin.id}`,
+ name:`${commemorative.name} · ${pin.name}`,
+ src:pin.src,
+ commemorativeSrc:commemorative.src,
+ pinIds:[commemorative.id,pin.id]
+}))];
+
+export function selectedPoliceChestPinIds(id){
+ const selection=POLICE_CHEST_SELECTIONS.find(pin=>pin.id===id);
+ return selection?.pinIds||(selection?[selection.id]:[]);
+}
+
+export function changePoliceChestPin(currentId,option){
+ if(!option)return null;
+ const selected=selectedPoliceChestPinIds(currentId);
+ const companion=selected.find(id=>option.id===commemorative.id?id!==commemorative.id:id===commemorative.id);
+ if(selected.includes(option.id))return POLICE_CHEST_PINS.find(pin=>pin.id===companion)||null;
+ if(!companion)return option;
+ return POLICE_CHEST_SELECTIONS.find(pin=>pin.pinIds?.includes(companion)&&pin.pinIds.includes(option.id));
+}
 
 // The wearer’s right appears on the left of the picture. A single layer can
 // carry either pin or both, so each tab changes only its own side.
@@ -31,10 +53,25 @@ export function changePoliceCollar(pair,side,option){
 export const POLICE_KHAKI_ANCHORS={
  collar:{left:568/1504,right:934/1504,y:510/1285,width:80/1504,
   rightY:505/1285,rightWidth:66/1504},
- chest:{x:470/1504,y:679/1285,width:272/1504},
+ chest:{x:471/1504,y:699/1285,width:174/1504,otherWidth:137/1504,
+  bottom:746/1285,rowGap:16/1285,upperRight:514/1504},
  ribbon:{x:1056/1504,centerY:773/1285,width:268/1504},
  rank:{x:1328/1504,top:947/1285,width:208/1504}
 };
+
+export function policeChestPinFrames(frame,placement,option,lowerAspect,upperAspect){
+ const singleCommemorative=option.id===commemorative.id;
+ const centerX=frame.x+frame.w*placement.x;
+ const lowerWidth=frame.w*(singleCommemorative?placement.width:placement.otherWidth);
+ const lowerHeight=lowerWidth*lowerAspect;
+ const lower={x:centerX-lowerWidth/2,y:frame.y+frame.h*placement.bottom-lowerHeight,w:lowerWidth,h:lowerHeight};
+ if(!option.commemorativeSrc)return [lower];
+ const upperWidth=frame.w*placement.width,upperHeight=upperWidth*upperAspect;
+ // Shift the raised pin just far enough toward the shoulder to clear the collar tip.
+ const upperRight=Math.min(centerX+upperWidth/2,frame.x+frame.w*placement.upperRight);
+ const upper={x:upperRight-upperWidth,y:lower.y-frame.h*placement.rowGap-upperHeight,w:upperWidth,h:upperHeight};
+ return [lower,upper];
+}
 
 export function policeKhakiPhotoFit(width,height,plate){
  // Register from the dark plate on visible fabric. Keep the default portrait

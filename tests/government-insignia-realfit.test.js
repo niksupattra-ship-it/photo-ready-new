@@ -8,7 +8,7 @@ import {
  easyGovernmentReferencePreset,easyGovernmentPhotoFallback,easyGovernmentInsigniaFit,
  governmentInsigniaPreset,governmentPngTemplatePlacement,balanceEasyGovernmentBadgeSizes,GOVERNMENT_TEMPLATE_ANCHORS,governmentReferenceLandmarkFit,measureGovernmentShoulderGeometry,easyGovernmentNativeReferenceFit
 } from '../src/government-insignia-fit.js';
-import {changePoliceCollar,POLICE_CHEST_PINS,POLICE_COLLAR_LEFT,POLICE_COLLAR_RIGHT,POLICE_KHAKI_TEMPLATE,policeKhakiPhotoFit} from '../src/police-insignia.js';
+import {changePoliceChestPin,changePoliceCollar,POLICE_CHEST_PINS,POLICE_COLLAR_LEFT,POLICE_COLLAR_RIGHT,POLICE_KHAKI_TEMPLATE,policeChestPinFrames,policeKhakiPhotoFit,selectedPoliceChestPinIds} from '../src/police-insignia.js';
 import {findKhakiNameplate} from '../src/khaki-nameplate.js';
 
 const root=resolve(dirname(fileURLToPath(import.meta.url)),'..');
@@ -62,7 +62,44 @@ test('police khaki keeps independent collar sides and projects the supplied insi
  assert.deepEqual(photo.frame,{x:.5,y:425.5,w:752,h:642.5});
  assert.deepEqual(photo.preset.collar,preset.collar);
  assert.deepEqual(photo.preset.ribbon,preset.ribbon);
- assert.equal(Math.round(photo.preset.chest.width*photo.frame.w),136);
+ assert.equal(Math.round(photo.preset.chest.width*photo.frame.w),87);
+});
+
+test('police chest pins can add and remove the commemorative row independently',()=>{
+ const [commemorative,tps,phithak]=POLICE_CHEST_PINS;
+ const pair=changePoliceChestPin(commemorative.id,tps);
+ assert.deepEqual(selectedPoliceChestPinIds(pair.id),[commemorative.id,tps.id]);
+ assert.equal(changePoliceChestPin(tps.id,commemorative),pair);
+ assert.equal(changePoliceChestPin(pair.id,commemorative),tps);
+ assert.equal(changePoliceChestPin(pair.id,tps),commemorative);
+ assert.deepEqual(selectedPoliceChestPinIds(changePoliceChestPin(pair.id,phithak).id),[commemorative.id,phithak.id]);
+ assert.equal(changePoliceChestPin(pair.id,null),null);
+});
+
+test('police chest pins match the reference widths and clear the plate and collar when stacked',()=>{
+ const [commemorative,...otherPins]=POLICE_CHEST_PINS;
+ const plate={x:152,y:463,w:90};
+ const {frame,preset}=policeKhakiPhotoFit(483,644,plate);
+ const commemorativeAspect=504/937;
+ const [solo]=policeChestPinFrames(frame,preset.chest,commemorative,commemorativeAspect);
+ assert.equal(Math.round(solo.w),65);
+ assert.equal(Math.round(solo.h),35);
+ assert.equal(Math.round(solo.x+solo.w/2),plate.x+plate.w/2);
+ assert.equal(Math.round(plate.y-solo.y-solo.h),9);
+ for(const [i,option] of otherPins.entries()){
+  const aspect=[270/706,253/601][i];
+  const [lower]=policeChestPinFrames(frame,preset.chest,option,aspect);
+  const pair=changePoliceChestPin(commemorative.id,option);
+  const [stackLower,upper]=policeChestPinFrames(frame,preset.chest,pair,aspect,commemorativeAspect);
+  assert.equal(Math.round(lower.w),51);
+  assert.equal(Math.round(lower.x+lower.w/2),plate.x+plate.w/2);
+  assert.deepEqual(stackLower,lower);
+  assert.equal(upper.w,solo.w);
+  assert.equal(upper.h,solo.h);
+  assert.equal(Math.round(lower.y-upper.y-upper.h),6);
+  // The collar tip is around x=529 in the native template.
+  assert(upper.x+upper.w<=frame.x+frame.w*515/1504);
+ }
 });
 
 test('the current police shirt registers its tilted plate on the editing canvas and a finished portrait',async()=>{
