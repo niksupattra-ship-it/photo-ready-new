@@ -29,7 +29,7 @@ const asset=path=>readFile(new URL('../public/assets/'+path,import.meta.url));
 const hair=await asset('seedream-hairstyles/references/5.png');
 const fields={femalePreplacedFace:JSON.stringify(evidence)};
 
-test('wide round-neck outfits narrow around their own collar at the original face size',async()=>{
+test('wide round-neck outfits keep their full shoulders and lift the intact head above the collar',async()=>{
  const face=await prepareFemaleFace(person,evidence);
  for(const template of FEMALE_WIDE_ROUND_NECK_TEMPLATES){
   const outfit=await asset(template.slice('/assets/'.length));
@@ -41,10 +41,13 @@ test('wide round-neck outfits narrow around their own collar at the original fac
   };
   const before=await place(undefined),after=await place(template);
   assert.deepEqual(after.placed,before.placed);
-  assert(Math.abs(after.span/before.span-.92)<.001);
+  assert.equal(after.span,layout.shoulderSpan);
+  assert.equal(after.cx,before.cx);
+  assert.equal(after.collar,before.collar);
   assert(Math.abs(after.cx-layout.centerX)<layout.shoulderSpan*.015,template);
   assert(Math.abs(after.collar-layout.collarTopY)<layout.shoulderSpan*.015,template);
-  assert(Math.abs(after.chin-before.chin)<=12,template);
+  assert.equal(after.top,before.top-Math.round(before.height*.10),template);
+  assert.equal(after.chin,before.chin-Math.round(before.height*.10),template);
   assert.notEqual(femalePromptCacheKeyForOutfit(template),FEMALE_CURRENT_PROMPT_CACHE_KEY);
  }
  for(const filename of ['female-job-black-round-collar.png','female-job-sand-beige-wide-lapel-blazer.webp','female-job-sage-blue-mandarin-collar-jacket.webp']){
