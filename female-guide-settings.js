@@ -18,5 +18,5 @@ export const FEMALE_WIDE_ROUND_NECK_TEMPLATES=Object.freeze([
  '/assets/job-uniforms/female-job-ivory-pleated-round-neck-blouse.webp',
  '/assets/job-uniforms/female-job-rose-pink-tweed-collarless-pockets.webp'
 ]);
-export const FEMALE_WIDE_ROUND_NECK_SCALE=.92;
+export const FEMALE_WIDE_ROUND_NECK_HEAD_RISE=.10;
 export const usesFemaleWideRoundNeckFit=template=>FEMALE_WIDE_ROUND_NECK_TEMPLATES.includes(template);
