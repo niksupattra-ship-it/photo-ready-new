@@ -9,7 +9,8 @@ test('Thai root starts screenshot-inspired upload flow, not the old SEO catalogu
  assert(main.includes("const seoInformationPage=!englishPreviewEnabled()&&['/id-photo','/id-photo/'].includes(window.location.pathname)"));
  assert(main.includes('const easyLanding=showHome&&!seoInformationPage?'));
  assert(main.includes('(seoInformationPage||englishPreviewEnabled())&&<main'));
- assert(home.includes('สร้างรูปติดบัตร')&&home.includes('เริ่มทำรูปเลย'));
+ assert(home.includes('สร้างรูปติดบัตร')&&home.includes('ทดลองใช้ฟรี'));
+ assert(home.includes('href="/how-to-use.html"'),'The welcome screen links to a standalone usage guide');
  assert(home.includes('onClick={onUpload}'),'Real upload callback, not a simulated upload');
  assert(home.includes('href="/id-photo/"'),'Customers can still read old SEO information');
  assert(!home.includes('รูปของฉัน'),'The new main path has no gallery');

@@ -17,7 +17,7 @@ export function IdpromSimpleHome({onUpload,loading=false,sourcePreview=null,stat
     <p>ระบบจะพาไปเลือกชุดและทรงผมโดยอัตโนมัติ</p>
    </section>:page==='welcome'?<>
     <div className="idprom-simple-hero"><div className="idprom-simple-intro">
-    <h1>สร้างรูปติดบัตรง่าย ๆ<br/>เหมือนถ่ายที่ร้าน</h1>
+    <h1><span className="idprom-simple-title-line">สร้างรูปติดบัตรง่าย&nbsp;ๆ</span><br/>เหมือนถ่ายที่ร้าน</h1>
     </div>
     <div className="idprom-simple-photo-stack" aria-label="ตัวอย่างรูปที่สร้างได้">
      <img className="idprom-photo-left" src="/assets/home-previews/easy-government-v20261030.webp" alt="ตัวอย่างชุดข้าราชการ" loading="eager"/>
@@ -25,7 +25,10 @@ export function IdpromSimpleHome({onUpload,loading=false,sourcePreview=null,stat
      <img className="idprom-photo-center" src="/assets/home-previews/easy-job-v20261030.webp" alt="ตัวอย่างรูปสมัครงาน" fetchPriority="high" loading="eager"/>
     </div>
     <div className="idprom-simple-actions"><div className="idprom-simple-benefits"><span>✓ เปลี่ยนทรงผมได้หลายแบบ</span><span>✓ มีชุดให้เลือก (สูท / ข้าราชการ / ครุย)</span><span>✓ ดูตัวอย่างก่อนจ่าย</span><span>✓ รับไฟล์ทันทีหลังชำระเงินสำเร็จ</span></div>
-    <button className="idprom-simple-primary" type="button" onClick={()=>setPage('upload')}>เริ่มทำรูปเลย <span aria-hidden="true">→</span></button>
+    <div className="idprom-simple-ctas">
+     <button className="idprom-simple-primary" type="button" onClick={()=>setPage('upload')}>ทดลองใช้ฟรี <span aria-hidden="true">→</span></button>
+     <a className="idprom-simple-guide-link" href="/how-to-use.html">วิธีใช้งาน</a>
+    </div>
     <p className="idprom-simple-reassure">รักษาใบหน้าเดิม · รับไฟล์ JPG / PDF</p></div></div>
    </>:<>
     <section className="idprom-simple-upload-step" aria-label="อัปโหลดรูปของคุณ">
