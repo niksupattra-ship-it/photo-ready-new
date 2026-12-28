@@ -2,15 +2,16 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {ENGLISH_MALE_HAIR_CATALOG} from '../english-male-hair-catalog.js';
-import {THAI_FREE_MALE_HAIR_IDS,HAIR_DESIGN_VERSION,MALE_BUZZ_CUT_ID,maleHairPolicyVersion} from '../hairstyle-catalog.js';
+import {THAI_FREE_MALE_HAIR_IDS,HAIR_DESIGN_VERSION,MALE_BUZZ_CUT_ID,MALE_CREW_CUT_ID,maleHairPolicyVersion} from '../hairstyle-catalog.js';
 import {isThaiOutfitPath} from '../thai-outfit-ai-policy.js';
 import {SOURCE_ORIGINAL_HAIR_ID} from '../source-original-hair.js';
 const editor=await readFile(new URL('../src/studio-editor.jsx',import.meta.url),'utf8');
 const start=editor.indexOf(' const isSourceOrCurrentMaleHair='),end=editor.indexOf(' const cancelThaiHair=',start);
 const run=new Function('env','SOURCE_ORIGINAL_HAIR_ID','with(env){'+editor.slice(start,end)+';return {chooseHair,confirmThaiHair}}');
-test('only the buzz cut requires a refreshed result cache',()=>{
+test('the buzz and crew cuts use separate result cache versions',()=>{
  for(const {id} of ENGLISH_MALE_HAIR_CATALOG){
-  if(id===MALE_BUZZ_CUT_ID)assert.notEqual(maleHairPolicyVersion(id),HAIR_DESIGN_VERSION);
+  if(id===MALE_BUZZ_CUT_ID)assert.equal(maleHairPolicyVersion(id),HAIR_DESIGN_VERSION+'-buzz-cut-v1');
+  else if(id===MALE_CREW_CUT_ID)assert.equal(maleHairPolicyVersion(id),HAIR_DESIGN_VERSION+'-crew-cut-v1');
   else assert.equal(maleHairPolicyVersion(id),HAIR_DESIGN_VERSION);
  }
 });
