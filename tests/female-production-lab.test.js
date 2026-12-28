@@ -17,6 +17,8 @@ import {createFemaleLabBase} from '../female-portrait-layout.js';
 import {FEMALE_PORTRAIT_PROMPT} from '../female-portrait-prompt.js';
 import {FEMALE_LAB_PROCESS_VERSION} from '../female-portrait-prompt.js';
 import {requestRunwayCompositePortrait} from '../runway-composite-provider.js';
+import {FEMALE_CALIBRATED_GUIDE_OPTIONS,FEMALE_WIDE_ROUND_NECK_TEMPLATES} from '../female-guide-settings.js';
+import {femalePromptCacheKeyForOutfit,FEMALE_CURRENT_PROMPT_CACHE_KEY} from '../female-prompt-cache-key.js';
 import {assertOpaqueGuideReference,runwayImageFixture} from './helpers/runway-image-fixture.js';
 const landmarks=[];
 for(const [i,id]of FEMALE_FACE_OUTLINE.entries()){const a=2*Math.PI*i/FEMALE_FACE_OUTLINE.length;landmarks[id]={x:.5+.22*Math.sin(a),y:.475-.275*Math.cos(a)};}
@@ -26,6 +28,29 @@ const person=await sharp({create:{width:480,height:640,channels:4,background:'#b
 const asset=path=>readFile(new URL('../public/assets/'+path,import.meta.url));
 const hair=await asset('seedream-hairstyles/references/5.png');
 const fields={femalePreplacedFace:JSON.stringify(evidence)};
+
+test('wide round-neck outfits narrow around their own collar at the original face size',async()=>{
+ const face=await prepareFemaleFace(person,evidence);
+ for(const template of FEMALE_WIDE_ROUND_NECK_TEMPLATES){
+  const outfit=await asset(template.slice('/assets/'.length));
+  const layout=await createFemaleGarmentLayout(outfit);
+  const place=async templatePath=>{
+   let target;
+   await createFixedFemaleLabBase(outfit,face,hair,evidence,1,1,1,0,1,0,0,face,(_hair,placement)=>{target=placement;return null;},{...FEMALE_CALIBRATED_GUIDE_OPTIONS,templatePath});
+   return target;
+  };
+  const before=await place(undefined),after=await place(template);
+  assert.deepEqual(after.placed,before.placed);
+  assert(Math.abs(after.span/before.span-.92)<.001);
+  assert(Math.abs(after.cx-layout.centerX)<layout.shoulderSpan*.015,template);
+  assert(Math.abs(after.collar-layout.collarTopY)<layout.shoulderSpan*.015,template);
+  assert(Math.abs(after.chin-before.chin)<=12,template);
+  assert.notEqual(femalePromptCacheKeyForOutfit(template),FEMALE_CURRENT_PROMPT_CACHE_KEY);
+ }
+ for(const filename of ['female-job-black-round-collar.png','female-job-sand-beige-wide-lapel-blazer.webp','female-job-sage-blue-mandarin-collar-jacket.webp']){
+  assert.equal(femalePromptCacheKeyForOutfit(`/assets/job-uniforms/${filename}`),FEMALE_CURRENT_PROMPT_CACHE_KEY);
+ }
+});
 
 test('production lab can keep source hair without copying the source clothes',async t=>{
  const outfit=await asset('government-uniforms/female-operational.png');
