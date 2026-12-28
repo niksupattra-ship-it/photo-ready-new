@@ -136,7 +136,7 @@ import {VISION_WASM_ROOT,FACE_LANDMARK_MODEL,PERSON_SEGMENTATION_MODEL} from './
 import'./style.css';
 import './download-notice.css';
 import './home-layout.css';
-import './member-menu.css';
+import {MemberMenu,MemberMenuAction} from './member-menu.jsx';
 import './trial-choice.css';
 import {StudioEditor,loadStudioEditor} from './studio-editor-loader.jsx';
 import {studioStarterPlan,prepareStudioStarter} from './studio-starter.js';
@@ -4245,7 +4245,12 @@ function App(){
  useEffect(()=>{
   if(!accountMenuOpen)return;
   const dismissOutside=event=>{if(!event.target.closest?.('.idprom-member-menu'))setAccountMenuOpen(false)};
-  const dismissOnEscape=event=>{if(event.key==='Escape')setAccountMenuOpen(false)};
+  const dismissOnEscape=event=>{
+   if(event.key!=='Escape')return;
+   const menu=event.target?.closest?.('.idprom-member-menu');
+   setAccountMenuOpen(false);
+   menu?.querySelector('.idprom-member-trigger')?.focus({preventScroll:true});
+  };
   document.addEventListener('pointerdown',dismissOutside,true);
   document.addEventListener('keydown',dismissOnEscape);
   return()=>{document.removeEventListener('pointerdown',dismissOutside,true);document.removeEventListener('keydown',dismissOnEscape)};
@@ -5237,33 +5242,24 @@ function App(){
  };
  const AccountUI=()=>{
   const loggedIn=Boolean(authToken());
-  const initial=(accountEmail||'ส').trim().charAt(0).toUpperCase();
-  const label=loggedIn?'บัญชีสมาชิก':'เมนูสมาชิก';
+  const english=englishPreviewEnabled();
+  let balance={label:'เครดิตคงเหลือ',value:walletBalanceLabel};
+  if(!english){
+   if(activeThaiWorkBalance)balance={label:'ตัดต่ออัตโนมัติสำหรับรูปนี้',amount:activeThaiWorkBalance.remaining,unit:'ครั้ง',value:walletBalanceLabel};
+   else if(ownerAccess)balance={label:'สิทธิ์ดาวน์โหลด',value:'ไม่จำกัด'};
+   else if(Number.isInteger(thaiAutoRemaining))balance={label:'เครดิตตัดต่ออัตโนมัติในบัญชี',amount:thaiAutoRemaining,unit:'ครั้ง'};
+   else if(knownWalletData)balance={label:'สิทธิ์ดาวน์โหลดคงเหลือ',amount:rights.downloadRemaining||0,unit:'สิทธิ์'};
+  }
   const openAuth=()=>{setAccountMenuOpen(false);setAuthMode('login');setAuthMsg('');setAuthOpen(true)};
-  return <div className="idprom-member-menu">
-   <button type="button" className="idprom-member-trigger" onClick={()=>{setAccountMenuOpen(!accountMenuOpen);if(!accountMenuOpen&&loggedIn)void refreshWallet()}} aria-label={label} aria-expanded={accountMenuOpen} aria-controls={accountMenuOpen?'idprom-member-popover':undefined} title={label}>
-    {loggedIn?<span>{initial}</span>:<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M20 21a8 8 0 0 0-16 0"/><circle cx="12" cy="7" r="4"/><path d="M19 8v6M16 11h6"/></svg>}
-   </button>
-   {accountMenuOpen&&<section id="idprom-member-popover" className="idprom-member-popover" aria-label={label}>
-    <div className="idprom-member-profile">
-     {loggedIn&&<span className="idprom-member-avatar" aria-hidden="true">{initial}</span>}
-     <div><strong>สมาชิก IDพร้อม</strong>{loggedIn&&<div>{accountEmail||'เข้าสู่ระบบแล้ว'}</div>}</div>
-    </div>
-    {loggedIn&&<div className="idprom-member-credit">
-     <span>เครดิตคงเหลือ</span>
-     <button type="button" onClick={()=>{setAccountMenuOpen(false);requestDownloadUnlock()}}>{walletBalanceLabel}</button>
-     {activeThaiWorkBalance&&thaiAutoLabel&&<span>{thaiAutoLabel}</span>}
-     {privateTrialActive&&!ownerAccess&&<button type="button" onClick={leavePrivateTrial}>ออกจากโหมดทดสอบส่วนตัวเพื่อใช้เครดิต</button>}
-    </div>}
-    <div className="idprom-member-links">
-     {loggedIn?<button type="button" onClick={()=>{setAccountMenuOpen(false);openPurchasedPhotos()}}>รูปที่ซื้อแล้ว</button>:<button type="button" onClick={openAuth}>เข้าสู่ระบบ / สมัครสมาชิก</button>}
-     {loggedIn&&!englishPreviewEnabled()&&<button type="button" onClick={()=>{setAccountMenuOpen(false);requestDownloadUnlock();setPayMsg('')}}>เติมเครดิตตัดต่ออัตโนมัติ</button>}
-     {loggedIn&&checkoutRecovery?.walletId===currentWalletId()&&<button type="button" onClick={()=>{setAccountMenuOpen(false);void resumeStoredCheckout()}}>ตรวจสอบรายการชำระเงินเดิม</button>}
-     <button type="button" className="idprom-package-code-open" onClick={openPackageCode}>ใส่โค้ด</button>
-     {loggedIn&&<button type="button" onClick={logoutFromMemberMenu}>ลงชื่อออก</button>}
-    </div>
-   </section>}
-  </div>;
+  return <MemberMenu open={accountMenuOpen} onToggle={()=>{setAccountMenuOpen(!accountMenuOpen);if(!accountMenuOpen&&loggedIn)void refreshWallet()}}
+   loggedIn={loggedIn} email={accountEmail} balance={balance} secondaryBalance={activeThaiWorkBalance&&thaiAutoLabel}
+   onBalance={()=>{setAccountMenuOpen(false);requestDownloadUnlock()}}
+   onLeavePrivateTrial={privateTrialActive&&!ownerAccess?leavePrivateTrial:null} onLogout={loggedIn?logoutFromMemberMenu:null}>
+   {loggedIn?<MemberMenuAction kind="photos" onClick={()=>{setAccountMenuOpen(false);openPurchasedPhotos()}}>รูปที่ซื้อแล้ว</MemberMenuAction>:<MemberMenuAction kind="login" onClick={openAuth}>เข้าสู่ระบบ / สมัครสมาชิก</MemberMenuAction>}
+   {loggedIn&&!english&&<MemberMenuAction kind="credits" onClick={()=>{setAccountMenuOpen(false);requestDownloadUnlock();setPayMsg('')}}>เติมเครดิตตัดต่ออัตโนมัติ</MemberMenuAction>}
+   {loggedIn&&checkoutRecovery?.walletId===currentWalletId()&&<MemberMenuAction kind="receipt" onClick={()=>{setAccountMenuOpen(false);void resumeStoredCheckout()}}>ตรวจสอบรายการชำระเงินเดิม</MemberMenuAction>}
+   <MemberMenuAction kind="code" className="idprom-package-code-open" onClick={openPackageCode}>ใส่โค้ด</MemberMenuAction>
+  </MemberMenu>;
  };
  const finishArchivedCheckout=(jobIds,paymentId)=>{
   try{
