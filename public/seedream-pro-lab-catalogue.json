@@ -111,16 +111,6 @@
       "sha256": "5d138e2014750fad9d51951d8be08611d7365469ef12ea50db26e881d8f317c1"
     },
     {
-      "id": "female-job-light-pink-tweed-pearl-trim",
-      "name": "แจ็กเก็ตหญิงทวีดชมพูอ่อนขอบครีม กระดุมมุก",
-      "gender": "female",
-      "group": "job",
-      "groupName": "สมัครงาน",
-      "preview": "/assets/uniform-quick-previews/job-uniforms--female-job-light-pink-tweed-pearl-trim.webp",
-      "reference": "/assets/job-uniforms/female-job-light-pink-tweed-pearl-trim.png",
-      "sha256": "745605274ab7dbffc7b2c0a1437dec1944109392b05940aad81a21254679be28"
-    },
-    {
       "id": "female-job-navy-suit-gathered-cream-blouse",
       "name": "สูทหญิงกรมท่า เสื้อในครีมคอจีบ",
       "gender": "female",
@@ -129,26 +119,6 @@
       "preview": "/assets/uniform-quick-previews/job-uniforms--female-job-navy-suit-gathered-cream-blouse.webp",
       "reference": "/assets/job-uniforms/female-job-navy-suit-gathered-cream-blouse.png",
       "sha256": "7504b9d6ace959ecd941be6cd6e7a99f63447c26a610621b3c7ba21fdf2d1573"
-    },
-    {
-      "id": "female-job-dusty-rose-tweed-pearl-buttons",
-      "name": "แจ็กเก็ตหญิงทวีดชมพูกุหลาบ กระดุมมุก",
-      "gender": "female",
-      "group": "job",
-      "groupName": "สมัครงาน",
-      "preview": "/assets/uniform-quick-previews/job-uniforms--female-job-dusty-rose-tweed-pearl-buttons.webp",
-      "reference": "/assets/job-uniforms/female-job-dusty-rose-tweed-pearl-buttons.png",
-      "sha256": "952aae65216ee702b4cc7f14d39cd88393ca32fe6c10906a66f7767c8f3dc98b"
-    },
-    {
-      "id": "female-job-ivory-tweed-cream-trim-gold-buttons",
-      "name": "แจ็กเก็ตหญิงทวีดไอวอรีขอบครีม กระดุมทอง",
-      "gender": "female",
-      "group": "job",
-      "groupName": "สมัครงาน",
-      "preview": "/assets/uniform-quick-previews/job-uniforms--female-job-ivory-tweed-cream-trim-gold-buttons.webp",
-      "reference": "/assets/job-uniforms/female-job-ivory-tweed-cream-trim-gold-buttons.png",
-      "sha256": "de3a19004ca3d1976f4c8c9bae5a67807d29e9e4ef6b5bd403416ccf7488277c"
     },
     {
       "id": "male-job-navy-v-neck-knit-shirt",
@@ -189,16 +159,6 @@
       "preview": "/assets/uniform-quick-previews/job-uniforms--female-job-light-blue-shirt.webp",
       "reference": "/assets/job-uniforms/female-job-light-blue-shirt.png",
       "sha256": "aa59daa958e0b465fd0dd54986575958b4eb45c12cb24653493cc0b7cf6b569e"
-    },
-    {
-      "id": "female-job-ivory-tweed-gold-buttons",
-      "name": "แจ็กเก็ตหญิงทวีดไอวอรี กระดุมทอง",
-      "gender": "female",
-      "group": "job",
-      "groupName": "สมัครงาน",
-      "preview": "/assets/uniform-quick-previews/job-uniforms--female-job-ivory-tweed-gold-buttons.webp",
-      "reference": "/assets/job-uniforms/female-job-ivory-tweed-gold-buttons.png",
-      "sha256": "c2033f6a5bc9c56deb3b05764c6e7e4ef6c8e4f909454c6f478363a341d24696"
     },
     {
       "id": "male-job-navy-double-breasted-black-tie",
@@ -361,16 +321,6 @@
       "sha256": "8769693f2106a183811da3cdaf095714d0b5b937db32a85cbe78d8bb55d7ffd3"
     },
     {
-      "id": "female-job-ivory-tweed-burgundy-trim-gold-buttons",
-      "name": "แจ็กเก็ตหญิงทวีดสีไอวอรี ขอบแดงไวน์ กระดุมทอง",
-      "gender": "female",
-      "group": "job",
-      "groupName": "สมัครงาน",
-      "preview": "/assets/job-uniforms/female-job-ivory-tweed-burgundy-trim-gold-buttons.webp",
-      "reference": "/assets/job-uniforms/female-job-ivory-tweed-burgundy-trim-gold-buttons.webp",
-      "sha256": "80bad15c4eecb1f34913315fd302fbbc5b9a752ad96c5477ebbafd470e360e7b"
-    },
-    {
       "id": "female-job-ivory-bow-collar-blouse",
       "name": "เสื้อหญิงสีไอวอรีคอผูกโบใหญ่",
       "gender": "female",
@@ -391,16 +341,6 @@
       "sha256": "c6394bb9545987c7ea61ea999be8d4db7475d53ded57ad0d71cf3355eac7fb63"
     },
     {
-      "id": "female-job-taupe-ribbed-round-neck-cardigan",
-      "name": "คาร์ดิแกนหญิงไหมพรมสีเบจ คอกลม",
-      "gender": "female",
-      "group": "job",
-      "groupName": "สมัครงาน",
-      "preview": "/assets/job-uniforms/female-job-taupe-ribbed-round-neck-cardigan.webp",
-      "reference": "/assets/job-uniforms/female-job-taupe-ribbed-round-neck-cardigan.webp",
-      "sha256": "93004c15737182a04eb6bb7589c4f3ab74473287438237e604d3b7df698c7c02"
-    },
-    {
       "id": "female-job-dusty-blue-tailored-blazer-ivory-top",
       "name": "สูทหญิงสีฟ้าหม่นปกเทเลอร์ เสื้อในไอวอรี",
       "gender": "female",
@@ -409,16 +349,6 @@
       "preview": "/assets/job-uniforms/female-job-dusty-blue-tailored-blazer-ivory-top.webp",
       "reference": "/assets/job-uniforms/female-job-dusty-blue-tailored-blazer-ivory-top.webp",
       "sha256": "92be548a5bd9c86f3dba8bdef985e368384aec1554dcde2264d776821c704053"
-    },
-    {
-      "id": "female-job-blush-pink-tweed-burgundy-trim",
-      "name": "แจ็กเก็ตหญิงทวีดชมพูอ่อน ขอบแดงไวน์",
-      "gender": "female",
-      "group": "job",
-      "groupName": "สมัครงาน",
-      "preview": "/assets/job-uniforms/female-job-blush-pink-tweed-burgundy-trim.webp",
-      "reference": "/assets/job-uniforms/female-job-blush-pink-tweed-burgundy-trim.webp",
-      "sha256": "39527bc4ad92189ac76b4e8506c2f95d524be9c2ca0b7a290265155a4191eeb2"
     },
     {
       "id": "female-job-sand-beige-wide-lapel-blazer",
@@ -489,16 +419,6 @@
       "preview": "/assets/job-uniforms/female-job-sage-blue-mandarin-collar-jacket.webp",
       "reference": "/assets/job-uniforms/female-job-sage-blue-mandarin-collar-jacket.webp",
       "sha256": "fcf0457da5fe7d76af21eabe4a72ea726d38640e5f18f6bf436c9803f27c66f6"
-    },
-    {
-      "id": "female-job-rose-pink-tweed-collarless-pockets",
-      "name": "แจ็กเก็ตหญิงทวีดชมพูกุหลาบ คอกลมมีกระเป๋า",
-      "gender": "female",
-      "group": "job",
-      "groupName": "สมัครงาน",
-      "preview": "/assets/job-uniforms/female-job-rose-pink-tweed-collarless-pockets.webp",
-      "reference": "/assets/job-uniforms/female-job-rose-pink-tweed-collarless-pockets.webp",
-      "sha256": "be75d793dd984168fdc859764a2622dde6ea191d079ea2b3064be9b89b79bcda"
     },
     {
       "id": "female-job-midnight-navy-blazer-cream-ruffle-blouse",
