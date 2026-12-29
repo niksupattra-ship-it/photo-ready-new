@@ -10,30 +10,24 @@
   <title>วิธีใช้งานและดาวน์โหลดรูป | IDพร้อม</title>
   <style>
     *{box-sizing:border-box}
-    body{margin:0;background:#faf7fe;color:#2b2040;font:16px/1.7 Arial,"Noto Sans Thai",sans-serif}
+    body{margin:0;background:#faf7fe;color:#2b2040;font:16px/1.6 Arial,"Noto Sans Thai",sans-serif}
     a{color:#5e2bb0}
     a:focus-visible{outline:2px solid #7540c8;outline-offset:4px}
     .bar{background:#fff;border-bottom:1px solid #e9e0f4}
-    .bar-inner,main{width:min(100% - 36px,760px);margin-inline:auto}
-    .bar-inner{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:66px}
+    .bar-inner,main{width:min(100% - 28px,872px);margin-inline:auto}
+    .bar-inner{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:62px}
     .brand{color:#5520ae;font-size:22px;font-weight:800;text-decoration:none}
     .back{font-size:14px;text-underline-offset:4px}
-    main{padding-block:36px 52px}
-    h1,h2,p{margin:0}
-    h1{font-size:clamp(24px,7.8vw,42px);line-height:1.25;color:#281442}
-    .intro{margin:10px 0 25px;color:#534761}
-    .steps{list-style:none;counter-reset:step;display:grid;gap:12px;margin:0;padding:0}
-    .steps li{counter-increment:step;position:relative;padding:17px 20px 17px 65px;border:1px solid #e6dcef;border-radius:14px;background:#fff}
-    .step-number{position:absolute;left:17px;top:17px;display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:#eee4fb;color:#5c2bae;font-weight:750}
+    main{padding-block:clamp(24px,5vw,44px) 52px}
+    h1{margin:0 0 24px;color:#281442;font-size:clamp(23px,5.7vw,36px);line-height:1.3}
+    .steps{list-style:none;counter-reset:step;display:grid;gap:18px;align-items:start;margin:0;padding:0}
+    .steps li{counter-increment:step;min-width:0;padding:12px;border:1px solid #e9e0f4;border-radius:18px;background:#fff;box-shadow:0 4px 18px #30165508}
+    .step-number{display:grid;place-items:center;width:32px;height:32px;margin-bottom:10px;border-radius:50%;background:#eee4fb;color:#5423a5;font-weight:750}
     .step-number::before{content:counter(step)}
-    h2{font-size:clamp(17px,3.4vw,20px);line-height:1.45;margin-bottom:6px;color:#2b1647}
-    .steps p+p{margin-top:7px}
-    .note{margin-top:11px;padding:9px 11px;border-left:3px solid #8f61cf;background:#f5effc;border-radius:0 7px 7px 0;color:#4b356b;font-size:14px}
-    .save-options{display:grid;gap:6px;margin:8px 0 0}
-    .save-options div{display:grid;grid-template-columns:75px 1fr;gap:8px}
-    dt{font-weight:700}
-    dd{margin:0}
-    @media(max-width:460px){main{padding-top:26px}.steps li{padding:14px 13px 14px 52px}.step-number{left:11px;top:14px;width:30px;height:30px}.save-options div{grid-template-columns:1fr;gap:0}}
+    .steps a{display:block;border-radius:12px}
+    .steps img{display:block;width:100%;height:auto;border:1px solid #eee8f4;border-radius:12px;background:#f9f7fc}
+    @media(min-width:740px){.steps{grid-template-columns:repeat(2,minmax(0,1fr));gap:22px}}
+    @media(max-width:430px){.steps li{padding:9px}.step-number{margin-bottom:8px}}
   </style>
 </head>
 <body>
@@ -45,39 +39,48 @@
   </header>
   <main>
     <h1>วิธีใช้งานและดาวน์โหลดรูป</h1>
-    <p class="intro">เริ่มที่หน้า «รูปของคุณพร้อมแล้ว» แล้วทำตามขั้นตอนด้านล่างเพื่อรับไฟล์ลงเครื่อง</p>
     <ol class="steps" role="list">
       <li>
         <span class="step-number" aria-hidden="true"></span>
-        <h2>ตรวจรูป แล้วกด «ดาวน์โหลดรูป»</h2>
-        <p>ดูรูปตัวอย่างและเลือกทรงผมหรือสีพื้นหลังที่ต้องการ เมื่อได้รูปที่ถูกใจ กด <strong>ดาวน์โหลดรูป</strong> เพื่อไปหน้ารับภาพ</p>
+        <a href="/assets/usage-guide/01-photo-ready.webp">
+          <img src="/assets/usage-guide/01-photo-ready.webp" width="764" height="1176" fetchpriority="high" decoding="async" alt="ภาพตัวอย่างที่สร้างเสร็จแล้ว กดปุ่มดาวน์โหลดด้านล่าง">
+        </a>
       </li>
       <li>
         <span class="step-number" aria-hidden="true"></span>
-        <h2>เลือกวิธีรับรูป</h2>
-        <p>หน้า <strong>เลือกรูปแบบรับภาพ</strong> จะแสดงรูปที่จะรับและตัวเลือก <strong>99 บาท</strong> สำหรับรับรูปนี้ไม่มีลายน้ำ หรือ <strong>159 บาท</strong> สำหรับรับรูปนี้พร้อมตัดต่ออัตโนมัติ 5 ครั้ง</p>
-        <p>ตรวจรูปและยอด แล้วกด <strong>ชำระผ่านพร้อมเพย์</strong> หากมีหน้าลงชื่อเข้าใช้ ให้เข้าสู่ระบบเพื่อทำรายการต่อ หากมีสิทธิ์ดาวน์โหลดอยู่แล้ว ระบบจะพาไปขั้นดาวน์โหลดตามสิทธิ์ของรูป</p>
+        <a href="/assets/usage-guide/02-choose-package.webp">
+          <img src="/assets/usage-guide/02-choose-package.webp" width="792" height="1304" loading="lazy" decoding="async" alt="หน้าเลือกรูปแบบรับภาพ เลือกแพ็กเกจ 99 หรือ 159 บาท แล้วกดชำระผ่านพร้อมเพย์">
+        </a>
       </li>
       <li>
         <span class="step-number" aria-hidden="true"></span>
-        <h2>สแกน QR พร้อมเพย์ในแอปธนาคาร</h2>
-        <p>ที่หน้า <strong>ชำระเงิน</strong> ให้สแกน QR ด้วยแอปธนาคาร หากใช้มือถือเครื่องเดียวกัน กด <strong>บันทึก QR</strong> แล้วเลือกภาพ QR ในหน้าสแกนของแอปธนาคาร</p>
-        <p>ตรวจชื่อผู้รับและยอดก่อนโอน แล้วเก็บสลิปจากแอปธนาคารไว้</p>
+        <a href="/assets/usage-guide/03-scan-qr.webp">
+          <img src="/assets/usage-guide/03-scan-qr.webp" width="716" height="850" loading="lazy" decoding="async" alt="หน้าชำระเงิน แสดงยอดและ QR ตัวอย่าง สแกน QR ของรายการในแอปธนาคาร หรือกดบันทึก QR แล้วเปิดภาพจากแอปธนาคาร">
+        </a>
       </li>
       <li>
         <span class="step-number" aria-hidden="true"></span>
-        <h2>กลับมาแนบสลิปและตรวจสอบยอด</h2>
-        <p>กลับหน้าเดิม กด <strong>เลือกไฟล์สลิป</strong> แล้วกด <strong>ตรวจสอบสลิป</strong> เมื่อขึ้น <strong>ชำระเงินสำเร็จ</strong> ระบบจะเปิดหน้าดาวน์โหลดให้</p>
-        <p class="note">หากส่งสลิปแล้วแต่หน้ายังไม่อัปเดต ให้กด <strong>ตรวจสอบยอดที่เคยส่ง</strong> ในรายการเดิม เก็บสลิปไว้และอย่าโอนซ้ำ</p>
+        <a href="/assets/usage-guide/04-attach-slip.webp">
+          <img src="/assets/usage-guide/04-attach-slip.webp" width="716" height="532" loading="lazy" decoding="async" alt="หลังโอนเงิน กลับมาที่หน้าเดิมแล้วกดเลือกไฟล์สลิป">
+        </a>
       </li>
       <li>
         <span class="step-number" aria-hidden="true"></span>
-        <h2>เลือกไฟล์และบันทึกลงอุปกรณ์</h2>
-        <p>เลือก <strong>JPG</strong> สำหรับไฟล์รูป หรือ <strong>PDF</strong> สำหรับแผ่นพิมพ์ เลือกขนาด แล้วกด <strong>ดาวน์โหลดรูป</strong> หรือ <strong>ดาวน์โหลด PDF</strong></p>
-        <dl class="save-options">
-          <div><dt>มือถือ</dt><dd>เมื่อเปิดหน้าบันทึก ให้กด <strong>บันทึกรูป</strong> หรือ <strong>แชร์รูป</strong> แล้วเลือกบันทึกลงรูปภาพหรือไฟล์ หากเป็น PDF ให้เก็บในแอปไฟล์</dd></div>
-          <div><dt>คอมพิวเตอร์</dt><dd>เปิดรายการดาวน์โหลดของเบราว์เซอร์หรือโฟลเดอร์ดาวน์โหลดเพื่อหาไฟล์</dd></div>
-        </dl>
+        <a href="/assets/usage-guide/05-verify-slip.webp">
+          <img src="/assets/usage-guide/05-verify-slip.webp" width="716" height="532" loading="lazy" decoding="async" alt="เมื่อขึ้นว่าเลือกสลิปแล้ว ให้กดตรวจสอบสลิป">
+        </a>
+      </li>
+      <li>
+        <span class="step-number" aria-hidden="true"></span>
+        <a href="/assets/usage-guide/06-download.webp">
+          <img src="/assets/usage-guide/06-download.webp" width="792" height="1336" loading="lazy" decoding="async" alt="หน้าชำระเงินสำเร็จ เลือก JPG หรือ PDF และขนาดที่ต้องการ แล้วกดดาวน์โหลด">
+        </a>
+      </li>
+      <li>
+        <span class="step-number" aria-hidden="true"></span>
+        <a href="/assets/usage-guide/07-save-photo.webp">
+          <img src="/assets/usage-guide/07-save-photo.webp" width="780" height="1284" loading="lazy" decoding="async" alt="หน้าบันทึกรูปของคุณบนมือถือ กดบันทึกรูปเพื่อเก็บไฟล์ลงเครื่อง">
+        </a>
       </li>
     </ol>
   </main>
