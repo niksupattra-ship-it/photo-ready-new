@@ -1,5 +1,6 @@
 import {academicUniformDetailsRevision} from '../academic-uniform-templates.js';
 import {collarPinsForUniform,collarPinPairForUniform,isKhakiUniform,khakiCollarPlacement,khakiChestCenter,khakiRibbonCenter,KHAKI_CHEST_SIZE_SCALE} from './khaki-insignia.js';
+import {MALE_CHEST_RIBBON_SCALE} from './chest-pin-size.js';
 import {THAI_PHOTO_ONLY_PACKAGE,THAI_WORK_AUTO5_PACKAGE,THAI_ACCOUNT_AUTO5_PACKAGE,THAI_AUTO5_CREDITS,thaiWorkEditQuantity} from '../package-rules.js';
 import {ACCOUNT_CREDIT_CODE_PACKAGE,isAccountCreditCode} from '../package-unlock-code-format.js';
 import {planGuideEditLabFrame,portraitCanvasSize} from './portrait-full-frame.js';
@@ -1236,6 +1237,10 @@ async function applySkinBrightness(image,factor=null,skinMask=null){
 
 const editorPreparedCache=new WeakMap();
 const classicKhakiRibbonCenter=lock=>khakiRibbonCenter(khakiCollarPlacement(lock.templatePath),{w:lock.uW,h:lock.uH});
+function legacyChestRibbonScale(templatePath){
+ return /\/government-uniforms\/(?!female-)/.test(templatePath||'')?MALE_CHEST_RIBBON_SCALE:1;
+}
+
 async function renderAdjustedFinal(headMasterBlob,lock,adjust,collarWarp=0,neckAdjust={width:0,length:0},backgroundPath='/assets/background.jpg',ribbonPath=null,ribbonAdjust={x:0,y:0,scale:1},collarPinPair=null,collarPinAdjust={left:{x:0,y:0},right:{x:0,y:0}},preview=false,liveCanvas=null,collarHeight=0,chestPinPath=null,chestPinAdjust={x:0,y:0,scale:1},studioLayers=null){
  if(headMasterBlob.idpromPortraitComposition===ENGLISH_HEAD_PORTRAIT_VERSION){
   const source=await blobDataURL(headMasterBlob),factor=adjust.scale||1,w=lock.headW*lock.scale*factor,h=lock.headH*lock.scale*factor,frame={x:lock.hX+lock.headW*lock.scale*(1-factor)/2+(adjust.x||0)*900,y:lock.hY+lock.headH*lock.scale*(1-factor)/2+(adjust.y||0)*1200,w,h};
@@ -1393,7 +1398,7 @@ async function renderAdjustedFinal(headMasterBlob,lock,adjust,collarWarp=0,neckA
    const chestPin=await loadImage(chestPinPath);
    const khaki=isKhakiUniform(lock.templatePath),female=/female-/.test(lock.templatePath||'');
    const anchor=khaki?khakiChestCenter(khakiCollarPlacement(lock.templatePath),{w:lock.uW,h:lock.uH}):{x:.28,y:.405};
-   const w=lock.uW*.073*(khaki?KHAKI_CHEST_SIZE_SCALE:female?1:.85)*(chestPinAdjust.scale||1);
+   const w=lock.uW*.073*(khaki?KHAKI_CHEST_SIZE_SCALE:female?1:.85)*legacyChestRibbonScale(lock.templatePath)*(chestPinAdjust.scale||1);
    const h=w*(chestPin.naturalHeight/chestPin.naturalWidth);
    const cx=lock.uX+lock.uW*(anchor.x+(chestPinAdjust.x||0))+(female?0:49*lock.W/900);
    const cy=lock.uY+lock.uH*(anchor.y+(chestPinAdjust.y||0));
@@ -1407,7 +1412,7 @@ async function renderAdjustedFinal(headMasterBlob,lock,adjust,collarWarp=0,neckA
   // never baked into the AI head or moved with head adjustments.
   if(ribbonPath && (lock.templatePath==='/assets/uniform.png'||/\/government-uniforms\//.test(lock.templatePath||''))){
    const ribbon=await loadImage(ribbonPath);
-   const ribbonWidth=lock.uW*.205*(ribbonAdjust.scale||1);
+   const ribbonWidth=lock.uW*.205*legacyChestRibbonScale(lock.templatePath)*(ribbonAdjust.scale||1);
    const ribbonHeight=ribbonWidth*(ribbon.naturalHeight/ribbon.naturalWidth);
    if(isKhakiUniform(lock.templatePath)){
     const anchor=classicKhakiRibbonCenter(lock),a=await alphaBounds(ribbon,8);
@@ -5971,13 +5976,13 @@ const selectionScope=liveLegacyWarningScope(),sequence=++photoPickSequenceRef.cu
   if(chestPinRef.current){
    const khaki=isKhakiUniform(lock.templatePath);
    const anchor=khaki?khakiChestCenter(khakiCollarPlacement(lock.templatePath),{w:lock.uW,h:lock.uH}):{x:.28,y:.405};
-   const v=chestPinAdjustRef.current,w=lock.uW*.073*(khaki?KHAKI_CHEST_SIZE_SCALE:1)*(v.scale||1);
+   const v=chestPinAdjustRef.current,w=lock.uW*.073*(khaki?KHAKI_CHEST_SIZE_SCALE:1)*legacyChestRibbonScale(lock.templatePath)*(v.scale||1);
    if(inside(lock.uX+lock.uW*(anchor.x+(v.x||0)),lock.uY+lock.uH*(anchor.y+(v.y||0)),w*1.6,w*2.3)){
     setOptionTool('pins');setPinKindTab('chest');setPinPanelTab('adjust');return true;
    }
   }
   if(ribbonRef.current){
-   const v=ribbonAdjustRef.current,w=lock.uW*.205*(v.scale||1);
+   const v=ribbonAdjustRef.current,w=lock.uW*.205*legacyChestRibbonScale(lock.templatePath)*(v.scale||1);
    const anchor=isKhakiUniform(lock.templatePath)?classicKhakiRibbonCenter(lock):{x:.73,centerY:.495+w/7/lock.uH};
    if(inside(lock.uX+lock.uW*(anchor.x+(v.x||0)),lock.uY+lock.uH*(anchor.centerY+(v.y||0)),w*1.2,w*.65)){
     if(optionTool==='ribbon')return false; // preserve the existing direct ribbon drag
@@ -6025,7 +6030,7 @@ const selectionScope=liveLegacyWarningScope(),sequence=++photoPickSequenceRef.cu
    const lock=editCache.current?.lock;
    if(!lock)return;
    const px=(e.clientX-rect.left)/rect.width*lock.W,py=(e.clientY-rect.top)/rect.height*lock.H;
-   const v=ribbonAdjustRef.current,w=lock.uW*.205*v.scale,h=w*(2/7);
+   const v=ribbonAdjustRef.current,w=lock.uW*.205*legacyChestRibbonScale(lock.templatePath)*v.scale,h=w*(2/7);
    const anchor=isKhakiUniform(lock.templatePath)?classicKhakiRibbonCenter(lock):{x:.73,centerY:.495+h/2/lock.uH};
    const cx=lock.uX+lock.uW*(anchor.x+v.x),top=lock.uY+lock.uH*(anchor.centerY+v.y)-h/2;
    if(px<cx-w*.8||px>cx+w*.8||py<top-h||py>top+h*2){beginViewGesture(e);return}
