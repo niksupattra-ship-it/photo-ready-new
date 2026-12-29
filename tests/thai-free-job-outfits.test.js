@@ -86,3 +86,17 @@ test('the three remaining restored job outfits share live and experimental catal
   assert.equal(item.sha256,crypto.createHash('sha256').update(await readFile(new URL('../public'+item.reference,import.meta.url))).digest('hex'));
  }
 });
+
+test('round-neck jackets are retired from the catalogue while saved portraits retain their assets',async()=>{
+ const retired=jobs.filter(item=>item.retired);
+ const catalogue=JSON.parse(await readFile(new URL('../public/seedream-pro-lab-catalogue.json',import.meta.url),'utf8'));
+ const {buildProLabCatalogue}=await import('../scripts/build-pro-lab-catalogue.mjs');
+ const {outfits}=await buildProLabCatalogue();
+ assert.equal(retired.length,8);
+ for(const item of retired){
+  assert(!outfits.some(outfit=>outfit.id===item.id),item.id);
+  assert(!catalogue.outfits.some(outfit=>outfit.id===item.id),item.id);
+  await readFile(new URL('../public'+item.template,import.meta.url));
+ }
+ assert(outfits.some(item=>item.id==='female-job-navy-suit-gathered-cream-blouse'));
+});
