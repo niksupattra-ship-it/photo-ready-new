@@ -31,8 +31,9 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.13'
-      - name: Install Android API 36
-        run: sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platforms;android-36 build-tools;36.0.0'
       - name: Build the signed preview APK
         run: gradle --project-dir android --no-daemon :app:assembleDebug
       - name: Verify APK package, launcher, and signature
@@ -42,9 +43,9 @@ jobs:
           tools="$ANDROID_HOME/build-tools/36.0.0"
           "$tools/apksigner" verify "$apk"
           "$tools/aapt" dump badging "$apk" > android/apk-info.txt
-          rg "^package: name='com\.idpromth\.app\.preview'" android/apk-info.txt
-          rg "^targetSdkVersion:'36'" android/apk-info.txt
-          rg "^launchable-activity: name='com\.google\.androidbrowserhelper\.trusted\.LauncherActivity'" android/apk-info.txt
+          grep -E "^package: name='com\.idpromth\.app\.preview'" android/apk-info.txt
+          grep -E "^targetSdkVersion:'36'" android/apk-info.txt
+          grep -E "^launchable-activity: name='com\.google\.androidbrowserhelper\.trusted\.LauncherActivity'" android/apk-info.txt
       - uses: actions/upload-artifact@v4
         with:
           name: IDPROM-Android-Preview
