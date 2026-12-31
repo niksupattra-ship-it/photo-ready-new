@@ -127,6 +127,7 @@ import {deliverImage} from './image-download.js';
 import {createPaidPhotoAutoDownload,isDirectPhotoPaymentId,paidPhotoDownloadKey} from './paid-photo-auto-download.js';
 import {configureDownloadAudit,beginDownloadAudit,refreshDownloadAuditSession} from './download-audit.js';
 import {appStorage} from './browser-storage.js';
+import {isPlayAlpha,PLAY_ALPHA_PATH} from './play-alpha.js';
 import {preparePhotoInput} from './photo-input.js';
 import {requestPromptpay} from './promptpay-request.js';
 import {deadlineFetch} from './deadline-fetch.js';
@@ -4057,6 +4058,7 @@ async function applyLocalBeauty(blob,settings){
  finally{URL.revokeObjectURL(url)}
 }
 function App(){
+ const playAlpha=isPlayAlpha();
  useEffect(()=>{try{return configureDownloadAudit({session:()=>({token:authToken(),walletId:currentWalletId(),savedWorkId:activeSavedDownloadWork})})}catch{}},[]);
  const [featureSession,setFeatureSession]=useState(false),[freeFeatureSession,setFreeFeatureSession]=useState(false);
  const [purchaseEditing,setPurchaseEditing]=useState(false),[sessionEditJob,setSessionEditJob]=useState('');
@@ -4356,13 +4358,14 @@ function App(){
    else{const message=e.message||'เข้าสู่ระบบแล้ว แต่ยังเตรียมรูปไม่สำเร็จ กรุณาลองอีกครั้ง';setPayMsg(message);if(nextPackage)setBuyOpen(true);else setAccountSaveNotice({state:'error',title:'เข้าสู่ระบบแล้ว แต่ยังเตรียมรูปไม่สำเร็จ',message})}
   }finally{authSubmitBusyRef.current=false;setAuthBusy(false);setPayBusy(false)}
  };
- useEffect(()=>{const code=new URLSearchParams(location.search).get('free199');if(!code)return;let cancelled=false;(async()=>{try{await refreshWallet();const r=await fetch('/api/promo/free199',{method:'POST',headers:{...walletHeaders(),'Content-Type':'application/json'},body:JSON.stringify({code})});const data=await r.json();if(!r.ok)throw Error(data.message||'ใช้โค้ดไม่ได้');if(!cancelled){acceptWalletRights(data);setPayMsg('รับเครดิตแพ็กเกจ 199 บาทฟรีเรียบร้อยแล้ว');setBuyOpen(true)}history.replaceState({},'',location.pathname)}catch(e){if(!cancelled){setPayMsg(e.message);setBuyOpen(true)}}})();return()=>{cancelled=true}},[]);
+ useEffect(()=>{if(playAlpha)return;const code=new URLSearchParams(location.search).get('free199');if(!code)return;let cancelled=false;(async()=>{try{await refreshWallet();const r=await fetch('/api/promo/free199',{method:'POST',headers:{...walletHeaders(),'Content-Type':'application/json'},body:JSON.stringify({code})});const data=await r.json();if(!r.ok)throw Error(data.message||'ใช้โค้ดไม่ได้');if(!cancelled){acceptWalletRights(data);setPayMsg('รับเครดิตแพ็กเกจ 199 บาทฟรีเรียบร้อยแล้ว');setBuyOpen(true)}history.replaceState({},'',location.pathname)}catch(e){if(!cancelled){setPayMsg(e.message);setBuyOpen(true)}}})();return()=>{cancelled=true}},[]);
  const[trialPreview,setTrialPreview]=useState(false);
  const[privateTrialActive,setPrivateTrialActive]=useState(false);
  const privateTrialResultRef=useRef(false);
  const privateTrialActivationRef=useRef(0);
- const[privateTrialChecking,setPrivateTrialChecking]=useState(()=>privateTrialRequested()||new URLSearchParams(location.hash.slice(1)).has('privateTrial'));
+ const[privateTrialChecking,setPrivateTrialChecking]=useState(()=>!playAlpha&&(privateTrialRequested()||new URLSearchParams(location.hash.slice(1)).has('privateTrial')));
  const activatePrivateTrial=async()=>{
+  if(playAlpha)return;
   const request=++privateTrialActivationRef.current,scope=walletScope(authToken(),currentWalletId());
   const current=()=>request===privateTrialActivationRef.current&&scope===walletScope(authToken(),currentWalletId());
   const token=new URLSearchParams(location.hash.slice(1)).get('privateTrial');
@@ -4421,7 +4424,7 @@ function App(){
   return false;
  };
 
- useEffect(()=>{const code=new URLSearchParams(location.search).get('free');if(!code)return;let cancelled=false;refreshWallet().then(()=>{if(cancelled)return;if(authToken())redeemFreeLink(code);else{setPendingPackage('promo:'+code);setAuthMode('register');setAuthMsg('');setAuthOpen(true)}}).catch(e=>{if(!cancelled){setPayMsg(e.message);setBuyOpen(true)}});return()=>{cancelled=true}},[]);
+ useEffect(()=>{if(playAlpha)return;const code=new URLSearchParams(location.search).get('free');if(!code)return;let cancelled=false;refreshWallet().then(()=>{if(cancelled)return;if(authToken())redeemFreeLink(code);else{setPendingPackage('promo:'+code);setAuthMode('register');setAuthMsg('');setAuthOpen(true)}}).catch(e=>{if(!cancelled){setPayMsg(e.message);setBuyOpen(true)}});return()=>{cancelled=true}},[]);
  const [savedWorksOpen,setSavedWorksOpen]=useState(false),[savedWorkUnlocked,setSavedWorkUnlocked]=useState(false),[savedWorkRevision,setSavedWorkRevision]=useState(0);const savedWorkIdRef=useRef('');
  const workSaveQueueRef=useRef(Promise.resolve()),[accountSaveNotice,setAccountSaveNotice]=useState(null);
  const saveAccountWork=(project,options={})=>{
@@ -4568,6 +4571,7 @@ function App(){
  };
  const useStudioModeChange=React.useCallback(({easy})=>setStudioEasyMode(easy),[]);
  const requestDownloadUnlock=(context=null)=>{
+  if(playAlpha){setBuyOpen(true);return}
   // Diamond hair uses the very same purchase modal as Download.
   // The Studio supplies a fresh preview of the on-screen composition, rather
   // than reusing the last download's photo or App's older processed master.
@@ -4660,7 +4664,7 @@ function App(){
   }else if(!editCache.current)return '';
   return id;
  };
- const openPackageCode=()=>{if(packageCodeBusyRef.current)return;setAccountMenuOpen(false);setRightsOpen(false);setPackageCodeMessage('');setPackageCodeResult(null);setPackageCodeOpen(true)};
+ const openPackageCode=()=>{if(playAlpha||packageCodeBusyRef.current)return;setAccountMenuOpen(false);setRightsOpen(false);setPackageCodeMessage('');setPackageCodeResult(null);setPackageCodeOpen(true)};
  const submitPackageCode=async()=>{
   const code=packageCodeInput.trim(),creditPromo=isAccountCreditCode(code);
   if(!creditPromo&&outputChangePending()){setPackageCodeMessage('กรุณารอให้รูปและทรงผมใหม่พร้อมก่อนปลดล็อก');return}
@@ -4784,9 +4788,9 @@ function App(){
  <h2 id="credit-notice-title">{trialChoice.purchased?'เครดิตของคุณหมดแล้ว':'เครดิตทดลองวันนี้หมดแล้ว'}</h2>
  {trialChoice.remaining>0&&<button className="idprom-credit-notice-trial idprom-credit-notice-trial-primary" onClick={()=>chooseTrial(true)}>ทดลองใช้งานฟรี (มีลายน้ำ)</button>}
  <p id="credit-notice-description" className="idprom-credit-notice-intro">{trialChoice.remaining>0?`เหลือเครดิตทดลอง ${trialChoice.remaining} ครั้ง`:'เริ่มทดลองใหม่ได้วันถัดไป'}</p>
- {trialChoice.remaining>0&&<p className="idprom-credit-notice-warning">หากต้องการเก็บรูปที่ซื้อไว้แก้ไขต่อ สามารถเปิดจากเมนูรูปที่ซื้อแล้วภายใน 7 วัน</p>}
+ {!playAlpha&&trialChoice.remaining>0&&<p className="idprom-credit-notice-warning">หากต้องการเก็บรูปที่ซื้อไว้แก้ไขต่อ สามารถเปิดจากเมนูรูปที่ซื้อแล้วภายใน 7 วัน</p>}
  {trialChoice.purchased&&<p className="idprom-credit-notice-saved-compact">รูปที่ซื้อแล้วกลับมาเปิดแก้ไขต่อได้จากเมนูรูปที่ซื้อแล้ว</p>}
- <div className="idprom-credit-notice-actions"><button autoFocus className="idprom-credit-notice-save" onClick={()=>chooseTrial(false)}>{trialChoice.purchased?'กลับไปดูรูปเดิม':'กลับไปดูรูปเดิม'}</button><button className="idprom-credit-notice-buy" onClick={()=>{chooseTrial(false);setBuyOpen(true)}}>ซื้อเครดิตเพิ่ม <span aria-hidden="true">→</span></button></div>
+ <div className="idprom-credit-notice-actions"><button autoFocus className="idprom-credit-notice-save" onClick={()=>chooseTrial(false)}>{trialChoice.purchased?'กลับไปดูรูปเดิม':'กลับไปดูรูปเดิม'}</button>{!playAlpha&&<button className="idprom-credit-notice-buy" onClick={()=>{chooseTrial(false);setBuyOpen(true)}}>ซื้อเครดิตเพิ่ม <span aria-hidden="true">→</span></button>}</div>
  </section></div>;
  const openDownloadSignIn=(destination='download-recovery')=>{
   setDownloadNotice(null);setBuyOpen(false);setPendingPackage(destination);setAuthMode('login');setAuthMsg('');setAuthOpen(true);
@@ -4979,6 +4983,7 @@ function App(){
   setQrPayment(payment);
  };
  const startCheckout=async(packageId,authenticated=false,paymentMethod)=>{
+  if(playAlpha)return;
   const checkoutMethod='direct';
   if(outputChangePending()){setPayMsg(englishPreviewEnabled()?'Finish processing your photo before checkout.':'กรุณารอให้รูปและทรงผมใหม่พร้อมก่อนปลดล็อก');return}
   if(packageId==='usd_single_690_v2'||packageId==='usd_premium_1490_v2'){setPayMsg('ขณะนี้ให้บริการเฉพาะเว็บภาษาไทย');return}
@@ -5196,7 +5201,7 @@ function App(){
  useEffect(()=>{
   refreshWallet().then(activatePrivateTrial);const onRights=e=>acceptWalletRights(e.detail||{}),onBuy=()=>{if(!englishPreviewEnabled())setCheckoutPreview(null);setBuyOpen(true)};
   window.addEventListener('idprom-rights',onRights);window.addEventListener('idprom-buy',onBuy);
-  const q=new URLSearchParams(location.search),controller=new AbortController();let stopped=false,active=false,timer,tries=0,context=null;
+  const q=new URLSearchParams(playAlpha?'':location.search),controller=new AbortController();let stopped=false,active=false,timer,tries=0,context=null;
   const run=async()=>{
    if(stopped||active||!context)return;active=true;clearTimeout(timer);
    try{
@@ -5259,13 +5264,14 @@ function App(){
   }
   const openAuth=()=>{setAccountMenuOpen(false);setAuthMode('login');setAuthMsg('');setAuthOpen(true)};
   return <MemberMenu open={accountMenuOpen} onToggle={()=>{setAccountMenuOpen(!accountMenuOpen);if(!accountMenuOpen&&loggedIn)void refreshWallet()}}
-   loggedIn={loggedIn} email={accountEmail} balance={balance} secondaryBalance={activeThaiWorkBalance&&thaiAutoLabel}
+   loggedIn={loggedIn} email={accountEmail} balance={playAlpha?null:balance} secondaryBalance={activeThaiWorkBalance&&thaiAutoLabel}
    onBalance={()=>{setAccountMenuOpen(false);requestDownloadUnlock()}}
    onLeavePrivateTrial={privateTrialActive&&!ownerAccess?leavePrivateTrial:null} onLogout={loggedIn?logoutFromMemberMenu:null}>
    {loggedIn?<MemberMenuAction kind="photos" onClick={()=>{setAccountMenuOpen(false);openPurchasedPhotos()}}>รูปที่ซื้อแล้ว</MemberMenuAction>:<MemberMenuAction kind="login" onClick={openAuth}>เข้าสู่ระบบ / สมัครสมาชิก</MemberMenuAction>}
-   {loggedIn&&!english&&<MemberMenuAction kind="credits" onClick={()=>{setAccountMenuOpen(false);requestDownloadUnlock();setPayMsg('')}}>เติมเครดิตตัดต่ออัตโนมัติ</MemberMenuAction>}
-   {loggedIn&&checkoutRecovery?.walletId===currentWalletId()&&<MemberMenuAction kind="receipt" onClick={()=>{setAccountMenuOpen(false);void resumeStoredCheckout()}}>ตรวจสอบรายการชำระเงินเดิม</MemberMenuAction>}
-   <MemberMenuAction kind="code" className="idprom-package-code-open" onClick={openPackageCode}>ใส่โค้ด</MemberMenuAction>
+   {loggedIn&&!english&&!playAlpha&&<MemberMenuAction kind="credits" onClick={()=>{setAccountMenuOpen(false);requestDownloadUnlock();setPayMsg('')}}>เติมเครดิตตัดต่ออัตโนมัติ</MemberMenuAction>}
+   {loggedIn&&!playAlpha&&checkoutRecovery?.walletId===currentWalletId()&&<MemberMenuAction kind="receipt" onClick={()=>{setAccountMenuOpen(false);void resumeStoredCheckout()}}>ตรวจสอบรายการชำระเงินเดิม</MemberMenuAction>}
+   {!playAlpha&&<MemberMenuAction kind="code" className="idprom-package-code-open" onClick={openPackageCode}>ใส่โค้ด</MemberMenuAction>}
+   {playAlpha&&<MemberMenuAction kind="profile" onClick={()=>window.open('/privacy-policy.html#delete-account','_blank','noopener,noreferrer')}>ขอลบบัญชี</MemberMenuAction>}
   </MemberMenu>;
  };
  const finishArchivedCheckout=(jobIds,paymentId)=>{
@@ -5373,6 +5379,7 @@ function App(){
  // Check stored PromptPay in the background only. Never open a dialog, change
  // the editor or cancel a payment as a side effect of entering the website.
  useEffect(()=>{
+  if(playAlpha)return;
   let cancelled=false,checking=false,terminalRaw=null,nextDiscoveryAt=0;
   const controller=new AbortController(),storageKey='idprom_pending_qr_v1';
   const read=()=>appStorage.getItem(storageKey);
@@ -5426,7 +5433,15 @@ function App(){
  // Closing the modal dismisses the visible QR only. The stored receipt and
  // server-side payment remain intact and can be checked without reopening it.
  const closeCreditDialog=()=>{if(payBusy||authSubmitBusyRef.current)return;const pending=qrPaymentRef.current;if(pending?.directCheckout&&pending.walletId===currentWalletId())setCheckoutRecovery({...pending,qrImage:null,status:pending.status||'requires_action'});setBuyOpen(false);setQrPayment(null);if(authOpen){setAuthOpen(false);setPendingPackage(null)}};
- const CreditUI=({showBalance=true}={})=> <>{privateTrialActive&&!ownerAccess&&<button type="button" onClick={leavePrivateTrial} disabled={busy||hairBusy} title="กลับไปใช้เครดิตตามปกติ">ทดสอบส่วนตัว · ออกจากโหมด</button>}{showBalance&&<button type="button" className="credit-wallet-pill" onClick={()=>requestDownloadUnlock()} aria-label={walletBalanceLabel} style={{display:'inline-flex',alignItems:'center',gap:0,padding:'7px 12px',borderRadius:14,background:'#fff',border:'1px solid #e1e8f2',boxShadow:'0 2px 8px rgba(24,74,130,.06)',color:'#24364f',fontWeight:700}}><span style={{whiteSpace:'nowrap',fontSize:13}}>{englishPreviewEnabled()?walletBalanceLabel:knownWalletData?ownerAccess?'ดาวน์โหลดไม่จำกัด':<>ดาวน์โหลด <strong style={{color:'#1269c7',fontSize:15}}>{rights.downloadRemaining||0}</strong> สิทธิ์</>:walletBalanceLabel}</span></button>}{(buyOpen||qrPayment)&&<AccountFlowDialog open={buyOpen} label={qrPayment?.directCheckout&&!authOpen?'ชำระเงินผ่านพร้อมเพย์':'แพ็กเกจ IDพร้อม'} initialFocus={authOpen?'#idprom-auth-email':undefined} busy={payBusy||authBusy} onClose={closeCreditDialog}><div className="credit-modal-backdrop" style={buyOpen?undefined:{display:'none'}} onMouseDown={e=>{if(e.target===e.currentTarget)closeCreditDialog()}}><section className={"credit-modal package-pro-modal"+(qrPayment?" idprom-qr-modal":"")+(!authOpen&&!qrPayment&&!payBusy?" package-choice-modal":"")}><style>{`
+ const CreditUI=({showBalance=true}={})=>{
+  if(playAlpha)return buyOpen&&<AccountFlowDialog label="รุ่นทดสอบ IDพร้อม" onClose={closeCreditDialog}>
+   <div className="credit-modal-backdrop"><section className="credit-modal package-pro-modal">
+    <h2>รุ่นทดสอบสร้างรูป</h2>
+    <p>ลองอัปโหลดรูป เปลี่ยนชุดและทรงผม แล้วดูผลลัพธ์ได้ การซื้อและดาวน์โหลดรูปพร้อมใช้งานจะเปิดในรุ่นถัดไป</p>
+    <button type="button" autoFocus onClick={closeCreditDialog}>กลับไปแต่งรูป</button>
+   </section></div>
+  </AccountFlowDialog>;
+  return <>{privateTrialActive&&!ownerAccess&&<button type="button" onClick={leavePrivateTrial} disabled={busy||hairBusy} title="กลับไปใช้เครดิตตามปกติ">ทดสอบส่วนตัว · ออกจากโหมด</button>}{showBalance&&<button type="button" className="credit-wallet-pill" onClick={()=>requestDownloadUnlock()} aria-label={walletBalanceLabel} style={{display:'inline-flex',alignItems:'center',gap:0,padding:'7px 12px',borderRadius:14,background:'#fff',border:'1px solid #e1e8f2',boxShadow:'0 2px 8px rgba(24,74,130,.06)',color:'#24364f',fontWeight:700}}><span style={{whiteSpace:'nowrap',fontSize:13}}>{englishPreviewEnabled()?walletBalanceLabel:knownWalletData?ownerAccess?'ดาวน์โหลดไม่จำกัด':<>ดาวน์โหลด <strong style={{color:'#1269c7',fontSize:15}}>{rights.downloadRemaining||0}</strong> สิทธิ์</>:walletBalanceLabel}</span></button>}{(buyOpen||qrPayment)&&<AccountFlowDialog open={buyOpen} label={qrPayment?.directCheckout&&!authOpen?'ชำระเงินผ่านพร้อมเพย์':'แพ็กเกจ IDพร้อม'} initialFocus={authOpen?'#idprom-auth-email':undefined} busy={payBusy||authBusy} onClose={closeCreditDialog}><div className="credit-modal-backdrop" style={buyOpen?undefined:{display:'none'}} onMouseDown={e=>{if(e.target===e.currentTarget)closeCreditDialog()}}><section className={"credit-modal package-pro-modal"+(qrPayment?" idprom-qr-modal":"")+(!authOpen&&!qrPayment&&!payBusy?" package-choice-modal":"")}><style>{`
 .checkout-flow-steps{display:flex;justify-content:center;align-items:center;gap:9px;padding:4px 22px 22px;color:#8390a4;font-size:12px;flex-wrap:wrap}.checkout-flow-steps [data-active=true]{color:#1769c8;font-weight:750}.checkout-flow-auth{width:min(420px,100%);margin:auto}.checkout-flow-total{padding:12px 14px;background:#f0f6ff;border-radius:12px;color:#405674;margin:0 0 20px;display:flex;justify-content:space-between}.checkout-flow-total strong{color:#1769c8}.checkout-flow-back{display:block;margin:14px auto 0;background:transparent;border:0;color:#64748b;padding:8px;cursor:pointer}.checkout-flow-loading{text-align:center;padding:28px 12px 36px}.checkout-flow-loading h2{font-size:20px;color:#183759}.checkout-flow-loading p{font-size:13px;color:#64748b;line-height:1.6}.checkout-flow-spinner{display:inline-block;width:30px;height:30px;border:3px solid #e1ebfa;border-top-color:#1769c8;border-radius:50%;animation:checkout-flow-spin 1s linear infinite}@keyframes checkout-flow-spin{to{transform:rotate(360deg)}}@media(prefers-reduced-motion:reduce){.checkout-flow-spinner{animation:none}}@media(max-width:640px){.checkout-flow-steps{font-size:11px;gap:6px;padding:8px 16px 20px}.checkout-flow-auth h2{font-size:24px!important}}
 .package-pro-modal{width:min(760px,calc(100vw - 28px));max-height:calc(100dvh - 28px);overflow:auto;padding:28px;border-radius:28px;background:#fff;box-shadow:0 24px 70px rgba(15,35,65,.24);box-sizing:border-box}.package-pro-modal .credit-modal-close{top:18px;right:20px}.package-pro-head{padding:0 4px 20px}.package-pro-brand{font-size:18px;font-weight:800;color:#1769c8;margin-bottom:5px}.package-pro-title{font-size:30px!important;line-height:1.15!important;margin:0 0 7px!important;color:#12233f}.package-pro-sub{margin:0;color:#728097;font-size:15px}.package-pro-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}.package-card{position:relative;display:flex;flex-direction:column;min-width:0;padding:24px;border:1px solid #d9e7fb;border-radius:22px;background:linear-gradient(180deg,#f8fbff 0%,#fff 100%)}.package-card.popular{border-color:#f3dfe5;background:linear-gradient(180deg,#fffaf7 0%,#fff 100%)}.package-badge{position:absolute;right:16px;top:16px;padding:6px 10px;border-radius:999px;background:#e91e63;color:#fff;font-size:12px;font-weight:800}.package-name{font-size:18px;font-weight:800;color:#172a47;margin:0}.package-price{font-size:38px;line-height:1.1;font-weight:900;color:#146bd1;margin:8px 0 20px}.package-card.popular .package-price{color:#d91d62}.package-price small{font-size:18px;font-weight:800}.package-features{list-style:none!important;padding:0!important;margin:0 0 22px!important;display:grid;gap:14px;flex:1}.package-features li{display:flex;gap:11px;align-items:flex-start;color:#243650;font-size:14px;line-height:1.35}.package-feature-icon{width:8px;height:8px;border-radius:50%;background:#17365f;display:block;flex:0 0 8px;margin:7px 13px 0 5px;font-size:0;line-height:0;color:transparent;overflow:hidden}.package-card.popular .package-feature-icon{background:#b31954}.package-feature-text strong{display:block;font-size:14px;color:#172a47;margin-bottom:1px}.package-feature-text span{color:#718097}.package-select-btn{width:100%;border:0;border-radius:14px;padding:14px 16px;background:#176fd2;color:#fff;font-size:15px;font-weight:800;cursor:pointer}.package-card.popular .package-select-btn{background:#dd2164}.package-select-btn:disabled{opacity:.6;cursor:default}.package-secure{margin-top:18px;padding:13px 16px;border-radius:16px;background:#f7f9fc;text-align:center;color:#66758c;font-size:12px}.package-pro-modal .credit-pay-msg{text-align:center;margin:14px 0 0}.package-pro-modal>small{display:none}@media(max-width:640px){.package-pro-modal{padding:22px 16px;border-radius:24px}.package-pro-title{font-size:25px!important}.package-pro-sub{font-size:13px}.package-pro-grid{grid-template-columns:1fr;gap:14px}.package-card{padding:20px}.package-price{font-size:34px;margin-bottom:16px}.package-badge{top:14px;right:14px}}
 `}</style><button className="credit-modal-close" aria-label={qrPayment?.directCheckout&&!authOpen?'ปิดหน้าชำระเงิน':'ปิดแพ็กเกจ'} disabled={payBusy||authBusy} onClick={closeCreditDialog}>×</button><nav aria-label="ขั้นตอนการชำระเงิน" className="checkout-flow-steps"><span data-active={!authOpen&&!qrPayment&&!payBusy}>เลือกแพ็กเกจ</span><span aria-hidden="true">›</span><span data-active={authOpen}>บัญชีสมาชิก</span><span aria-hidden="true">›</span><span data-active={!!qrPayment||payBusy}>ชำระเงิน</span></nav>{authOpen&&['99','89','119','159',THAI_ACCOUNT_AUTO5_PACKAGE,'usd_single_690_v2','usd_premium_1490_v2'].includes(pendingPackage)?<div className="checkout-flow-auth">{String(pendingPackage).startsWith('usd_')?<p className="en-checkout-auth-summary">{pendingPackage==='usd_premium_1490_v2'?'Premium · $14.90':'Single Image · $6.90'} · One-time payment</p>:<PurchaseSummary preview={pendingPackage===THAI_ACCOUNT_AUTO5_PACKAGE?null:checkoutImagePreview()} price={pendingPackage===THAI_ACCOUNT_AUTO5_PACKAGE?'159':pendingPackage} creditTopUp={pendingPackage===THAI_ACCOUNT_AUTO5_PACKAGE}/>} {AuthUI({embedded:true})}<button type="button" className="checkout-flow-back" disabled={authBusy} onClick={()=>{setAuthOpen(false);setPendingPackage(null);setAuthMsg('')}}>‹ เปลี่ยนแพ็กเกจ</button>{isSinglePhotoOffer(pendingPackage)&&<button type="button" className="checkout-flow-back single-photo-back" disabled={authBusy||payBusy} onClick={()=>returnToSinglePhoto(pendingPackage)}>{englishPreviewEnabled()?'← Back to this photo':'← ย้อนกลับไปแก้ไขรูปนี้'}</button>}</div>:qrPayment?<>{!qrPayment.directCheckout&&<PurchaseSummary preview={qrPayment.jobId?checkoutImagePreview():null} price={String(qrPayment.amount)} creditTopUp={qrPayment.packageKey===THAI_ACCOUNT_AUTO5_PACKAGE}/>}{qrPayment.directCheckout?<DirectCheckoutPanel key={qrPayment.sessionId} payment={qrPayment} preview={qrPayment.jobId?checkoutImagePreview():null} onChangePackage={()=>{setQrPayment(null);setPayMsg('');setBuyOpen(true)}} onPreviousOrder={old=>{if(old?.jobId===qrPayment.jobId&&/^es_[a-f0-9]{36}$/.test(old.sessionId||''))rememberDirectCheckout({...old,walletId:qrPayment.walletId,accountScope:qrPayment.accountScope,sessionOnlyDraft:qrPayment.sessionOnlyDraft,previousOrders:qrPayment.previousOrders})}} headers={()=>({...walletHeaders(),...authHeaders()})} onComplete={async confirmed=>{
@@ -5435,6 +5450,7 @@ function App(){
     await recoverCheckoutReturn(qrPayment.sessionId,{confirmed,walletId:qrPayment.walletId});
     if(qrPaymentRef.current?.sessionId===qrPayment.sessionId)setQrPayment(null);
    }}/>:<div className="checkout-legacy-resume" role="status"><p>หากเคยชำระรายการเดิมแล้ว กรุณาติดต่อทีมงานพร้อมหลักฐาน ไม่ต้องโอนซ้ำ</p></div>}{!qrPayment.directCheckout&&isSinglePhotoOffer(qrPayment.packageId)&&<button type="button" className="checkout-flow-back single-photo-back" disabled={payBusy||authBusy||checkoutBusyRef.current} onClick={()=>returnToSinglePhoto(qrPayment.packageId)}>{englishPreviewEnabled()?"← Back to this photo":"← ย้อนกลับไปแก้ไขรูปนี้"}</button>}</>:payBusy?<div className="checkout-flow-loading" role="status"><span className="checkout-flow-spinner" aria-hidden="true"/><h2>{englishPreviewEnabled()?'Preparing secure checkout':'กำลังเตรียมรายการชำระเงิน'}</h2><p>{englishPreviewEnabled()?'Verifying your photo and saving your work.':'กำลังตรวจบัญชีและสำรองรูปของคุณ กรุณารอสักครู่'}</p></div>:checkoutReturnRef.current?<div className="checkout-legacy-resume" role="status"><p>{payMsg||'กำลังตรวจสอบรายการที่ชำระแล้ว ไม่ต้องชำระซ้ำ'}</p>{authToken()?<button type="button" onClick={()=>checkoutReturnCheckRef.current?.()}>ตรวจสอบรายการเดิมอีกครั้ง</button>:<button type="button" onClick={()=>openDownloadSignIn()}>เข้าสู่ระบบด้วยบัญชีที่ใช้ชำระเงิน</button>}</div>:<><PackageOffers latestPreview={thaiCheckoutPhoto()?.latestPhoto?.preview} trialLimit={checkoutPreview?.kind==='trial-limit'} accountCreditLimit={checkoutPreview?.kind==='account-credit-limit'} onReceiveTrialPhoto={thaiCheckoutPhoto()?.receive?receiveTrialCheckoutPhoto:undefined} showSinglePhoto={thaiCheckoutPhoto()?.kind==='photo-download'} preview={checkoutImagePreview(true)} diamondHairOffer={checkoutPreview?.kind==='diamond-hair'} isAuthenticated={Boolean(authToken())} payBusy={payBusy} payMsg={payMsg} hasTrial={Boolean(outputJobId)&&!outputChangePending()} creditBalance={rights.generationRemaining} premiumCreditBalance={rights.premiumDownloadRemaining||0} premiumState={knownWalletData||{}} onUseCredit={useDownloadCredit} startCheckout={startCheckout} onBackToPhoto={returnToSinglePhoto} onOpenCode={()=>{setBuyOpen(false);openPackageCode()}}/></>}</section></div></AccountFlowDialog>}</>;
+ };
  const[f,setF]=useState(),[a,setA]=useState(),[b,setB]=useState(),[busy,setBusy]=useState(false),[msg,setMsg]=useState(''),[hairId,setHairId]=useState(null);
  const[studioEasyMode,setStudioEasyMode]=useState(true);
  const[studioData,setStudioData]=useState(null),[studioBusy,setStudioBusy]=useState(false),[studioEntryFailed,setStudioEntryFailed]=useState(false);
@@ -5463,7 +5479,7 @@ function App(){
  const activeUniformTemplate=uniformCategory==='job'?selectedJobTemplate:uniformCategory==='student'?selectedStudentTemplate:uniformCategory==='government'?selectedGovernmentTemplate:uniformCategory==='gown'?selectedGownTemplate:GOVERNMENT_FINANCE_TEMPLATE;
  // Analytics observes committed selections; it never changes editor state.
  useEffect(()=>{analyticsContext({category:screen==='process'?uniformCategory:'unselected',template:screen==='process'?activeUniformTemplate:'',gender:screen==='process'?gender:'',level});if(screen==='process'){analyticsEvent('idprom_uniform_select');analyticsUniformSelection(activeUniformTemplate)}},[screen,uniformCategory,activeUniformTemplate,gender,level]);
- useEffect(()=>{if(buyOpen)analyticsEvent('idprom_package_view')},[buyOpen]);
+ useEffect(()=>{if(buyOpen&&!playAlpha)analyticsEvent('idprom_package_view')},[buyOpen]);
  const[headAdjust,setHeadAdjust]=useState({scale:1,x:0,y:0,rotation:0});
  const[collarWarp,setCollarWarp]=useState(0);
  const[collarHeight,setCollarHeight]=useState(0);
@@ -6503,6 +6519,7 @@ const selectionScope=liveLegacyWarningScope(),sequence=++photoPickSequenceRef.cu
   }catch(e){suppressUiError(e,'เปิด Studio ไม่สำเร็จ')}finally{setStudioBusy(false)}
  };
  const downloadCurrentFinal=async({original=false,automatic=false}={})=>{
+  if(playAlpha){setBuyOpen(true);return}
   if(!editCache.current||downloadBusyRef.current||downloadBusy||hairBusy||busy||uniformChanging||photoSizeBusy)return;
   if(!automatic)return openStudio({downloadFirst:true});
   if(editCache.current?.master?.idpromProtectedPreview){
@@ -6941,7 +6958,7 @@ const selectionScope=liveLegacyWarningScope(),sequence=++photoPickSequenceRef.cu
   }}/>;
  };
  packageCodeContextRef.current={jobId:outputJobId,editor:Boolean(studioData||screen==='process'),studio:Boolean(studioData),sourcePending:packageCodeSourcePending};
- const openCurrentEasy=()=>{window.location.assign('/')};
+ const openCurrentEasy=()=>{window.location.assign(playAlpha?PLAY_ALPHA_PATH:'/')};
  // Pending PromptPay is never resumed automatically on the landing page.
  // The member menu and explicit checkout actions own all recovery navigation.
  const showHome=screen==='home'||(screen==='studio'&&!studioData&&!purchasedOpening);
@@ -7029,7 +7046,7 @@ const selectionScope=liveLegacyWarningScope(),sequence=++photoPickSequenceRef.cu
     {uniformCategory==='gown'&&<label className="field-label">ชุดครุย<select value={selectedGownTemplate} onChange={e=>selectProcessedUniform(GOWN_UNIFORMS.find(item=>item.template===e.target.value))}>{GOWN_UNIFORMS.map(item=><option key={item.id} value={item.template}>{item.title}</option>)}</select></label>}
    </div>
    {!englishPreviewEnabled()&&f&&!b&&hairId===null&&!busy&&<button type="button" className="hair-selection-guide" disabled={photoPreparing} onClick={go}><span className="hair-selection-guide-icon" aria-hidden="true">✦</span><span><strong>ประมวลผลผมเดิมก่อนเลือกทรง PNG</strong><small>เลือกทรงผม PNG ได้หลังภาพพร้อม</small></span><span className="hair-selection-guide-arrow" aria-hidden="true">↓</span></button>}
-   {b&&trialPreview&&<div className="trial-preview-notice"><strong>ตัวอย่างฟรี</strong><span>ภาพนี้เป็นตัวอย่างก่อนชำระเงิน • ดาวน์โหลดได้หลังเลือกแพ็กเกจ</span><button type="button" onClick={()=>setBuyOpen(true)}>ปลดล็อกภาพความละเอียดสูง</button></div>}<div className="editor-desktop-actions">{renderProcessActions(true)}</div>
+   {b&&trialPreview&&<div className="trial-preview-notice"><strong>ตัวอย่างฟรี</strong><span>{playAlpha?'พรีวิวสำหรับรุ่นทดสอบ':'ภาพนี้เป็นตัวอย่างก่อนชำระเงิน • ดาวน์โหลดได้หลังเลือกแพ็กเกจ'}</span><button type="button" onClick={()=>setBuyOpen(true)}>ปลดล็อกภาพความละเอียดสูง</button></div>}<div className="editor-desktop-actions">{renderProcessActions(true)}</div>
 {msg&&<div className="err photo-process-alert"><span>{msg}</span><button type="button" onClick={()=>setPhotoGuideOpen(true)}>ดูตัวอย่างรูปที่ถูกต้อง</button></div>}
 {photoGuideOpen&&<div className="photo-guide-backdrop" role="presentation" onMouseDown={e=>{if(e.target===e.currentTarget)setPhotoGuideOpen(false)}}><section className="photo-guide-modal" role="dialog" aria-modal="true" aria-label="ตัวอย่างรูปที่ถูกต้อง"><button type="button" className="photo-guide-close" onClick={()=>setPhotoGuideOpen(false)} aria-label="ปิด">×</button><img src="/assets/photo-guide.png" alt="ตัวอย่างภาพที่ระบบอาจไม่ประมวลผล และตัวอย่างภาพหน้าตรงครึ่งตัวที่ใช้ได้"/></section></div>}
 <div className="editor-tool-dock">{optionTool&&optionTool!=='ribbonAdjust'&&optionTool!=='pinsAdjust'&&<div className={"tool-choice-sheet "+(optionTool==='pins'?'pin-tools-panel '+(pinPanelTab==='select'?'pin-selection-panel ':''):'')+((optionTool==='uniform'||optionTool==='male-hair'||optionTool==='female-hair'||optionTool==='background'||(optionTool==='pins'&&pinPanelTab==='select')||(optionTool==='ribbon'&&ribbonPanelTab==='select'))?"desktop-sample-panel":"desktop-adjust-panel")}><button type="button" className="mobile-tool-close" aria-label="ปิดเครื่องมือ" onClick={()=>setOptionTool(null)}>×</button>{optionTool==='pins'&&<div className="pin-panel-heading"><strong>ปรับเข็ม</strong><button type="button" aria-label="ปิดแผงเข็ม" onClick={()=>setOptionTool(null)}>×</button></div>}{optionTool==='beauty'?<div className="local-beauty-panel" role="group" aria-label="ปรับแต่งผิวโดยไม่ใช้ AI"><div className="tool-choice-tabs" role="tablist" aria-label="เครื่องมือปรับผิวและสีทาปาก"><button type="button" role="tab" aria-selected={beautyPanelTab==='skin'} className={beautyPanelTab==='skin'?'active':''} onClick={()=>setBeautyPanelTab('skin')}>ปรับผิว</button><button type="button" role="tab" aria-selected={beautyPanelTab==='lip'} className={beautyPanelTab==='lip'?'active':''} onClick={()=>setBeautyPanelTab('lip')}>สีทาปาก</button></div>{(beautyPanelTab==='skin'?[['brightness','ความสว่างผิว',0,100],['smooth','ผิวเนียน',0,100],['pink','โทนผิวอมชมพู',0,100]]:[['lip','สีทาปาก',0,100]]).map(([key,label,min,max])=><label className="beauty-control" key={key}><span><strong>{label}</strong><output>{beauty[key]>0?'+':''}{beauty[key]}%</output></span><input type="range" min={min} max={max} value={beauty[key]} onChange={e=>updateBeauty({...beauty,[key]:Number(e.target.value)})}/></label>)}{beautyPanelTab==='lip'&&<div className="beauty-lip-swatches" aria-label="เลือกสีทาปาก">{['#b87578','#ca777e','#bd5d69','#ad6b58','#a34c60','#e6a0ad','#e38caa','#d8759b','#d65b88','#f0a8ba','#c95a8b','#b94778','#e5a2a8','#dc8193'].map(color=><button key={color} type="button" title={color} aria-label={'สีทาปาก '+color} aria-pressed={beauty.lipColor===color} className={beauty.lipColor===color?'selected':''} style={{backgroundColor:color}} onClick={()=>updateBeauty({...beauty,lipColor:color})}/>)}</div>}<button className="beauty-reset" type="button" onClick={()=>updateBeauty({...DEFAULT_BEAUTY})}>↺ รีเซ็ตค่าปรับผิว</button></div>:optionTool==='head'?<div className="head-adjust-modern head-adjust-with-steps" role="group" aria-label="ปรับขนาดและตำแหน่งศีรษะ"><div className="head-adjust-row"><span className="head-adjust-glyph" title="ขนาด"><HeadAdjustGlyph type="scale"/></span><button type="button" className="head-slider-step" aria-label="ลดขนาดศีรษะ" onClick={()=>stepHeadSlider('scale',-1,20,200)}>−</button><input aria-label="ขนาดศีรษะ" type="range" min="20" max="200" step="1" value={Math.round(headAdjust.scale*100)} onChange={e=>sliderAdjust({...headAdjust,scale:Number(e.target.value)/100})}/><button type="button" className="head-slider-step" aria-label="เพิ่มขนาดศีรษะ" onClick={()=>stepHeadSlider('scale',1,20,200)}>+</button><output>{Math.round(headAdjust.scale*100)}%</output><button type="button" className="head-row-reset" onClick={()=>sliderAdjust({...headAdjust,scale:1})} aria-label="คืนค่าขนาด"><ResetGlyph/></button></div><div className="head-adjust-row"><span className="head-adjust-glyph" title="ซ้าย–ขวา"><HeadAdjustGlyph type="horizontal"/></span><button type="button" className="head-slider-step" aria-label="ลดเลื่อนซ้ายขวา" onClick={()=>stepHeadSlider('x',-0.1,-50,50)}>−</button><input aria-label="เลื่อนซ้ายขวา" type="range" min="-50" max="50" step="0.1" value={headAdjust.x*100} onChange={e=>sliderAdjust({...headAdjust,x:Number(e.target.value)/100})}/><button type="button" className="head-slider-step" aria-label="เพิ่มเลื่อนซ้ายขวา" onClick={()=>stepHeadSlider('x',0.1,-50,50)}>+</button><output>{headAdjust.x>=0?'+':''}{(headAdjust.x*100).toFixed(1)}</output><button type="button" className="head-row-reset" onClick={()=>sliderAdjust({...headAdjust,x:0})} aria-label="คืนค่าตำแหน่งซ้ายขวา"><ResetGlyph/></button></div><div className="head-adjust-row"><span className="head-adjust-glyph" title="บน–ล่าง"><HeadAdjustGlyph type="vertical"/></span><button type="button" className="head-slider-step" aria-label="ลดเลื่อนขึ้นลง" onClick={()=>stepHeadSlider('y',-0.1,-50,50)}>−</button><input aria-label="เลื่อนขึ้นลง" type="range" min="-50" max="50" step="0.1" value={-headAdjust.y*100} onChange={e=>sliderAdjust({...headAdjust,y:-Number(e.target.value)/100})}/><button type="button" className="head-slider-step" aria-label="เพิ่มเลื่อนขึ้นลง" onClick={()=>stepHeadSlider('y',0.1,-50,50)}>+</button><output>{(-headAdjust.y)>=0?'+':''}{(-headAdjust.y*100).toFixed(1)}</output><button type="button" className="head-row-reset" onClick={()=>sliderAdjust({...headAdjust,y:0})} aria-label="คืนค่าตำแหน่งบนล่าง"><ResetGlyph/></button></div><div className="head-adjust-row"><span className="head-adjust-glyph" title="เอียง"><HeadAdjustGlyph type="rotation"/></span><button type="button" className="head-slider-step" aria-label="ลดปรับองศาเอียง" onClick={()=>stepHeadSlider('rotation',-0.5,-30,30)}>−</button><input aria-label="ปรับองศาเอียง" type="range" min="-30" max="30" step="0.5" value={headAdjust.rotation||0} onChange={e=>sliderAdjust({...headAdjust,rotation:Number(e.target.value)})}/><button type="button" className="head-slider-step" aria-label="เพิ่มปรับองศาเอียง" onClick={()=>stepHeadSlider('rotation',0.5,-30,30)}>+</button><output>{(headAdjust.rotation||0)>=0?'+':''}{(headAdjust.rotation||0).toFixed(1)}°</output><button type="button" className="head-row-reset" onClick={()=>sliderAdjust({...headAdjust,rotation:0})} aria-label="คืนค่าองศาเอียง"><ResetGlyph/></button></div></div>:
@@ -7080,7 +7097,7 @@ optionTool==='pins'?<><div className="tool-choice-tabs ribbon-panel-tabs desktop
  </section></main>
 }
 startEnglishPreview();
-createRoot(document.getElementById('root')).render(<><App/><PasswordReset/><ServiceTermsLink footer/></>);
+createRoot(document.getElementById('root')).render(<><App/>{!isPlayAlpha()&&<><PasswordReset/><ServiceTermsLink footer/></>}</>);
 
 
 
