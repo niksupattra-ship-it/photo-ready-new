@@ -46,6 +46,6 @@ export function IdpromSimpleHome({onUpload,loading=false,sourcePreview=null,stat
    </>}
    {!!status&&<p className="idprom-simple-error" role="alert">{status}</p>}
   </main>
-  <footer className="idprom-simple-footer"><span>ID PROM TH</span><a href="/id-photo/">รูปสมัครงาน · ชุดข้าราชการ · รูปติดบัตร</a></footer>
+  <footer className="idprom-simple-footer"><span>ID PROM TH</span><a href="/id-photo/">รูปสมัครงาน · ชุดข้าราชการ · รูปติดบัตร</a><a href="/privacy-policy.html">นโยบายความเป็นส่วนตัว</a></footer>
  </div>
 }
