@@ -1010,6 +1010,10 @@ app.get(['/id-photo','/id-photo/'],async(_req,res)=>{
 });
 
 registerThaiServicePages(app,path.join(dir,'dist'));
+// Expose the public Android association without serving other dotfiles.
+app.get('/.well-known/assetlinks.json',(_req,res)=>{
+ res.sendFile(path.join(dir,'dist','.well-known','assetlinks.json'),{dotfiles:'allow'});
+});
 app.use(serveCompressedVisionAssets(path.join(dir,"dist")));
 app.use(express.static(path.join(dir,"dist"),{setHeaders:publicAssetHeaders}));
 app.use((req,res)=>res.set("Cache-Control","no-cache").sendFile(path.join(dir,"dist","index.html")));

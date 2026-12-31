@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.idpromth.app",
+      "sha256_cert_fingerprints": [
+        "A7:89:47:BE:46:5A:F2:8D:6E:41:38:FE:45:1D:50:45:44:1B:08:5E:1F:F3:08:F4:75:6E:4F:AB:11:5B:7D:9B"
+      ]
+    }
+  }
+]
