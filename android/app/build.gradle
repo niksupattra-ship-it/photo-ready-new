@@ -21,6 +21,9 @@ android {
             versionNameSuffix '-preview'
             resValue 'string', 'app_name', 'IDพร้อม (ทดสอบ)'
         }
+        release {
+            versionNameSuffix '-alpha.1'
+        }
     }
 }
 

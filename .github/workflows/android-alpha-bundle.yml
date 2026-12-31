@@ -1,0 +1,50 @@
+name: Android closed-test bundle
+
+on:
+  push:
+    branches:
+      - feat/idprom-play-alpha-bundle
+    paths:
+      - 'android/**'
+      - '.github/workflows/android-alpha-bundle.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  bundle:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.13'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platforms;android-36 build-tools;36.0.0'
+      - name: Build release Android App Bundle
+        run: gradle --project-dir android --no-daemon :app:bundleRelease
+      - name: Verify the closed-test bundle
+        shell: bash
+        run: |
+          set -euo pipefail
+          bundle=android/app/build/outputs/bundle/release/app-release.aab
+          verifier="$RUNNER_TEMP/bundletool.jar"
+          curl --fail --silent --show-error --location \
+            https://github.com/google/bundletool/releases/download/1.18.2/bundletool-all-1.18.2.jar \
+            --output "$verifier"
+          java -jar "$verifier" validate --bundle="$bundle"
+          package=$(java -jar "$verifier" dump manifest --bundle="$bundle" --xpath=/manifest/@package)
+          test "$package" = 'com.idpromth.app'
+          unzip -p "$bundle" base/resources.pb > "$RUNNER_TEMP/alpha-resources.pb"
+          grep -aFq 'https://idpromth.com/android-alpha/' "$RUNNER_TEMP/alpha-resources.pb"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: IDPROM-Alpha-Unsigned
+          path: android/app/build/outputs/bundle/release/app-release.aab
+          if-no-files-found: error
