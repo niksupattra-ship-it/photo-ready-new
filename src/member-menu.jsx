@@ -37,7 +37,7 @@ export function MemberMenu({open,onToggle,loggedIn,email,balance,onBalance,secon
     <span className="idprom-member-avatar" aria-hidden="true">{loggedIn?initial:<MenuIcon kind="profile"/>}</span>
     <div><strong>สมาชิก IDพร้อม</strong>{loggedIn&&<span>{email||'เข้าสู่ระบบแล้ว'}</span>}</div>
    </header>
-   {loggedIn&&<div className="idprom-member-credit">
+   {loggedIn&&balance&&<div className="idprom-member-credit">
     <button type="button" className="idprom-member-balance" onClick={onBalance} aria-live="polite">
      <span className="idprom-member-balance-label">{balance.label}</span>
      <span className="idprom-member-balance-value">

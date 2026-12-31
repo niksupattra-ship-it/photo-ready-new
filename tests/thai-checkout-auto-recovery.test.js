@@ -10,7 +10,7 @@ const record={walletId:'member',jobId:'job-a',paymentIntentId:'pi_fixture',packa
 const topup={...record,jobId:'',packageKey:THAI_ACCOUNT_AUTO5_PACKAGE};
 function fixture({stored=record,latest={status:'requires_action'},draft=true,serverReceipt=null,httpOk=true,overrides={}}={}){
  let cleanup,run,raw=stored?JSON.stringify(stored):null,requests=0,rights=[],removed=[],recovery=null,ui=[],listeners={};
- const env={THAI_ACCOUNT_AUTO5_PACKAGE,authToken:()=> 'token',currentWalletId:()=> 'member',walletScope:(a,b)=>JSON.stringify([a,b]),qrPaymentRef:{current:null},checkoutBusyRef:{current:false},authSubmitBusyRef:{current:false},checkoutReturnRef:{current:null},
+ const env={THAI_ACCOUNT_AUTO5_PACKAGE,playAlpha:false,authToken:()=> 'token',currentWalletId:()=> 'member',walletScope:(a,b)=>JSON.stringify([a,b]),qrPaymentRef:{current:null},checkoutBusyRef:{current:false},authSubmitBusyRef:{current:false},checkoutReturnRef:{current:null},
   document:{visibilityState:'visible',addEventListener:(key,fn)=>{listeners[key]=fn},removeEventListener:()=>{}},window:{addEventListener:(key,fn)=>{listeners[key]=fn},removeEventListener:()=>{}},
   AbortController,setInterval:fn=>{run=fn;return 1},clearInterval:()=>{},useEffect:fn=>{cleanup=fn()},appStorage:{getItem:key=>key==='idprom_pending_qr_v1'?raw:null,setItem:(key,value)=>{raw=value},removeItem:key=>{removed.push(key);if(key==='idprom_pending_qr_v1')raw=null}},
   setCheckoutRecovery:value=>{recovery=value},setCheckoutRecoveryMessage:()=>{},setBuyOpen:v=>ui.push(['dialog',v]),setQrPayment:v=>ui.push(['qr',v]),setScreen:v=>ui.push(['screen',v]),acceptWalletRights:v=>rights.push(v),
@@ -18,8 +18,16 @@ function fixture({stored=record,latest={status:'requires_action'},draft=true,ser
   requestPromptpay:async url=>{requests++;return {response:{ok:httpOk},data:url.endsWith('/recovery')?{payment:serverReceipt}:{paymentIntentId:'pi_fixture',qrImage:'live-qr',...latest}}},...overrides};
  Function('env','with(env){'+source.slice(start,end)+'}')(env);
  const flush=async()=>{for(let i=0;i<12;i++)await Promise.resolve()};
- return {env,flush,run:async()=>{run();await flush()},focus:async()=>{listeners.focus();await flush()},dispose:()=>cleanup(),ui,rights,removed,requests:()=>requests,recovery:()=>recovery,raw:()=>raw,setRaw:v=>{raw=v}};
+ return {env,flush,run:async()=>{run();await flush()},focus:async()=>{listeners.focus();await flush()},dispose:()=>cleanup?.(),ui,rights,removed,requests:()=>requests,recovery:()=>recovery,raw:()=>raw,setRaw:v=>{raw=v}};
 }
+test('Android Alpha does not poll or resume a stored payment',async()=>{
+ const f=fixture({overrides:{playAlpha:true}});
+ await f.flush();
+ assert.equal(f.requests(),0);
+ assert.equal(f.raw(),JSON.stringify(record));
+ assert.deepEqual(f.ui,[]);
+ f.dispose();
+});
 test('normal entry and pending photo or account checkout never open QR or replace editor',async()=>{
  for(const stored of [null,record,topup])for(const status of ['requires_action','processing']){
   const f=fixture({stored,latest:{status}});await f.flush();assert.deepEqual(f.ui,[]);assert.equal(f.requests(),1);
