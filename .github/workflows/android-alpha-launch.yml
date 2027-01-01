@@ -31,12 +31,12 @@ jobs:
       - uses: android-actions/setup-android@v3
         with:
           packages: 'platforms;android-36 build-tools;36.0.0'
-      - name: Check out the released Alpha 1 source for the upgrade test
+      - name: Check out the released Alpha 2 source for the upgrade test
         if: matrix.api == 36
         uses: actions/checkout@v4
         with:
-          ref: 99d8591e754c54c32c0bdec5e72b5b971c667bce
-          path: alpha-one
+          ref: 2af425b786ce88ff5fc14fe584104f97768e9dd3
+          path: alpha-two
           sparse-checkout: android
       - name: Build a test-signed copy of the release
         run: |
@@ -54,9 +54,9 @@ jobs:
             unzip -p "$2.apks" universal.apk > "$2.apk"
           }
           build_test_apk android "$RUNNER_TEMP/idprom"
-          if [[ -d alpha-one/android ]]; then
-            gradle --project-dir alpha-one/android --no-daemon :app:bundleRelease
-            build_test_apk alpha-one/android "$RUNNER_TEMP/idprom-alpha-one"
+          if [[ -d alpha-two/android ]]; then
+            gradle --project-dir alpha-two/android --no-daemon :app:bundleRelease
+            build_test_apk alpha-two/android "$RUNNER_TEMP/idprom-alpha-two"
           fi
       - name: Enable KVM on the runner
         run: |
@@ -69,4 +69,4 @@ jobs:
           api-level: ${{ matrix.api }}
           arch: x86_64
           target: google_apis
-          script: bash android/check-launch.sh "$RUNNER_TEMP/idprom.apk" "$RUNNER_TEMP/idprom-alpha-one.apk"
+          script: bash android/check-launch.sh "$RUNNER_TEMP/idprom.apk" "$RUNNER_TEMP/idprom-alpha-two.apk"

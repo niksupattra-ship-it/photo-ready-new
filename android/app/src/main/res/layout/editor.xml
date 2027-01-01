@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/editor_container"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/idprom_white">
+
+    <ProgressBar
+        android:id="@+id/editor_loading"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center"
+        android:contentDescription="@string/editor_loading" />
+
+    <include
+        android:id="@+id/editor_error"
+        layout="@layout/browser_unavailable"
+        android:visibility="gone" />
+</FrameLayout>
