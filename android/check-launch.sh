@@ -4,10 +4,22 @@ set -euo pipefail
 
 package=com.idpromth.app
 apk=$1
+alpha_one_apk=$2
 
-adb install "$apk"
 adb shell input keyevent KEYCODE_WAKEUP
 adb shell wm dismiss-keyguard
+if [[ -f "$alpha_one_apk" ]]; then
+  adb install "$alpha_one_apk"
+  adb logcat -b crash -c
+  adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER \
+    -n "$package/com.google.androidbrowserhelper.trusted.LauncherActivity"
+  sleep 5
+  printf '%s\n' 'Crash log with Alpha 1 installed:'
+  adb logcat -b crash -d
+  adb shell am force-stop "$package"
+fi
+
+adb install -r "$apk"
 launcher=$(adb shell cmd package resolve-activity --brief \
   -a android.intent.action.MAIN -c android.intent.category.LAUNCHER "$package" | tail -n 1 | tr -d '\r')
 [[ "$launcher" == "$package/"* ]]

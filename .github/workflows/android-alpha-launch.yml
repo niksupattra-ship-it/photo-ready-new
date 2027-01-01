@@ -31,6 +31,13 @@ jobs:
       - uses: android-actions/setup-android@v3
         with:
           packages: 'platforms;android-36 build-tools;36.0.0'
+      - name: Check out the released Alpha 1 source for the upgrade test
+        if: matrix.api == 36
+        uses: actions/checkout@v4
+        with:
+          ref: 99d8591e754c54c32c0bdec5e72b5b971c667bce
+          path: alpha-one
+          sparse-checkout: android
       - name: Build a test-signed copy of the release
         run: |
           gradle --project-dir android --no-daemon :app:bundleRelease
@@ -39,11 +46,18 @@ jobs:
             --output "$RUNNER_TEMP/bundletool.jar"
           keytool -genkeypair -keystore "$RUNNER_TEMP/test.p12" -storetype PKCS12 \
             -alias emulator -storepass android -keyalg RSA -validity 1 -dname 'CN=Emulator'
-          java -jar "$RUNNER_TEMP/bundletool.jar" build-apks --mode=universal \
-            --bundle=android/app/build/outputs/bundle/release/app-release.aab \
-            --ks="$RUNNER_TEMP/test.p12" --ks-pass=pass:android --ks-key-alias=emulator \
-            --output="$RUNNER_TEMP/idprom.apks"
-          unzip -p "$RUNNER_TEMP/idprom.apks" universal.apk > "$RUNNER_TEMP/idprom.apk"
+          build_test_apk() {
+            java -jar "$RUNNER_TEMP/bundletool.jar" build-apks --mode=universal \
+              --bundle="$1/app/build/outputs/bundle/release/app-release.aab" \
+              --ks="$RUNNER_TEMP/test.p12" --ks-pass=pass:android --ks-key-alias=emulator \
+              --output="$2.apks"
+            unzip -p "$2.apks" universal.apk > "$2.apk"
+          }
+          build_test_apk android "$RUNNER_TEMP/idprom"
+          if [[ -d alpha-one/android ]]; then
+            gradle --project-dir alpha-one/android --no-daemon :app:bundleRelease
+            build_test_apk alpha-one/android "$RUNNER_TEMP/idprom-alpha-one"
+          fi
       - name: Enable KVM on the runner
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -55,4 +69,4 @@ jobs:
           api-level: ${{ matrix.api }}
           arch: x86_64
           target: google_apis
-          script: bash android/check-launch.sh "$RUNNER_TEMP/idprom.apk"
+          script: bash android/check-launch.sh "$RUNNER_TEMP/idprom.apk" "$RUNNER_TEMP/idprom-alpha-one.apk"
