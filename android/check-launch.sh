@@ -21,8 +21,26 @@ wait_for_ui() {
     sleep 3
   done
   adb shell dumpsys webviewupdate
+  adb logcat -d -s chromium:W IdpromLaunch:W | tail -n 25
   cat "$ui_dump"
   return 1
+}
+
+wait_for_editor() {
+  local retries=0
+  for attempt in 1 2 3 4 5 6 7 8; do
+    if capture_ui; then
+      if grep -Fq 'เมนูสมาชิก' "$ui_dump"; then
+        return
+      fi
+      if (( retries < 2 )) && grep -Fq 'id/retry_open_editor' "$ui_dump"; then
+        tap_web_text 'ลองอีกครั้ง'
+        retries=$((retries + 1))
+      fi
+    fi
+    sleep 4
+  done
+  wait_for_ui 'เมนูสมาชิก'
 }
 
 tap_web_text() {
@@ -83,7 +101,7 @@ for flags in 0x10200000 0x20080000; do
     wait_for_ui 'id/editor_container'
     grep -Eq 'id/editor_page|อัปเดต Android System WebView' "$ui_dump"
   else
-    wait_for_ui 'เมนูสมาชิก'
+    wait_for_editor
     grep -Fq 'android.webkit.WebView' "$ui_dump"
   fi
   grep -Fq "package=\"$package\"" "$ui_dump"
@@ -95,7 +113,7 @@ for flags in 0x10200000 0x20080000; do
 done
 
 if [[ -f "$previous_apk" ]]; then
-  wait_for_ui 'เมนูสมาชิก'
+  wait_for_editor
   adb exec-out screencap -p > "$RUNNER_TEMP/idprom-alpha-in-app.png"
   tap_web_text 'เมนูสมาชิก'
   wait_for_ui 'เข้าสู่ระบบ'
@@ -105,7 +123,7 @@ if [[ -f "$previous_apk" ]]; then
 
   adb shell am force-stop "$package"
   adb shell am start -W -n "$launcher"
-  wait_for_ui 'เมนูสมาชิก'
+  wait_for_editor
   tap_web_text 'ทดลองใช้ฟรี'
   wait_for_ui 'อัปโหลดรูปของคุณ'
   tap_web_text 'อัปโหลดรูป'
