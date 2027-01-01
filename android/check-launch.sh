@@ -67,6 +67,7 @@ fi
 
 adb install -r "$apk"
 adb shell dumpsys webviewupdate
+sdk=$(adb shell getprop ro.build.version.sdk | tr -d '\r')
 launcher=$(adb shell cmd package resolve-activity --brief \
   -a android.intent.action.MAIN -c android.intent.category.LAUNCHER "$package" | tail -n 1 | tr -d '\r')
 [[ "$launcher" == "$package/"* ]]
@@ -78,7 +79,13 @@ for flags in 0x10200000 0x20080000; do
     -c android.intent.category.LAUNCHER -f "$flags" -n "$launcher")
   printf '%s\n' "$start_log"
   [[ "$start_log" == *'Status: ok'* ]]
-  wait_for_ui 'id/editor_page'
+  if [[ "$sdk" == 26 ]]; then
+    wait_for_ui 'id/editor_container'
+    grep -Eq 'id/editor_page|อัปเดต Android System WebView' "$ui_dump"
+  else
+    wait_for_ui 'เมนูสมาชิก'
+    grep -Fq 'android.webkit.WebView' "$ui_dump"
+  fi
   grep -Fq "package=\"$package\"" "$ui_dump"
   crash_log=$(adb logcat -b crash -d -T "$start_time")
   if [[ "$crash_log" == *"Process: $package,"* ]]; then
@@ -89,6 +96,7 @@ done
 
 if [[ -f "$previous_apk" ]]; then
   wait_for_ui 'เมนูสมาชิก'
+  adb exec-out screencap -p > "$RUNNER_TEMP/idprom-alpha-in-app.png"
   tap_web_text 'เมนูสมาชิก'
   wait_for_ui 'เข้าสู่ระบบ'
   tap_web_text 'เข้าสู่ระบบ'

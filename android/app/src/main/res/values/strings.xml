@@ -3,6 +3,7 @@
     <string name="app_name">IDพร้อม</string>
     <string name="browser_unavailable">เปิดหน้าทำรูปไม่ได้ กรุณาเปิดใช้งานเบราว์เซอร์บนเครื่อง แล้วลองอีกครั้ง</string>
     <string name="editor_unavailable">โหลดหน้าทำรูปไม่ได้ ลองตรวจการเชื่อมต่อแล้วเปิดอีกครั้ง</string>
+    <string name="editor_update_webview">อัปเดต Android System WebView หรือ Chrome เพื่อเปิดหน้าทำรูปในแอป</string>
     <string name="open_in_browser">เปิดในเบราว์เซอร์</string>
     <string name="editor_loading">กำลังเปิดหน้าทำรูป</string>
     <string name="photo_picker_unavailable">เปิดตัวเลือกรูปไม่ได้</string>

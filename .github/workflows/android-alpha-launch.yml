@@ -70,3 +70,9 @@ jobs:
           arch: x86_64
           target: google_apis
           script: bash android/check-launch.sh "$RUNNER_TEMP/idprom.apk" "$RUNNER_TEMP/idprom-alpha-two.apk"
+      - uses: actions/upload-artifact@v4
+        if: matrix.api == 36
+        with:
+          name: IDPROM-Alpha-Editor-Preview
+          path: ${{ runner.temp }}/idprom-alpha-in-app.png
+          if-no-files-found: error

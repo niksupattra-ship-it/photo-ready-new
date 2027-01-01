@@ -33,9 +33,15 @@ import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
 public final class MainActivity extends ComponentActivity {
     private static final String TAG = "IdpromLaunch";
     private static final String EDITOR_STATE = "editor";
+    // The deployed editor targets Chromium 111 as part of Vite's browser baseline.
+    private static final int MIN_EDITOR_CHROMIUM_VERSION = 111;
+    private static final Pattern CHROMIUM_VERSION = Pattern.compile("\\bChrome/(\\d+)\\.");
 
     private final ActivityResultLauncher<String[]> photoPicker = registerForActivityResult(
             new ActivityResultContracts.OpenDocument(), uri -> {
@@ -86,8 +92,6 @@ public final class MainActivity extends ComponentActivity {
         systemBars.setAppearanceLightNavigationBars(true);
         getOnBackPressedDispatcher().addCallback(this, editorBack);
 
-        TextView message = error.findViewById(R.id.browser_unavailable_message);
-        message.setText(R.string.editor_unavailable);
         error.findViewById(R.id.retry_open_editor).setOnClickListener(view -> loadEditor(null));
         error.findViewById(R.id.open_in_browser).setOnClickListener(view -> openBrowser(editorUrl));
         loadEditor(savedInstanceState == null ? null : savedInstanceState.getBundle(EDITOR_STATE));
@@ -107,6 +111,12 @@ public final class MainActivity extends ComponentActivity {
         }
         editor.setId(R.id.editor_page);
         WebSettings settings = editor.getSettings();
+        Matcher chromium = CHROMIUM_VERSION.matcher(settings.getUserAgentString());
+        if (chromium.find() && Integer.parseInt(chromium.group(1)) < MIN_EDITOR_CHROMIUM_VERSION) {
+            releaseEditor();
+            showEditorError(R.string.editor_update_webview);
+            return;
+        }
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
         settings.setAllowFileAccess(false);
@@ -171,6 +181,12 @@ public final class MainActivity extends ComponentActivity {
     }
 
     private void showEditorError() {
+        showEditorError(R.string.editor_unavailable);
+    }
+
+    private void showEditorError(int messageId) {
+        TextView message = error.findViewById(R.id.browser_unavailable_message);
+        message.setText(messageId);
         loading.setVisibility(View.GONE);
         error.setVisibility(View.VISIBLE);
         if (editor != null) {
