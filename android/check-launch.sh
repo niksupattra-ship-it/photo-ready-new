@@ -24,6 +24,7 @@ launcher=$(adb shell cmd package resolve-activity --brief \
   -a android.intent.action.MAIN -c android.intent.category.LAUNCHER "$package" | tail -n 1 | tr -d '\r')
 [[ "$launcher" == "$package/"* ]]
 
+editor_routed=false
 for flags in 0x10200000 0x20080000; do
   adb shell am force-stop "$package"
   start_time=$(adb shell 'date "+%m-%d %H:%M:%S.000"' | tr -d '\r')
@@ -41,7 +42,11 @@ for flags in 0x10200000 0x20080000; do
   launch_log=$(adb logcat -d -T "$start_time" -s ActivityTaskManager:I ActivityManager:I IdpromLaunch:W)
   if [[ "$launch_log" == *'act=android.intent.action.VIEW dat=https://idpromth.com'* &&
         "$launch_log" != *'No browser could open the editor'* ]]; then
+    editor_routed=true
     printf '%s\n' 'The editor was handed to an Android browser.'
+  elif [[ "$editor_routed" == true && "$start_log" == *'its current task has been brought to the front'* &&
+          "$start_log" == *'Activity: android/com.android.internal.app.ResolverActivity'* ]]; then
+    printf '%s\n' 'Android brought the existing browser chooser back to the foreground.'
   else
     adb shell uiautomator dump /sdcard/idprom-launch.xml
     adb shell cat /sdcard/idprom-launch.xml | tr '\r' '\n' > "$RUNNER_TEMP/idprom-launch.xml"
