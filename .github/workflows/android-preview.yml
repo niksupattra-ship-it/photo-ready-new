@@ -45,7 +45,20 @@ jobs:
           "$tools/aapt" dump badging "$apk" > android/apk-info.txt
           grep -E "^package: name='com\.idpromth\.app\.preview'" android/apk-info.txt
           grep -E "^targetSdkVersion:'36'" android/apk-info.txt
-          grep -E "^launchable-activity: name='com\.google\.androidbrowserhelper\.trusted\.LauncherActivity'" android/apk-info.txt
+          apkanalyzer manifest print "$apk" > "$RUNNER_TEMP/idprom-preview-manifest.xml"
+          python3 - "$RUNNER_TEMP/idprom-preview-manifest.xml" <<'PY'
+          import sys
+          from xml.etree import ElementTree
+
+          android = '{http://schemas.android.com/apk/res/android}'
+          manifest = ElementTree.parse(sys.argv[1]).getroot()
+          alias, = manifest.findall('application/activity-alias')
+          assert alias.get(android + 'name') == 'com.google.androidbrowserhelper.trusted.LauncherActivity'
+          assert alias.get(android + 'targetActivity') == 'com.idpromth.app.MainActivity'
+          assert alias.get(android + 'exported') == 'true'
+          assert alias.find('intent-filter/action').get(android + 'name') == 'android.intent.action.MAIN'
+          assert alias.find('intent-filter/category').get(android + 'name') == 'android.intent.category.LAUNCHER'
+          PY
       - uses: actions/upload-artifact@v4
         with:
           name: IDPROM-Android-Preview
