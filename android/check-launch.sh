@@ -10,12 +10,12 @@ adb shell input keyevent KEYCODE_WAKEUP
 adb shell wm dismiss-keyguard
 if [[ -f "$alpha_one_apk" ]]; then
   adb install "$alpha_one_apk"
-  adb logcat -b crash -c
+  start_time=$(adb shell 'date "+%m-%d %H:%M:%S.000"' | tr -d '\r')
   adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER \
     -n "$package/com.google.androidbrowserhelper.trusted.LauncherActivity"
   sleep 5
   printf '%s\n' 'Crash log with Alpha 1 installed:'
-  adb logcat -b crash -d
+  adb logcat -b crash -d -T "$start_time"
   adb shell am force-stop "$package"
 fi
 
@@ -26,20 +26,19 @@ launcher=$(adb shell cmd package resolve-activity --brief \
 
 for flags in 0x10200000 0x20080000; do
   adb shell am force-stop "$package"
-  adb logcat -b crash -c
-  adb logcat -b main -b system -c
+  start_time=$(adb shell 'date "+%m-%d %H:%M:%S.000"' | tr -d '\r')
   start_log=$(adb shell am start -W -a android.intent.action.MAIN \
     -c android.intent.category.LAUNCHER -f "$flags" -n "$launcher")
   printf '%s\n' "$start_log"
   [[ "$start_log" == *'Status: ok'* ]]
   sleep 5
-  crash_log=$(adb logcat -b crash -d)
+  crash_log=$(adb logcat -b crash -d -T "$start_time")
   if [[ "$crash_log" == *"Process: $package,"* ]]; then
     printf '%s\n' "$crash_log"
     exit 1
   fi
 
-  launch_log=$(adb logcat -d -s ActivityTaskManager:I ActivityManager:I IdpromLaunch:W)
+  launch_log=$(adb logcat -d -T "$start_time" -s ActivityTaskManager:I ActivityManager:I IdpromLaunch:W)
   if [[ "$launch_log" == *'act=android.intent.action.VIEW dat=https://idpromth.com'* &&
         "$launch_log" != *'No browser could open the editor'* ]]; then
     printf '%s\n' 'The editor was handed to an Android browser.'
