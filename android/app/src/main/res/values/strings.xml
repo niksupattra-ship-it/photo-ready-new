@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">IDพร้อม</string>
+    <string name="browser_unavailable">เปิดหน้าทำรูปไม่ได้ กรุณาเปิดใช้งานเบราว์เซอร์บนเครื่อง แล้วลองอีกครั้ง</string>
+    <string name="retry_open_editor">ลองอีกครั้ง</string>
     <string name="launch_url" translatable="false">https://idpromth.com/</string>
     <string name="asset_statements" translatable="false">[{ \"relation\": [\"delegate_permission/common.handle_all_urls\"], \"target\": { \"namespace\": \"web\", \"site\": \"https://idpromth.com\" } }]</string>
     <color name="idprom_purple">#7634CE</color>
-    <color name="idprom_white">#FFFFFF</color>
 </resources>

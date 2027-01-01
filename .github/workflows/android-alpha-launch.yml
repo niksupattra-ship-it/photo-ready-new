@@ -37,8 +37,11 @@ jobs:
           curl --fail --silent --show-error --location \
             https://github.com/google/bundletool/releases/download/1.18.2/bundletool-all-1.18.2.jar \
             --output "$RUNNER_TEMP/bundletool.jar"
+          keytool -genkeypair -keystore "$RUNNER_TEMP/test.p12" -storetype PKCS12 \
+            -alias emulator -storepass android -keyalg RSA -validity 1 -dname 'CN=Emulator'
           java -jar "$RUNNER_TEMP/bundletool.jar" build-apks --mode=universal \
             --bundle=android/app/build/outputs/bundle/release/app-release.aab \
+            --ks="$RUNNER_TEMP/test.p12" --ks-pass=pass:android --ks-key-alias=emulator \
             --output="$RUNNER_TEMP/idprom.apks"
           unzip -p "$RUNNER_TEMP/idprom.apks" universal.apk > "$RUNNER_TEMP/idprom.apk"
       - name: Enable KVM on the runner
