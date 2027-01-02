@@ -1,4 +1,4 @@
-import {createThaiWorkAiCredits,grantThaiAccountCredits,grantThaiPhotoOffer,THAI_WORK_AI_PACKAGE} from './thai-work-ai-credits.js';
+import {createThaiWorkAiCredits,readThaiWorkCreditBalance,grantThaiAccountCredits,grantThaiPhotoOffer,THAI_WORK_AI_PACKAGE} from './thai-work-ai-credits.js';
 import crypto from 'crypto';
 import pg from 'pg';
 import {packageFor,remaining,thaiWorkEditQuantity} from './package-rules.js';
@@ -18,6 +18,7 @@ export const thaiAutoFiveOutput=(...args)=>thaiWorkAi.output(...args);
 // Balance display must not queue behind schema migration or entitlement repair.
 let balancePool;
 function balanceReader(){return balancePool||(balancePool=new Pool({connectionString:process.env.DATABASE_URL,ssl:process.env.DATABASE_URL.includes('localhost')?false:{rejectUnauthorized:false},max:2,connectionTimeoutMillis:2000,statement_timeout:5000,query_timeout:5500,idleTimeoutMillis:10000,options:'-c default_transaction_read_only=on'}))}
+export const getThaiWorkCreditBalance=wallet=>readThaiWorkCreditBalance(balanceReader(),wallet);
 function currentStatusDefinition(definition){
  return String(definition||'').replace(/::(?:text|character varying)(?:\(\d+\))?(?:\[\])?/g,'').replace(/[()\s]/g,'')==="CHECKstatus=ANYARRAY['reserved','completed','refunded']";
 }

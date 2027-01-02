@@ -61,7 +61,7 @@ import crypto from "crypto";
 import sharp from "sharp";
 import {editHairstyle,providerStatus} from "./hairstyle-engine/index.js";
 import { fileURLToPath } from "url";
-import {newWallet,getWallet,getWalletBalance,ensureWallet,creditPaid,recordDownloadRefund,pendingDownloadRefunds,redeemPromo199,redeemPromoPackage,reserveCredit,reserveThaiAccountCredit,reserveUsdPremiumCredit,reserveTrialPreview,englishDailyAiOutfitAccess,thaiWorkAiPurchaseAllowed,prepareThaiWorkAi,reserveThaiWorkAi,thaiWorkAiAccess,thaiWorkReplacementGrant,replaceThaiWorkSource,thaiAutoFiveOutput,thaiDailyOutfitAiAccess,commitCredit,refundCredit,walletHistory,imageEntitlements,creditOutputFullEdit,trialOptionAccess} from "./payment-store.js";
+import {newWallet,getWallet,getWalletBalance,getThaiWorkCreditBalance,ensureWallet,creditPaid,recordDownloadRefund,pendingDownloadRefunds,redeemPromo199,redeemPromoPackage,reserveCredit,reserveThaiAccountCredit,reserveUsdPremiumCredit,reserveTrialPreview,englishDailyAiOutfitAccess,thaiWorkAiPurchaseAllowed,prepareThaiWorkAi,reserveThaiWorkAi,thaiWorkAiAccess,thaiWorkReplacementGrant,replaceThaiWorkSource,thaiAutoFiveOutput,thaiDailyOutfitAiAccess,commitCredit,refundCredit,walletHistory,imageEntitlements,creditOutputFullEdit,trialOptionAccess} from "./payment-store.js";
 import {createAiJob,getAiJobBySubmission,createSourceDownloadJob,claimAiJob,touchAiJob,completeAiJob,failAiJob,getAiJob,getAiJobPhotoAvailability,getAiJobResult,getAiJobEditContext,getAiJobsAccess,queuedAiJobs,claimTrialImage,settleAiJobDelivery,exposePaidReplacement,prepareAiJobStorage,recordAiPhotoUse,claimEnglishProportionCorrection,finishEnglishProportionCorrection,failEnglishProportionCorrection,queueFemaleAlternateFinish,claimFemaleAlternateFinish,touchFemaleAlternateFinish,completeFemaleAlternateFinish,failFemaleAlternateFinish,queuedFemaleAlternateFinishes} from "./job-store.js";
 import {checkoutPackage,packageFor} from './package-rules.js';
 import {registerUser,loginUser,authUser,walletHasAccount,createPasswordReset,resetPassword} from "./auth-store.js";
@@ -205,9 +205,12 @@ app.get('/api/wallet/balance',async(req,res)=>{const started=Date.now();res.set(
 app.get("/api/wallet",async(req,res)=>{res.set("Cache-Control","no-store");try{
  const id=walletId(req);if(!id)return res.status(404).json({error:"wallet_not_found"});
  const summary=req.query?.summary==='1';
- const [w,trial,history]=await Promise.all([getWallet(id),trialOptionAccess(id,trialDeviceFingerprint(req,res,id)),summary?undefined:walletHistory(id)]);
+ const workCredits=req.accountUser&&thaiWorkAiReady?getThaiWorkCreditBalance(id).catch(error=>{
+  console.error('Wallet photo credit balance:',error.code||'READ_UNAVAILABLE');
+ }):undefined;
+ const [w,trial,history,photoCredits]=await Promise.all([getWallet(id),trialOptionAccess(id,trialDeviceFingerprint(req,res,id)),summary?undefined:walletHistory(id),workCredits]);
  if(!w)return res.status(404).json({error:"wallet_not_found"});
- res.json({...w,...trial,...await accountPolicy(req).summary(id),...unlimitedPreviewRights(req,id),...(summary?{}:{history})});
+ res.json({...w,...trial,...await accountPolicy(req).summary(id),...unlimitedPreviewRights(req,id),...photoCredits,...(summary?{}:{history})});
 }catch(e){console.error("Wallet:",e);res.status(500).json({error:"wallet_storage_failed"})}});
 registerPrivateTrial(app,{walletId,getWallet,appUrl:APP_URL});
 app.post("/api/promo/free199",async(req,res)=>{try{const wid=walletId(req);if(!wid)return res.status(400).json({error:"wallet_required"});const out=await redeemPromo199(wid,req.body?.code);if(!out.ok){const messages={invalid:"โค้ดไม่ถูกต้อง",used:"โค้ดนี้ถูกใช้แล้ว",wallet_used:"เครื่องนี้เคยรับเครดิตโค้ดฟรีแล้ว"};return res.status(409).json({error:out.reason,message:messages[out.reason]||"ใช้โค้ดไม่ได้"})}res.json(out)}catch(e){console.error("Free 199 promo:",e);res.status(500).json({error:"promo_failed",message:"ใช้โค้ดไม่สำเร็จ"})}});

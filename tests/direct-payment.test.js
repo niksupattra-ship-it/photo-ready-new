@@ -10,6 +10,7 @@ import {createEasySlip,directPromptpayId,registerDirectPayment,validateDirectSli
 import {createPromptpayIntentStore} from '../promptpay-intent-store.js';
 import {createPurchasedPhotoStore} from '../purchased-photo-store.js';
 import {pinThaiTopUpPhoto,saveThaiTopUpPhoto} from '../thai-top-up-photo.js';
+import {thaiMemberCreditBalance} from '../src/wallet-refresh.js';
 const now=Date.now(),phone='0800000000';
 const order={amount:159,createdAt:new Date(now-60000).toISOString(),now,promptpayId:phone};
 function receipt(){return {success:true,data:{isDuplicate:false,amountInOrder:159,amountInSlip:159,isAmountMatched:true,matchedAccount:{bank:{code:'004'},bankNumber:'0000123456'},rawSlip:{date:new Date(now-1000).toISOString(),countryCode:'TH',transRef:'TEST-REF-001',amount:{amount:159,local:{amount:159,currency:'THB'}},sender:{bank:{id:'014'}},receiver:{bank:{id:'004'},account:{bank:{account:'xxxx123456'},proxy:{type:'MSISDN',account:'080xxx0000'}}}}}}}
@@ -54,6 +55,49 @@ test('durable claim cannot be reused by a second wallet; retry of same order is 
  assert.equal((await store.pendingDirectClaims()).filter(x=>x.id===winner.id).length,1);
  assert.ok(!(await store.pendingSettlements()).some(x=>x.channel==='direct'));
  }finally{await pool.end()}
+});
+
+test('member menu reports one balance and identifies credits tied to purchased photos',()=>{
+ const photoBalance={thaiWorkAutoRemaining:5,hasThaiWorkAutoCredits:true};
+ assert.deepEqual(thaiMemberCreditBalance({thaiAutoRemaining:0,...photoBalance}),
+  {label:'ตัดต่ออัตโนมัติสำหรับรูปที่ซื้อ',amount:5,unit:'ครั้ง'});
+ assert.deepEqual(thaiMemberCreditBalance({thaiAutoRemaining:10,...photoBalance}),
+  {label:'ตัดต่ออัตโนมัติคงเหลือ (รวมสิทธิ์ตามรูป)',amount:15,unit:'ครั้ง'});
+ assert.deepEqual(thaiMemberCreditBalance({thaiAutoRemaining:3,thaiWorkAutoRemaining:0}),
+  {label:'เครดิตตัดต่ออัตโนมัติในบัญชี',amount:3,unit:'ครั้ง'});
+ assert.equal(thaiMemberCreditBalance({thaiAutoRemaining:0}),null);
+ assert.equal(thaiMemberCreditBalance({thaiAutoRemaining:0,thaiWorkAutoRemaining:0}),null);
+ assert.equal(thaiMemberCreditBalance({thaiAutoRemaining:0,thaiWorkAutoRemaining:0,hasThaiWorkAutoCredits:true}).amount,0);
+});
+
+test('purchased photo balance counts each original once and excludes expired and spent credits',{skip:!process.env.DIRECT_TEST_DATABASE_URL},async t=>{
+ process.env.DATABASE_URL=process.env.DIRECT_TEST_DATABASE_URL;
+ process.env.PGSSLMODE='disable';
+ const {ensureWallet,prepareThaiWorkAi,getThaiWorkCreditBalance}=await import('../payment-store.js');
+ const pool=new pg.Pool({connectionString:process.env.DIRECT_TEST_DATABASE_URL});
+ t.after(()=>pool.end());
+ const wallet=randomUUID(),other=randomUUID();
+ await ensureWallet(wallet);
+ await ensureWallet(other);
+ await prepareThaiWorkAi();
+ const root=randomUUID(),second=randomUUID(),expired=randomUUID(),used=randomUUID(),replacement=randomUUID();
+ const firstGrant=randomUUID();
+ await pool.query(`INSERT INTO thai_work_ai_grants(payment_id,wallet_id,work_id,quantity,expires_at) VALUES
+  ($1,$2,$3,5,now()+interval '1 day'),
+  ($4,$2,$5,10,now()+interval '1 day'),
+  ($6,$2,$7,5,now()-interval '1 day'),
+  ($8,$2,$9,5,now()+interval '1 day'),
+  ($10,$11,$3,10,now()+interval '1 day')`,
+ [firstGrant,wallet,root,randomUUID(),second,randomUUID(),expired,randomUUID(),used,randomUUID(),other]);
+ await pool.query('INSERT INTO thai_work_replacements(work_id,wallet_id,payment_id) VALUES($1,$2,$3)',[replacement,wallet,firstGrant]);
+ await pool.query(`INSERT INTO credit_usage(id,wallet_id,kind,status,thai_work_id)
+  SELECT $5::text || fixture.number::text,$1,'thai-work-ai10',fixture.status,fixture.work
+  FROM (VALUES (1,'reserved',$2),(2,'completed',$2),(3,'refunded',$2),
+   (4,'completed',$4),(5,'completed',$4),(6,'completed',$4),(7,'completed',$4),
+   (8,'completed',$4),(9,'completed',$4),(10,'completed',$3)) AS fixture(number,status,work)`,
+ [wallet,root,expired,used,randomUUID()]);
+ assert.deepEqual(await getThaiWorkCreditBalance(wallet),{hasThaiWorkAutoCredits:true,thaiWorkAutoRemaining:13});
+ assert.deepEqual(await getThaiWorkCreditBalance(other),{hasThaiWorkAutoCredits:true,thaiWorkAutoRemaining:10});
 });
 
 test('verified 159 top-up keeps the last completed portrait and five credits across revisits',{skip:!process.env.DIRECT_TEST_DATABASE_URL},async()=>{

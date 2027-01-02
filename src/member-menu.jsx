@@ -24,7 +24,7 @@ export function MemberMenuAction({kind,onClick,className='',children}){
  </button>;
 }
 
-export function MemberMenu({open,onToggle,loggedIn,email,balance,onBalance,secondaryBalance,onLeavePrivateTrial,onLogout,children}){
+export function MemberMenu({open,onToggle,loggedIn,email,balance,onBalance,onLeavePrivateTrial,onLogout,children}){
  const panelId=useId();
  const initial=(email?.trim()||'ส').charAt(0).toUpperCase();
  const label=loggedIn?'บัญชีสมาชิก':'เมนูสมาชิก';
@@ -44,7 +44,6 @@ export function MemberMenu({open,onToggle,loggedIn,email,balance,onBalance,secon
       {balance.amount!=null?<><strong>{balance.amount}</strong><span>{balance.unit}</span></>:<span>{balance.value}</span>}
      </span>
     </button>
-    {secondaryBalance&&<p className="idprom-member-secondary-balance">{secondaryBalance}</p>}
     {onLeavePrivateTrial&&<button type="button" className="idprom-member-trial-exit" onClick={onLeavePrivateTrial}>ออกจากโหมดทดสอบส่วนตัวเพื่อใช้เครดิต</button>}
    </div>}
    <div className="idprom-member-links">{children}</div>
