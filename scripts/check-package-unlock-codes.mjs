@@ -92,7 +92,8 @@ try{
  const walletsBefore=(await query('SELECT * FROM wallets ORDER BY id')).rows;
  await check('legacy catalogue stays intact and short batches are accepted through private configuration',async()=>{
   const creditBatch=PACKAGE_UNLOCK_CODES.filter(row=>row.packageId===ACCOUNT_CREDIT_CODE_PACKAGE);
-  assert.equal(PACKAGE_UNLOCK_CODES.length-creditBatch.length,80);
+  assert.equal(PACKAGE_UNLOCK_CODES.length-creditBatch.length,90);
+  assert.equal(PACKAGE_UNLOCK_CODES.filter(row=>row.packageKey===THAI_WORK_AUTO5_PACKAGE&&row.allowAccountTopUp).length,10);
   assert.equal(new Set(PACKAGE_UNLOCK_CODES.map(row=>row.codeHash)).size,PACKAGE_UNLOCK_CODES.length);
   assert.equal(creditBatch.length,20);
   assert(creditBatch.every(row=>row.accountCredits===2));

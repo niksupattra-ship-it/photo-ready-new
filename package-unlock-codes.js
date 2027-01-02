@@ -109,6 +109,17 @@ export const PACKAGE_UNLOCK_CODES=Object.freeze([
  Object.freeze({codeHash:"b40574e642cd77f8a902578ca273aff22140dd49a126c0d01cfd23ff257cdbe8",packageId:ACCOUNT_CREDIT_CODE_PACKAGE,accountCredits:2}),
  Object.freeze({codeHash:"13598dc9adbdaf6b8a546c07ceeaec7affb8ffc1fa9380500be20eb02ccbdd01",packageId:ACCOUNT_CREDIT_CODE_PACKAGE,accountCredits:2}),
  Object.freeze({codeHash:"5d2d636931b0bb321210c622d0ae18ff9db4d301094f4c169a20bdad5d26c5ee",packageId:ACCOUNT_CREDIT_CODE_PACKAGE,accountCredits:2}),
+ // Current 159-baht codes also support the account credit offer.
+ Object.freeze({codeHash:"cdf70720b3bc5aa9f14f3d91db7df24f4b02f7820cb6cc54d98a82c9e3afa7f3",packageId:"159",packageKey:THAI_WORK_AUTO5_PACKAGE,allowAccountTopUp:true}),
+ Object.freeze({codeHash:"c9e5a5928396b48af09a0c1d7861c8493da4088a47aaa8113b9ebf0f66654306",packageId:"159",packageKey:THAI_WORK_AUTO5_PACKAGE,allowAccountTopUp:true}),
+ Object.freeze({codeHash:"125750c41b6eb56862ba90d43737c0fc22988cda4341367ffff9740fa2aebb5f",packageId:"159",packageKey:THAI_WORK_AUTO5_PACKAGE,allowAccountTopUp:true}),
+ Object.freeze({codeHash:"5cd286a7b1dc9cb1df3def5f03437da52d11ca978b978186baf520edeab589b7",packageId:"159",packageKey:THAI_WORK_AUTO5_PACKAGE,allowAccountTopUp:true}),
+ Object.freeze({codeHash:"5362ac11b0c5176bca29dbea1f861305b74e971018e9e07f98767205a1f5375a",packageId:"159",packageKey:THAI_WORK_AUTO5_PACKAGE,allowAccountTopUp:true}),
+ Object.freeze({codeHash:"5606c103babd73bbc16099574863b745e5a3fed3e1cbff68d245d2cd97cc010f",packageId:"159",packageKey:THAI_WORK_AUTO5_PACKAGE,allowAccountTopUp:true}),
+ Object.freeze({codeHash:"36c7917ebede8165b3a4b627711581f03940a81d8f515503be336addf346fe0c",packageId:"159",packageKey:THAI_WORK_AUTO5_PACKAGE,allowAccountTopUp:true}),
+ Object.freeze({codeHash:"6286dc73559a5c90283b432468ea29ac37d24377c3aef4f3a228417ebaabc036",packageId:"159",packageKey:THAI_WORK_AUTO5_PACKAGE,allowAccountTopUp:true}),
+ Object.freeze({codeHash:"ac9075220cdc08bf0ff6b77434b35bd8f3e6bacdb3d6e20472baa38f24662c0d",packageId:"159",packageKey:THAI_WORK_AUTO5_PACKAGE,allowAccountTopUp:true}),
+ Object.freeze({codeHash:"8965873d15b49f941f147d0d5ea11813e0173f63be41e57c6d49a743719d187b",packageId:"159",packageKey:THAI_WORK_AUTO5_PACKAGE,allowAccountTopUp:true}),
 ]);
 
 // Keep short-code digests in server configuration instead of the public repo.
