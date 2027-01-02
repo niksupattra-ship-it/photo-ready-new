@@ -3,6 +3,22 @@ export function hasWalletBalance(data){
  return (typeof value==='number'||typeof value==='string'&&value.trim()!=='')&&Number.isFinite(Number(value))&&Number(value)>=0;
 }
 
+export function thaiMemberCreditBalance(data){
+ const account=data?.thaiAutoRemaining;
+ const photos=data?.thaiWorkAutoRemaining;
+ if(!Number.isSafeInteger(account)||account<0||!Number.isSafeInteger(photos)||photos<0)return null;
+
+ const hasAccount=account>0||data.hasThaiAutoCredits===true;
+ const hasPhotos=photos>0||data.hasThaiWorkAutoCredits===true;
+ if(!hasAccount&&!hasPhotos)return null;
+
+ let label='เครดิตตัดต่ออัตโนมัติในบัญชี';
+ if(photos>0||(!hasAccount&&hasPhotos)){
+  label=account>0?'ตัดต่ออัตโนมัติคงเหลือ (รวมสิทธิ์ตามรูป)':'ตัดต่ออัตโนมัติสำหรับรูปที่ซื้อ';
+ }
+ return {label,amount:account+photos,unit:'ครั้ง'};
+}
+
 export function walletScope(token='',walletId=''){return JSON.stringify([token,walletId])}
 
 // Share reads across the page and credit dialog. Responses belong to the

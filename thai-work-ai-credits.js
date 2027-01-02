@@ -128,6 +128,21 @@ export function createThaiWorkAiCredits(pool,{prepare=async()=>{}}={}){
  return {ready,grant,reserve,eligible,access,replace,replacementGrant,output};
 }
 
+// Each replacement uses its original work's grant and usage records.
+export async function readThaiWorkCreditBalance(db,wallet){
+ const {rows:[row]}=await db.query(`SELECT count(*)>0 AS purchased,
+  COALESCE(SUM(GREATEST(quantity-(
+   SELECT count(*) FROM credit_usage u
+   WHERE u.wallet_id=$1 AND u.thai_work_id=g.work_id AND u.kind='thai-work-ai10'
+     AND u.status IN ('reserved','completed')
+  ),0)),0) AS remaining
+  FROM (
+   SELECT work_id,COALESCE(SUM(quantity) FILTER (WHERE expires_at>statement_timestamp()),0) AS quantity
+   FROM thai_work_ai_grants WHERE wallet_id=$1 GROUP BY work_id
+  ) g`,[wallet]);
+ return {hasThaiWorkAutoCredits:row.purchased,thaiWorkAutoRemaining:Number(row.remaining)};
+}
+
 export async function grantThaiAccountCredits(db,walletId,quantity){
  const {rows:[wallet]}=await db.query('UPDATE wallets SET thai_auto_remaining=thai_auto_remaining+$2 WHERE id=$1 RETURNING thai_auto_remaining',[walletId,quantity]);
  if(!wallet)throw Error('wallet_not_found');

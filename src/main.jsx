@@ -75,7 +75,7 @@ import {finishFemaleMakeupEyeTone} from './female-makeup-eye-tone.js';
 import {isFemaleFinishProfile} from './female-finish-profile.js';
 import {isFemaleFinishReference} from './female-finish-reference.js';
 import {StudioRightsDialog} from './studio-rights-dialog.jsx';
-import {createWalletRefresh,hasWalletBalance,walletScope} from './wallet-refresh.js';
+import {createWalletRefresh,hasWalletBalance,thaiMemberCreditBalance,walletScope} from './wallet-refresh.js';
 import {downloadReadCanRetry,downloadRightsFailure,fetchOutputRights,outputAccessResult} from './output-rights.js';
 import {makeSavedProject,prepareSavedProject,blobDataURL} from './saved-project.js';
 import {packSavedProjectTransfer,unpackSavedProjectTransfer,getSavedWorkRequestSize} from './saved-work-transfer.js';
@@ -5257,14 +5257,16 @@ function App(){
   const english=englishPreviewEnabled();
   let balance={label:'เครดิตคงเหลือ',value:walletBalanceLabel};
   if(!english){
-   if(activeThaiWorkBalance)balance={label:'ตัดต่ออัตโนมัติสำหรับรูปนี้',amount:activeThaiWorkBalance.remaining,unit:'ครั้ง',value:walletBalanceLabel};
-   else if(ownerAccess)balance={label:'สิทธิ์ดาวน์โหลด',value:'ไม่จำกัด'};
-   else if(Number.isInteger(thaiAutoRemaining))balance={label:'เครดิตตัดต่ออัตโนมัติในบัญชี',amount:thaiAutoRemaining,unit:'ครั้ง'};
-   else if(knownWalletData)balance={label:'สิทธิ์ดาวน์โหลดคงเหลือ',amount:rights.downloadRemaining||0,unit:'สิทธิ์'};
+   if(ownerAccess)balance={label:'สิทธิ์ดาวน์โหลด',value:'ไม่จำกัด'};
+   else if(knownWalletData&&Number.isSafeInteger(walletBalance.data.thaiWorkAutoRemaining)){
+    balance=thaiMemberCreditBalance(walletBalance.data)||{label:'สิทธิ์ดาวน์โหลดคงเหลือ',amount:rights.downloadRemaining||0,unit:'สิทธิ์'};
+   }else{
+    balance={label:'เครดิตตัดต่ออัตโนมัติ',value:walletBalance.error||knownWalletData?'ยังตรวจสอบยอดไม่ได้':'กำลังตรวจสอบยอด…'};
+   }
   }
   const openAuth=()=>{setAccountMenuOpen(false);setAuthMode('login');setAuthMsg('');setAuthOpen(true)};
   return <MemberMenu open={accountMenuOpen} onToggle={()=>{setAccountMenuOpen(!accountMenuOpen);if(!accountMenuOpen&&loggedIn)void refreshWallet()}}
-   loggedIn={loggedIn} email={accountEmail} balance={playAlpha?null:balance} secondaryBalance={activeThaiWorkBalance&&thaiAutoLabel}
+   loggedIn={loggedIn} email={accountEmail} balance={playAlpha?null:balance}
    onBalance={()=>{setAccountMenuOpen(false);requestDownloadUnlock()}}
    onLeavePrivateTrial={privateTrialActive&&!ownerAccess?leavePrivateTrial:null} onLogout={loggedIn?logoutFromMemberMenu:null}>
    {loggedIn?<MemberMenuAction kind="photos" onClick={()=>{setAccountMenuOpen(false);openPurchasedPhotos()}}>รูปที่ซื้อแล้ว</MemberMenuAction>:<MemberMenuAction kind="login" onClick={openAuth}>เข้าสู่ระบบ / สมัครสมาชิก</MemberMenuAction>}
