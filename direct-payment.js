@@ -30,6 +30,7 @@ function normalizedProxy(value,phone){
  const text=String(value??'').replace(/[ -]/g,'').toLowerCase();
  return phone?text.replace(/^(?:\+66|0066|66)(?=[0-9x*]{9}$)/,'0'):text;
 }
+const isPromptPayRegistration=account=>String(account?.bankCode||'').trim().toUpperCase()==='PROMPTPAY';
 function matchesMasked(mask,full){
  const value=String(mask||'').replace(/[ -]/g,'').toLowerCase(),number=digits(full);
  if(!/^\d+$/.test(number)||! /^[0-9x*]+$/.test(value)||value.length!==number.length||digits(value).length<4)return false;
@@ -83,11 +84,15 @@ export function validateDirectSlip(body,{amount,createdAt,now=Date.now(),promptp
  const pinnedProxy=Boolean(registeredAccount&&exact(normalizedProxy(registeredAccount.bankNumber,Boolean(pp.msisdn)),ppNumber));
  const matchedRegistration=Boolean(m&&pinnedProxy&&pinnedBank&&String(m.bank?.code||'')===pinnedBank);
  const confirmedPromptPay=matchedProxy&&matchedRegistration&&compatibleProxy; // underlying bank-account digits are not the PromptPay alias
- const diagnostic={providerMatched:Boolean(m),registeredAccountPresent:Boolean(registeredAccount),bankMatches:pinned,bankExact:exactBank,bankMaskedMatches:compatibleBank,proxyTypeKnown:proxyTypeOk,proxyExact:exactProxy,proxyMaskedMatches:compatibleProxy,matchedConfiguredProxy:matchedProxy,registeredConfiguredProxy:pinnedProxy,matchedRegistration};
+ // A wallet transfer can omit the bank or the proxy type. Only the complete
+ // receiver proxy from the authenticated receipt can replace a missing match.
+ const exactRegisteredProxy=!m&&pinnedProxy&&isPromptPayRegistration(registeredAccount)
+  &&(proxyTypeOk||!present(proxy?.type))&&exact(domesticProxy,ppNumber);
+ const diagnostic={providerMatched:Boolean(m),registeredAccountPresent:Boolean(registeredAccount),bankMatches:pinned,bankExact:exactBank,bankMaskedMatches:compatibleBank,proxyTypeKnown:proxyTypeOk,proxyExact:exactProxy,proxyMaskedMatches:compatibleProxy,matchedConfiguredProxy:matchedProxy,registeredConfiguredProxy:pinnedProxy,matchedRegistration,receiverProxyPresent:Boolean(proxy?.account),receiverProxyTypePresent:present(proxy?.type),completeReceiverProxyMatches:exact(domesticProxy,ppNumber)};
  const rejectReceiver=code=>{const error=failure(code);error.receiverDiagnostic=diagnostic;throw error};
  if(proxy?.account&&['MSISDN','NATID'].includes(proxy.type)&&!compatibleProxy&&!exactProxy)rejectReceiver('direct_slip_receiver_mismatch');
  if(!m){
-  if(!independentlyVerified)rejectReceiver('direct_slip_account_unmatched');
+  if(!independentlyVerified&&!exactRegisteredProxy)rejectReceiver('direct_slip_account_unmatched');
  }else if(!confirmedPromptPay){
   const registered=digits(m.bankNumber);
   const sameBank=String(m.bank?.code||'')!==''&&String(m.bank.code)===rawBank;
@@ -97,7 +102,7 @@ export function validateDirectSlip(body,{amount,createdAt,now=Date.now(),promptp
  // Banks can return 0 for the unused conversion record. When the country
  // and currency fields are both absent, require a matched Thai destination.
  const matchedRegisteredBank=m&&String(m.bank?.code||'')===pinnedBank&&exact(m.bankNumber,pinnedNumber)&&matchesMasked(account,pinnedNumber);
- const verifiedThaiDestination=confirmedPromptPay||pinned&&/^\d{3}$/.test(pinnedBank)&&(independentlyVerified||matchedRegisteredBank);
+ const verifiedThaiDestination=confirmedPromptPay||exactRegisteredProxy||pinned&&/^\d{3}$/.test(pinnedBank)&&(independentlyVerified||matchedRegisteredBank);
  if(local===0&&(!primaryConfirmed||!(domestic||baht||verifiedThaiDestination)))rejectCurrency();
  const date=Date.parse(raw.date),start=new Date(createdAt).getTime();
  if(!Number.isFinite(start)||!Number.isFinite(date)||date<start-30000||date>now+30000||date>start+ORDER_TTL){
@@ -174,7 +179,11 @@ export function createEasySlip({apiKey,promptpayId,fetchImpl=fetch}={}){
      if(list?.success===true){
       const items=Array.isArray(list.data?.items)?list.data.items:[];
       if(matchedProxy){const matches=items.filter(x=>normalizedProxy(x.bankNumber,Boolean(id.msisdn))===number&&String(x.bankCode||'')===String(out.data.matchedAccount.bank?.code||''));account=matches.length===1?matches[0]:null}
-      else if(list.data?.total===1)account=items[0]||null;
+      else if(!out?.data?.matchedAccount){
+       const aliases=items.filter(item=>isPromptPayRegistration(item)&&normalizedProxy(item.bankNumber,Boolean(id.msisdn))===number);
+       if(aliases.length===1)account=aliases[0];
+       else if(list.data?.total===1)account=items[0]||null;
+      }else if(list.data?.total===1)account=items[0]||null;
      }
     }catch{if(matchedProxy)account=null}
    }

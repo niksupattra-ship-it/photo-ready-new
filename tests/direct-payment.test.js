@@ -298,6 +298,56 @@ test('PromptPay matched registration must be the exact configured alias, not ano
  }
  assert.throws(()=>validateDirectSlip(x,{...pinned,registeredAccount:{bankCode:'PROMPTPAY',bankNumber:'0801110000'}}));
 });
+test('complete registered PromptPay receiver confirms bank-verified wallet transfers without an account match',()=>{
+ const pinned={...order,registeredAccount:{bankCode:'PROMPTPAY',bankNumber:phone}};
+ const x=receipt();
+ x.data.matchedAccount=null;
+ x.data.rawSlip.sender.bank={id:'006'};
+ delete x.data.rawSlip.countryCode;
+ x.data.rawSlip.amount.local={amount:0};
+ x.data.rawSlip.receiver={account:{proxy:{account:'+66800000000'}}};
+ assert.match(validateDirectSlip(x,pinned).referenceHash,/^[a-f0-9]{64}$/);
+ x.data.rawSlip.receiver.account.proxy.type='MSISDN';
+ assert.match(validateDirectSlip(x,pinned).referenceHash,/^[a-f0-9]{64}$/);
+});
+
+test('an unmatched wallet slip requires an exact registered receiver, expected amount, valid date and bank reference',()=>{
+ const pinned={...order,registeredAccount:{bankCode:'PROMPTPAY',bankNumber:phone}};
+ const x=receipt();
+ x.data.matchedAccount=null;
+ x.data.rawSlip.receiver={account:{name:{th:'Registered receiver'},proxy:{account:phone}}};
+ for(const change of [
+  slip=>{slip.data.rawSlip.receiver.account.proxy.account='080xxx0000';},
+  slip=>{slip.data.rawSlip.receiver.account.proxy.account='0801110000';},
+  slip=>{delete slip.data.rawSlip.receiver.account.proxy;},
+  slip=>{slip.data.rawSlip.receiver.account.proxy.type='EWALLETID';},
+  slip=>{slip.data.rawSlip.amount.amount=99;},
+  slip=>{slip.data.rawSlip.date=new Date(now-3600000).toISOString();},
+  slip=>{slip.data.rawSlip.transRef='';},
+  slip=>{slip.data.matchedAccount={bank:{code:'PROMPTPAY'},bankNumber:'0801110000'};},
+ ]){
+  const bad=structuredClone(x);
+  change(bad);
+  assert.throws(()=>validateDirectSlip(bad,pinned));
+ }
+ assert.throws(()=>validateDirectSlip(x,order),/direct_slip_account_unmatched/);
+ assert.throws(()=>validateDirectSlip(x,{...pinned,registeredAccount:{bankCode:'006',bankNumber:phone}}),/direct_slip_account_unmatched/);
+});
+
+test('an unmatched wallet receipt resolves the exact PromptPay registration within its own branch',async()=>{
+ const x=receipt(),calls=[];
+ x.data.matchedAccount=null;
+ x.data.rawSlip.receiver={account:{proxy:{account:phone}}};
+ const provider=createEasySlip({apiKey:'fixture',promptpayId:phone,fetchImpl:async url=>{
+  calls.push(new URL(url).pathname);
+  const data={total:2,items:[{bankCode:'006',bankNumber:'0000123456'},{bankCode:'PROMPTPAY',bankNumber:phone}]};
+  return {ok:true,json:async()=>url.includes('/bank-accounts')?{success:true,data}:x};
+ }});
+ const evidence=await provider.verify({buffer:Buffer.from('test'),mimetype:'image/png'},{intent_id:'es_fixture',created_at:order.createdAt},159);
+ assert.match(evidence.referenceHash,/^[a-f0-9]{64}$/);
+ assert.deepEqual(calls,['/v2/verify/bank','/v2/bank-accounts']);
+});
+
 test('verification refreshes stale bank registration after dashboard adds a matching PromptPay account',async()=>{
  const calls=[],x=receipt();x.data.matchedAccount={bank:{code:'PROMPTPAY'},bankNumber:phone};delete x.data.rawSlip.receiver.bank;delete x.data.rawSlip.receiver.account.bank;
  const provider=createEasySlip({apiKey:'fixture',promptpayId:phone,fetchImpl:async(url)=>{calls.push(url);return {ok:true,json:async()=>url.includes('/bank-accounts')?{success:true,data:{total:2,items:[{bankCode:'006',bankNumber:'0000123456'},{bankCode:'PROMPTPAY',bankNumber:phone}]}}:x}}});
